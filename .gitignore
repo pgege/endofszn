@@ -33,6 +33,7 @@ npm-debug.log
 yarn-error.log
 testem.log
 /typings
+apps/commerce/.vendure/
 
 # System Files
 .DS_Store
@@ -68,3 +69,22 @@ coverage
 # Prisma
 apps/api/prisma/*.db
 apps/api/prisma/*.db-journal
+.claude/worktrees
+.claude/settings.local.json
+.nx/polygraph
+.nx/self-healing
+.nx/migrate-runs
+
+# Storybook
+storybook-static
+
+# Vendure (commerce)
+apps/commerce/static/
+apps/commerce/src/gql/
+
+# Python
+.venv
+__pycache__
+
+# Local dev keys (test token issuer)
+.dev/

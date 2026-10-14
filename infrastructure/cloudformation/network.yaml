@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Shared network infrastructure for EndofSzn
+Description: EndofSzn shared network - VPC, subnets, NAT, ECS cluster, Cloud Map namespace and security groups
 
 Parameters:
   Environment:
@@ -14,6 +14,14 @@ Parameters:
     Type: String
     Default: '10.0.0.0/16'
 
+  CloudFrontPrefixListId:
+    Type: String
+    Default: pl-3b927c52
+    AllowedPattern: '^pl-[0-9a-f]+$'
+    Description: >-
+      Managed prefix list com.amazonaws.global.cloudfront.origin-facing (pl-3b927c52 in us-east-1).
+      The ALB admits only CloudFront; deploy.sh looks the ID up for the target region.
+
 Resources:
   VPC:
     Type: AWS::EC2::VPC
@@ -23,14 +31,14 @@ Resources:
       EnableDnsSupport: true
       Tags:
         - Key: Name
-          Value: !Sub endofszn-${Environment}-vpc
+          Value: !Sub endofszn-vpc-${Environment}
 
   InternetGateway:
     Type: AWS::EC2::InternetGateway
     Properties:
       Tags:
         - Key: Name
-          Value: !Sub endofszn-${Environment}-igw
+          Value: !Sub endofszn-igw-${Environment}
 
   InternetGatewayAttachment:
     Type: AWS::EC2::VPCGatewayAttachment
@@ -47,7 +55,7 @@ Resources:
       MapPublicIpOnLaunch: true
       Tags:
         - Key: Name
-          Value: !Sub endofszn-${Environment}-public-1
+          Value: !Sub endofszn-public-1-${Environment}
 
   PublicSubnet2:
     Type: AWS::EC2::Subnet
@@ -58,7 +66,7 @@ Resources:
       MapPublicIpOnLaunch: true
       Tags:
         - Key: Name
-          Value: !Sub endofszn-${Environment}-public-2
+          Value: !Sub endofszn-public-2-${Environment}
 
   PrivateSubnet1:
     Type: AWS::EC2::Subnet
@@ -68,7 +76,7 @@ Resources:
       CidrBlock: !Select [2, !Cidr [!Ref VpcCidr, 4, 8]]
       Tags:
         - Key: Name
-          Value: !Sub endofszn-${Environment}-private-1
+          Value: !Sub endofszn-private-1-${Environment}
 
   PrivateSubnet2:
     Type: AWS::EC2::Subnet
@@ -78,13 +86,16 @@ Resources:
       CidrBlock: !Select [3, !Cidr [!Ref VpcCidr, 4, 8]]
       Tags:
         - Key: Name
-          Value: !Sub endofszn-${Environment}-private-2
+          Value: !Sub endofszn-private-2-${Environment}
 
   NatGatewayEIP:
     Type: AWS::EC2::EIP
     DependsOn: InternetGatewayAttachment
     Properties:
       Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub endofszn-nat-${Environment}
 
   NatGateway:
     Type: AWS::EC2::NatGateway
@@ -93,7 +104,7 @@ Resources:
       SubnetId: !Ref PublicSubnet1
       Tags:
         - Key: Name
-          Value: !Sub endofszn-${Environment}-nat
+          Value: !Sub endofszn-nat-${Environment}
 
   PublicRouteTable:
     Type: AWS::EC2::RouteTable
@@ -101,7 +112,7 @@ Resources:
       VpcId: !Ref VPC
       Tags:
         - Key: Name
-          Value: !Sub endofszn-${Environment}-public-rt
+          Value: !Sub endofszn-public-rt-${Environment}
 
   PublicRoute:
     Type: AWS::EC2::Route
@@ -129,7 +140,7 @@ Resources:
       VpcId: !Ref VPC
       Tags:
         - Key: Name
-          Value: !Sub endofszn-${Environment}-private-rt
+          Value: !Sub endofszn-private-rt-${Environment}
 
   PrivateRoute:
     Type: AWS::EC2::Route
@@ -150,53 +161,57 @@ Resources:
       SubnetId: !Ref PrivateSubnet2
       RouteTableId: !Ref PrivateRouteTable
 
-  # Security Groups
+  S3GatewayEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref VPC
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      VpcEndpointType: Gateway
+      RouteTableIds:
+        - !Ref PrivateRouteTable
+
   ALBSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: !Sub endofszn-${Environment}-alb-sg
-      GroupDescription: Security group for ALB
+      GroupName: !Sub endofszn-alb-${Environment}
+      GroupDescription: ALB - HTTP from CloudFront origin-facing addresses only
       VpcId: !Ref VPC
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 80
           ToPort: 80
-          CidrIp: 0.0.0.0/0
-        - IpProtocol: tcp
-          FromPort: 443
-          ToPort: 443
-          CidrIp: 0.0.0.0/0
+          SourcePrefixListId: !Ref CloudFrontPrefixListId
+          Description: CloudFront origin-facing
       Tags:
         - Key: Name
-          Value: !Sub endofszn-${Environment}-alb-sg
+          Value: !Sub endofszn-alb-${Environment}
 
   ECSSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: !Sub endofszn-${Environment}-ecs-sg
-      GroupDescription: Security group for ECS tasks
+      GroupName: !Sub endofszn-ecs-${Environment}
+      GroupDescription: ECS tasks - api and commerce ports from the ALB, commerce from other tasks
       VpcId: !Ref VPC
       SecurityGroupIngress:
         - IpProtocol: tcp
-          FromPort: 0
-          ToPort: 65535
+          FromPort: 3100
+          ToPort: 3101
           SourceSecurityGroupId: !Ref ALBSecurityGroup
-          Description: Allow traffic from ALB
+          Description: api and commerce from the ALB
       Tags:
         - Key: Name
-          Value: !Sub endofszn-${Environment}-ecs-sg
+          Value: !Sub endofszn-ecs-${Environment}
 
   ECSSecurityGroupSelfIngress:
     Type: AWS::EC2::SecurityGroupIngress
     Properties:
       GroupId: !Ref ECSSecurityGroup
       IpProtocol: tcp
-      FromPort: 0
-      ToPort: 65535
+      FromPort: 3101
+      ToPort: 3101
       SourceSecurityGroupId: !Ref ECSSecurityGroup
-      Description: Allow service-to-service communication
+      Description: api to commerce over Cloud Map
 
-  # Cloud Map Namespace
   ServiceDiscoveryNamespace:
     Type: AWS::ServiceDiscovery::PrivateDnsNamespace
     Properties:
@@ -204,55 +219,15 @@ Resources:
       Vpc: !Ref VPC
       Description: Private DNS namespace for service discovery
 
-  # ECS Cluster
   ECSCluster:
     Type: AWS::ECS::Cluster
     Properties:
-      ClusterName: !Sub endofszn-${Environment}-cluster
+      ClusterName: !Sub endofszn-cluster-${Environment}
       ClusterSettings:
         - Name: containerInsights
           Value: enabled
       ServiceConnectDefaults:
         Namespace: !GetAtt ServiceDiscoveryNamespace.Arn
-      Tags:
-        - Key: Environment
-          Value: !Ref Environment
-
-  # Shared IAM Roles
-  ECSTaskExecutionRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: !Sub endofszn-${Environment}-ecs-execution-role
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: ecs-tasks.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
-      Policies:
-        - PolicyName: SecretsManagerAccess
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - secretsmanager:GetSecretValue
-                Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:endofszn-${Environment}*
-
-  ECSTaskRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: !Sub endofszn-${Environment}-ecs-task-role
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: ecs-tasks.amazonaws.com
-            Action: sts:AssumeRole
 
 Outputs:
   VPCId:
@@ -310,12 +285,7 @@ Outputs:
     Export:
       Name: !Sub endofszn-${Environment}-sd-namespace-arn
 
-  ECSTaskExecutionRoleArn:
-    Value: !GetAtt ECSTaskExecutionRole.Arn
+  ServiceDiscoveryNamespaceName:
+    Value: !Sub endofszn-${Environment}.local
     Export:
-      Name: !Sub endofszn-${Environment}-ecs-execution-role-arn
-
-  ECSTaskRoleArn:
-    Value: !GetAtt ECSTaskRole.Arn
-    Export:
-      Name: !Sub endofszn-${Environment}-ecs-task-role-arn
+      Name: !Sub endofszn-${Environment}-sd-namespace-name

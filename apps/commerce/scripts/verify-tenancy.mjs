@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
+
+const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
+const stamp = Date.now();
+const email = `isolation-${stamp}@example.com`;
+let failures = 0;
+
+function check(name, ok, detail = '') {
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+    if (!ok) failures++;
+}
+
+async function gql(api, query, { token, bearer } = {}) {
+    const res = await fetch(`${base}/${api}`, {
+        method: 'POST',
+        headers: {
+            'content-type': 'application/json',
+            ...(token ? { 'vendure-token': token } : {}),
+            ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+        },
+        body: JSON.stringify({ query }),
+    });
+    return { body: await res.json(), authToken: res.headers.get('vendure-auth-token') };
+}
+
+const forbidden = body => body.errors?.some(e => e.extensions?.code === 'FORBIDDEN') ?? false;
+const typename = (body, field) => body.data?.[field]?.__typename;
+const lookup = query => fetch(`${base}/api/commerce/storefront?${query}`);
+
+const north = await (await lookup('store=northside')).json();
+const summit = await (await lookup('store=summit')).json();
+check('storefront lookup resolves both merchants', north.code === 'northside' && summit.code === 'summit');
+check('storefront lookup resolves a merchant by its domain', (await (await lookup('host=summit.localhost:4200')).json()).code === 'summit');
+check('an unknown host is not a store', (await lookup('host=localhost:4200')).status === 404);
+
+check('shop API refuses the default channel', forbidden((await gql('shop-api', '{ activeChannel { code } }')).body));
+
+const skus = async store =>
+    (await gql('shop-api', '{ search(input: { take: 100, groupByProduct: false }) { items { sku } } }', { token: store.token })).body.data?.search?.items?.map(i => i.sku) ?? [];
+const northSkus = await skus(north);
+const summitSkus = await skus(summit);
+check('Northside search returns only Northside products', northSkus.length > 0 && northSkus.every(s => s.startsWith('NS-')), `${northSkus.length} variants`);
+check('Summit search returns only Summit products', summitSkus.length > 0 && summitSkus.every(s => s.startsWith('SO-')), `${summitSkus.length} variants`);
+
+for (const [label, mutation, field] of [
+    ['login', 'login(username: "shopper@example.com", password: "anything-123") { __typename }', 'login'],
+    ['registerCustomerAccount', `registerCustomerAccount(input: { emailAddress: "x-${email}", password: "abcdefgh12" }) { __typename }`, 'registerCustomerAccount'],
+    ['requestPasswordReset', 'requestPasswordReset(emailAddress: "shopper@example.com") { __typename }', 'requestPasswordReset'],
+    ['resetPassword', 'resetPassword(token: "nope", password: "abcdefgh12") { __typename }', 'resetPassword'],
+]) {
+    const result = await gql('shop-api', `mutation { ${mutation} }`, { token: north.token });
+    check(`Shop API ${label} is refused`, typename(result.body, field) === 'NativeAuthStrategyError', typename(result.body, field) ?? result.body.errors?.[0]?.message);
+}
+for (const [label, mutation, field] of [
+    ['login', 'login(username: "superadmin", password: "superadmin") { __typename }', 'login'],
+    ['requestPasswordReset', 'requestPasswordReset(emailAddress: "admin@northside.test") { __typename }', 'requestPasswordReset'],
+]) {
+    const result = await gql('admin-api', `mutation { ${mutation} }`);
+    check(`Admin API ${label} is refused`, typename(result.body, field) === 'NativeAuthStrategyError', typename(result.body, field) ?? result.body.errors?.[0]?.message);
+}
+
+const shopper = { email, givenName: 'Iso', familyName: 'Late' };
+const northSignIn = await signInWithTestIssuer({ channelToken: north.token, ...shopper });
+const summitSignIn = await signInWithTestIssuer({ channelToken: summit.token, ...shopper });
+check('shopper signs in at Northside', northSignIn.result?.identifier === `northside:${email}` && !!northSignIn.token);
+check('the same login signs in at Summit', summitSignIn.result?.identifier === `summit:${email}` && !!summitSignIn.token);
+
+const me = (store, bearer) => gql('shop-api', '{ activeCustomer { id emailAddress firstName } }', { token: store.token, bearer });
+const northMe = (await me(north, northSignIn.token)).body.data?.activeCustomer;
+const summitMe = (await me(summit, summitSignIn.token)).body.data?.activeCustomer;
+check('each store keeps its own customer', !!northMe && !!summitMe && northMe.id !== summitMe.id, `${northMe?.id} vs ${summitMe?.id}`);
+check('the customer has the real email and name', northMe?.emailAddress === email && northMe?.firstName === 'Iso');
+check('a Northside session is refused at Summit', forbidden((await me(summit, northSignIn.token)).body));
+
+const again = await signInWithTestIssuer({ channelToken: north.token, ...shopper });
+check('signing in again opens the same customer', (await me(north, again.token)).body.data?.activeCustomer?.id === northMe?.id);
+const relinked = await signInWithTestIssuer({ channelToken: north.token, ...shopper, subject: `other-provider|${stamp}` });
+check('a new provider subject relinks by verified email', (await me(north, relinked.token)).body.data?.activeCustomer?.id === northMe?.id);
+const unverified = await signInWithTestIssuer({ channelToken: north.token, email: `unverified-${email}`, emailVerified: false });
+check('an unverified email is refused', unverified.result?.authenticationError === 'The email address has not been verified', unverified.result?.authenticationError);
+const wrongAudience = await signInWithTestIssuer({ channelToken: north.token, ...shopper, clientId: 'endofszn-test-merchant' });
+check('a merchant token is refused by the Shop API', wrongAudience.result?.__typename === 'InvalidCredentialsError');
+const expired = await signInWithTestIssuer({ channelToken: north.token, ...shopper, expiresIn: Math.floor(Date.now() / 1000) - 120 });
+check('an expired token is refused', expired.result?.authenticationError === 'The sign-in token has expired', expired.result?.authenticationError);
+
+const anyVariant = (await gql('shop-api', '{ search(input: { take: 1, inStock: true }) { items { productVariantId } } }', { token: north.token })).body.data
+    ?.search?.items?.[0]?.productVariantId;
+const guestCart = await gql('shop-api', `mutation { addItemToOrder(productVariantId: "${anyVariant}", quantity: 1) { __typename } }`, { token: north.token });
+const guest = await gql(
+    'shop-api',
+    `mutation { setCustomerForOrder(input: { emailAddress: "guest-${email}", firstName: "G", lastName: "Uest" }) { __typename ... on ErrorResult { errorCode } } }`,
+    { token: north.token, bearer: guestCart.authToken },
+);
+check('guest checkout is refused', guest.body.data?.setCustomerForOrder?.errorCode === 'GUEST_CHECKOUT_ERROR', guest.body.data?.setCustomerForOrder?.errorCode);
+
+const shopperAtAdmin = await signInWithTestIssuer({ api: 'admin-api', email: 'admin@northside.test', clientId: 'endofszn-test-shopper' });
+check('a shopper token is refused by the Admin API', shopperAtAdmin.result?.__typename === 'InvalidCredentialsError');
+const noStore = await signInWithTestIssuer({ api: 'admin-api', email: `new-merchant-${stamp}@example.com` });
+check('a merchant without a store gets the no-store result', noStore.result?.authenticationError === 'NO_STORE_YET', noStore.result?.authenticationError);
+const platform = await signInWithTestIssuer({ api: 'admin-api', email: 'platform-check@endofszn.test', groups: ['platform-admins'] });
+check('a platform-admins member gets superadmin access', platform.result?.channels?.some(c => c.permissions.includes('SuperAdmin')));
+
+const admin = await signInWithTestIssuer({ api: 'admin-api', email: 'admin@northside.test' });
+check('the Northside admin signs in', admin.result?.__typename === 'CurrentUser' && !!admin.token, admin.result?.authenticationError);
+check('a store admin is not a superadmin', !admin.result?.channels?.some(c => c.permissions.includes('SuperAdmin')));
+const adminQuery = (store, query) => gql('admin-api', query, { token: store?.token, bearer: admin.token });
+const adminProducts = (await adminQuery(north, '{ products(options: { take: 100 }) { items { slug } } }')).body.data?.products?.items ?? [];
+check('Northside admin sees only Northside products', adminProducts.length === 5, `${adminProducts.length} products`);
+const adminCustomers = (await adminQuery(north, `{ customers(options: { filter: { emailAddress: { eq: "${email}" } } }) { items { id } } }`)).body.data?.customers?.items ?? [];
+check("Northside admin sees its customer but not Summit's", adminCustomers.length === 1 && adminCustomers[0].id === northMe?.id);
+check('Northside admin is refused in the Summit channel', forbidden((await adminQuery(summit, '{ products(options: { take: 1 }) { totalItems } }')).body));
+check('Northside admin is refused in the default channel', forbidden((await adminQuery(undefined, '{ products(options: { take: 1 }) { totalItems } }')).body));
+
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll tenancy checks passed');
+process.exit(failures ? 1 : 0);

@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import { ButtonGroup, ButtonGroupSeparator, ButtonGroupText } from './button-group'
 import { Button } from './button'
 import { ChevronDown, Bold, Italic, Underline } from 'lucide-react'

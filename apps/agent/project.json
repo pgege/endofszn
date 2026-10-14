@@ -1,0 +1,33 @@
+{
+  "name": "agent",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "root": "apps/agent",
+  "sourceRoot": "apps/agent",
+  "tags": ["python"],
+  "targets": {
+    "install": {
+      "command": "uv sync",
+      "options": { "cwd": "apps/agent" }
+    },
+    "serve": {
+      "command": "uv run python serve.py --port ${AGENT_PORT:-8101}",
+      "options": { "cwd": "apps/agent" },
+      "dependsOn": ["install"]
+    },
+    "validate": {
+      "command": "uv run kaboo-workflows check config.yaml",
+      "options": { "cwd": "apps/agent" },
+      "dependsOn": ["install"]
+    },
+    "test": {
+      "command": "uv run pytest",
+      "options": { "cwd": "apps/agent" },
+      "dependsOn": ["install"]
+    },
+    "docker:build": {
+      "command": "docker buildx build --platform linux/arm64 --provenance=false -t endofszn/agent:local --load .",
+      "options": { "cwd": "apps/agent" }
+    }
+  }
+}

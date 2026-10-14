@@ -1,0 +1,32 @@
+FROM node:24-alpine AS builder
+
+WORKDIR /app
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+
+COPY package.json yarn.lock .yarnrc.yml ./
+COPY .yarn/releases ./.yarn/releases
+COPY apps/api/package.json ./apps/api/
+COPY apps/commerce/package.json ./apps/commerce/
+COPY apps/web/package.json ./apps/web/
+COPY libs/service-kit/package.json ./libs/service-kit/
+RUN yarn workspaces focus @endofszn/commerce @endofszn/service-kit
+
+COPY tsconfig.base.json ./
+COPY libs/service-kit ./libs/service-kit
+COPY apps/commerce ./apps/commerce
+RUN yarn workspace @endofszn/service-kit build \
+ && cd apps/commerce && yarn build && yarn build:dashboard
+
+FROM node:24-alpine
+
+ENV NODE_ENV=production
+
+COPY --from=builder /app /app
+
+WORKDIR /app/apps/commerce
+
+EXPOSE 3101
+
+CMD ["node", "dist/index.js"]

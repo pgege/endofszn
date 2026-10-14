@@ -1,32 +1,32 @@
-FROM node:22-alpine AS builder
+FROM node:24-alpine AS builder
 
 WORKDIR /app
 
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 
 COPY package.json yarn.lock .yarnrc.yml ./
-COPY .yarn ./.yarn
+COPY .yarn/releases ./.yarn/releases
 COPY apps/api/package.json ./apps/api/
-RUN yarn install
+COPY apps/commerce/package.json ./apps/commerce/
+COPY apps/web/package.json ./apps/web/
+COPY libs/service-kit/package.json ./libs/service-kit/
+RUN yarn workspaces focus @endofszn/api @endofszn/service-kit
 
-COPY apps/api ./apps/api
 COPY tsconfig.base.json ./
+COPY libs/service-kit ./libs/service-kit
+COPY apps/api ./apps/api
+RUN yarn workspace @endofszn/service-kit build \
+ && cd apps/api && yarn prisma generate && yarn build
 
-WORKDIR /app/apps/api
-RUN npx prisma generate
-RUN yarn build
-
-FROM node:22-alpine AS runner
-
-WORKDIR /app
+FROM node:24-alpine
 
 ENV NODE_ENV=production
 
-COPY --from=builder /app/apps/api/dist ./dist
-COPY --from=builder /app/apps/api/package.json ./
-COPY --from=builder /app/apps/api/prisma ./prisma
-COPY --from=builder /app/apps/api/node_modules ./node_modules
+COPY --from=builder /app /app
 
-EXPOSE 3000
+WORKDIR /app/apps/api
+
+EXPOSE 3100
 
 CMD ["node", "dist/main.js"]

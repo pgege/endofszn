@@ -1,0 +1,48 @@
+{
+  "name": "@endofszn/commerce",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev:server": "vendure dev server",
+    "dev:worker": "vendure dev worker",
+    "build": "vendure build server && vendure build worker",
+    "build:dashboard": "vendure build dashboard",
+    "start:server": "node ./dist/index.js",
+    "start:worker": "node ./dist/index-worker.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1150.0",
+    "@aws-sdk/credential-providers": "3.1150.0",
+    "@aws-sdk/lib-storage": "3.1150.0",
+    "@endofszn/service-kit": "workspace:*",
+    "@nestjs/common": "12.1.2",
+    "@nestjs/core": "12.1.2",
+    "@nestjs/graphql": "14.0.3",
+    "@vendure/asset-server-plugin": "3.8.0",
+    "@vendure/common": "3.8.0",
+    "@vendure/core": "3.8.0",
+    "@vendure/dashboard": "patch:@vendure/dashboard@npm%3A3.8.0#~/.yarn/patches/@vendure-dashboard-npm-3.8.0-190ba4b6bf.patch",
+    "@vendure/email-plugin": "3.8.0",
+    "@vendure/graphiql-plugin": "3.8.0",
+    "@vendure/job-queue-plugin": "3.8.0",
+    "bullmq": "5.81.5",
+    "graphql": "16.14.2",
+    "graphql-tag": "2.12.7",
+    "ioredis": "5.11.1",
+    "pg": "8.23.1",
+    "rxjs": "7.8.2",
+    "typeorm": "0.3.31",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@vendure/cli": "3.8.0",
+    "ts-node": "10.9.2",
+    "typescript": "5.8.2",
+    "vite": "7.3.7"
+  },
+  "volta": {
+    "extends": "../../package.json"
+  }
+}

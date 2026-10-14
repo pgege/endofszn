@@ -1,0 +1,18 @@
+# Local MCP gateway (localcore-gateway), the stand-in for AgentCore Gateway.
+# One OpenAPI target per service; tools are exposed as <target>___<operationId>.
+# passthrough forwards the agent's Authorization header (the shopper's Vendure
+# session) to the service's /api/agent/* routes, which verify it.
+server:
+  name: endofszn-gateway
+  host: 127.0.0.1
+  port: 8091
+  path: /mcp
+  stateless: true
+
+targets:
+  - type: openapi
+    name: commerce
+    spec_file: ../commerce/openapi/commerce.agent.json
+    base_url: http://localhost:3101
+    auth: { type: passthrough }
+    timeout_sec: 120

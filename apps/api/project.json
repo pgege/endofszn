@@ -8,21 +8,28 @@
       "command": "yarn nest start --watch",
       "options": {
         "cwd": "apps/api"
-      }
+      },
+      "dependsOn": [
+        "^build"
+      ]
     },
     "build": {
       "command": "yarn nest build",
       "options": {
         "cwd": "apps/api"
       },
-      "outputs": ["{projectRoot}/dist"]
+      "outputs": [
+        "{projectRoot}/dist"
+      ]
     },
     "start": {
       "command": "node dist/main",
       "options": {
         "cwd": "apps/api"
       },
-      "dependsOn": ["build"]
+      "dependsOn": [
+        "build"
+      ]
     },
     "db:generate": {
       "command": "yarn prisma generate --config=prisma.config.ts",

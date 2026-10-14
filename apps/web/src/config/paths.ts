@@ -1,14 +1,7 @@
 export const paths = {
   auth: {
-    login: {
-      path: '/login',
-      getHref: (redirectTo?: string | null | undefined) =>
-        `/login${redirectTo ? `?redirectTo=${encodeURIComponent(redirectTo)}` : ''}`,
-    },
-    register: {
-      path: '/register',
-      getHref: (redirectTo?: string | null | undefined) =>
-        `/register${redirectTo ? `?redirectTo=${encodeURIComponent(redirectTo)}` : ''}`,
+    complete: {
+      path: '/auth/complete',
     },
   },
 
@@ -16,6 +9,22 @@ export const paths = {
     root: {
       path: '/',
       getHref: () => '/',
+    },
+    product: {
+      path: '/products/:slug',
+      getHref: (slug: string) => `/products/${encodeURIComponent(slug)}`,
+    },
+    checkout: {
+      path: '/checkout',
+      getHref: () => '/checkout',
+    },
+    orders: {
+      path: '/orders',
+      getHref: () => '/orders',
+    },
+    order: {
+      path: '/orders/:code',
+      getHref: (code: string) => `/orders/${encodeURIComponent(code)}`,
     },
   },
 } as const

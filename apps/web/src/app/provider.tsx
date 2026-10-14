@@ -1,8 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from 'next-themes'
 import { Toaster } from '@/components/ui/sonner'
-import { AuthSetup } from '@/lib/auth'
-import { SocketProvider } from '@/components/socket-provider'
+import { AuthConfigProvider } from '@/lib/accounts'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -22,11 +21,7 @@ export function AppProvider({ children }: AppProviderProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-        <AuthSetup>
-          <SocketProvider>
-            {children}
-          </SocketProvider>
-        </AuthSetup>
+        <AuthConfigProvider>{children}</AuthConfigProvider>
         <Toaster />
       </ThemeProvider>
     </QueryClientProvider>

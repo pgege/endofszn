@@ -1,0 +1,131 @@
+{
+  "name": "commerce",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/commerce/src",
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "apps/commerce",
+        "commands": [
+          "yarn vendure dev server",
+          "yarn vendure dev worker",
+          "yarn vite build --watch"
+        ],
+        "parallel": true
+      },
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "serve-server": {
+      "command": "yarn vendure dev server",
+      "options": {
+        "cwd": "apps/commerce"
+      },
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "serve-worker": {
+      "command": "yarn vendure dev worker",
+      "options": {
+        "cwd": "apps/commerce"
+      },
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "build": {
+      "command": "yarn build",
+      "options": {
+        "cwd": "apps/commerce"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ],
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "build-dashboard": {
+      "command": "yarn vendure build dashboard",
+      "options": {
+        "cwd": "apps/commerce"
+      },
+      "outputs": [
+        "{projectRoot}/dist/dashboard"
+      ]
+    },
+    "start": {
+      "command": "node dist/index.js",
+      "options": {
+        "cwd": "apps/commerce"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "start-worker": {
+      "command": "node dist/index-worker.js",
+      "options": {
+        "cwd": "apps/commerce"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "migration-generate": {
+      "command": "yarn vendure migrate --generate {args.name} --output-dir ./src/migrations",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
+    "migrate": {
+      "command": "yarn vendure migrate --run",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
+    "seed": {
+      "command": "yarn ts-node ./src/seed/seed.ts",
+      "options": {
+        "cwd": "apps/commerce"
+      },
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "verify-tenancy": {
+      "command": "node ./scripts/verify-tenancy.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
+    "emit-openapi": {
+      "command": "yarn ts-node ./src/emit-openapi.ts",
+      "options": {
+        "cwd": "apps/commerce"
+      },
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "typecheck": {
+      "command": "yarn tsc --noEmit",
+      "options": {
+        "cwd": "apps/commerce"
+      },
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "verify-tools": {
+      "command": "node ./scripts/verify-tools.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    }
+  }
+}

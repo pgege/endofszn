@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+init_env "${1:-dev}"
+[ $# -gt 0 ] && shift
+select_stacks "$@"
+TEMPLATES="$ROOT/infrastructure/cloudformation"
+IMAGE_TAG="$(image_tag)"
+export IMAGE_TAG
+
+deploy() {
+  local stack="$1"
+  shift
+  local args=(
+    --region "$REGION"
+    --stack-name "$(stack_name "$stack")"
+    --template-file "$TEMPLATES/$stack.yaml"
+    --capabilities CAPABILITY_NAMED_IAM
+    --no-fail-on-empty-changeset
+  )
+  if [ "$stack" = bedrock ]; then
+    args+=(--tags Project=endofszn)
+  else
+    args+=(--tags Project=endofszn "Environment=$ENV" --parameter-overrides "Environment=$ENV" "$@")
+  fi
+  echo "==> deploying $(stack_name "$stack")" >&2
+  aws cloudformation deploy "${args[@]}"
+}
+
+ensure_image() {
+  local stack="$1" service="$2" repo="endofszn-$ENV-$2"
+  shift 2
+  if aws ecr describe-images --region "$REGION" --repository-name "$repo" \
+    --image-ids "imageTag=$IMAGE_TAG" >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "==> $repo:$IMAGE_TAG is not in ECR, building it" >&2
+  if ! repo_exists "$repo"; then
+    deploy "$stack" "$@"
+  fi
+  "$INFRA_DIR/build-push-images.sh" "$ENV" "$service"
+}
+
+platform_domain() {
+  local domain="${PLATFORM_DOMAIN:-$(stack_param commerce-service PlatformDomain)}"
+  if [[ -z "$domain" ]]; then
+    echo "set PLATFORM_DOMAIN (such as endofszn.com): stores run on <code>.<domain>, sign-in on accounts.<domain>" >&2
+    exit 1
+  fi
+  echo "PlatformDomain=$domain"
+}
+
+cloudfront_prefix_list() {
+  aws ec2 describe-managed-prefix-lists --region "$REGION" \
+    --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
+    --query 'PrefixLists[0].PrefixListId' --output text
+}
+
+gateway_api_key() {
+  if ! aws secretsmanager get-secret-value --region "$REGION" --secret-id "endofszn-gateway-api-key-$ENV" \
+    --query SecretString --output text; then
+    echo "secret endofszn-gateway-api-key-$ENV not found; deploy commerce-service first" >&2
+    return 1
+  fi
+}
+
+stack_param() {
+  aws cloudformation describe-stacks --region "$REGION" --stack-name "$(stack_name "$1")" \
+    --query "Stacks[0].Parameters[?ParameterKey=='$2'].ParameterValue | [0]" --output text 2>/dev/null || true
+}
+
+identity_params() {
+  local params=() ses_arn ses_from
+  [ -n "${ACCOUNTS_ORIGIN:-}" ] && params+=("AccountsOrigin=$ACCOUNTS_ORIGIN")
+  ses_arn="${SES_SOURCE_ARN:-$(stack_param identity SesSourceArn)}"
+  ses_from="${SES_FROM_ADDRESS:-$(stack_param identity SesFromAddress)}"
+  if [ -n "$ses_arn" ] && [ "$ses_arn" != None ]; then
+    params+=("SesSourceArn=$ses_arn" "SesFromAddress=${ses_from#None}")
+  else
+    echo "    no SES identity (SES_SOURCE_ARN); one-time email codes stay off" >&2
+  fi
+  if aws secretsmanager describe-secret --region "$REGION" --secret-id "${GOOGLE_SECRET_NAME:-endofszn-google-oauth}" >/dev/null 2>&1; then
+    params+=("EnableGoogle=true" "GoogleSecretName=${GOOGLE_SECRET_NAME:-endofszn-google-oauth}")
+  else
+    echo "    no ${GOOGLE_SECRET_NAME:-endofszn-google-oauth} secret yet; deploying without Google sign-in" >&2
+    params+=("EnableGoogle=false")
+  fi
+  printf '%s\n' "${params[@]}"
+}
+
+require_bedrock_export() {
+  local value
+  value="$(aws cloudformation list-exports --region "$REGION" \
+    --query "Exports[?Name=='endofszn-bedrock-invoke-policy-arn'].Value | [0]" --output text)"
+  if [ -z "$value" ] || [ "$value" = None ]; then
+    echo "export endofszn-bedrock-invoke-policy-arn not found; deploy the endofszn-bedrock stack first:" >&2
+    echo "  scripts/infra/deploy.sh $ENV bedrock" >&2
+    exit 1
+  fi
+}
+
+run_stack() {
+  local key prefix
+  case "$1" in
+    bedrock)
+      deploy bedrock
+      ;;
+    identity)
+      local identity=()
+      while IFS= read -r line; do identity+=("$line"); done < <(identity_params)
+      deploy identity "${identity[@]}"
+      ;;
+    network)
+      deploy network "CloudFrontPrefixListId=$(cloudfront_prefix_list)"
+      ;;
+    database)
+      deploy database
+      ;;
+    edge)
+      # TODO: a custom domain is a manual step outside CloudFormation: request a us-east-1 ACM
+      # certificate (aws acm request-certificate), add its DNS validation record, point the domain
+      # at the DistributionDomainName output, then rerun with DOMAIN_NAME and CERTIFICATE_ARN set.
+      deploy edge ${DOMAIN_NAME:+"DomainName=$DOMAIN_NAME"} ${CERTIFICATE_ARN:+"CertificateArn=$CERTIFICATE_ARN"}
+      ;;
+    commerce-service)
+      domain="$(platform_domain)"
+      ensure_image commerce-service commerce "$domain" ServerDesiredCount=0 WorkerDesiredCount=0
+      deploy commerce-service "ImageTag=$IMAGE_TAG" "$domain" \
+        "ServerDesiredCount=${COMMERCE_SERVER_DESIRED_COUNT:-1}" \
+        "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}"
+      ;;
+    agent-gateway)
+      key="$(gateway_api_key)"
+      if ! stack_exists agent-gateway; then
+        deploy agent-gateway "GatewayApiKey=$key"
+      fi
+      prefix="$("$INFRA_DIR/publish-gateway-specs.sh" "$ENV")"
+      deploy agent-gateway "GatewayApiKey=$key" "SpecsPrefix=$prefix"
+      ;;
+    agentcore)
+      require_bedrock_export
+      ensure_image agentcore agent ImageTag=
+      deploy agentcore "ImageTag=$IMAGE_TAG" ${BEDROCK_MODEL_ID:+"BedrockModelId=$BEDROCK_MODEL_ID"}
+      ;;
+    api-service)
+      domain="$(platform_domain)"
+      ensure_image api-service api "$domain" DesiredCount=0
+      deploy api-service "ImageTag=$IMAGE_TAG" "$domain" "DesiredCount=${API_DESIRED_COUNT:-1}"
+      ;;
+  esac
+}
+
+for stack in "${SELECTED[@]}"; do
+  run_stack "$stack"
+done
+
+SITE_URL="$(out edge SiteUrl)"
+echo "done${SITE_URL:+. site: $SITE_URL}"

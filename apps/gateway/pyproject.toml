@@ -1,0 +1,15 @@
+[project]
+name = "endofszn-gateway"
+version = "0.1.0"
+description = "Local MCP gateway: serves each service's /api/agent OpenAPI spec as <target>___<tool> MCP tools, mirroring AgentCore Gateway"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastmcp>=3.2.4",
+    "localcore-gateway",
+]
+
+# Vendored wheel of the localcore-gateway fork that adds inbound-bearer
+# passthrough (copied from kaboo's services/gateway/vendor). Switch to the PyPI
+# release once passthrough is upstreamed.
+[tool.uv.sources]
+localcore-gateway = { path = "vendor/localcore_gateway-0.3.0-py3-none-any.whl" }

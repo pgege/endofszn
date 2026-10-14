@@ -1,5 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: API service infrastructure - ECR, ECS Service (task definition managed by deploy script)
+Description: >-
+  EndofSzn api - the NestJS chat runtime on Fargate behind the ALB (/api/*), with its ECR
+  repository; it invokes the agent on AgentCore Runtime with SigV4
 
 Parameters:
   Environment:
@@ -10,96 +12,136 @@ Parameters:
       - prod
     Default: dev
 
-  ContainerPort:
-    Type: Number
-    Default: 3000
+  PlatformDomain:
+    Type: String
+    AllowedPattern: '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
+    Description: >-
+      Platform domain, such as endofszn.com. Sign-in runs on accounts.<domain>, the dashboard on
+      admin.<domain> and each store on <code>.<domain>
+
+  ImageTag:
+    Type: String
+    Default: latest
+    Description: Tag in the endofszn-<env>-api repository
+
+  Cpu:
+    Type: String
+    Default: '512'
+    AllowedValues: ['256', '512', '1024', '2048', '4096']
+
+  Memory:
+    Type: String
+    Default: '1024'
+    Description: MiB, valid for Cpu on Fargate
 
   DesiredCount:
     Type: Number
-    Default: 0
+    Default: 1
+    MinValue: 0
 
 Resources:
-  # ECR Repository
-  APIRepository:
+  Repository:
     Type: AWS::ECR::Repository
     Properties:
       RepositoryName: !Sub endofszn-${Environment}-api
       ImageScanningConfiguration:
         ScanOnPush: true
+      EmptyOnDelete: true
       LifecyclePolicy:
-        LifecyclePolicyText: |
-          {
-            "rules": [
-              {
-                "rulePriority": 1,
-                "description": "Keep last 10 images",
-                "selection": {
-                  "tagStatus": "any",
-                  "countType": "imageCountMoreThan",
-                  "countNumber": 10
-                },
-                "action": {
-                  "type": "expire"
-                }
-              }
-            ]
-          }
-      Tags:
-        - Key: Environment
-          Value: !Ref Environment
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep last 30","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
 
-  # CloudWatch Log Group
-  APILogGroup:
+  LogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub /ecs/endofszn-${Environment}-api
+      LogGroupName: !Sub /ecs/endofszn-api-${Environment}
       RetentionInDays: 30
 
-  # Service Discovery
-  APIDiscoveryService:
-    Type: AWS::ServiceDiscovery::Service
+  ExecutionRole:
+    Type: AWS::IAM::Role
     Properties:
-      Name: api
-      NamespaceId:
-        Fn::ImportValue: !Sub endofszn-${Environment}-sd-namespace-id
-      DnsConfig:
-        DnsRecords:
-          - Type: A
-            TTL: 10
-        RoutingPolicy: MULTIVALUE
-      HealthCheckCustomConfig:
-        FailureThreshold: 1
+      RoleName: !Sub endofszn-api-execution-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: pull-log-secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !GetAtt Repository.Arn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt LogGroup.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-gateway-m2m-client-secret-arn
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
 
-  # Target Group
-  APITargetGroup:
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-api-task-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:*
+      Policies:
+        - PolicyName: invoke-agent-runtime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: bedrock-agentcore:InvokeAgentRuntime
+                Resource:
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-agent-runtime-arn
+                  - !Sub
+                    - ${RuntimeArn}/runtime-endpoint/*
+                    - RuntimeArn:
+                        Fn::ImportValue: !Sub endofszn-${Environment}-agent-runtime-arn
+
+  TargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
-      Name: !Sub endofszn-${Environment}-api-tg
-      Port: !Ref ContainerPort
-      Protocol: HTTP
+      Name: !Sub endofszn-api-${Environment}
       VpcId:
         Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
+      Port: 3100
+      Protocol: HTTP
       TargetType: ip
-      HealthCheckEnabled: true
-      HealthCheckPath: /
-      HealthCheckProtocol: HTTP
-      HealthCheckIntervalSeconds: 30
-      HealthCheckTimeoutSeconds: 5
+      HealthCheckPath: /api/health
+      HealthCheckIntervalSeconds: 15
       HealthyThresholdCount: 2
       UnhealthyThresholdCount: 3
       TargetGroupAttributes:
-        - Key: stickiness.enabled
-          Value: 'true'
-        - Key: stickiness.type
-          Value: lb_cookie
-        - Key: stickiness.lb_cookie.duration_seconds
-          Value: '86400'
-      Tags:
-        - Key: Environment
-          Value: !Ref Environment
+        - Key: deregistration_delay.timeout_seconds
+          Value: '30'
 
-  # Listener Rule
-  APIListenerRule:
+  ListenerRule:
     Type: AWS::ElasticLoadBalancingV2::ListenerRule
     Properties:
       ListenerArn:
@@ -107,77 +149,156 @@ Resources:
       Priority: 100
       Conditions:
         - Field: path-pattern
-          Values:
-            - '/api/*'
+          PathPatternConfig:
+            Values:
+              - /api/*
       Actions:
         - Type: forward
-          TargetGroupArn: !Ref APITargetGroup
+          TargetGroupArn: !Ref TargetGroup
 
-  # WebSocket listener rule
-  WebSocketListenerRule:
-    Type: AWS::ElasticLoadBalancingV2::ListenerRule
-    Properties:
-      ListenerArn:
-        Fn::ImportValue: !Sub endofszn-${Environment}-alb-listener-arn
-      Priority: 50
-      Conditions:
-        - Field: path-pattern
-          Values:
-            - '/ws'
-            - '/ws/*'
-      Actions:
-        - Type: forward
-          TargetGroupArn: !Ref APITargetGroup
-
-  # Health check rule at root for ALB
-  HealthListenerRule:
-    Type: AWS::ElasticLoadBalancingV2::ListenerRule
-    Properties:
-      ListenerArn:
-        Fn::ImportValue: !Sub endofszn-${Environment}-alb-listener-arn
-      Priority: 200
-      Conditions:
-        - Field: path-pattern
-          Values:
-            - '/health'
-      Actions:
-        - Type: forward
-          TargetGroupArn: !Ref APITargetGroup
-
-  # Bootstrap Task Definition (replaced by deploy script)
-  APITaskDefinition:
+  TaskDefinition:
     Type: AWS::ECS::TaskDefinition
     Properties:
-      Family: !Sub endofszn-${Environment}-api
-      NetworkMode: awsvpc
+      Family: !Sub endofszn-api-${Environment}
       RequiresCompatibilities:
         - FARGATE
-      Cpu: '256'
-      Memory: '512'
-      ExecutionRoleArn:
-        Fn::ImportValue: !Sub endofszn-${Environment}-ecs-execution-role-arn
-      TaskRoleArn:
-        Fn::ImportValue: !Sub endofszn-${Environment}-ecs-task-role-arn
+      NetworkMode: awsvpc
+      Cpu: !Ref Cpu
+      Memory: !Ref Memory
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
       ContainerDefinitions:
         - Name: api
-          Image: public.ecr.aws/nginx/nginx:alpine
+          Image: !Sub ${Repository.RepositoryUri}:${ImageTag}
           Essential: true
+          Command:
+            - node
+            - dist/main.js
           PortMappings:
-            - ContainerPort: !Ref ContainerPort
+            - ContainerPort: 3100
               Protocol: tcp
+          Environment:
+            - Name: NODE_ENV
+              Value: production
+            - Name: API_PORT
+              Value: '3100'
+            - Name: APP_ENV
+              Value: !Ref Environment
+            - Name: API_TRUST_PROXY_HOPS
+              Value: '2'
+            - Name: ACCOUNTS_ORIGIN
+              Value: !Sub https://accounts.${PlatformDomain}
+            - Name: ADMIN_ORIGIN
+              Value: !Sub https://admin.${PlatformDomain}
+            - Name: COPILOTKIT_TELEMETRY_DISABLED
+              Value: 'true'
+            - Name: API_CORS_ORIGINS
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+            - Name: COMMERCE_URL
+              Value: !Sub http://commerce.endofszn-${Environment}.local:3101
+            - Name: AGENT_RUNTIME_ARN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-agent-runtime-arn
+            - Name: AWS_REGION
+              Value: !Ref AWS::Region
+            - Name: GATEWAY_M2M_TOKEN_URL
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-gateway-m2m-token-url
+            - Name: GATEWAY_M2M_CLIENT_ID
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-gateway-m2m-client-id
+            - Name: GATEWAY_M2M_SCOPE
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-gateway-m2m-scope
+          Secrets:
+            - Name: DATABASE_URL
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
+            - Name: GATEWAY_M2M_CLIENT_SECRET
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-gateway-m2m-client-secret-arn
+            - Name: COMMERCE_INTERNAL_KEY
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+            - Name: OIDC_MERCHANT_ISSUER
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_ISSUER::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_CLIENT_ID
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_CLIENT_ID::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_SCOPES
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_SCOPES::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_LOGOUT_URL
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_LOGOUT_URL::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_GROUPS_CLAIM
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_GROUPS_CLAIM::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_PLATFORM_ADMIN_GROUP
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_PLATFORM_ADMIN_GROUP::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_ISSUER
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_ISSUER::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_CLIENT_ID
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_CLIENT_ID::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_SCOPES
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_SCOPES::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_LOGOUT_URL
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_LOGOUT_URL::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: api
 
-  # ECS Service
-  APIService:
+  Service:
     Type: AWS::ECS::Service
-    DependsOn:
-      - APIListenerRule
+    DependsOn: ListenerRule
     Properties:
-      ServiceName: !Sub endofszn-${Environment}-api
+      ServiceName: !Sub endofszn-api-${Environment}
       Cluster:
         Fn::ImportValue: !Sub endofszn-${Environment}-cluster-name
-      TaskDefinition: !Ref APITaskDefinition
+      TaskDefinition: !Ref TaskDefinition
       DesiredCount: !Ref DesiredCount
       LaunchType: FARGATE
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
       NetworkConfiguration:
         AwsvpcConfiguration:
           AssignPublicIp: DISABLED
@@ -188,26 +309,16 @@ Resources:
             - Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
       LoadBalancers:
         - ContainerName: api
-          ContainerPort: !Ref ContainerPort
-          TargetGroupArn: !Ref APITargetGroup
-      ServiceRegistries:
-        - RegistryArn: !GetAtt APIDiscoveryService.Arn
-      DeploymentConfiguration:
-        MinimumHealthyPercent: 100
-        MaximumPercent: 200
+          ContainerPort: 3100
+          TargetGroupArn: !Ref TargetGroup
 
 Outputs:
-  APIRepositoryUri:
-    Value: !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${APIRepository}
+  RepositoryUri:
+    Value: !GetAtt Repository.RepositoryUri
     Export:
       Name: !Sub endofszn-${Environment}-api-repo-uri
 
-  APIServiceName:
-    Value: !Sub endofszn-${Environment}-api
+  ServiceName:
+    Value: !GetAtt Service.Name
     Export:
       Name: !Sub endofszn-${Environment}-api-service-name
-
-  APIDiscoveryEndpoint:
-    Value: !Sub api.endofszn-${Environment}.local
-    Export:
-      Name: !Sub endofszn-${Environment}-api-sd-endpoint

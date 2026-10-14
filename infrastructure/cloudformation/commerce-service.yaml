@@ -1,0 +1,649 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn commerce - the Vendure 3.8 server (behind the ALB, Cloud Map name commerce) and BullMQ
+  worker on Fargate from one image, with its ECR repository, asset bucket and generated secrets
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Default: dev
+
+  PlatformDomain:
+    Type: String
+    AllowedPattern: '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
+    Description: >-
+      Platform domain, such as endofszn.com. Sign-in runs on accounts.<domain>, the dashboard on
+      admin.<domain> and each store on <code>.<domain>
+
+  ImageTag:
+    Type: String
+    Default: latest
+    Description: Tag in the endofszn-<env>-commerce repository
+
+  ServerCpu:
+    Type: String
+    Default: '1024'
+    AllowedValues: ['256', '512', '1024', '2048', '4096']
+
+  ServerMemory:
+    Type: String
+    Default: '2048'
+    Description: MiB, valid for ServerCpu on Fargate
+
+  ServerDesiredCount:
+    Type: Number
+    Default: 1
+    MinValue: 0
+
+  WorkerCpu:
+    Type: String
+    Default: '512'
+    AllowedValues: ['256', '512', '1024', '2048', '4096']
+
+  WorkerMemory:
+    Type: String
+    Default: '1024'
+    Description: MiB, valid for WorkerCpu on Fargate
+
+  WorkerDesiredCount:
+    Type: Number
+    Default: 1
+    MinValue: 0
+
+Resources:
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub endofszn-${Environment}-commerce
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EmptyOnDelete: true
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep last 30","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/endofszn-commerce-${Environment}
+      RetentionInDays: 30
+
+  AssetBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub endofszn-commerce-assets-${Environment}-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteOldVersions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+
+  SuperadminPasswordSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub endofszn-vendure-superadmin-password-${Environment}
+      Description: VENDURE_SUPERADMIN_PASSWORD
+      GenerateSecretString:
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  CookieSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub endofszn-vendure-cookie-secret-${Environment}
+      Description: VENDURE_COOKIE_SECRET
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  GatewayApiKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub endofszn-gateway-api-key-${Environment}
+      Description: GATEWAY_API_KEY, the x-gateway-key value AgentCore Gateway presents to the commerce agent routes
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  InternalKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub endofszn-commerce-internal-key-${Environment}
+      Description: COMMERCE_INTERNAL_KEY, the x-internal-key the api presents to commerce's internal routes
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-commerce-execution-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: pull-log-secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !GetAtt Repository.Arn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt LogGroup.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-commerce-database-url-secret-arn
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-db-master-secret-arn
+                  - !Ref SuperadminPasswordSecret
+                  - !Ref CookieSecret
+                  - !Ref GatewayApiKeySecret
+                  - !Ref InternalKeySecret
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-commerce-task-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:*
+      Policies:
+        - PolicyName: asset-bucket
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt AssetBucket.Arn
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: !Sub ${AssetBucket.Arn}/*
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub endofszn-commerce-${Environment}
+      VpcId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
+      Port: 3101
+      Protocol: HTTP
+      TargetType: ip
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: '30'
+
+  ShopListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn:
+        Fn::ImportValue: !Sub endofszn-${Environment}-alb-listener-arn
+      Priority: 10
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values:
+              - /shop-api*
+              - /admin-api*
+              - /dashboard*
+              - /media/*
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  ApiListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn:
+        Fn::ImportValue: !Sub endofszn-${Environment}-alb-listener-arn
+      Priority: 11
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values:
+              - /api/commerce/*
+              - /api/agent/*
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  DiscoveryService:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: commerce
+      NamespaceId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-sd-namespace-id
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 10
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+
+  ServerTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub endofszn-commerce-server-${Environment}
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      Cpu: !Ref ServerCpu
+      Memory: !Ref ServerMemory
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: create-database
+          Image: public.ecr.aws/docker/library/postgres:16-alpine
+          Essential: false
+          Command:
+            - sh
+            - -c
+            - >-
+              psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'vendure'" | grep -q 1
+              || psql -c 'CREATE DATABASE vendure'
+          Environment:
+            - Name: PGHOST
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-db-endpoint
+            - Name: PGPORT
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-db-port
+            - Name: PGDATABASE
+              Value: postgres
+            - Name: PGSSLMODE
+              Value: require
+            - Name: PGCONNECT_TIMEOUT
+              Value: '10'
+          Secrets:
+            - Name: PGUSER
+              ValueFrom: !Sub
+                - '${Arn}:username::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-db-master-secret-arn
+            - Name: PGPASSWORD
+              ValueFrom: !Sub
+                - '${Arn}:password::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-db-master-secret-arn
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: create-database
+        - Name: commerce
+          Image: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          Essential: true
+          Command:
+            - node
+            - dist/index.js
+          DependsOn:
+            - ContainerName: create-database
+              Condition: SUCCESS
+          PortMappings:
+            - ContainerPort: 3101
+              Protocol: tcp
+          Environment:
+            - Name: NODE_ENV
+              Value: production
+            - Name: APP_ENV
+              Value: prod
+            - Name: COMMERCE_PORT
+              Value: '3101'
+            - Name: REDIS_HOST
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-cache-endpoint
+            - Name: REDIS_PORT
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-cache-port
+            - Name: REDIS_TLS
+              Value: 'true'
+            - Name: VENDURE_SUPERADMIN_USERNAME
+              Value: superadmin
+            - Name: COMMERCE_PUBLIC_URL
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+            - Name: COMMERCE_ASSET_BUCKET
+              Value: !Ref AssetBucket
+            - Name: CORS_ORIGINS
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+            - Name: STOREFRONT_URL_TEMPLATE
+              Value: !Sub https://{code}.${PlatformDomain}
+          Secrets:
+            - Name: COMMERCE_DATABASE_URL
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-commerce-database-url-secret-arn
+            - Name: VENDURE_SUPERADMIN_PASSWORD
+              ValueFrom: !Ref SuperadminPasswordSecret
+            - Name: VENDURE_COOKIE_SECRET
+              ValueFrom: !Ref CookieSecret
+            - Name: GATEWAY_API_KEY
+              ValueFrom: !Ref GatewayApiKeySecret
+            - Name: COMMERCE_INTERNAL_KEY
+              ValueFrom: !Ref InternalKeySecret
+            - Name: OIDC_MERCHANT_ISSUER
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_ISSUER::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_CLIENT_ID
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_CLIENT_ID::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_SCOPES
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_SCOPES::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_LOGOUT_URL
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_LOGOUT_URL::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_GROUPS_CLAIM
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_GROUPS_CLAIM::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_PLATFORM_ADMIN_GROUP
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_PLATFORM_ADMIN_GROUP::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_ISSUER
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_ISSUER::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_CLIENT_ID
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_CLIENT_ID::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_SCOPES
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_SCOPES::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_LOGOUT_URL
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_LOGOUT_URL::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: server
+
+  WorkerTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub endofszn-commerce-worker-${Environment}
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      Cpu: !Ref WorkerCpu
+      Memory: !Ref WorkerMemory
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: commerce-worker
+          Image: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          Essential: true
+          Command:
+            - node
+            - dist/index-worker.js
+          Environment:
+            - Name: NODE_ENV
+              Value: production
+            - Name: APP_ENV
+              Value: prod
+            - Name: COMMERCE_PORT
+              Value: '3101'
+            - Name: REDIS_HOST
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-cache-endpoint
+            - Name: REDIS_PORT
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-cache-port
+            - Name: REDIS_TLS
+              Value: 'true'
+            - Name: VENDURE_SUPERADMIN_USERNAME
+              Value: superadmin
+            - Name: COMMERCE_PUBLIC_URL
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+            - Name: COMMERCE_ASSET_BUCKET
+              Value: !Ref AssetBucket
+            - Name: CORS_ORIGINS
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+            - Name: STOREFRONT_URL_TEMPLATE
+              Value: !Sub https://{code}.${PlatformDomain}
+          Secrets:
+            - Name: COMMERCE_DATABASE_URL
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-commerce-database-url-secret-arn
+            - Name: VENDURE_SUPERADMIN_PASSWORD
+              ValueFrom: !Ref SuperadminPasswordSecret
+            - Name: VENDURE_COOKIE_SECRET
+              ValueFrom: !Ref CookieSecret
+            - Name: GATEWAY_API_KEY
+              ValueFrom: !Ref GatewayApiKeySecret
+            - Name: COMMERCE_INTERNAL_KEY
+              ValueFrom: !Ref InternalKeySecret
+            - Name: OIDC_MERCHANT_ISSUER
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_ISSUER::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_CLIENT_ID
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_CLIENT_ID::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_SCOPES
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_SCOPES::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_LOGOUT_URL
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_LOGOUT_URL::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_MERCHANT_GROUPS_CLAIM
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_MERCHANT_GROUPS_CLAIM::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_PLATFORM_ADMIN_GROUP
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_PLATFORM_ADMIN_GROUP::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_ISSUER
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_ISSUER::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_CLIENT_ID
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_CLIENT_ID::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_SCOPES
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_SCOPES::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - Name: OIDC_SHOPPER_LOGOUT_URL
+              ValueFrom: !Sub
+                - '${Arn}:OIDC_SHOPPER_LOGOUT_URL::'
+                - Arn:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: worker
+
+  ServerService:
+    Type: AWS::ECS::Service
+    DependsOn:
+      - ShopListenerRule
+      - ApiListenerRule
+    Properties:
+      ServiceName: !Sub endofszn-commerce-server-${Environment}
+      Cluster:
+        Fn::ImportValue: !Sub endofszn-${Environment}-cluster-name
+      TaskDefinition: !Ref ServerTaskDefinition
+      DesiredCount: !Ref ServerDesiredCount
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 300
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
+          SecurityGroups:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
+      LoadBalancers:
+        - ContainerName: commerce
+          ContainerPort: 3101
+          TargetGroupArn: !Ref TargetGroup
+      ServiceRegistries:
+        - RegistryArn: !GetAtt DiscoveryService.Arn
+
+  WorkerService:
+    Type: AWS::ECS::Service
+    DependsOn: ServerService
+    Properties:
+      ServiceName: !Sub endofszn-commerce-worker-${Environment}
+      Cluster:
+        Fn::ImportValue: !Sub endofszn-${Environment}-cluster-name
+      TaskDefinition: !Ref WorkerTaskDefinition
+      DesiredCount: !Ref WorkerDesiredCount
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
+          SecurityGroups:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
+
+Outputs:
+  RepositoryUri:
+    Value: !GetAtt Repository.RepositoryUri
+    Export:
+      Name: !Sub endofszn-${Environment}-commerce-repo-uri
+
+  AssetBucketName:
+    Value: !Ref AssetBucket
+    Export:
+      Name: !Sub endofszn-${Environment}-commerce-asset-bucket
+
+  ServerServiceName:
+    Value: !GetAtt ServerService.Name
+    Export:
+      Name: !Sub endofszn-${Environment}-commerce-server-service-name
+
+  WorkerServiceName:
+    Value: !GetAtt WorkerService.Name
+    Export:
+      Name: !Sub endofszn-${Environment}-commerce-worker-service-name
+
+  InternalUrl:
+    Value: !Sub http://commerce.endofszn-${Environment}.local:3101
+    Export:
+      Name: !Sub endofszn-${Environment}-commerce-url
+
+  GatewayApiKeySecretArn:
+    Description: deploy.sh reads this value into the agent-gateway API key credential provider
+    Value: !Ref GatewayApiKeySecret
+    Export:
+      Name: !Sub endofszn-${Environment}-gateway-api-key-secret-arn
+
+  InternalKeySecretArn:
+    Value: !Ref InternalKeySecret
+    Export:
+      Name: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+
+  SuperadminPasswordSecretArn:
+    Value: !Ref SuperadminPasswordSecret
+    Export:
+      Name: !Sub endofszn-${Environment}-vendure-superadmin-password-secret-arn

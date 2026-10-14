@@ -1,7 +1,7 @@
-import { ReactNode, useEffect } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { ReactNode, useCallback, useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { paths } from '@/config/paths'
+import { PageSpinner } from '@/components/page-status'
+import { accountsUrl, useAuthConfig } from '@/lib/accounts'
 import { setOnUnauthorized } from '@/lib/api-client'
 import { useUser, authKeys, User } from '@/lib/api/auth'
 
@@ -17,6 +17,15 @@ export function useAuth() {
   }
 }
 
+export function useSignIn() {
+  const config = useAuthConfig()
+  return useCallback(
+    (returnUrl: string = window.location.href) =>
+      window.location.assign(accountsUrl(config, 'signin', 'shopper', returnUrl)),
+    [config],
+  )
+}
+
 export function AuthSetup({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
 
@@ -29,38 +38,16 @@ export function AuthSetup({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-function LoadingScreen() {
-  return (
-    <div className="min-h-screen flex items-center justify-center">
-      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-    </div>
-  )
-}
-
 export function AuthGuard({ children }: { children: ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth()
-  const location = useLocation()
+  const signIn = useSignIn()
 
-  if (isLoading) {
-    return <LoadingScreen />
-  }
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) signIn()
+  }, [isAuthenticated, isLoading, signIn])
 
   if (!isAuthenticated) {
-    return <Navigate to={paths.auth.login.getHref(location.pathname)} replace />
-  }
-
-  return <>{children}</>
-}
-
-export function GuestGuard({ children }: { children: ReactNode }) {
-  const { isAuthenticated, isLoading } = useAuth()
-
-  if (isLoading) {
-    return <LoadingScreen />
-  }
-
-  if (isAuthenticated) {
-    return <Navigate to={paths.app.root.getHref()} replace />
+    return <PageSpinner />
   }
 
   return <>{children}</>

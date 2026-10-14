@@ -1,5 +1,9 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Database infrastructure - RDS PostgreSQL and ElastiCache Valkey
+Description: >-
+  EndofSzn data - one private RDS PostgreSQL 16 instance holding the endofszn (api chat threads)
+  and vendure (commerce) databases, and a TLS-only ElastiCache Valkey replication group.
+  RDS creates endofszn; vendure is created by the create-database init container of the
+  commerce server task (commerce-service.yaml) on its first start.
 
 Parameters:
   Environment:
@@ -13,47 +17,55 @@ Parameters:
   DBInstanceClass:
     Type: String
     Default: db.t4g.micro
-    Description: RDS instance class
 
   DBAllocatedStorage:
     Type: Number
     Default: 20
-    Description: Storage in GB
+    MinValue: 20
+    Description: Storage in GiB
 
-  DBName:
+  DBMasterUsername:
     Type: String
-    Default: endofszn
-    Description: Database name
+    Default: postgres
+    AllowedPattern: '^[a-zA-Z][a-zA-Z0-9_]{0,15}$'
+
+  DatabaseUrlOptions:
+    Type: String
+    Default: sslmode=no-verify
+    Description: >-
+      Query string of DATABASE_URL and COMMERCE_DATABASE_URL. RDS PostgreSQL 16 requires TLS, and
+      node-postgres reads sslmode=require as verify-full, which fails unless the image trusts the
+      RDS CA bundle.
 
   CacheNodeType:
     Type: String
     Default: cache.t4g.micro
-    Description: ElastiCache node type
 
   CacheNumNodes:
     Type: Number
     Default: 1
-    Description: Number of cache nodes
+    MinValue: 1
+    MaxValue: 6
+    Description: Primary plus replicas; more than one enables Multi-AZ failover
+
+Conditions:
+  IsProd: !Equals [!Ref Environment, prod]
+  CacheHasReplicas: !Not [!Equals [!Ref CacheNumNodes, 1]]
 
 Resources:
-  # DB Subnet Group (public subnets for public access)
   DBSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
     Properties:
-      DBSubnetGroupDescription: Subnets for RDS
+      DBSubnetGroupDescription: !Sub endofszn-${Environment} private subnets
       SubnetIds:
-        - Fn::ImportValue: !Sub endofszn-${Environment}-public-subnet-1
-        - Fn::ImportValue: !Sub endofszn-${Environment}-public-subnet-2
-      Tags:
-        - Key: Environment
-          Value: !Ref Environment
+        - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+        - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
 
-  # DB Security Group
   DBSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: !Sub endofszn-${Environment}-db-sg
-      GroupDescription: Security group for RDS
+      GroupName: !Sub endofszn-db-${Environment}
+      GroupDescription: PostgreSQL from ECS tasks only
       VpcId:
         Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
       SecurityGroupIngress:
@@ -63,134 +75,83 @@ Resources:
           SourceSecurityGroupId:
             Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
           Description: PostgreSQL from ECS
-        - IpProtocol: tcp
-          FromPort: 5432
-          ToPort: 5432
-          CidrIp: 0.0.0.0/0
-          Description: PostgreSQL public access
       Tags:
-        - Key: Environment
-          Value: !Ref Environment
+        - Key: Name
+          Value: !Sub endofszn-db-${Environment}
 
-  # RDS Secret (auto-generated credentials)
-  DBSecret:
+  DBMasterSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
-      Name: !Sub endofszn-${Environment}-db-credentials
-      Description: RDS database credentials
+      Name: !Sub endofszn-db-master-${Environment}
+      Description: RDS master credentials
       GenerateSecretString:
-        SecretStringTemplate: '{"username": "postgres"}'
+        SecretStringTemplate: !Sub '{"username": "${DBMasterUsername}"}'
         GenerateStringKey: password
         PasswordLength: 32
-        ExcludeCharacters: '"@/\'
-      Tags:
-        - Key: Environment
-          Value: !Ref Environment
+        ExcludePunctuation: true
 
-  # RDS PostgreSQL Instance
   DBInstance:
     Type: AWS::RDS::DBInstance
     DeletionPolicy: Snapshot
     UpdateReplacePolicy: Snapshot
     Properties:
-      DBInstanceIdentifier: !Sub endofszn-${Environment}-db
-      DBInstanceClass: !Ref DBInstanceClass
+      DBInstanceIdentifier: !Sub endofszn-db-${Environment}
       Engine: postgres
-      EngineVersion: '16.4'
+      EngineVersion: '16.15'
+      DBInstanceClass: !Ref DBInstanceClass
       AllocatedStorage: !Ref DBAllocatedStorage
       StorageType: gp3
       StorageEncrypted: true
-      DBName: !Ref DBName
-      MasterUsername: !Sub '{{resolve:secretsmanager:${DBSecret}:SecretString:username}}'
-      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DBSecret}:SecretString:password}}'
+      DBName: endofszn
+      MasterUsername: !Ref DBMasterUsername
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DBMasterSecret}:SecretString:password}}'
       DBSubnetGroupName: !Ref DBSubnetGroup
       VPCSecurityGroups:
         - !Ref DBSecurityGroup
-      PubliclyAccessible: true
+      PubliclyAccessible: false
+      MultiAZ: !If [IsProd, true, false]
       BackupRetentionPeriod: 7
       PreferredBackupWindow: 03:00-04:00
-      PreferredMaintenanceWindow: Mon:04:00-Mon:05:00
+      PreferredMaintenanceWindow: mon:04:30-mon:05:30
       AutoMinorVersionUpgrade: true
-      DeletionProtection: false
-      Tags:
-        - Key: Environment
-          Value: !Ref Environment
+      CopyTagsToSnapshot: true
+      DeletionProtection: !If [IsProd, true, false]
 
-  # Attach secret to RDS instance
   DBSecretAttachment:
     Type: AWS::SecretsManager::SecretTargetAttachment
     Properties:
-      SecretId: !Ref DBSecret
+      SecretId: !Ref DBMasterSecret
       TargetId: !Ref DBInstance
       TargetType: AWS::RDS::DBInstance
 
-  # Medusa RDS Secret (auto-generated credentials)
-  MedusaDBSecret:
+  ApiDatabaseUrlSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
-      Name: !Sub endofszn-${Environment}-medusa-db-credentials
-      Description: Medusa RDS database credentials
-      GenerateSecretString:
-        SecretStringTemplate: '{"username": "postgres"}'
-        GenerateStringKey: password
-        PasswordLength: 32
-        ExcludeCharacters: '"@/\'
-      Tags:
-        - Key: Environment
-          Value: !Ref Environment
+      Name: !Sub endofszn-api-database-url-${Environment}
+      Description: DATABASE_URL for the api (database endofszn)
+      SecretString: !Sub 'postgresql://${DBMasterUsername}:{{resolve:secretsmanager:${DBMasterSecret}:SecretString:password}}@${DBInstance.Endpoint.Address}:${DBInstance.Endpoint.Port}/endofszn?${DatabaseUrlOptions}'
 
-  # Medusa RDS PostgreSQL Instance
-  MedusaDBInstance:
-    Type: AWS::RDS::DBInstance
-    DeletionPolicy: Snapshot
-    UpdateReplacePolicy: Snapshot
+  CommerceDatabaseUrlSecret:
+    Type: AWS::SecretsManager::Secret
     Properties:
-      DBInstanceIdentifier: !Sub endofszn-${Environment}-medusa-db
-      DBInstanceClass: !Ref DBInstanceClass
-      Engine: postgres
-      EngineVersion: '16.4'
-      AllocatedStorage: !Ref DBAllocatedStorage
-      StorageType: gp3
-      StorageEncrypted: true
-      DBName: medusa
-      MasterUsername: !Sub '{{resolve:secretsmanager:${MedusaDBSecret}:SecretString:username}}'
-      MasterUserPassword: !Sub '{{resolve:secretsmanager:${MedusaDBSecret}:SecretString:password}}'
-      DBSubnetGroupName: !Ref DBSubnetGroup
-      VPCSecurityGroups:
-        - !Ref DBSecurityGroup
-      PubliclyAccessible: true
-      BackupRetentionPeriod: 7
-      PreferredBackupWindow: 03:00-04:00
-      PreferredMaintenanceWindow: Mon:04:00-Mon:05:00
-      AutoMinorVersionUpgrade: true
-      DeletionProtection: false
-      Tags:
-        - Key: Environment
-          Value: !Ref Environment
+      Name: !Sub endofszn-commerce-database-url-${Environment}
+      Description: COMMERCE_DATABASE_URL for the Vendure server and worker (database vendure)
+      SecretString: !Sub 'postgresql://${DBMasterUsername}:{{resolve:secretsmanager:${DBMasterSecret}:SecretString:password}}@${DBInstance.Endpoint.Address}:${DBInstance.Endpoint.Port}/vendure?${DatabaseUrlOptions}'
 
-  # Attach secret to Medusa RDS instance
-  MedusaDBSecretAttachment:
-    Type: AWS::SecretsManager::SecretTargetAttachment
-    Properties:
-      SecretId: !Ref MedusaDBSecret
-      TargetId: !Ref MedusaDBInstance
-      TargetType: AWS::RDS::DBInstance
-
-  # Cache Subnet Group
   CacheSubnetGroup:
     Type: AWS::ElastiCache::SubnetGroup
     Properties:
-      Description: Subnets for ElastiCache
+      CacheSubnetGroupName: !Sub endofszn-cache-${Environment}
+      Description: !Sub endofszn-${Environment} private subnets
       SubnetIds:
         - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
         - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
 
-  # Cache Security Group
   CacheSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: !Sub endofszn-${Environment}-cache-sg
-      GroupDescription: Security group for ElastiCache
+      GroupName: !Sub endofszn-cache-${Environment}
+      GroupDescription: Valkey from ECS tasks only
       VpcId:
         Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
       SecurityGroupIngress:
@@ -199,34 +160,40 @@ Resources:
           ToPort: 6379
           SourceSecurityGroupId:
             Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
-          Description: Redis from ECS
+          Description: Valkey from ECS
       Tags:
-        - Key: Environment
-          Value: !Ref Environment
+        - Key: Name
+          Value: !Sub endofszn-cache-${Environment}
 
-  # ElastiCache Valkey Replication Group
+  CacheParameterGroup:
+    Type: AWS::ElastiCache::ParameterGroup
+    Properties:
+      CacheParameterGroupFamily: valkey8
+      Description: maxmemory-policy noeviction, which BullMQ requires so queued jobs are never evicted
+      Properties:
+        maxmemory-policy: noeviction
+
   CacheReplicationGroup:
     Type: AWS::ElastiCache::ReplicationGroup
     Properties:
-      ReplicationGroupId: !Sub endofszn-${Environment}-cache
-      ReplicationGroupDescription: !Sub Valkey cache for ${Environment}
+      ReplicationGroupId: !Sub endofszn-cache-${Environment}
+      ReplicationGroupDescription: !Sub EndofSzn ${Environment} cache, job queue and live-event fan-out
       Engine: valkey
-      EngineVersion: '7.2'
+      EngineVersion: '8.2'
       CacheNodeType: !Ref CacheNodeType
       NumCacheClusters: !Ref CacheNumNodes
+      AutomaticFailoverEnabled: !If [CacheHasReplicas, true, false]
+      MultiAZEnabled: !If [CacheHasReplicas, true, false]
+      CacheParameterGroupName: !Ref CacheParameterGroup
       CacheSubnetGroupName: !Ref CacheSubnetGroup
       SecurityGroupIds:
         - !Ref CacheSecurityGroup
-      AutomaticFailoverEnabled: false
-      TransitEncryptionEnabled: false
-      AtRestEncryptionEnabled: false
-      PreferredMaintenanceWindow: Mon:05:00-Mon:06:00
-      Tags:
-        - Key: Environment
-          Value: !Ref Environment
+      Port: 6379
+      TransitEncryptionEnabled: true
+      AtRestEncryptionEnabled: true
+      PreferredMaintenanceWindow: mon:05:30-mon:06:30
 
 Outputs:
-  # API Database
   DBEndpoint:
     Value: !GetAtt DBInstance.Endpoint.Address
     Export:
@@ -237,38 +204,21 @@ Outputs:
     Export:
       Name: !Sub endofszn-${Environment}-db-port
 
-  DBSecretArn:
-    Value: !Ref DBSecret
+  DBMasterSecretArn:
+    Value: !Ref DBMasterSecret
     Export:
-      Name: !Sub endofszn-${Environment}-db-secret-arn
+      Name: !Sub endofszn-${Environment}-db-master-secret-arn
 
-  DBName:
-    Value: !Ref DBName
+  ApiDatabaseUrlSecretArn:
+    Value: !Ref ApiDatabaseUrlSecret
     Export:
-      Name: !Sub endofszn-${Environment}-db-name
+      Name: !Sub endofszn-${Environment}-api-database-url-secret-arn
 
-  # Medusa Database
-  MedusaDBEndpoint:
-    Value: !GetAtt MedusaDBInstance.Endpoint.Address
+  CommerceDatabaseUrlSecretArn:
+    Value: !Ref CommerceDatabaseUrlSecret
     Export:
-      Name: !Sub endofszn-${Environment}-medusa-db-endpoint
+      Name: !Sub endofszn-${Environment}-commerce-database-url-secret-arn
 
-  MedusaDBPort:
-    Value: !GetAtt MedusaDBInstance.Endpoint.Port
-    Export:
-      Name: !Sub endofszn-${Environment}-medusa-db-port
-
-  MedusaDBSecretArn:
-    Value: !Ref MedusaDBSecret
-    Export:
-      Name: !Sub endofszn-${Environment}-medusa-db-secret-arn
-
-  MedusaDBName:
-    Value: medusa
-    Export:
-      Name: !Sub endofszn-${Environment}-medusa-db-name
-
-  # Cache
   CacheEndpoint:
     Value: !GetAtt CacheReplicationGroup.PrimaryEndPoint.Address
     Export:

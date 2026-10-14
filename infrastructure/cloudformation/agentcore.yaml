@@ -1,0 +1,150 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn agent on AgentCore Runtime - the arm64 kaboo-workflows image served over the HTTP protocol
+  with IAM (SigV4) inbound auth, plus its ECR repository and execution role
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Default: dev
+
+  ImageTag:
+    Type: String
+    Default: latest
+    Description: >-
+      Tag in the endofszn-<env>-agent repository. Empty creates only the repository and role, so the
+      first image can be pushed before the runtime is created from it.
+
+  BedrockModelId:
+    Type: String
+    Default: us.anthropic.claude-sonnet-5
+
+Conditions:
+  HasImage: !Not [!Equals [!Ref ImageTag, '']]
+
+Resources:
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub endofszn-${Environment}-agent
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EmptyOnDelete: true
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep last 30","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-agentcore-runtime-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*
+      ManagedPolicyArns:
+        - !ImportValue endofszn-bedrock-invoke-policy-arn
+      Policies:
+        - PolicyName: runtime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: EcrToken
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Sid: EcrPull
+                Effect: Allow
+                Action:
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !GetAtt Repository.Arn
+              - Sid: RuntimeLogGroups
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DescribeLogStreams
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*
+              - Sid: DescribeLogGroups
+                Effect: Allow
+                Action: logs:DescribeLogGroups
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:*
+              - Sid: RuntimeLogEvents
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*:log-stream:*
+              - Sid: XRay
+                Effect: Allow
+                Action:
+                  - xray:PutTraceSegments
+                  - xray:PutTelemetryRecords
+                  - xray:GetSamplingRules
+                  - xray:GetSamplingTargets
+                Resource: '*'
+              - Sid: BedrockModelAgreements
+                Effect: Allow
+                Action:
+                  - aws-marketplace:ViewSubscriptions
+                  - aws-marketplace:Subscribe
+                Resource: '*'
+
+  Runtime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Condition: HasImage
+    Properties:
+      AgentRuntimeName: !Sub endofszn_agent_${Environment}
+      Description: EndofSzn shopper agent - kaboo-workflows on Amazon Bedrock, invoked by the api with SigV4
+      RoleArn: !GetAtt ExecutionRole.Arn
+      AgentRuntimeArtifact:
+        ContainerConfiguration:
+          ContainerUri: !Sub ${Repository.RepositoryUri}:${ImageTag}
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      ProtocolConfiguration: HTTP
+      EnvironmentVariables:
+        PORT: '8080'
+        BEDROCK_REGION: !Ref AWS::Region
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+        GATEWAY_URL:
+          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-url
+        AGENT_TOKEN_REQUIRED: 'true'
+        OIDC_ISSUER:
+          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-oidc-issuer
+        OIDC_JWKS_URI:
+          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-jwks-uri
+
+Outputs:
+  RepositoryUri:
+    Value: !GetAtt Repository.RepositoryUri
+    Export:
+      Name: !Sub endofszn-${Environment}-agent-repo-uri
+
+  ExecutionRoleArn:
+    Value: !GetAtt ExecutionRole.Arn
+    Export:
+      Name: !Sub endofszn-${Environment}-agent-execution-role-arn
+
+  RuntimeArn:
+    Condition: HasImage
+    Value: !GetAtt Runtime.AgentRuntimeArn
+    Export:
+      Name: !Sub endofszn-${Environment}-agent-runtime-arn
+
+  RuntimeId:
+    Condition: HasImage
+    Value: !GetAtt Runtime.AgentRuntimeId
+    Export:
+      Name: !Sub endofszn-${Environment}-agent-runtime-id

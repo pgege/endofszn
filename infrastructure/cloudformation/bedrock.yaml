@@ -1,0 +1,72 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Bedrock model access for EndofSzn - least-privilege invoke policy and the developers group
+
+Parameters:
+  ModelFamilies:
+    Type: CommaDelimitedList
+    Default: anthropic.claude-*
+    Description: Foundation model ID patterns the agent may invoke
+
+  InferenceRegions:
+    Type: String
+    Default: us-*
+    Description: Regions a us. cross-region inference profile can route to
+
+Resources:
+  BedrockInvokePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: endofszn-bedrock-invoke
+      Description: Invoke Claude through us. inference profiles, and accept the model agreements on first use
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: InvokeThroughInferenceProfiles
+            Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+              - bedrock:InvokeModelWithResponseStream
+            Resource:
+              - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.anthropic.claude-*
+          - Sid: InvokeRoutedFoundationModels
+            Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+              - bedrock:InvokeModelWithResponseStream
+            Resource:
+              - !Sub
+                - arn:aws:bedrock:${InferenceRegions}::foundation-model/${Family}
+                - Family: !Select [0, !Ref ModelFamilies]
+          - Sid: ReadModelCatalog
+            Effect: Allow
+            Action:
+              - bedrock:GetFoundationModel
+              - bedrock:GetFoundationModelAvailability
+              - bedrock:ListFoundationModels
+              - bedrock:GetInferenceProfile
+              - bedrock:ListInferenceProfiles
+            Resource: '*'
+          - Sid: AcceptModelAgreements
+            Effect: Allow
+            Action:
+              - aws-marketplace:ViewSubscriptions
+              - aws-marketplace:Subscribe
+            Resource: '*'
+
+  DevelopersGroup:
+    Type: AWS::IAM::Group
+    Properties:
+      GroupName: endofszn-developers
+      ManagedPolicyArns:
+        - !Ref BedrockInvokePolicy
+
+Outputs:
+  BedrockInvokePolicyArn:
+    Value: !Ref BedrockInvokePolicy
+    Export:
+      Name: endofszn-bedrock-invoke-policy-arn
+
+  DevelopersGroupName:
+    Value: !Ref DevelopersGroup
+    Export:
+      Name: endofszn-developers-group

@@ -1,0 +1,103 @@
+---
+name: endofszn-one-api
+description: EndofSzn's one-API rule and code structure - GraphQL as the single way the UI talks to the API, domain Vendure plugins layered as entities, repositories, exported services and thin resolvers, and every operation usable by the assistants on the person's behalf. Use when adding or changing any API, data model, service, resolver, controller, permission, dashboard page or assistant capability in EndofSzn.
+---
+
+# One API: GraphQL over clean, importable services
+
+## Decision
+
+- **One way for the UI to talk to the API: GraphQL.** That's Vendure's Admin API for merchants and its Shop API for shoppers, extended by our plugins. The dashboard and storefront use it directly.
+- **Every query and mutation helps the agent.** The assistants work through the same GraphQL on the person's behalf (skill `endofszn-assistants`), so anything added for the UI is usable by them at once.
+- **Assistant-specific additions are welcome, as GraphQL operations on the same services.** For example:
+  - a `storeOverview` query that summarizes sales and stock for the agent;
+  - a change preview used by approval cards.
+
+  The dashboard can use them too. What we avoid is a second API or a second implementation of the same logic.
+- **Outside GraphQL only for technical constraints** (table below).
+
+**Why:** one place for business logic, auth and audit; clean, reusable code; and agents can always help with anything the product can do.
+
+## Code structure
+
+Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
+
+```
+<domain>/
+  <domain>.plugin.ts   imports PluginCommonModule, exports its services
+  entities/            TypeORM entities, store-scoped
+  services/            @Injectable services: all logic, validation, events
+  api/                 GraphQL schema (with descriptions) and thin resolvers
+  controllers/         only when GraphQL can't work (webhooks); thin, same services
+  dashboard/           the dashboard extension for this domain
+```
+
+- **Data access:** `TransactionalConnection.getRepository(ctx, Entity)` and `ListQueryBuilder`, always passing the `RequestContext`. Transactions and store filters then apply. Raw `rawConnection` is only for bootstrap or seed code.
+- **Services:** take `ctx` first and publish a Vendure event for every change. They're exported, so other plugins, event subscribers, jobs, scripts and the seed import them rather than re-implementing logic.
+- **Resolvers and controllers:** map input to a service call and nothing more. Use `@Allow(...)` with an existing or custom `PermissionDefinition`, and `@Transaction()` on mutations.
+- **Schema:** put `"""descriptions"""` on every type, field and argument, because the assistants learn the API from them.
+- **Migrations:** Vendure migrations in `apps/commerce/src/migrations/`.
+- **Domains:**
+  - `tenancy`: sign-in strategies, store isolation.
+  - `stores`: provisioning, store profile, `StoreDomain`.
+  - `team`: members, invitations.
+  - `activity`: the audit log.
+  - `assistant`: assistant sessions, approvals, the GraphQL MCP.
+  - `agent-tools`: being retired into `assistant`.
+  - `live-events`: SSE.
+
+## Checklist for every new capability
+
+1. Entity or custom field (store-scoped), plus a migration.
+2. Service: logic, validation and events, exported from the plugin.
+3. GraphQL query or mutation: thin resolver, descriptions, `@Allow` with an existing or new custom permission.
+4. A Vendure event for every change, so the activity log records it.
+5. The job queue or scheduler for background work, never ad-hoc timers.
+6. A dashboard extension for the UI.
+7. If it helps the assistant, a line in its guide (`endofszn://guides/...`), or an agent-friendly query on the same service.
+
+## Live updates: SSE
+
+- **Every server-to-browser live update uses Server-Sent Events.** That covers the storefront cart and orders, catalog changes, the dashboard (planned), and assistant chat (AG-UI over SSE).
+- **Pattern** (`apps/commerce/src/plugins/live-events/`, `libs/service-kit/src/live-events.ts`):
+  - Vendure events go to `CommerceEventPublisher`, which publishes store-scoped messages (`<store>:customer:<id>`, `<store>:catalog`, `<store>:admin`).
+  - Redis pub/sub fans them out to every task, and an `@Sse` route streams them.
+  - Catalog bursts are settled for 1.5 seconds, so the search index catches up first.
+- **Clients:**
+  - One `EventSource` per tab, which invalidates the matching queries.
+  - A 35-second stale-stream watchdog, and a refetch on reconnect instead of trusting missed events.
+  - Servers send heartbeats every 15 seconds.
+- **Edge:** `/api/commerce/events*` and `/api/copilotkit*` use CloudFront's long-timeout `alb-stream` origin; the ALB idle timeout is 3600 seconds. HTTP/2 at CloudFront avoids the per-host connection limit.
+- **WebSockets only when two-way, low-latency messaging is truly needed,** such as live co-editing or voice. That's an explicit decision, recorded here with the reason.
+- **GraphQL subscriptions,** if ever needed, use the SSE transport.
+
+## Outside GraphQL (technical constraints only)
+
+| Route | Constraint |
+|---|---|
+| `/api/auth/*` and the accounts hub (api, web) | Runs before a Vendure session exists, with browser redirects |
+| `/api/copilotkit*` (api), `/api/commerce/events` (commerce) | Streaming |
+| Webhooks from payment and shipping providers (future) | Providers call plain HTTP; thin controllers over the plugin's services |
+| `/internal/*`, health, `/media`, the MCP endpoint | Machine-to-machine and infrastructure |
+
+The assistants can't reach these, so anything an assistant should be able to do must also exist as a GraphQL operation. The api service (NestJS) holds only plumbing: hand-off codes, chat threads and usage counters (Prisma, schema `app`).
+
+## Rejected alternatives
+
+- **A separate REST or OpenAPI tool API beside GraphQL:** two ways to reach the same logic, plus drift and a second auth path.
+- **A catalog of named operations with generated OpenAPI:** upkeep for every capability. Superseded by the GraphQL MCP.
+- **Business logic in resolvers or controllers:** it can't be reused by subscribers, jobs or other plugins.
+- **First-store provisioning outside Vendure** (`POST /api/merchants`, `/internal/merchants`): being replaced by the Admin API's `createStore`.
+
+## Decision log
+
+| Date | Decision | Status |
+|---|---|---|
+| 2026-10-13 | GraphQL is the single UI-to-API path; outside it only for technical constraints | Planned, Increment 2 |
+| 2026-10-13 | Domain plugins layered as entities, services, api and dashboard, with exported services | Planned, Increment 2 |
+| 2026-10-13 | Assistants use the same GraphQL through an MCP; assistant-specific GraphQL operations allowed | Planned, Increment 2 |
+| 2026-10-13 | SSE for all live updates; WebSockets only when truly necessary | Shopper streams implemented; dashboard stream planned |
+
+### Superseded
+
+- 2026-10-13, "Nothing is written specifically for assistants." Too strict. Assistant-specific GraphQL operations on shared services are welcome; only a separate API or duplicated logic is ruled out.

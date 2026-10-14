@@ -14,3 +14,15 @@ model User {
   updatedAt DateTime @updatedAt
 }
 
+model AuthHandoff {
+  id           String    @id
+  audience     String
+  targetOrigin String
+  idToken      String
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([expiresAt])
+}
+

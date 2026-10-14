@@ -1,0 +1,62 @@
+import { useQuery } from '@tanstack/react-query'
+import { Order, ORDER_FIELDS } from '@/features/cart/api'
+import { useStore } from '@/lib/store'
+
+export type OrderSummary = {
+  id: string
+  code: string
+  state: string
+  orderPlacedAt: string | null
+  totalQuantity: number
+  totalWithTax: number
+  currencyCode: string
+}
+
+const MY_ORDERS = `
+  query MyOrders {
+    activeCustomer {
+      orders(options: { sort: { orderPlacedAt: DESC }, filter: { active: { eq: false } }, take: 50 }) {
+        items { id code state orderPlacedAt totalQuantity totalWithTax currencyCode }
+      }
+    }
+  }
+`
+
+const ORDER_BY_CODE = `query OrderByCode($code: String!) { orderByCode(code: $code) { ${ORDER_FIELDS} } }`
+
+export const orderKeys = {
+  all: ['orders'] as const,
+  list: () => [...orderKeys.all, 'list'] as const,
+  detail: (code: string) => [...orderKeys.all, 'detail', code] as const,
+}
+
+export function useOrders() {
+  const { shop } = useStore()
+  return useQuery({
+    queryKey: orderKeys.list(),
+    queryFn: async () =>
+      (await shop<{ activeCustomer: { orders: { items: OrderSummary[] } } | null }>(MY_ORDERS)).activeCustomer?.orders.items ?? [],
+  })
+}
+
+export function useOrder(code: string) {
+  const { shop } = useStore()
+  return useQuery({
+    queryKey: orderKeys.detail(code),
+    queryFn: async () => (await shop<{ orderByCode: Order | null }>(ORDER_BY_CODE, { code })).orderByCode,
+  })
+}
+
+const STATE_LABELS: Record<string, string> = {
+  PaymentAuthorized: 'Payment authorized',
+  PaymentSettled: 'Paid',
+  PartiallyShipped: 'Partially shipped',
+  Shipped: 'Shipped',
+  PartiallyDelivered: 'Partially delivered',
+  Delivered: 'Delivered',
+  Cancelled: 'Cancelled',
+}
+
+export function orderStateLabel(state: string) {
+  return STATE_LABELS[state] ?? state.replace(/([a-z])([A-Z])/g, '$1 $2')
+}

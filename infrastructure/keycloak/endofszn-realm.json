@@ -1,0 +1,82 @@
+{
+  "realm": "endofszn",
+  "enabled": true,
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "verifyEmail": false,
+  "groups": [{ "name": "platform-admins" }],
+  "clients": [
+    {
+      "clientId": "endofszn-merchants",
+      "name": "EndofSzn merchants",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:4200/auth/merchant/callback"],
+      "webOrigins": ["http://localhost:4200"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/auth/signed-out"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "endofszn-shoppers",
+      "name": "EndofSzn shoppers",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:4200/auth/shopper/callback"],
+      "webOrigins": ["http://localhost:4200"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/auth/signed-out"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "merchant-e2e@endofszn.test",
+      "email": "merchant-e2e@endofszn.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Mira",
+      "lastName": "Merchant",
+      "credentials": [{ "type": "password", "value": "drill-merchant-pass", "temporary": false }]
+    },
+    {
+      "username": "shopper-e2e@endofszn.test",
+      "email": "shopper-e2e@endofszn.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Shay",
+      "lastName": "Shopper",
+      "credentials": [{ "type": "password", "value": "drill-shopper-pass", "temporary": false }]
+    },
+    {
+      "username": "ops-drill@endofszn.test",
+      "email": "ops-drill@endofszn.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Opal",
+      "lastName": "Ops",
+      "groups": ["/platform-admins"],
+      "credentials": [{ "type": "password", "value": "drill-ops-pass", "temporary": false }]
+    }
+  ]
+}

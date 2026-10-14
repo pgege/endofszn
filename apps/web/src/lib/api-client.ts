@@ -51,7 +51,8 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     if (!skipUnauthorizedCallback) {
       onUnauthorizedCallback?.()
     }
-    throw new ApiError(401, 'Unauthorized')
+    const data = await response.json().catch(() => null)
+    throw new ApiError(401, data?.message || 'Unauthorized')
   }
 
   if (!response.ok) {

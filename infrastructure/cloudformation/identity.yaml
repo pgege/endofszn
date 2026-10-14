@@ -1,0 +1,361 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn identity: Amazon Cognito user pools for merchants and shoppers. Each pool offers
+  email and password, a one-time email code (when an SES identity is configured) and Google
+  (when its OAuth client secret exists). Apps reach them only through standard OpenID Connect,
+  so the provider can be swapped by configuration. The only callback and sign-out URLs are on the
+  accounts host, which hands sign-ins back to the dashboard or a store.
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [dev, staging, prod]
+    Default: dev
+  AccountsOrigin:
+    Type: String
+    Default: http://localhost:4200
+    Description: Origin of the accounts host (https://accounts.<domain> on AWS). Non-prod pools also accept http://localhost:4200 for local development.
+  SesSourceArn:
+    Type: String
+    Default: ''
+    Description: ARN of a verified SES identity. Required for one-time email codes; empty uses Cognito's sender without codes.
+  SesFromAddress:
+    Type: String
+    Default: ''
+    Description: From address for Cognito emails, for example "EndofSzn <noreply@example.com>"
+  EnableGoogle:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Adds Google sign-in from the Secrets Manager secret named by GoogleSecretName (keys client_id, client_secret)
+  GoogleSecretName:
+    Type: String
+    Default: endofszn-google-oauth
+
+Conditions:
+  HasSes: !Not [!Equals [!Ref SesSourceArn, '']]
+  HasSesFrom: !And
+    - !Condition HasSes
+    - !Not [!Equals [!Ref SesFromAddress, '']]
+  HasGoogle: !Equals [!Ref EnableGoogle, 'true']
+  IsProd: !Equals [!Ref Environment, prod]
+  AddLocalOrigin: !And
+    - !Not [!Condition IsProd]
+    - !Not [!Equals [!Ref AccountsOrigin, 'http://localhost:4200']]
+
+Resources:
+  MerchantPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub endofszn-merchants-${Environment}
+      UserPoolTier: ESSENTIALS
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      Schema:
+        - Name: email
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+        - Name: given_name
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+        - Name: family_name
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: false
+          RequireUppercase: false
+          RequireNumbers: false
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 7
+        SignInPolicy:
+          AllowedFirstAuthFactors: !If [HasSes, [PASSWORD, EMAIL_OTP], [PASSWORD]]
+      MfaConfiguration: 'OFF'
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+      EmailConfiguration: !If
+        - HasSes
+        - EmailSendingAccount: DEVELOPER
+          SourceArn: !Ref SesSourceArn
+          From: !If [HasSesFrom, !Ref SesFromAddress, !Ref AWS::NoValue]
+        - EmailSendingAccount: COGNITO_DEFAULT
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Your EndofSzn verification code
+        EmailMessage: 'Your EndofSzn verification code is {####}'
+      DeletionProtection: !If [IsProd, ACTIVE, INACTIVE]
+      UserPoolTags:
+        Project: endofszn
+        Environment: !Ref Environment
+
+  MerchantDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref MerchantPool
+      Domain: !Sub endofszn-${Environment}-merchants
+      ManagedLoginVersion: 2
+
+  MerchantGoogle:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Condition: HasGoogle
+    Properties:
+      UserPoolId: !Ref MerchantPool
+      ProviderName: Google
+      ProviderType: Google
+      ProviderDetails:
+        client_id: !Sub '{{resolve:secretsmanager:${GoogleSecretName}:SecretString:client_id}}'
+        client_secret: !Sub '{{resolve:secretsmanager:${GoogleSecretName}:SecretString:client_secret}}'
+        authorize_scopes: openid email profile
+      AttributeMapping:
+        email: email
+        email_verified: email_verified
+        given_name: given_name
+        family_name: family_name
+
+  MerchantClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref MerchantPool
+      ClientName: !Sub endofszn-merchant-web-${Environment}
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      CallbackURLs:
+        - !Sub ${AccountsOrigin}/auth/merchant/callback
+        - !If [AddLocalOrigin, http://localhost:4200/auth/merchant/callback, !Ref AWS::NoValue]
+      LogoutURLs:
+        - !Sub ${AccountsOrigin}/auth/signed-out
+        - !If [AddLocalOrigin, http://localhost:4200/auth/signed-out, !Ref AWS::NoValue]
+      SupportedIdentityProviders: !If [HasGoogle, [COGNITO, !Ref MerchantGoogle], [COGNITO]]
+      ExplicitAuthFlows: [ALLOW_USER_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      IdTokenValidity: 5
+      AccessTokenValidity: 5
+      RefreshTokenValidity: 60
+      AuthSessionValidity: 15
+      TokenValidityUnits:
+        IdToken: minutes
+        AccessToken: minutes
+        RefreshToken: minutes
+
+  MerchantBranding:
+    Type: AWS::Cognito::ManagedLoginBranding
+    DependsOn: MerchantDomain
+    Properties:
+      UserPoolId: !Ref MerchantPool
+      ClientId: !Ref MerchantClient
+      UseCognitoProvidedValues: false
+      Settings: {"categories":{"auth":{"authMethodOrder":[[{"display":"BUTTON","type":"FEDERATED"},{"display":"INPUT","type":"USERNAME_PASSWORD"}]],"federation":{"interfaceStyle":"BUTTON_LIST","order":[]}},"form":{"displayGraphics":true,"instructions":{"enabled":false},"languageSelector":{"enabled":false},"location":{"horizontal":"CENTER","vertical":"CENTER"},"sessionTimerDisplay":"NONE"},"global":{"colorSchemeMode":"LIGHT","pageFooter":{"enabled":false},"pageHeader":{"enabled":false},"spacingDensity":"REGULAR"},"signUp":{"acceptanceElements":[{"enforcement":"NONE","textKey":"en"}]}},"componentClasses":{"buttons":{"borderRadius":8},"divider":{"darkMode":{"borderColor":"232b37ff"},"lightMode":{"borderColor":"ebebf0ff"}},"dropDown":{"borderRadius":8,"darkMode":{"defaults":{"itemBackgroundColor":"192534ff"},"hover":{"itemBackgroundColor":"081120ff","itemBorderColor":"5f6b7aff","itemTextColor":"e9ebedff"},"match":{"itemBackgroundColor":"d1d5dbff","itemTextColor":"89bdeeff"}},"lightMode":{"defaults":{"itemBackgroundColor":"ffffffff"},"hover":{"itemBackgroundColor":"f4f4f4ff","itemBorderColor":"7d8998ff","itemTextColor":"000716ff"},"match":{"itemBackgroundColor":"414d5cff","itemTextColor":"0972d3ff"}}},"focusState":{"darkMode":{"borderColor":"fb923cff"},"lightMode":{"borderColor":"ea580cff"}},"idpButtons":{"icons":{"enabled":true}},"input":{"borderRadius":8,"darkMode":{"defaults":{"backgroundColor":"0f1b2aff","borderColor":"5f6b7aff"},"placeholderColor":"8d99a8ff"},"lightMode":{"defaults":{"backgroundColor":"ffffffff","borderColor":"7d8998ff"},"placeholderColor":"5f6b7aff"}},"inputDescription":{"darkMode":{"textColor":"8d99a8ff"},"lightMode":{"textColor":"5f6b7aff"}},"inputLabel":{"darkMode":{"textColor":"d1d5dbff"},"lightMode":{"textColor":"000716ff"}},"link":{"darkMode":{"defaults":{"textColor":"fb923cff"},"hover":{"textColor":"fdba74ff"}},"lightMode":{"defaults":{"textColor":"ea580cff"},"hover":{"textColor":"c2410cff"}}},"optionControls":{"darkMode":{"defaults":{"backgroundColor":"0f1b2aff","borderColor":"7d8998ff"},"selected":{"backgroundColor":"539fe5ff","foregroundColor":"000716ff"}},"lightMode":{"defaults":{"backgroundColor":"ffffffff","borderColor":"7d8998ff"},"selected":{"backgroundColor":"0972d3ff","foregroundColor":"ffffffff"}}},"statusIndicator":{"darkMode":{"error":{"backgroundColor":"1a0000ff","borderColor":"eb6f6fff","indicatorColor":"eb6f6fff"},"pending":{"indicatorColor":"AAAAAAAA"},"success":{"backgroundColor":"001a02ff","borderColor":"29ad32ff","indicatorColor":"29ad32ff"},"warning":{"backgroundColor":"1d1906ff","borderColor":"e0ca57ff","indicatorColor":"e0ca57ff"}},"lightMode":{"error":{"backgroundColor":"fff7f7ff","borderColor":"d91515ff","indicatorColor":"d91515ff"},"pending":{"indicatorColor":"AAAAAAAA"},"success":{"backgroundColor":"f2fcf3ff","borderColor":"037f0cff","indicatorColor":"037f0cff"},"warning":{"backgroundColor":"fffce9ff","borderColor":"8d6605ff","indicatorColor":"8d6605ff"}}}},"components":{"alert":{"borderRadius":12,"darkMode":{"error":{"backgroundColor":"1a0000ff","borderColor":"eb6f6fff"}},"lightMode":{"error":{"backgroundColor":"fff7f7ff","borderColor":"d91515ff"}}},"favicon":{"enabledTypes":["ICO","SVG"]},"form":{"backgroundImage":{"enabled":false},"borderRadius":8,"darkMode":{"backgroundColor":"0f1b2aff","borderColor":"424650ff"},"lightMode":{"backgroundColor":"ffffffff","borderColor":"c6c6cdff"},"logo":{"enabled":true,"formInclusion":"IN","location":"CENTER","position":"TOP"}},"idpButton":{"custom":{},"standard":{"darkMode":{"active":{"backgroundColor":"354150ff","borderColor":"89bdeeff","textColor":"89bdeeff"},"defaults":{"backgroundColor":"0f1b2aff","borderColor":"c6c6cdff","textColor":"c6c6cdff"},"hover":{"backgroundColor":"192534ff","borderColor":"89bdeeff","textColor":"89bdeeff"}},"lightMode":{"active":{"backgroundColor":"d3e7f9ff","borderColor":"033160ff","textColor":"033160ff"},"defaults":{"backgroundColor":"ffffffff","borderColor":"424650ff","textColor":"424650ff"},"hover":{"backgroundColor":"f2f8fdff","borderColor":"033160ff","textColor":"033160ff"}}}},"pageBackground":{"darkMode":{"color":"0f1b2aff"},"image":{"enabled":false},"lightMode":{"color":"ffffffff"}},"pageFooter":{"backgroundImage":{"enabled":false},"darkMode":{"background":{"color":"0f141aff"},"borderColor":"424650ff"},"lightMode":{"background":{"color":"fafafaff"},"borderColor":"d5dbdbff"},"logo":{"enabled":false,"location":"START"}},"pageHeader":{"backgroundImage":{"enabled":false},"darkMode":{"background":{"color":"0f141aff"},"borderColor":"424650ff"},"lightMode":{"background":{"color":"fafafaff"},"borderColor":"d5dbdbff"},"logo":{"enabled":false,"location":"START"}},"pageText":{"darkMode":{"bodyColor":"b6bec9ff","descriptionColor":"b6bec9ff","headingColor":"d1d5dbff"},"lightMode":{"bodyColor":"414d5cff","descriptionColor":"414d5cff","headingColor":"000716ff"}},"phoneNumberSelector":{"displayType":"TEXT"},"primaryButton":{"darkMode":{"active":{"backgroundColor":"ea580cff","textColor":"ffffffff"},"defaults":{"backgroundColor":"f97316ff","textColor":"ffffffff"},"disabled":{"backgroundColor":"ffffffff","borderColor":"ffffffff"},"hover":{"backgroundColor":"fb923cff","textColor":"ffffffff"}},"lightMode":{"active":{"backgroundColor":"9a3412ff","textColor":"ffffffff"},"defaults":{"backgroundColor":"ea580cff","textColor":"ffffffff"},"disabled":{"backgroundColor":"ffffffff","borderColor":"ffffffff"},"hover":{"backgroundColor":"c2410cff","textColor":"ffffffff"}}},"secondaryButton":{"darkMode":{"active":{"backgroundColor":"354150ff","borderColor":"89bdeeff","textColor":"89bdeeff"},"defaults":{"backgroundColor":"0f1b2aff","borderColor":"539fe5ff","textColor":"539fe5ff"},"hover":{"backgroundColor":"192534ff","borderColor":"89bdeeff","textColor":"89bdeeff"}},"lightMode":{"active":{"backgroundColor":"d3e7f9ff","borderColor":"033160ff","textColor":"033160ff"},"defaults":{"backgroundColor":"ffffffff","borderColor":"0972d3ff","textColor":"0972d3ff"},"hover":{"backgroundColor":"f2f8fdff","borderColor":"033160ff","textColor":"033160ff"}}}}}
+      Assets:
+        - Category: FORM_LOGO
+          ColorMode: LIGHT
+          Extension: PNG
+          Bytes: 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
+
+  PlatformAdmins:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref MerchantPool
+      GroupName: platform-admins
+      Description: EndofSzn staff, mapped to the SuperAdmin role at sign-in. Members are added in AWS only.
+
+  ShopperPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub endofszn-shoppers-${Environment}
+      UserPoolTier: ESSENTIALS
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      Schema:
+        - Name: email
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+        - Name: given_name
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+        - Name: family_name
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: false
+          RequireUppercase: false
+          RequireNumbers: false
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 7
+        SignInPolicy:
+          AllowedFirstAuthFactors: !If [HasSes, [PASSWORD, EMAIL_OTP], [PASSWORD]]
+      MfaConfiguration: 'OFF'
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+      EmailConfiguration: !If
+        - HasSes
+        - EmailSendingAccount: DEVELOPER
+          SourceArn: !Ref SesSourceArn
+          From: !If [HasSesFrom, !Ref SesFromAddress, !Ref AWS::NoValue]
+        - EmailSendingAccount: COGNITO_DEFAULT
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Your EndofSzn verification code
+        EmailMessage: 'Your EndofSzn verification code is {####}'
+      DeletionProtection: !If [IsProd, ACTIVE, INACTIVE]
+      UserPoolTags:
+        Project: endofszn
+        Environment: !Ref Environment
+
+  ShopperDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref ShopperPool
+      Domain: !Sub endofszn-${Environment}-shoppers
+      ManagedLoginVersion: 2
+
+  ShopperGoogle:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Condition: HasGoogle
+    Properties:
+      UserPoolId: !Ref ShopperPool
+      ProviderName: Google
+      ProviderType: Google
+      ProviderDetails:
+        client_id: !Sub '{{resolve:secretsmanager:${GoogleSecretName}:SecretString:client_id}}'
+        client_secret: !Sub '{{resolve:secretsmanager:${GoogleSecretName}:SecretString:client_secret}}'
+        authorize_scopes: openid email profile
+      AttributeMapping:
+        email: email
+        email_verified: email_verified
+        given_name: given_name
+        family_name: family_name
+
+  ShopperClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref ShopperPool
+      ClientName: !Sub endofszn-shopper-web-${Environment}
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      CallbackURLs:
+        - !Sub ${AccountsOrigin}/auth/shopper/callback
+        - !If [AddLocalOrigin, http://localhost:4200/auth/shopper/callback, !Ref AWS::NoValue]
+      LogoutURLs:
+        - !Sub ${AccountsOrigin}/auth/signed-out
+        - !If [AddLocalOrigin, http://localhost:4200/auth/signed-out, !Ref AWS::NoValue]
+      SupportedIdentityProviders: !If [HasGoogle, [COGNITO, !Ref ShopperGoogle], [COGNITO]]
+      ExplicitAuthFlows: [ALLOW_USER_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      IdTokenValidity: 5
+      AccessTokenValidity: 5
+      RefreshTokenValidity: 60
+      AuthSessionValidity: 15
+      TokenValidityUnits:
+        IdToken: minutes
+        AccessToken: minutes
+        RefreshToken: minutes
+
+  ShopperBranding:
+    Type: AWS::Cognito::ManagedLoginBranding
+    DependsOn: ShopperDomain
+    Properties:
+      UserPoolId: !Ref ShopperPool
+      ClientId: !Ref ShopperClient
+      UseCognitoProvidedValues: false
+      Settings: {"categories":{"auth":{"authMethodOrder":[[{"display":"BUTTON","type":"FEDERATED"},{"display":"INPUT","type":"USERNAME_PASSWORD"}]],"federation":{"interfaceStyle":"BUTTON_LIST","order":[]}},"form":{"displayGraphics":true,"instructions":{"enabled":false},"languageSelector":{"enabled":false},"location":{"horizontal":"CENTER","vertical":"CENTER"},"sessionTimerDisplay":"NONE"},"global":{"colorSchemeMode":"LIGHT","pageFooter":{"enabled":false},"pageHeader":{"enabled":false},"spacingDensity":"REGULAR"},"signUp":{"acceptanceElements":[{"enforcement":"NONE","textKey":"en"}]}},"componentClasses":{"buttons":{"borderRadius":8},"divider":{"darkMode":{"borderColor":"232b37ff"},"lightMode":{"borderColor":"ebebf0ff"}},"dropDown":{"borderRadius":8,"darkMode":{"defaults":{"itemBackgroundColor":"192534ff"},"hover":{"itemBackgroundColor":"081120ff","itemBorderColor":"5f6b7aff","itemTextColor":"e9ebedff"},"match":{"itemBackgroundColor":"d1d5dbff","itemTextColor":"89bdeeff"}},"lightMode":{"defaults":{"itemBackgroundColor":"ffffffff"},"hover":{"itemBackgroundColor":"f4f4f4ff","itemBorderColor":"7d8998ff","itemTextColor":"000716ff"},"match":{"itemBackgroundColor":"414d5cff","itemTextColor":"0972d3ff"}}},"focusState":{"darkMode":{"borderColor":"fb923cff"},"lightMode":{"borderColor":"ea580cff"}},"idpButtons":{"icons":{"enabled":true}},"input":{"borderRadius":8,"darkMode":{"defaults":{"backgroundColor":"0f1b2aff","borderColor":"5f6b7aff"},"placeholderColor":"8d99a8ff"},"lightMode":{"defaults":{"backgroundColor":"ffffffff","borderColor":"7d8998ff"},"placeholderColor":"5f6b7aff"}},"inputDescription":{"darkMode":{"textColor":"8d99a8ff"},"lightMode":{"textColor":"5f6b7aff"}},"inputLabel":{"darkMode":{"textColor":"d1d5dbff"},"lightMode":{"textColor":"000716ff"}},"link":{"darkMode":{"defaults":{"textColor":"fb923cff"},"hover":{"textColor":"fdba74ff"}},"lightMode":{"defaults":{"textColor":"ea580cff"},"hover":{"textColor":"c2410cff"}}},"optionControls":{"darkMode":{"defaults":{"backgroundColor":"0f1b2aff","borderColor":"7d8998ff"},"selected":{"backgroundColor":"539fe5ff","foregroundColor":"000716ff"}},"lightMode":{"defaults":{"backgroundColor":"ffffffff","borderColor":"7d8998ff"},"selected":{"backgroundColor":"0972d3ff","foregroundColor":"ffffffff"}}},"statusIndicator":{"darkMode":{"error":{"backgroundColor":"1a0000ff","borderColor":"eb6f6fff","indicatorColor":"eb6f6fff"},"pending":{"indicatorColor":"AAAAAAAA"},"success":{"backgroundColor":"001a02ff","borderColor":"29ad32ff","indicatorColor":"29ad32ff"},"warning":{"backgroundColor":"1d1906ff","borderColor":"e0ca57ff","indicatorColor":"e0ca57ff"}},"lightMode":{"error":{"backgroundColor":"fff7f7ff","borderColor":"d91515ff","indicatorColor":"d91515ff"},"pending":{"indicatorColor":"AAAAAAAA"},"success":{"backgroundColor":"f2fcf3ff","borderColor":"037f0cff","indicatorColor":"037f0cff"},"warning":{"backgroundColor":"fffce9ff","borderColor":"8d6605ff","indicatorColor":"8d6605ff"}}}},"components":{"alert":{"borderRadius":12,"darkMode":{"error":{"backgroundColor":"1a0000ff","borderColor":"eb6f6fff"}},"lightMode":{"error":{"backgroundColor":"fff7f7ff","borderColor":"d91515ff"}}},"favicon":{"enabledTypes":["ICO","SVG"]},"form":{"backgroundImage":{"enabled":false},"borderRadius":8,"darkMode":{"backgroundColor":"0f1b2aff","borderColor":"424650ff"},"lightMode":{"backgroundColor":"ffffffff","borderColor":"c6c6cdff"},"logo":{"enabled":true,"formInclusion":"IN","location":"CENTER","position":"TOP"}},"idpButton":{"custom":{},"standard":{"darkMode":{"active":{"backgroundColor":"354150ff","borderColor":"89bdeeff","textColor":"89bdeeff"},"defaults":{"backgroundColor":"0f1b2aff","borderColor":"c6c6cdff","textColor":"c6c6cdff"},"hover":{"backgroundColor":"192534ff","borderColor":"89bdeeff","textColor":"89bdeeff"}},"lightMode":{"active":{"backgroundColor":"d3e7f9ff","borderColor":"033160ff","textColor":"033160ff"},"defaults":{"backgroundColor":"ffffffff","borderColor":"424650ff","textColor":"424650ff"},"hover":{"backgroundColor":"f2f8fdff","borderColor":"033160ff","textColor":"033160ff"}}}},"pageBackground":{"darkMode":{"color":"0f1b2aff"},"image":{"enabled":false},"lightMode":{"color":"ffffffff"}},"pageFooter":{"backgroundImage":{"enabled":false},"darkMode":{"background":{"color":"0f141aff"},"borderColor":"424650ff"},"lightMode":{"background":{"color":"fafafaff"},"borderColor":"d5dbdbff"},"logo":{"enabled":false,"location":"START"}},"pageHeader":{"backgroundImage":{"enabled":false},"darkMode":{"background":{"color":"0f141aff"},"borderColor":"424650ff"},"lightMode":{"background":{"color":"fafafaff"},"borderColor":"d5dbdbff"},"logo":{"enabled":false,"location":"START"}},"pageText":{"darkMode":{"bodyColor":"b6bec9ff","descriptionColor":"b6bec9ff","headingColor":"d1d5dbff"},"lightMode":{"bodyColor":"414d5cff","descriptionColor":"414d5cff","headingColor":"000716ff"}},"phoneNumberSelector":{"displayType":"TEXT"},"primaryButton":{"darkMode":{"active":{"backgroundColor":"ea580cff","textColor":"ffffffff"},"defaults":{"backgroundColor":"f97316ff","textColor":"ffffffff"},"disabled":{"backgroundColor":"ffffffff","borderColor":"ffffffff"},"hover":{"backgroundColor":"fb923cff","textColor":"ffffffff"}},"lightMode":{"active":{"backgroundColor":"9a3412ff","textColor":"ffffffff"},"defaults":{"backgroundColor":"ea580cff","textColor":"ffffffff"},"disabled":{"backgroundColor":"ffffffff","borderColor":"ffffffff"},"hover":{"backgroundColor":"c2410cff","textColor":"ffffffff"}}},"secondaryButton":{"darkMode":{"active":{"backgroundColor":"354150ff","borderColor":"89bdeeff","textColor":"89bdeeff"},"defaults":{"backgroundColor":"0f1b2aff","borderColor":"539fe5ff","textColor":"539fe5ff"},"hover":{"backgroundColor":"192534ff","borderColor":"89bdeeff","textColor":"89bdeeff"}},"lightMode":{"active":{"backgroundColor":"d3e7f9ff","borderColor":"033160ff","textColor":"033160ff"},"defaults":{"backgroundColor":"ffffffff","borderColor":"0972d3ff","textColor":"0972d3ff"},"hover":{"backgroundColor":"f2f8fdff","borderColor":"033160ff","textColor":"033160ff"}}}}}
+      Assets:
+        - Category: FORM_LOGO
+          ColorMode: LIGHT
+          Extension: PNG
+          Bytes: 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
+
+  OidcSettingsSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub endofszn-${Environment}-oidc
+      Description: >-
+        OIDC_* settings the api and commerce read at startup. To switch identity providers, change
+        these values and restart both services.
+      SecretString: !Sub >-
+        {"OIDC_MERCHANT_ISSUER":"https://cognito-idp.${AWS::Region}.amazonaws.com/${MerchantPool}",
+        "OIDC_MERCHANT_CLIENT_ID":"${MerchantClient}",
+        "OIDC_MERCHANT_SCOPES":"openid email profile",
+        "OIDC_MERCHANT_LOGOUT_URL":"https://${MerchantDomain}.auth.${AWS::Region}.amazoncognito.com/logout",
+        "OIDC_MERCHANT_GROUPS_CLAIM":"cognito:groups",
+        "OIDC_PLATFORM_ADMIN_GROUP":"${PlatformAdmins}",
+        "OIDC_SHOPPER_ISSUER":"https://cognito-idp.${AWS::Region}.amazonaws.com/${ShopperPool}",
+        "OIDC_SHOPPER_CLIENT_ID":"${ShopperClient}",
+        "OIDC_SHOPPER_SCOPES":"openid email profile",
+        "OIDC_SHOPPER_LOGOUT_URL":"https://${ShopperDomain}.auth.${AWS::Region}.amazoncognito.com/logout"}
+
+Outputs:
+  OidcSettingsSecretArn:
+    Value: !Ref OidcSettingsSecret
+    Export:
+      Name: !Sub endofszn-${Environment}-oidc-secret-arn
+
+  MerchantIssuer:
+    Description: OIDC issuer for merchants (OIDC_MERCHANT_ISSUER)
+    Value: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${MerchantPool}
+    Export:
+      Name: !Sub endofszn-${Environment}-oidc-merchant-issuer
+
+  MerchantClientId:
+    Description: OIDC client ID for merchants (OIDC_MERCHANT_CLIENT_ID)
+    Value: !Ref MerchantClient
+    Export:
+      Name: !Sub endofszn-${Environment}-oidc-merchant-client-id
+
+  MerchantLogoutUrl:
+    Description: Cognito sign-out endpoint for merchants (OIDC_MERCHANT_LOGOUT_URL)
+    Value: !Sub https://${MerchantDomain}.auth.${AWS::Region}.amazoncognito.com/logout
+    Export:
+      Name: !Sub endofszn-${Environment}-oidc-merchant-logout-url
+
+  MerchantGoogleRedirectUri:
+    Description: Authorized redirect URI to add to the Google OAuth client for merchants
+    Value: !Sub https://${MerchantDomain}.auth.${AWS::Region}.amazoncognito.com/oauth2/idpresponse
+
+  ShopperIssuer:
+    Description: OIDC issuer for shoppers (OIDC_SHOPPER_ISSUER)
+    Value: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${ShopperPool}
+    Export:
+      Name: !Sub endofszn-${Environment}-oidc-shopper-issuer
+
+  ShopperClientId:
+    Description: OIDC client ID for shoppers (OIDC_SHOPPER_CLIENT_ID)
+    Value: !Ref ShopperClient
+    Export:
+      Name: !Sub endofszn-${Environment}-oidc-shopper-client-id
+
+  ShopperLogoutUrl:
+    Description: Cognito sign-out endpoint for shoppers (OIDC_SHOPPER_LOGOUT_URL)
+    Value: !Sub https://${ShopperDomain}.auth.${AWS::Region}.amazoncognito.com/logout
+    Export:
+      Name: !Sub endofszn-${Environment}-oidc-shopper-logout-url
+
+  ShopperGoogleRedirectUri:
+    Description: Authorized redirect URI to add to the Google OAuth client for shoppers
+    Value: !Sub https://${ShopperDomain}.auth.${AWS::Region}.amazoncognito.com/oauth2/idpresponse

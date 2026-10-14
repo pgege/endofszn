@@ -1,4 +1,4 @@
-import type { Preview, Decorator } from '@storybook/react'
+import type { Preview, Decorator } from '@storybook/react-vite'
 import { useEffect } from 'react'
 import { ThemeProvider } from 'next-themes'
 import '../src/index.css'

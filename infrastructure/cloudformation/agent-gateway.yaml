@@ -1,0 +1,263 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn AgentCore Gateway - the managed MCP gateway the agent calls. Inbound CUSTOM_JWT against a
+  machine-to-machine Cognito user pool; one OpenAPI target, commerce, whose spec is read from the
+  specs bucket and whose calls carry the commerce API key in x-gateway-key.
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Default: dev
+
+  GatewayApiKey:
+    Type: String
+    NoEcho: true
+    MinLength: 1
+    Description: >-
+      GATEWAY_API_KEY, sent to commerce as x-gateway-key. deploy.sh reads it from the
+      endofszn-gateway-api-key-<env> secret that commerce-service.yaml generates.
+
+  SpecsPrefix:
+    Type: String
+    Default: ''
+    Description: >-
+      Key prefix printed by scripts/infra/publish-gateway-specs.sh. Empty creates everything but the
+      commerce target, which reads its spec from the bucket this stack creates.
+
+Conditions:
+  HasSpecs: !Not [!Equals [!Ref SpecsPrefix, '']]
+
+Resources:
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub endofszn-gateway-${Environment}
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Sub endofszn-gateway-${Environment}-${AWS::AccountId}
+      UserPoolId: !Ref UserPool
+
+  ResourceServer:
+    Type: AWS::Cognito::UserPoolResourceServer
+    Properties:
+      UserPoolId: !Ref UserPool
+      Identifier: endofszn-gateway
+      Name: endofszn-gateway
+      Scopes:
+        - ScopeName: invoke
+          ScopeDescription: Call the AgentCore Gateway MCP tools
+
+  M2MClient:
+    Type: AWS::Cognito::UserPoolClient
+    DependsOn: ResourceServer
+    Properties:
+      ClientName: !Sub endofszn-gateway-m2m-${Environment}
+      UserPoolId: !Ref UserPool
+      GenerateSecret: true
+      AllowedOAuthFlows:
+        - client_credentials
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthScopes:
+        - endofszn-gateway/invoke
+      ExplicitAuthFlows:
+        - ALLOW_REFRESH_TOKEN_AUTH
+      AccessTokenValidity: 120
+      TokenValidityUnits:
+        AccessToken: minutes
+      EnableTokenRevocation: true
+      PreventUserExistenceErrors: ENABLED
+
+  M2MClientSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub endofszn-gateway-m2m-client-secret-${Environment}
+      Description: GATEWAY_M2M_CLIENT_SECRET for the api
+      SecretString: !GetAtt M2MClient.ClientSecret
+
+  SpecsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub endofszn-gateway-specs-${Environment}-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  ApiKeyProvider:
+    Type: AWS::BedrockAgentCore::ApiKeyCredentialProvider
+    Properties:
+      Name: !Sub endofszn-gateway-api-key-${Environment}
+      ApiKey: !Ref GatewayApiKey
+
+  GatewayRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-agentcore-gateway-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*
+      Policies:
+        - PolicyName: gateway
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadTargetSpecs
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub ${SpecsBucket.Arn}/*
+              - Sid: OutboundApiKey
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:GetResourceApiKey
+                  - bedrock-agentcore:GetWorkloadAccessToken
+                Resource:
+                  - !GetAtt ApiKeyProvider.CredentialProviderArn
+                  - !Sub arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:token-vault/default
+                  - !Sub arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default
+                  - !Sub arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default/workload-identity/*
+              - Sid: OutboundApiKeySecret
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:bedrock-agentcore-identity!default/apikey/endofszn-gateway-api-key-${Environment}-*
+
+  Gateway:
+    Type: AWS::BedrockAgentCore::Gateway
+    Properties:
+      Name: !Sub endofszn-gateway-${Environment}
+      Description: EndofSzn service OpenAPI specs exposed as MCP tools
+      ProtocolType: MCP
+      RoleArn: !GetAtt GatewayRole.Arn
+      AuthorizerType: CUSTOM_JWT
+      AuthorizerConfiguration:
+        CustomJWTAuthorizer:
+          DiscoveryUrl: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}/.well-known/openid-configuration
+          AllowedClients:
+            - !GetAtt M2MClient.ClientId
+
+  GatewayLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/vendedlogs/endofszn-gateway-${Environment}
+      RetentionInDays: 30
+
+  GatewayLogSource:
+    Type: AWS::Logs::DeliverySource
+    Properties:
+      Name: !Sub endofszn-gateway-logs-${Environment}
+      LogType: APPLICATION_LOGS
+      ResourceArn: !GetAtt Gateway.GatewayArn
+
+  GatewayLogDestination:
+    Type: AWS::Logs::DeliveryDestination
+    Properties:
+      Name: !Sub endofszn-gateway-cwl-${Environment}
+      DestinationResourceArn: !GetAtt GatewayLogGroup.Arn
+
+  GatewayLogDelivery:
+    Type: AWS::Logs::Delivery
+    Properties:
+      DeliverySourceName: !Ref GatewayLogSource
+      DeliveryDestinationArn: !GetAtt GatewayLogDestination.Arn
+
+  CommerceTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Condition: HasSpecs
+    Properties:
+      GatewayIdentifier: !GetAtt Gateway.GatewayIdentifier
+      Name: commerce
+      Description: Vendure shopper tools from apps/commerce/openapi/commerce.agent.json
+      TargetConfiguration:
+        Mcp:
+          OpenApiSchema:
+            S3:
+              Uri: !Sub s3://${SpecsBucket}/${SpecsPrefix}/commerce.agent.json
+      CredentialProviderConfigurations:
+        - CredentialProviderType: API_KEY
+          CredentialProvider:
+            ApiKeyCredentialProvider:
+              ProviderArn: !GetAtt ApiKeyProvider.CredentialProviderArn
+              CredentialParameterName: x-gateway-key
+              CredentialLocation: HEADER
+      MetadataConfiguration:
+        AllowedRequestHeaders:
+          - x-shopper-session
+          - x-endofszn-run-id
+
+Outputs:
+  GatewayUrl:
+    Description: MCP endpoint for the agent's GATEWAY_URL
+    Value: !GetAtt Gateway.GatewayUrl
+    Export:
+      Name: !Sub endofszn-${Environment}-gateway-url
+
+  GatewayId:
+    Value: !GetAtt Gateway.GatewayIdentifier
+    Export:
+      Name: !Sub endofszn-${Environment}-gateway-id
+
+  SpecsBucketName:
+    Value: !Ref SpecsBucket
+    Export:
+      Name: !Sub endofszn-${Environment}-gateway-specs-bucket
+
+  UserPoolId:
+    Value: !Ref UserPool
+    Export:
+      Name: !Sub endofszn-${Environment}-gateway-user-pool-id
+
+  OidcIssuer:
+    Value: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+    Export:
+      Name: !Sub endofszn-${Environment}-gateway-oidc-issuer
+
+  OidcJwksUri:
+    Value: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}/.well-known/jwks.json
+    Export:
+      Name: !Sub endofszn-${Environment}-gateway-jwks-uri
+
+  M2MTokenUrl:
+    Description: GATEWAY_M2M_TOKEN_URL, the Cognito domain token endpoint
+    Value: !Sub https://endofszn-gateway-${Environment}-${AWS::AccountId}.auth.${AWS::Region}.amazoncognito.com/oauth2/token
+    Export:
+      Name: !Sub endofszn-${Environment}-gateway-m2m-token-url
+
+  M2MClientId:
+    Value: !GetAtt M2MClient.ClientId
+    Export:
+      Name: !Sub endofszn-${Environment}-gateway-m2m-client-id
+
+  M2MScope:
+    Value: endofszn-gateway/invoke
+    Export:
+      Name: !Sub endofszn-${Environment}-gateway-m2m-scope
+
+  M2MClientSecretArn:
+    Value: !Ref M2MClientSecret
+    Export:
+      Name: !Sub endofszn-${Environment}-gateway-m2m-client-secret-arn
+
+  CommerceTargetId:
+    Condition: HasSpecs
+    Value: !GetAtt CommerceTarget.TargetId

@@ -1,11 +1,10 @@
 import { QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Outlet, RouterProvider } from 'react-router-dom'
 
 import { paths } from '@/config/paths'
-import { AuthGuard, GuestGuard } from '@/lib/auth'
+import { AuthGuard } from '@/lib/auth'
 import { AppLayout } from '@/components/layouts/app-layout'
-import { AuthLayout } from '@/components/layouts/auth-layout'
 
 const convert = (queryClient: QueryClient) => (m: any) => {
   const { clientLoader, clientAction, default: Component, ...rest } = m
@@ -20,34 +19,42 @@ const convert = (queryClient: QueryClient) => (m: any) => {
 export const createAppRouter = (queryClient: QueryClient) =>
   createBrowserRouter([
     {
-      element: (
-        <AuthGuard>
-          <AppLayout />
-        </AuthGuard>
-      ),
+      element: <AppLayout />,
       children: [
         {
           path: paths.app.root.path,
           lazy: () => import('./routes/app/home').then(convert(queryClient)),
         },
+        {
+          path: paths.app.product.path,
+          lazy: () => import('./routes/app/product').then(convert(queryClient)),
+        },
+        {
+          element: (
+            <AuthGuard>
+              <Outlet />
+            </AuthGuard>
+          ),
+          children: [
+            {
+              path: paths.app.checkout.path,
+              lazy: () => import('./routes/app/checkout').then(convert(queryClient)),
+            },
+            {
+              path: paths.app.orders.path,
+              lazy: () => import('./routes/app/orders').then(convert(queryClient)),
+            },
+            {
+              path: paths.app.order.path,
+              lazy: () => import('./routes/app/order').then(convert(queryClient)),
+            },
+          ],
+        },
       ],
     },
     {
-      element: (
-        <GuestGuard>
-          <AuthLayout />
-        </GuestGuard>
-      ),
-      children: [
-        {
-          path: paths.auth.login.path,
-          lazy: () => import('./routes/auth/login').then(convert(queryClient)),
-        },
-        {
-          path: paths.auth.register.path,
-          lazy: () => import('./routes/auth/register').then(convert(queryClient)),
-        },
-      ],
+      path: paths.auth.complete.path,
+      lazy: () => import('./routes/auth/complete').then(convert(queryClient)),
     },
     {
       path: '*',

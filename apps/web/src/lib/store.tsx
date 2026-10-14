@@ -1,0 +1,70 @@
+import { useQuery } from '@tanstack/react-query'
+import { createContext, ReactNode, useContext, useMemo } from 'react'
+import { api } from '@/lib/api-client'
+import { createShopClient, ShopRequest } from '@/lib/shop-api'
+
+export type Storefront = {
+  code: string
+  token: string
+  name: string
+  currencyCode: string
+}
+
+type StorefrontResponse = Storefront & { stores?: Storefront[] }
+
+type StoreContextValue = {
+  store: Storefront
+  stores: Storefront[]
+  shop: ShopRequest
+}
+
+const StoreContext = createContext<StoreContextValue | null>(null)
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const { data, error, refetch } = useQuery({
+    queryKey: ['storefront'],
+    queryFn: () => api.get<StorefrontResponse>('/api/storefront', undefined, { skipUnauthorizedCallback: true }),
+    staleTime: Infinity,
+    retry: 2,
+  })
+
+  const value = useMemo<StoreContextValue | null>(() => {
+    if (!data) return null
+    const { stores, ...store } = data
+    return { store, stores: stores ?? [], shop: createShopClient(store.token) }
+  }, [data])
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-4 text-center">
+        <p className="text-lg font-medium">This store is unavailable right now</p>
+        <button className="text-sm text-primary underline" onClick={() => refetch()}>
+          Try again
+        </button>
+      </div>
+    )
+  }
+
+  if (!value) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+      </div>
+    )
+  }
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
+}
+
+export function useStore() {
+  const value = useContext(StoreContext)
+  if (!value) {
+    throw new Error('useStore must be used inside StoreProvider')
+  }
+  return value
+}
+
+export function storeHref(code: string) {
+  const { protocol, port } = window.location
+  return `${protocol}//${code}.localhost${port ? `:${port}` : ''}/`
+}

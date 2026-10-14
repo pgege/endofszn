@@ -1,0 +1,16 @@
+# The gateway inside docker compose: same targets as config.yaml, reached by
+# service hostname, listening on every interface of the container.
+server:
+  name: endofszn-gateway
+  host: 0.0.0.0
+  port: 8091
+  path: /mcp
+  stateless: true
+
+targets:
+  - type: openapi
+    name: commerce
+    spec_file: ../commerce/openapi/commerce.agent.json
+    base_url: http://commerce:3101
+    auth: { type: passthrough }
+    timeout_sec: 120

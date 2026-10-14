@@ -1,0 +1,107 @@
+---
+name: endofszn-assistants
+description: EndofSzn assistant architecture - on-behalf-of assistant sessions (Vendure sessions), GraphQL MCP tools over the Admin and Shop APIs, store-scoped approvals decided, remembered and enforced by commerce (kaboo's tool-requested approvals), multiple-choice questions, the activity log, the gateway and agent configs, and the Rovo-style dashboard panel. Use when working on the merchant or shopper assistant, agent YAML, the gateway, MCP, tools, approvals, approval policy, questions, the chat runtime or the assistant panel.
+---
+
+# Assistants
+
+## Principles
+
+- **Anything the person can do, the assistant can do,** but only in the stores they can access, with their current permissions, and on their behalf.
+- **Every mutation needs the person's approval** — for that change, or for the rest of a chat for one kind of change in one store when they allow it — decided and enforced by commerce. An approval never reaches another store. The one exemption is the shopper's cart.
+- **Questions are multiple choice** (Kaboo's `ask_user`), and a question or approval waits with no time limit, across sessions; a message sent instead skips it.
+- **Every change goes in the activity log** with the actor, on whose behalf, and who approved.
+- **The person's own session token never reaches the agent or the gateway.**
+
+## Assistant sessions: on-behalf-of without IdP token exchange
+
+Cognito has no token exchange and no actor claim, so commerce performs the exchange with Vendure's own sessions.
+
+- **Exchange:** `POST /internal/assistant-sessions`, with `x-internal-key`, called by the api only. It takes the verified person's session, the actor (`merchant-assistant` or `shopper-assistant`), the default store and the conversation.
+- **The session:**
+  - A new Vendure session for that person, created with `SessionService.createNewAuthenticatedSession`.
+  - Limited to one API (Admin or Shop) and valid 15 minutes.
+  - Recorded in an `AssistantSession`: actor, parent session, conversation, default store.
+- **Reuse:** one session per conversation; a new one when less than 2 minutes remain.
+- **Revocation:** a `LogoutEvent` subscriber deletes sessions whose parent ended. Team changes refresh them.
+- **Vendure checks it like any session,** so it can never exceed the person's permissions.
+
+## GraphQL MCP (the only assistant tools)
+
+Endpoints are in commerce: `/api/agent/mcp/merchant` (Admin API) and `/api/agent/mcp/shopper` (Shop API). They're streamable HTTP, stateless, and sit behind the gateway key.
+
+- **Fixed tools:** `search_schema`, `describe_types`, `validate`, `run_query` (refuses mutations), `run_mutation` (answers a change nobody approved with a `kaboo_approval` request and runs nothing).
+- **Annotations:** the read tools are `readOnlyHint: true`, `run_mutation` is `destructiveHint: true`. They describe the tools; commerce decides approvals for every mutation, whichever tool sends it.
+- **Schema changes need no tool, agent or gateway change.**
+- **Running a call:** commerce forwards it to its own `/admin-api` or `/shop-api` with the assistant session and the store's channel token. Vendure applies auth, permissions, tenancy and transactions.
+- **Documentation:** the schema descriptions, plus guides (`endofszn://guides/merchant`, `endofszn://guides/shopper`) as MCP resources and in each agent's cached prompt.
+- **Guardrails:** depth 10, `take` up to 100, 64 KB responses, 10-second timeouts, and a deny-list of irreversible platform mutations (deleting channels, roles, sellers, administrators).
+- **Gateway:**
+  - AWS: MCP server targets with `MetadataConfiguration.AllowedRequestHeaders: [x-assistant-session]`. At most 10 headers, and `Authorization` can't be allow-listed.
+  - Locally: lcgw MCP-passthrough. Both relay the MCP tools' annotations (the vendored lcgw wheel includes it).
+
+## Approvals
+
+Kaboo's rule for tools that enforce their own approvals applies: **whoever enforces also decides and remembers.** `run_mutation` does a different thing on every call, and only commerce knows the store, the kind of change and the items, so commerce decides, asks through the agent, remembers and enforces. The agent only pauses; kaboo-react shows the options.
+
+- **What an approval covers (its subject):** the store the call runs in, the kind of change and, for item-level kinds, the items its ID-typed arguments name: `store:summit/catalog`, `store:summit/orders/1001`. Labels name the store and items. A call spanning several kinds or items can only be approved once. Never across stores.
+- **The approval policy** (`apps/commerce/src/plugins/assistant/approval-policy.ts`) is the only place this is configured: kinds of change by mutation name, each with a label, `per: store | item` and the scopes it may be remembered for. Unlisted mutations ask every time; the `cart` kind on the Shop API never asks.
+- **One service** (`AssistantApprovalService`: `subjectOf`, `check`, `request`, `decide`) used by the Apollo plugin and the MCP tool.
+- **Enforcing:** the Apollo plugin, on both APIs, for every mutation made with an assistant session. A call is covered by an unused single-use approval for the exact call (hash of the store, document and variables; consumed) or a live approval for the person, conversation and subject. Otherwise commerce stores a pending `AssistantApproval` and `run_mutation` returns `{kaboo_approval: {request, subject, scopes, message}}` as a normal result.
+- **Records** are keyed by conversation and person, not by the 15-minute assistant session, so an answer days later still applies.
+- **Request IDs** follow kaboo's service checklist: random (128 bits), bound to the person, conversation, store and call; decided only through `POST /internal/approvals/:request/decision` with the internal key; honoured once, only for commerce's own pending request from the same person and conversation, only with an offered scope; an edited call keeps its subject; Vendure's permissions still apply at execution; IDs and labels only.
+- **Deciding:** the api's kaboo-runtime `onDecision` forwards decisions that carry a `request` from `merchant___*` / `shopper___*` tools, naming the thread's owner, before the run continues. Once → single-use approval for the (possibly edited) call; this chat → 12-hour approval for that subject in that conversation, revocable; denied or skipped → closed. If commerce can't be reached, the run errors and the request stays pending.
+- **Options on the card:** Approve, "Allow for this chat" when the kind allows it (with "Applies to …"), Deny with a reason the agent reads, Approve all. No "Always allow" yet; the policy can enable it per kind.
+- **Cards:** kaboo's approval card with a custom summary renderer that reuses `ApprovalActions`: a plain-language summary, IDs resolved to names, before and after values, the exact GraphQL under "Show details", and the store's name. Questions use kaboo's built-in multiple-choice card in EndofSzn's theme tokens.
+- **Agent config:** both agents `interrupt: { tool_approvals: true, ask_user: true }`; no `interrupt.tools` gate and no `ttl_seconds`. Gate only a future write tool outside commerce.
+- **Panel:** the minimized pill's badge counts waiting questions and approvals; an "Allowed in this chat: catalog changes in Summit Outfitters · Stop" chip per live approval (`assistantApprovals(conversation)`, `revokeAssistantApproval`).
+
+## Existing pieces (Increment 1)
+
+- **Shopper agent:** `apps/agent/config.yaml` (kaboo-workflows on Bedrock, `serve.py`, AG-UI).
+- **Gateway:** `apps/gateway/config.yaml` (lcgw, `stateless: true`).
+- **api chat runtime:** `apps/api/src/chat/chat-runtime.service.ts` (CopilotKit runtime, threads owned as `<store>:<customerId>`, thread-list filtering, SSE heartbeat).
+- **Live cart updates:** `LiveEventsPlugin` (Redis, SSE), with a 35-second watchdog in the web hook.
+- **To be migrated:** the shopper tools (`apps/commerce/src/plugins/agent-tools/tools.ts`) and `ShopperSessionGuard` move to the shopper MCP.
+
+## Dashboard panel (planned)
+
+- **Modes:** floating (drag, resize, snap to edges), docked left or right with the page reflowed (spacers in `app-layout.tsx` via the patch), full page, and minimized pill.
+- **One mount:** the chat is mounted once, so streams, drafts and approvals survive mode changes.
+- **Layout** is saved in the settings store (`endofszn.assistantLayout`, user scope), never in localStorage.
+- **History** comes from the runtime's `threads/list`.
+- **Page context:** the open product or order, shown as a chip.
+- **Also:** Mod+J, accessible, full screen below 768 px.
+
+## Rejected alternatives
+
+- **REST tool endpoints per capability:** duplication and a second auth path.
+- **An operation catalog with generated OpenAPI:** upkeep for every capability.
+- **Commerce-signed JWT on-behalf-of tokens with KMS and JWKS:** an extra token format, keys and a guard, for no benefit while Vendure is the only verifier.
+- **Vendure API keys:** native actor and owner, but fixed roles that would need re-syncing, and they don't expire.
+- **Passing the person's session to the agent:** no actor, and a long-lived token in the agent infrastructure.
+- **Thread IDs in localStorage:** history would be lost across devices.
+
+## Decision log
+
+| Date | Decision | Status |
+|---|---|---|
+| 2026-10-13 | Shopper assistant through gateway OpenAPI tools with the shopper session | Implemented; being replaced |
+| 2026-10-13 | Assistant sessions as the on-behalf-of credential | Planned, Increment 2 |
+| 2026-10-13 | GraphQL MCP as the only assistant tools; approvals enforced in Vendure | Planned, Increment 2 |
+| 2026-10-13 | Rovo-style panel; layout in the settings store | Planned, Increment 2 |
+| 2026-10-13 | Approvals on Kaboo's pattern: options once / chat / deny with reason / approve all; onDecision registers before the run; Vendure-backed GrantStore; single-use by session + hash or a 12-hour chat approval; no approval header | Superseded 2026-10-14 (below) |
+| 2026-10-13 | Questions multiple choice only; no deadline on questions or changes; a message sent while something waits skips it | Planned, Increment 2 (libraries: kaboo-workflows 0.27, kaboo-runtime 0.6, kaboo-react 0.10) |
+| 2026-10-13 | Shopper cart changes through their own `update_cart` tool; MCP tools annotated; agent gates everything not read-only | Superseded 2026-10-14 (annotations kept) |
+| 2026-10-14 | Store-scoped approvals: subject = store + kind (+ item); commerce's approval policy decides, `run_mutation` asks with `kaboo_approval`, commerce remembers and enforces; `onDecision` forwards decisions; records keyed by conversation and person; request IDs per kaboo's service checklist; cart kind never asks | Planned, Increment 2 (kaboo-workflows `interrupt.tool_approvals`, kaboo-runtime `ApprovalDecision.request`, kaboo-react "Applies to …") |
+| 2026-10-14 | No policy engine (OPA, Cedar) yet: the policy is a short table behind `AssistantApprovalService`, so an engine could replace it later without touching callers; keep anything adopted running inside commerce, not tied to a cloud | Decided |
+
+## Superseded
+
+- **Single-use approvals only, with the ID in `x-endofszn-approval`** (2026-10-13). Replaced because one header per run cannot carry several approvals (Approve all), a single-use approval cannot express "allow for this chat", and the session plus the document hash already identify the call.
+- **`interrupt.tools: [merchant___run_mutation]`** (2026-10-13). Replaced by `merchant___*` with `skip_read_only`, so a write tool added later waits for approval by default.
+- **Shopper cart mutations through `run_mutation`, exempted by a list in Vendure** (2026-10-13). Replaced by the `update_cart` tool: the agent's gate sees risk by tool name, so cart changes need their own tool to run without a prompt. The list itself stays in commerce, shared by the tool and the Apollo plugin.
+- **"Allow changes for this chat" covering the whole conversation, and single-use approvals keyed by the assistant session with a hash of the document and variables** (2026-10-13). Replaced (2026-10-14) because a chat can name any of the person's stores, so one approval reached every store the chat touched; the hash left out the store; and a session-keyed approval can't outlive the 15-minute assistant session when the person answers days later.
+- **A Vendure-backed kaboo `GrantStore` with `kaboo_grants` for the assistants** (2026-10-13). Replaced (2026-10-14) because commerce enforces approvals, so it should decide and remember them; the agent can't work out the store, kind and items of a generic GraphQL call without a second copy of the policy.
+- **The agent gate `interrupt: { tools: ["merchant___*"], skip_read_only: true, remember: thread }`** (2026-10-13). Replaced (2026-10-14) by `interrupt.tool_approvals`: commerce decides for every mutation, and a gate as well would ask twice.
+- **The `update_cart` tool** (2026-10-13). Replaced (2026-10-14) by the policy's `cart` kind, which never asks; the separate tool existed only because the agent's gate judged risk by tool name.

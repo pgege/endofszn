@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-endofszn}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:-5434}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,24 +21,24 @@ services:
       timeout: 5s
       retries: 5
 
-  postgres-medusa:
+  postgres-commerce:
     image: postgres:16-alpine
-    container_name: endofszn-postgres-medusa
+    container_name: endofszn-postgres-commerce
     restart: unless-stopped
     labels:
       com.endofszn.project: "endofszn"
-      com.endofszn.service: "postgres-medusa"
+      com.endofszn.service: "postgres-commerce"
       com.endofszn.type: "infrastructure"
     environment:
-      POSTGRES_USER: ${MEDUSA_POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${MEDUSA_POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${MEDUSA_POSTGRES_DB:-medusa}
+      POSTGRES_USER: ${COMMERCE_POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${COMMERCE_POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${COMMERCE_POSTGRES_DB:-vendure}
     ports:
-      - "${MEDUSA_POSTGRES_PORT:-5433}:5432"
+      - "${COMMERCE_POSTGRES_PORT:-5433}:5432"
     volumes:
-      - postgres_medusa_data:/var/lib/postgresql/data
+      - postgres_commerce_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${MEDUSA_POSTGRES_USER:-postgres}"]
+      test: ["CMD-SHELL", "pg_isready -U ${COMMERCE_POSTGRES_USER:-postgres}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -52,7 +52,7 @@ services:
       com.endofszn.service: "redis"
       com.endofszn.type: "infrastructure"
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "${REDIS_PORT:-6380}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -61,12 +61,101 @@ services:
       timeout: 5s
       retries: 5
 
+  commerce:
+    profiles: [apps]
+    build: { context: ., dockerfile: apps/commerce/Dockerfile }
+    image: endofszn/commerce
+    container_name: endofszn-commerce
+    env_file: .env
+    environment: &commerce-env
+      COMMERCE_DATABASE_URL: postgresql://${COMMERCE_POSTGRES_USER:-postgres}:${COMMERCE_POSTGRES_PASSWORD:-postgres}@postgres-commerce:5432/${COMMERCE_POSTGRES_DB:-vendure}
+      COMMERCE_PORT: "3101"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      postgres-commerce: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  commerce-worker:
+    profiles: [apps]
+    image: endofszn/commerce
+    container_name: endofszn-commerce-worker
+    command: ["node", "dist/index-worker.js"]
+    env_file: .env
+    environment: *commerce-env
+    depends_on:
+      commerce: { condition: service_started }
+
+  gateway:
+    profiles: [apps]
+    build: { context: ., dockerfile: apps/gateway/Dockerfile }
+    image: endofszn/gateway
+    container_name: endofszn-gateway
+    depends_on:
+      commerce: { condition: service_started }
+
+  agent:
+    profiles: [apps]
+    build: { context: apps/agent }
+    image: endofszn/agent
+    container_name: endofszn-agent
+    env_file: .env
+    environment:
+      GATEWAY_URL: http://gateway:8091/mcp
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+      AWS_SESSION_TOKEN:
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+    depends_on:
+      gateway: { condition: service_started }
+
+  api:
+    profiles: [apps]
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    image: endofszn/api
+    container_name: endofszn-api
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-endofszn}
+      API_PORT: "3100"
+      COMMERCE_URL: http://commerce:3101
+      AGENT_SERVICE_URL: http://agent:8101/invocations
+    depends_on:
+      postgres: { condition: service_healthy }
+      commerce: { condition: service_started }
+      agent: { condition: service_started }
+
+  web:
+    profiles: [apps]
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    image: endofszn/web
+    container_name: endofszn-web
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api: { condition: service_started }
+      commerce: { condition: service_started }
+
+  keycloak:
+    profiles: [idp-drill]
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: endofszn-keycloak
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:8180
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./infrastructure/keycloak:/opt/keycloak/data/import:ro
+
 volumes:
   postgres_data:
     labels:
       com.endofszn.project: "endofszn"
       com.endofszn.type: "data"
-  postgres_medusa_data:
+  postgres_commerce_data:
     labels:
       com.endofszn.project: "endofszn"
       com.endofszn.type: "data"

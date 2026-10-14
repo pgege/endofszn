@@ -1,0 +1,137 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { unwrap } from '@/lib/shop-api'
+import { useStore } from '@/lib/store'
+import { useAuth } from '@/lib/auth'
+
+export type OrderLine = {
+  id: string
+  quantity: number
+  unitPrice: number
+  linePrice: number
+  featuredAsset: { preview: string } | null
+  productVariant: {
+    id: string
+    name: string
+    sku: string
+    product: { slug: string; name: string }
+    options: Array<{ name: string; groupId: string }>
+  }
+}
+
+export function variantLabel(line: OrderLine) {
+  return [...line.productVariant.options]
+    .sort((a, b) => Number(a.groupId) - Number(b.groupId))
+    .map(option => option.name)
+    .join(' / ')
+}
+
+export type Address = {
+  fullName: string | null
+  streetLine1: string | null
+  streetLine2: string | null
+  city: string | null
+  province: string | null
+  postalCode: string | null
+  countryCode: string | null
+  phoneNumber: string | null
+}
+
+export type Order = {
+  __typename: 'Order'
+  id: string
+  code: string
+  state: string
+  orderPlacedAt: string | null
+  totalQuantity: number
+  subTotal: number
+  shipping: number
+  total: number
+  totalWithTax: number
+  currencyCode: string
+  lines: OrderLine[]
+  shippingAddress: Address | null
+  shippingLines: Array<{ shippingMethod: { id: string; name: string } }>
+}
+
+export const ORDER_FIELDS = `
+  __typename
+  id
+  code
+  state
+  orderPlacedAt
+  totalQuantity
+  subTotal
+  shipping
+  total
+  totalWithTax
+  currencyCode
+  lines {
+    id
+    quantity
+    unitPrice
+    linePrice
+    featuredAsset { preview }
+    productVariant { id name sku product { slug name } options { name groupId } }
+  }
+  shippingAddress { fullName streetLine1 streetLine2 city province postalCode countryCode phoneNumber }
+  shippingLines { shippingMethod { id name } }
+`
+
+export const ORDER_RESULT = `__typename ... on Order { ${ORDER_FIELDS} } ... on ErrorResult { errorCode message }`
+
+const ACTIVE_ORDER = `query ActiveOrder { activeOrder { ${ORDER_FIELDS} } }`
+
+const ADD_ITEM = `
+  mutation AddItem($productVariantId: ID!, $quantity: Int!) {
+    addItemToOrder(productVariantId: $productVariantId, quantity: $quantity) { ${ORDER_RESULT} }
+  }
+`
+
+const ADJUST_LINE = `
+  mutation AdjustLine($orderLineId: ID!, $quantity: Int!) {
+    adjustOrderLine(orderLineId: $orderLineId, quantity: $quantity) { ${ORDER_RESULT} }
+  }
+`
+
+const REMOVE_LINE = `
+  mutation RemoveLine($orderLineId: ID!) {
+    removeOrderLine(orderLineId: $orderLineId) { ${ORDER_RESULT} }
+  }
+`
+
+export const cartKeys = {
+  all: ['cart'] as const,
+  active: () => [...cartKeys.all, 'active'] as const,
+}
+
+export function useCart() {
+  const { shop } = useStore()
+  const { isAuthenticated } = useAuth()
+  return useQuery({
+    queryKey: cartKeys.active(),
+    queryFn: async () => (await shop<{ activeOrder: Order | null }>(ACTIVE_ORDER)).activeOrder,
+    enabled: isAuthenticated,
+    staleTime: 0,
+  })
+}
+
+function useCartMutation<V extends Record<string, unknown>>(document: string, field: string) {
+  const { shop } = useStore()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (variables: V) => unwrap((await shop<Record<string, Order>>(document, variables))[field]),
+    onSuccess: order => queryClient.setQueryData(cartKeys.active(), order),
+  })
+}
+
+export function useAddToCart() {
+  return useCartMutation<{ productVariantId: string; quantity: number }>(ADD_ITEM, 'addItemToOrder')
+}
+
+export function useAdjustCartLine() {
+  return useCartMutation<{ orderLineId: string; quantity: number }>(ADJUST_LINE, 'adjustOrderLine')
+}
+
+export function useRemoveCartLine() {
+  return useCartMutation<{ orderLineId: string }>(REMOVE_LINE, 'removeOrderLine')
+}

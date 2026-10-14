@@ -1,0 +1,71 @@
+---
+name: endofszn-identity-auth
+description: EndofSzn identity and sign-in decisions - Cognito over OIDC only, the accounts host and one-time hand-off, provider swaps by env, Vendure sessions, platform admins and the local test issuer. Use when working on sign-in, sign-out, sessions, Cognito, OIDC, identity.yaml, the accounts hub, the dashboard sign-in extension or auth security.
+---
+
+# Identity and sign-in
+
+## Decisions (implemented, Increment 1)
+
+- **Identity versus authorization.** The identity provider says who someone is. Vendure keeps sessions and decides what they can do.
+  - Native password login is off on both APIs; Vendure returns `NativeAuthStrategyError`.
+  - Two audiences, each with its own Cognito pool and env vars: merchants (Admin API) and shoppers (Shop API).
+- **Strategies** live in `apps/commerce/src/plugins/tenancy/`:
+  - `OidcAdminAuthenticationStrategy`: external ID `<issuer>#<sub>`. Relinks by verified email. The `platform-admins` group maps to SuperAdmin, re-checked at every sign-in.
+  - `OidcShopAuthenticationStrategy`: per-store users with external ID `<store>:<issuer>#<sub>` and identifier `<store>:<email>`. A customer is created on the first sign-in at each store.
+- **Verifier** (`libs/service-kit/src/oidc.ts`):
+  - Issuer matched exactly (never trim slashes; Auth0 issuers end with `/`).
+  - JWKS cached; audience checked; `email_verified` required; `token_use` checked when present.
+  - Additional trusted issuers come from env.
+- **Accounts host.** Cognito accepts only exact callback URLs, so one host runs every sign-in: `localhost:4200` locally, `accounts.<domain>` on AWS.
+  - **Hand-off code:** 32 random bytes. Only its hash is stored, in the api's Postgres (`app."AuthHandoff"`). It lasts 60 seconds, works once, is bound to the target origin, and is swept on expiry.
+  - **Return URL:** must be a known store domain (shoppers) or the admin origin (merchants).
+  - Tokens never appear in URLs.
+- **Provider swap** by env, then a restart:
+  - Variables: `OIDC_<MERCHANT|SHOPPER>_ISSUER|CLIENT_ID|SCOPES|LOGOUT_URL|ADDITIONAL_ISSUERS`, `OIDC_MERCHANT_GROUPS_CLAIM`, `OIDC_PLATFORM_ADMIN_GROUP`.
+  - On AWS they come from the `endofszn-<env>-oidc` secret (`identity.yaml`).
+  - Proven with Keycloak (`idp-drill` compose profile, `infrastructure/keycloak/endofszn-realm.json`).
+  - **Logout URL:** set `LOGOUT_URL` to the provider's end-session endpoint instead of leaving it empty. Nx refills empty env vars from `.env`, and ECS maps each secret key. The hub sends both `logout_uri` (Cognito) and `post_logout_redirect_uri` (standard).
+- **Tokens:** Cognito ID tokens last 5 minutes and are discarded after the hand-off. We never store provider tokens.
+- **Dashboard sign-in:**
+  - A Yarn patch of `@vendure/dashboard` redirects `/login` to `/signin` and removes the profile password field.
+  - The extension routes `/signin` and `/auth/complete` complete sign-in with a full reload.
+  - A custom provider sends a logout through the hub's sign-out.
+- **Password-era sessions** were ended by a migration. Logging out of a session whose strategy is no longer configured throws `unrecognized-authentication-strategy`.
+- **Test issuer** for automated checks (`scripts/test-issuer.mjs`, port 8092, `/mint`, `signInWithTestIssuer`). It's trusted only locally, through `OIDC_*_ADDITIONAL_ISSUERS`, and never in production.
+
+## Cognito limits and what we do about them
+
+| Limit | Consequence |
+|---|---|
+| No token exchange (RFC 8693) and no actor claim | Assistants use Vendure assistant sessions (skill `endofszn-assistants`) |
+| Exact callback URLs only, at most 100 per app client | One accounts host plus one-time hand-off codes |
+| SES sandbox in dev: codes reach verified addresses only | Production needs SES production access and a verified domain |
+| `/logout` needs `client_id` and `logout_uri` | The hub sends both styles of sign-out parameter |
+| At most 20 managed-login branding styles per pool | Per-store branding goes on our accounts page, not Cognito's |
+
+## Planned (Increment 2)
+
+- Cookie-only browser sessions: patch the dashboard so it stops storing `vendure-auth-token` in localStorage.
+- Cookies `Secure`, `HttpOnly` and `SameSite=Lax`; 30-day sessions.
+- `oidc-client-ts` sign-in state in sessionStorage.
+- Optional authenticator-app MFA for merchants.
+- A base merchant role at sign-in instead of `NO_STORE_YET`.
+- Invitations accepted at sign-in.
+
+## Rejected alternatives
+
+- **Vendure password login:** we want one identity provider handling Google, passwords and email codes.
+- **Per-store Cognito callbacks:** exact-match callbacks, a 100-URL limit, and no custom domains.
+- **Keeping IdP tokens after sign-in:** a larger attack surface, and it ties us to the provider.
+- **Silent user tokens from a Cognito custom-auth Lambda:** that's impersonation.
+- **Commerce-signed JWT on-behalf-of tokens with KMS:** a second token format, keys and a guard. Superseded by Vendure assistant sessions.
+
+## Decision log
+
+| Date | Decision | Status |
+|---|---|---|
+| 2026-10-13 | Cognito-only sign-in over OIDC for both audiences | Implemented |
+| 2026-10-13 | Accounts host and one-time hand-off | Implemented |
+| 2026-10-13 | Exact issuer matching; both logout parameter styles | Implemented |
+| 2026-10-13 | Cookie-only browser sessions, 30-day lifetime | Planned, Increment 2 |

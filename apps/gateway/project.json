@@ -1,0 +1,27 @@
+{
+  "name": "gateway",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "root": "apps/gateway",
+  "sourceRoot": "apps/gateway",
+  "tags": ["python"],
+  "targets": {
+    "install": {
+      "command": "uv sync",
+      "options": { "cwd": "apps/gateway" }
+    },
+    "serve": {
+      "command": "uv run lcgw serve -c config.yaml",
+      "options": { "cwd": "apps/gateway" },
+      "dependsOn": ["install"]
+    },
+    "tools": {
+      "command": "uv run lcgw tools -c config.yaml",
+      "options": { "cwd": "apps/gateway" }
+    },
+    "preflight": {
+      "command": "uv run lcgw preflight -c config.yaml",
+      "options": { "cwd": "apps/gateway" }
+    }
+  }
+}

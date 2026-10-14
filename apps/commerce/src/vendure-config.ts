@@ -1,0 +1,110 @@
+import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
+import { AssetServerPlugin, configureS3AssetStorage } from '@vendure/asset-server-plugin';
+import {
+    DefaultSchedulerPlugin,
+    DefaultSearchPlugin,
+    dummyPaymentHandler,
+    RedisCachePlugin,
+    VendureConfig,
+} from '@vendure/core';
+import { DashboardPlugin } from '@vendure/dashboard/plugin';
+import { EmailPlugin, FileBasedTemplateLoader, orderConfirmationHandler } from '@vendure/email-plugin';
+import { GraphiqlPlugin } from '@vendure/graphiql-plugin';
+import { BullMQJobQueuePlugin } from '@vendure/job-queue-plugin/package/bullmq';
+import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+import { AgentToolsPlugin } from './plugins/agent-tools/agent-tools.plugin';
+import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
+import { TenancyPlugin } from './plugins/tenancy/tenancy.plugin';
+import { redisConnection } from './redis';
+
+const IS_DEV = process.env.APP_ENV !== 'prod';
+const IS_COMPILED = __filename.endsWith('.js');
+const port = Number(process.env.COMMERCE_PORT ?? 3101);
+const publicUrl = process.env.COMMERCE_PUBLIC_URL?.replace(/\/$/, '');
+const assetBucket = process.env.COMMERCE_ASSET_BUCKET;
+
+const emailTemplates = path.join(path.dirname(require.resolve('@vendure/email-plugin/package.json')), 'templates');
+
+export const config: VendureConfig = {
+    apiOptions: {
+        port,
+        adminApiPath: 'admin-api',
+        shopApiPath: 'shop-api',
+        trustProxy: IS_DEV ? false : 1,
+        csrfPrevention: true,
+        cors: {
+            origin: IS_DEV
+                ? true
+                : (process.env.CORS_ORIGINS?.split(',').map(o => o.trim()).filter(Boolean) ?? []),
+            credentials: true,
+        },
+    },
+    authOptions: {
+        tokenMethod: ['cookie', 'bearer'],
+        requireVerification: false,
+        superadminCredentials: {
+            identifier: process.env.VENDURE_SUPERADMIN_USERNAME ?? 'superadmin',
+            password: process.env.VENDURE_SUPERADMIN_PASSWORD ?? randomBytes(32).toString('hex'),
+        },
+        cookieOptions: {
+            secret: process.env.VENDURE_COOKIE_SECRET ?? 'endofszn-local-cookie-secret',
+            name: { shop: 'endofszn-shop-session', admin: 'endofszn-admin-session' },
+        },
+    },
+    dbConnectionOptions: {
+        type: 'postgres',
+        url: process.env.COMMERCE_DATABASE_URL,
+        synchronize: false,
+        migrations: [path.join(__dirname, './migrations/*.+(js|ts)')],
+        logging: false,
+    },
+    paymentOptions: {
+        paymentMethodHandlers: [dummyPaymentHandler],
+    },
+    customFields: {},
+    plugins: [
+        ...(IS_DEV ? [GraphiqlPlugin.init()] : []),
+        AssetServerPlugin.init({
+            route: 'media',
+            assetUploadDir: path.join(__dirname, '../static/assets'),
+            assetUrlPrefix: publicUrl ? `${publicUrl}/media/` : undefined,
+            ...(assetBucket
+                ? {
+                      storageStrategyFactory: configureS3AssetStorage({
+                          bucket: assetBucket,
+                          credentials: fromNodeProviderChain(),
+                          nativeS3Configuration: { region: process.env.AWS_REGION ?? 'us-east-1' },
+                      }),
+                  }
+                : {}),
+        }),
+        DefaultSchedulerPlugin.init(),
+        BullMQJobQueuePlugin.init({
+            connection: { ...redisConnection, maxRetriesPerRequest: null },
+        }),
+        RedisCachePlugin.init({
+            redisOptions: redisConnection,
+            namespace: 'endofszn-commerce',
+        }),
+        DefaultSearchPlugin.init({ bufferUpdates: false, indexStockStatus: true }),
+        EmailPlugin.init({
+            ...(IS_DEV
+                ? { devMode: true as const, outputPath: path.join(__dirname, '../static/email/test-emails'), route: 'mailbox' }
+                : { transport: { type: 'none' as const } }),
+            handlers: [orderConfirmationHandler],
+            templateLoader: new FileBasedTemplateLoader(emailTemplates),
+            globalTemplateVars: {
+                fromAddress: '"EndofSzn" <noreply@geeg.dev>',
+            },
+        }),
+        DashboardPlugin.init({
+            route: 'dashboard',
+            viteDevServerPort: Number(process.env.DASHBOARD_DEV_PORT ?? 3102),
+            appDir: IS_COMPILED ? path.join(__dirname, 'dashboard') : path.join(__dirname, '../dist/dashboard'),
+        }),
+        TenancyPlugin,
+        AgentToolsPlugin,
+        LiveEventsPlugin,
+    ],
+};
