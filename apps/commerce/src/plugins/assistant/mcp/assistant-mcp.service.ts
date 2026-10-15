@@ -27,6 +27,7 @@ interface Run {
     document: string;
     variables?: Record<string, unknown>;
     store?: string;
+    description?: string;
 }
 
 const AUDIENCES: Record<Audience, { api: AssistantApi; guide: string; who: string }> = {
@@ -177,7 +178,14 @@ export class AssistantMcpService {
                 description:
                     `Runs a mutation on the ${api === 'admin' ? 'Admin' : 'Shop'} API as ${who}. A change that needs the person's approval ` +
                     'does not run yet: EndofSzn asks them, and runs it once they approve.',
-                inputSchema: runInput,
+                inputSchema: {
+                    ...runInput,
+                    description: z
+                        .string()
+                        .max(300)
+                        .optional()
+                        .describe('One plain sentence for the person saying what the change does, shown when they are asked to approve it'),
+                },
                 annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
             },
             async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'mutation', runId, toolCallIdOf(extra._meta)),

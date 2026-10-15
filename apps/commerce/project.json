@@ -11,7 +11,7 @@
         "commands": [
           "yarn vendure dev server",
           "yarn vendure dev worker",
-          "yarn vite build --watch"
+          "NODE_OPTIONS=--max-old-space-size=8192 yarn vite build --watch"
         ],
         "parallel": true,
         "env": {

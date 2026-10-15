@@ -1,0 +1,245 @@
+import { useRenderTool } from '@copilotkit/react-core/v2';
+import { type ToolRendererProps, type ToolRenderers, useInterruptBridge, useInterruptFor, useInterruptRenderer } from '@pgege/kaboo-react';
+import { useChannel } from '@vendure/dashboard';
+import { CheckCircle2, CircleAlert, Loader2 } from 'lucide-react';
+import { createContext, ReactNode, useContext } from 'react';
+import { z } from 'zod';
+import { formatMoney, humanize, resultData, resultError, rootFields, runInputOf, waitsForApproval } from './format';
+
+export const NavigateContext = createContext<(path: string) => void>(() => undefined);
+
+const TOOLS = ['merchant___run_query', 'merchant___run_mutation'];
+
+const PENDING: Record<string, string> = {
+    products: 'Looking up products…',
+    product: 'Looking at the product…',
+    productVariants: 'Looking up variants…',
+    productVariant: 'Looking at the variant…',
+    orders: 'Checking orders…',
+    order: 'Looking at the order…',
+    customers: 'Looking up customers…',
+    customer: 'Looking at the customer…',
+    storeProfile: 'Checking the store details…',
+    me: 'Checking your stores…',
+};
+
+const SHOWN = 8;
+
+type Item = { id: string; [field: string]: unknown };
+
+function itemsOf(value: unknown): { items: Item[]; total: number } {
+    const list = value as { items?: Item[]; totalItems?: number } | null;
+    const items = Array.isArray(list?.items) ? list.items : [];
+    return { items, total: typeof list?.totalItems === 'number' ? list.totalItems : items.length };
+}
+
+function Pending({ label }: { label: string }) {
+    return (
+        <div className="my-2 flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            {label}
+        </div>
+    );
+}
+
+function EntityLink({ path, children }: { path: string; children: ReactNode }) {
+    const navigate = useContext(NavigateContext);
+    return (
+        <button type="button" className="min-w-0 truncate text-left font-medium hover:underline" onClick={() => navigate(path)}>
+            {children}
+        </button>
+    );
+}
+
+function List({ children, more }: { children: ReactNode; more: number }) {
+    return (
+        <div className="my-2 overflow-hidden rounded-lg border text-sm">
+            <ul className="divide-y">{children}</ul>
+            {more > 0 && <p className="border-t px-3 py-1.5 text-xs text-muted-foreground">and {more} more</p>}
+        </div>
+    );
+}
+
+function Row({ children }: { children: ReactNode }) {
+    return <li className="flex items-center justify-between gap-3 px-3 py-2">{children}</li>;
+}
+
+function Detail({ children }: { children: ReactNode }) {
+    return <span className="shrink-0 text-xs text-muted-foreground">{children}</span>;
+}
+
+function Products({ value }: { value: unknown }) {
+    const { items, total } = itemsOf(value);
+    if (!items.length) return null;
+    return (
+        <List more={total - Math.min(items.length, SHOWN)}>
+            {items.slice(0, SHOWN).map(item => (
+                <Row key={item.id}>
+                    <EntityLink path={`/products/${item.id}`}>{String(item.name ?? `Product ${item.id}`)}</EntityLink>
+                    {item.enabled === false && <Detail>Disabled</Detail>}
+                </Row>
+            ))}
+        </List>
+    );
+}
+
+function Variants({ value, currency }: { value: unknown; currency?: string }) {
+    const { items, total } = itemsOf(value);
+    if (!items.length) return null;
+    return (
+        <List more={total - Math.min(items.length, SHOWN)}>
+            {items.slice(0, SHOWN).map(item => (
+                <Row key={item.id}>
+                    <EntityLink path={`/product-variants/${item.id}`}>{String(item.name ?? item.sku ?? `Variant ${item.id}`)}</EntityLink>
+                    <Detail>
+                        {[
+                            typeof item.price === 'number' ? formatMoney(item.price, String(item.currencyCode ?? currency ?? '')) : null,
+                            typeof item.stockOnHand === 'number' ? `${item.stockOnHand} in stock` : null,
+                        ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </Detail>
+                </Row>
+            ))}
+        </List>
+    );
+}
+
+function orderLine(item: Item): string {
+    return [
+        typeof item.state === 'string' ? humanize(item.state) : null,
+        typeof item.totalWithTax === 'number' ? formatMoney(item.totalWithTax, String(item.currencyCode ?? '')) : null,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+}
+
+function Orders({ value }: { value: unknown }) {
+    const { items, total } = itemsOf(value);
+    if (!items.length) return null;
+    return (
+        <List more={total - Math.min(items.length, SHOWN)}>
+            {items.slice(0, SHOWN).map(item => (
+                <Row key={item.id}>
+                    <EntityLink path={`/orders/${item.id}`}>Order {String(item.code ?? item.id)}</EntityLink>
+                    <Detail>{orderLine(item)}</Detail>
+                </Row>
+            ))}
+        </List>
+    );
+}
+
+function Customers({ value }: { value: unknown }) {
+    const { items, total } = itemsOf(value);
+    if (!items.length) return null;
+    return (
+        <List more={total - Math.min(items.length, SHOWN)}>
+            {items.slice(0, SHOWN).map(item => (
+                <Row key={item.id}>
+                    <EntityLink path={`/customers/${item.id}`}>
+                        {[item.firstName, item.lastName].filter(Boolean).join(' ') || String(item.emailAddress ?? item.id)}
+                    </EntityLink>
+                    {typeof item.emailAddress === 'string' && <Detail>{item.emailAddress}</Detail>}
+                </Row>
+            ))}
+        </List>
+    );
+}
+
+function One({ value, field, currency }: { value: unknown; field: string; currency?: string }) {
+    const item = value as Item | null;
+    if (!item?.id) return null;
+    if (field === 'product') {
+        return (
+            <div className="my-2 space-y-1 rounded-lg border p-3 text-sm">
+                <EntityLink path={`/products/${item.id}`}>{String(item.name ?? `Product ${item.id}`)}</EntityLink>
+                {Array.isArray(item.variants) && <Variants value={{ items: item.variants }} currency={currency} />}
+            </div>
+        );
+    }
+    if (field === 'order') {
+        return (
+            <div className="my-2 flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                <EntityLink path={`/orders/${item.id}`}>Order {String(item.code ?? item.id)}</EntityLink>
+                <Detail>{orderLine(item)}</Detail>
+            </div>
+        );
+    }
+    if (field === 'productVariant') return <Variants value={{ items: [item] }} currency={currency} />;
+    if (field === 'customer') return <Customers value={{ items: [item] }} />;
+    return null;
+}
+
+function Outcome({ field, error }: { field: string; error?: string }) {
+    return (
+        <p className={`my-2 flex items-start gap-2 text-sm ${error ? 'text-destructive' : 'text-muted-foreground'}`}>
+            {error ? <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> : <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
+            <span>{error ? `Couldn't ${humanize(field).toLowerCase()}: ${error}` : field === 'updateStoreProfile' ? 'Store details updated' : `Done: ${humanize(field)}`}</span>
+        </p>
+    );
+}
+
+function ToolCard({ tool, input, result, done }: { tool: string; input: unknown; result: unknown; done: boolean }) {
+    const { activeChannel } = useChannel();
+    const field = rootFields(runInputOf(input).document)[0];
+    const mutation = tool.endsWith('run_mutation');
+    if (!field) return null;
+    if (!done) return <Pending label={mutation ? `${humanize(field)}…` : (PENDING[field] ?? 'Looking that up…')} />;
+    if (waitsForApproval(result)) return null;
+    const error = resultError(result);
+    if (mutation) return <Outcome field={field} error={error} />;
+    if (error) return null;
+    const value = Object.values(resultData(result) ?? {})[0];
+    const currency = activeChannel?.defaultCurrencyCode;
+    if (field === 'products') return <Products value={value} />;
+    if (field === 'productVariants') return <Variants value={value} currency={currency} />;
+    if (field === 'orders') return <Orders value={value} />;
+    if (field === 'customers') return <Customers value={value} />;
+    return <One value={value} field={field} currency={currency} />;
+}
+
+function InlineGate({ toolCallId }: { toolCallId?: string }) {
+    const interrupt = useInterruptFor(toolCallId);
+    const { answered } = useInterruptBridge();
+    const Renderer = useInterruptRenderer(interrupt?.reason.type ?? 'approval');
+    if (!interrupt) return null;
+    if (answered.has(interrupt.id)) return <p className="my-2 text-sm text-muted-foreground">Answer sent</p>;
+    return <Renderer reason={interrupt.reason} toolCallId={interrupt.toolCallId} onResolve={interrupt.onResolve} onCancel={interrupt.onCancel} />;
+}
+
+function ChatToolCard({ tool, toolCallId, input, result, done }: { tool: string; toolCallId?: string; input: unknown; result: unknown; done: boolean }) {
+    const interrupt = useInterruptFor(toolCallId);
+    return (
+        <>
+            {!interrupt && <ToolCard tool={tool} input={input} result={result} done={done} />}
+            <InlineGate toolCallId={toolCallId} />
+        </>
+    );
+}
+
+const anyParameters = z.record(z.string(), z.unknown());
+
+function useMerchantToolCard(name: string) {
+    useRenderTool(
+        {
+            name,
+            parameters: anyParameters,
+            render: ({ status, parameters, result, toolCallId }) => (
+                <ChatToolCard tool={name} toolCallId={toolCallId} input={parameters} result={result} done={status === 'complete'} />
+            ),
+        },
+        [],
+    );
+}
+
+export function MerchantToolCards() {
+    useMerchantToolCard('merchant___run_query');
+    useMerchantToolCard('merchant___run_mutation');
+    return null;
+}
+
+function TimelineCard({ tool }: ToolRendererProps) {
+    return <ToolCard tool={tool.toolName} input={tool.toolInput} result={tool.toolResult} done={tool.status !== 'running'} />;
+}
+
+export const merchantToolRenderers: ToolRenderers = Object.fromEntries(TOOLS.map(name => [name, TimelineCard]));

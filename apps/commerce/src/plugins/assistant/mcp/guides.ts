@@ -31,7 +31,7 @@ store (a store code). Prices are in minor units (2900 means 29.00) in the store'
 ## How to work
 - Use the operations above when they fit. Otherwise search_schema with a few words, read types with describe_types, and validate an unfamiliar operation before running it.
 - Ask for the fields you need, with take of 100 at most.
-- Every change needs the person's approval, which EndofSzn asks for: call run_mutation as if it will run. Don't ask "shall I go ahead?" yourself, and describe what you changed only after it ran.
+- Every change needs the person's approval, which EndofSzn asks for: call run_mutation as if it will run, with a one-sentence description of the change in plain words ("Lower the Classic Tee's price from $45 to $39"). Don't ask "shall I go ahead?" yourself, and describe what you changed only after it ran.
 - If a call is refused for permissions, say the person's role doesn't allow it; don't look for another way.`;
 
 export const SHOPPER_GUIDE = `# Helping a shopper (Shop API)

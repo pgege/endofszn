@@ -34,7 +34,7 @@ Implemented in the `assistant` plugin (`AssistantSessionService`), and used by t
 
 Endpoints are in commerce (`apps/commerce/src/plugins/assistant/mcp/`): `/api/agent/mcp/merchant` (Admin API) and `/api/agent/mcp/shopper` (Shop API). They're streamable HTTP with the MCP TypeScript SDK, stateless (a server per request, JSON responses), and sit behind the gateway key when `GATEWAY_API_KEY` is set. Listing tools and reading guides needs no session; calling a tool needs an assistant session for that API.
 
-- **Fixed tools:** `search_schema`, `describe_types`, `validate`, `run_query` (refuses mutations), `run_mutation` (answers a change nobody approved with a `kaboo_approval` request and runs nothing). Only the merchant tools take `store` (a store code); the shopper's store is fixed.
+- **Fixed tools:** `search_schema`, `describe_types`, `validate`, `run_query` (refuses mutations), `run_mutation` (answers a change nobody approved with a `kaboo_approval` request and runs nothing; its optional `description`, one plain sentence, is shown on the approval card). Only the merchant tools take `store` (a store code); the shopper's store is fixed.
 - **Annotations:** the read tools are `readOnlyHint: true`, `run_mutation` is `destructiveHint: true`. They describe the tools; commerce decides approvals for every mutation, whichever tool sends it.
 - **Schema changes need no tool, agent or gateway change:** `AssistantSchemaService` reads each API's schema by introspecting commerce itself, once per process (so per deploy).
 - **Running a call:** commerce checks the operation, then forwards it to its own `/admin-api` or `/shop-api` with the assistant session, the store's channel token and `x-endofszn-run-id`. Vendure applies auth, permissions, tenancy and transactions. A refusal that carries `extensions.code: APPROVAL_REQUIRED` becomes the `kaboo_approval` reply (in `structuredContent` and the text), which kaboo-workflows' `ToolApprovalHook` turns into the approval card.
@@ -81,14 +81,26 @@ Kaboo's rule for tools that enforce their own approvals applies: **whoever enfor
 - **Live cart updates:** `LiveEventsPlugin` (Redis, SSE), with a 35-second watchdog in the web hook.
 - **Speed:** a shopper question with one tool call answers in about 3.3 seconds (2.8 with the retired REST tools: the model now writes a GraphQL document); `run_query` itself is 30 to 40 ms (`yarn bench`).
 
-## Dashboard panel (planned)
+## Dashboard panel
 
-- **Modes:** floating (drag, resize, snap to edges), docked left or right with the page reflowed (spacers in `app-layout.tsx` via the patch), full page, and minimized pill.
-- **One mount:** the chat is mounted once, so streams, drafts and approvals survive mode changes.
-- **Layout** is saved in the settings store (`endofszn.assistantLayout`, user scope), never in localStorage.
-- **History** comes from the runtime's `threads/list`.
-- **Page context:** the open product or order, shown as a chip.
-- **Also:** Mod+J, accessible, full screen below 768 px.
+The assistant plugin's dashboard extension (`apps/commerce/src/plugins/assistant/dashboard/`): an app-level custom provider (`assistant-provider.tsx`) holds the layout and renders the panel; a toolbar item (`assistant-button.tsx`, before the alerts bell) toggles it and, since app providers sit outside the router, tells the provider the current route and gives it `navigate`. The chat itself (`assistant-chat.tsx`) loads the first time the panel opens.
+
+- **Modes:**
+  - Floating: drag by the header, resize from any edge, kept on screen; dropping on the left or right edge docks, on the top edge goes full page (a preview shows where).
+  - Docked left or right: the page reflows through the patch's spacers (`--endofszn-dock-left` / `--endofszn-dock-right` on the root element); the inner edge resizes from 320 px to half the window, by pointer or with the arrow keys on its separator.
+  - Full page: covers the content area (`[data-slot=sidebar-inset]`) while the navigation stays; a dialog that traps focus; Esc, the exit button or choosing a page returns to the previous mode.
+  - Minimized: a pill showing "Working…" or "Reply ready", with a badge counting waiting questions and approvals (kaboo's `useInterruptBridge`), a pulse, and a toast when something new waits.
+  - Below 768 px it opens full screen.
+- **One mount:** one react-rnd frame (10.5.3, pinned, `nodeRef`-based so React 19 works) serves every mode, so streams, drafts and approvals survive mode changes and navigation. A closed panel is hidden with `visibility`, never `display: none`: react-rnd measures its offset from the DOM, and a hidden frame doubles every position.
+- **Layout:** the settings store field `endofszn.assistantLayout` (user scope, registered by the assistant plugin, 2 KB at most) via `setSettingsStoreValue`, saved 600 ms after a change; never in localStorage.
+- **Store:** the selected store's channel token goes to `/api/copilotkit-merchant` as `vendure-token`; on "All stores" the button asks the person to pick a store.
+- **History:** `threads?agentId=merchant` on the merchant runtime (owner-filtered); the newest conversation opens by default, an "Earlier conversations" menu switches, and "New conversation" starts one. Nothing in browser storage.
+- **Page context:** on product, variant, order and customer pages a removable chip ("Variant: Washed Logo Tee M Faded Navy"), sent with CopilotKit's `useAgentContext`; ag-ui-strands adds it to each model call without storing it in the conversation.
+- **Chips:** "Allowed in this chat: catalog changes in Northside Streetwear · Stop" per live approval (`assistantApprovals(conversation)`, refreshed after each run and decision; Stop calls `revokeAssistantApproval`).
+- **Approval card** (`approval-card.tsx`, kaboo's `interruptRenderers.approval`, scopes `once` and `thread`): the mutation's root fields in words, the `description` the agent passes to `run_mutation` labelled as the assistant's, the store's name, the items by name with current and new values (read with the person's own session, in the selected store), the exact GraphQL under "Show details", and kaboo's `ApprovalActions`.
+- **Tool cards** (`tool-cards.tsx`): products, variants, orders, customers and change outcomes, with links into the dashboard. A card registered with `useRenderTool` replaces kaboo's inline tool row, so it renders the tool's waiting question or approval itself (`useInterruptFor` with `useInterruptRenderer`); without that the approval card never appears.
+- **Also:** Mod+J; labelled regions; new replies announced in a live region; reduced motion respected.
+- **Verified in the browser (2026-10-15):** every mode and the snapping, reflow and keyboard resizing, the pill and Mod+J, the layout surviving reloads, a waiting approval surviving a reload, Approve for this chat then a second change without asking, Stop, the page chip used by the agent ("this variant"), the live page update and the toast, the small screen, and no credential in browser storage.
 
 ## Rejected alternatives
 
@@ -107,11 +119,11 @@ Kaboo's rule for tools that enforce their own approvals applies: **whoever enfor
 | 2026-10-14 | Shopper assistant on the shopper GraphQL MCP with an assistant session; guides loaded into the prompt from commerce | Implemented |
 | 2026-10-13 | Assistant sessions as the on-behalf-of credential | Implemented 2026-10-14; the 15 minutes are enforced by commerce, because Vendure extends sessions in use |
 | 2026-10-13 | GraphQL MCP as the only assistant tools; approvals enforced in Vendure | MCP implemented 2026-10-14; approvals planned |
-| 2026-10-13 | Rovo-style panel; layout in the settings store | Planned, Increment 2 |
+| 2026-10-13 | Rovo-style panel; layout in the settings store | Implemented 2026-10-15 |
 | 2026-10-13 | Approvals on Kaboo's pattern: options once / chat / deny with reason / approve all; onDecision registers before the run; Vendure-backed GrantStore; single-use by session + hash or a 12-hour chat approval; no approval header | Superseded 2026-10-14 (below) |
-| 2026-10-13 | Questions multiple choice only; no deadline on questions or changes; a message sent while something waits skips it | Planned, Increment 2 (libraries: kaboo-workflows 0.28, kaboo-runtime 0.7, kaboo-react 0.11) |
+| 2026-10-13 | Questions multiple choice only; no deadline on questions or changes; a message sent while something waits skips it | Implemented (kaboo-workflows 0.28, kaboo-runtime 0.7, kaboo-react 0.11) |
 | 2026-10-13 | Shopper cart changes through their own `update_cart` tool; MCP tools annotated; agent gates everything not read-only | Superseded 2026-10-14 (annotations kept) |
-| 2026-10-14 | Store-scoped approvals: subject = store + kind (+ item); commerce's approval policy decides, `run_mutation` asks with `kaboo_approval`, commerce remembers and enforces; `onDecision` forwards decisions; records keyed by conversation and person; request IDs per kaboo's service checklist; cart kind never asks | Enforcement implemented 2026-10-14; the approval card comes with the dashboard panel |
+| 2026-10-14 | Store-scoped approvals: subject = store + kind (+ item); commerce's approval policy decides, `run_mutation` asks with `kaboo_approval`, commerce remembers and enforces; `onDecision` forwards decisions; records keyed by conversation and person; request IDs per kaboo's service checklist; cart kind never asks | Implemented (enforcement 2026-10-14, the approval card 2026-10-15) |
 | 2026-10-14 | No policy engine (OPA, Cedar) yet: the policy is a short table behind `AssistantApprovalService`, so an engine could replace it later without touching callers; keep anything adopted running inside commerce, not tied to a cloud | Decided |
 | 2026-10-14 | The local gateway (lcgw) stays as it is: the assistant session reaches commerce in `Authorization` locally and in `x-assistant-session` on AWS, read like the shopper session; only AgentCore relays annotations | Superseded 2026-10-14 (below) |
 | 2026-10-14 | Locally the assistant session reaches commerce in each call's `_meta`, because lcgw's persistent MCP connection reuses the first caller's headers; on AWS in `x-assistant-session`; lcgw unchanged | Implemented |

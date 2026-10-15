@@ -10,6 +10,19 @@ index 696fc66b8002ddffab50313c454aa8277f930372..c2b143ea7ded805515daf65d061b22f0
              .andWhere('order.orderPlacedAt >= :startDate', { startDate: startDate.toISOString() })
              .andWhere('order.orderPlacedAt <= :endDate', { endDate: endDate.toISOString() })
              .groupBy(dateExpression)
+diff --git a/src/app/common/use-page-title.ts b/src/app/common/use-page-title.ts
+index 892fdcc348672b2740052396c8b60663efbadfff..45f935f3a8cdea6b5715783a3999a057dc76eaa5 100644
+--- a/src/app/common/use-page-title.ts
++++ b/src/app/common/use-page-title.ts
+@@ -1,7 +1,7 @@
+ import { useMatches } from '@tanstack/react-router';
+ import React, { isValidElement, ReactElement, useEffect, useState } from 'react';
+ 
+-const DEFAULT_TITLE = 'Vendure';
++const DEFAULT_TITLE = 'EndofSzn';
+ 
+ /**
+  * @description
 diff --git a/src/app/routes/_authenticated/_profile/profile.tsx b/src/app/routes/_authenticated/_profile/profile.tsx
 index 5cf2a33d401dc420bf3e72bf20804e3df9b3e09b..0e4f8002fc212f017bebedc2571b9c79b14be1e4 100644
 --- a/src/app/routes/_authenticated/_profile/profile.tsx
@@ -47,19 +60,6 @@ index 0606fdbef582e910ca3f9d1fb18c6e9f4d32fbf0..2606205d13c6f93e2dd2d2f416e6bf79
      },
      component: LoginPage,
  });
-diff --git a/src/app/common/use-page-title.ts b/src/app/common/use-page-title.ts
-index 892fdcc348672b2740052396c8b60663efbadfff..45f935f3a8cdea6b5715783a3999a057dc76eaa5 100644
---- a/src/app/common/use-page-title.ts
-+++ b/src/app/common/use-page-title.ts
-@@ -1,7 +1,7 @@
- import { useMatches } from '@tanstack/react-router';
- import React, { isValidElement, ReactElement, useEffect, useState } from 'react';
- 
--const DEFAULT_TITLE = 'Vendure';
-+const DEFAULT_TITLE = 'EndofSzn';
- 
- /**
-  * @description
 diff --git a/src/lib/components/layout/app-layout.tsx b/src/lib/components/layout/app-layout.tsx
 index 3eddb8a429f4189c57555354d140cc34e4cb8fa9..ddeb8ceb94385259d13db6f8ef595f9986894164 100644
 --- a/src/lib/components/layout/app-layout.tsx
@@ -301,7 +301,7 @@ index 4c4d640fe8695a9496f65013edea81c09275523b..a07acad6f9fc4937d7c551b2d061167b
      },
  });
 diff --git a/src/lib/providers/channel-provider.tsx b/src/lib/providers/channel-provider.tsx
-index c8a7ac0884bb29b823cade9e2bc56bcbb40ae252..5e6dc6f568aed6d9bfc2a9686a0614903ac6b410 100644
+index c8a7ac0884bb29b823cade9e2bc56bcbb40ae252..fe85af94e25928ba1a53d37dc1395b786fc4c325 100644
 --- a/src/lib/providers/channel-provider.tsx
 +++ b/src/lib/providers/channel-provider.tsx
 @@ -17,6 +17,9 @@ const channelFragment = graphql(`
@@ -314,3 +314,11 @@ index c8a7ac0884bb29b823cade9e2bc56bcbb40ae252..5e6dc6f568aed6d9bfc2a9686a061490
      }
  `);
  
+@@ -167,6 +170,7 @@ export function ChannelProvider({ children }: Readonly<{ children: React.ReactNo
+                     pricesIncludeTax: fullChannelData?.pricesIncludeTax || false,
+                     availableLanguageCodes: fullChannelData?.availableLanguageCodes || ['en'],
+                     availableCurrencyCodes: fullChannelData?.availableCurrencyCodes || ['USD'],
++                    customFields: fullChannelData?.customFields,
+                 };
+             });
+         }

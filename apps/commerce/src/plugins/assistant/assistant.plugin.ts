@@ -7,6 +7,7 @@ import {
     PluginCommonModule,
     ScheduledTask,
     SessionService,
+    SettingsStoreScopes,
     VendurePlugin,
 } from '@vendure/core';
 import { assistantAdminApiExtensions } from './api/api-extensions';
@@ -43,8 +44,21 @@ const endExpiredAssistantSessions = new ScheduledTask({
     configuration: config => {
         config.apiOptions.apolloServerPlugins.push(assistantGuard);
         config.schedulerOptions.tasks.push(endExpiredAssistantSessions);
+        config.settingsStoreFields = {
+            ...config.settingsStoreFields,
+            endofszn: [
+                ...(config.settingsStoreFields?.endofszn ?? []),
+                {
+                    name: 'assistantLayout',
+                    scope: SettingsStoreScopes.user,
+                    validate: value =>
+                        value && typeof value === 'object' && JSON.stringify(value).length <= 2000 ? undefined : 'The assistant layout is not valid',
+                },
+            ],
+        };
         return config;
     },
+    dashboard: './dashboard/index.tsx',
     compatibility: '^3.8.0',
 })
 export class AssistantPlugin implements OnApplicationBootstrap {
