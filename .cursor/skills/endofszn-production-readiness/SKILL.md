@@ -38,8 +38,9 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 | Gap | Decision |
 |---|---|
 | CloudFront reaches the ALB over plain HTTP | HTTPS listener with an ACM certificate; origins `https-only` (planned) |
-| The dashboard copies the session token into localStorage | Patch it to rely on the cookie (planned) |
-| Vendure sessions default to 1 year | 30 days (planned) |
+| The dashboard copied the session token into localStorage | Patched (2026-10-14): the dashboard's API client sends the HttpOnly cookie only, and clears any old token |
+| Vendure sessions defaulted to 1 year | 30 days (`sessionDuration: '30d'`); cookies `httpOnly`, `sameSite: 'lax'`, `secure` outside local development |
+| Sign-in state and chat threads in browser storage | oidc-client-ts keeps its state in sessionStorage and users in memory; the storefront chat picks its thread from the server's `threads/list` |
 | Vendure sends anonymous telemetry | `VENDURE_DISABLE_TELEMETRY=true` (planned) |
 | SES sandbox | Production access and a verified domain with DKIM. The user's step |
 | Docker image builds unverified | Build in CI. Docker Desktop crashed on parallel builds locally |

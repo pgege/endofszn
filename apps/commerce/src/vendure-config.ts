@@ -50,9 +50,13 @@ export const config: VendureConfig = {
             identifier: process.env.VENDURE_SUPERADMIN_USERNAME ?? 'superadmin',
             password: process.env.VENDURE_SUPERADMIN_PASSWORD ?? randomBytes(32).toString('hex'),
         },
+        sessionDuration: '30d',
         cookieOptions: {
             secret: process.env.VENDURE_COOKIE_SECRET ?? 'endofszn-local-cookie-secret',
             name: { shop: 'endofszn-shop-session', admin: 'endofszn-admin-session' },
+            httpOnly: true,
+            sameSite: 'lax',
+            secure: !IS_DEV,
         },
     },
     dbConnectionOptions: {

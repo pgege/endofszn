@@ -19,6 +19,7 @@ export function userManager(config: AuthConfig, audience: Audience) {
       loadUserInfo: false,
       automaticSilentRenew: false,
       userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
+      stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
     })
     managers.set(audience, manager)
   }

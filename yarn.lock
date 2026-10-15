@@ -11279,7 +11279,7 @@ __metadata:
 
 "@vendure/dashboard@patch:@vendure/dashboard@npm%3A3.8.0#~/.yarn/patches/@vendure-dashboard-npm-3.8.0-190ba4b6bf.patch":
   version: 3.8.0
-  resolution: "@vendure/dashboard@patch:@vendure/dashboard@npm%3A3.8.0#~/.yarn/patches/@vendure-dashboard-npm-3.8.0-190ba4b6bf.patch::version=3.8.0&hash=343e7a"
+  resolution: "@vendure/dashboard@patch:@vendure/dashboard@npm%3A3.8.0#~/.yarn/patches/@vendure-dashboard-npm-3.8.0-190ba4b6bf.patch::version=3.8.0&hash=c38aca"
   dependencies:
     "@babel/core": "npm:^7.29.0"
     "@babel/preset-react": "npm:^7.28.5"
@@ -11352,7 +11352,7 @@ __metadata:
       optional: true
     lightningcss-linux-x64-musl:
       optional: true
-  checksum: 10c0/c33c18d19a1fec3d7ea31f95d3898ffec3134b02bf5fe9be5d37566c0ff3f27f74d378b8c7b1e9840641186d65745e9c2e77bc10f6dc0f667afe803652216c39
+  checksum: 10c0/e3add74860bea273a5b37e12453e904ab44e097a4cf1689443f4dab436d663c2ea4867fdd81dd05881188ab9f19f11d962e1eb9f7eb05e158164bdd1bd3638cb
   languageName: node
   linkType: hard
 
