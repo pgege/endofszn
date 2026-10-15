@@ -135,5 +135,34 @@ check("Northside admin sees its customer but not Summit's", adminCustomers.lengt
 check('Northside admin is refused in the Summit channel', forbidden((await adminQuery(summit, '{ products(options: { take: 1 }) { totalItems } }')).body));
 check('Northside admin is refused in the default channel', forbidden((await adminQuery(undefined, '{ products(options: { take: 1 }) { totalItems } }')).body));
 
+const channelList = (bearer, token) => gql('admin-api', '{ channels(options: { take: 100 }) { items { id code } totalItems } }', { token, bearer });
+const platformChannels = (await channelList(platform.token)).body.data?.channels;
+const summitId = platformChannels?.items?.find(c => c.code === 'summit')?.id;
+check('a platform admin lists every store', (platformChannels?.items?.length ?? 0) >= 3 && !!summitId, `${platformChannels?.totalItems} channels`);
+const northChannels = (await channelList(admin.token, north.token)).body.data?.channels;
+check(
+    'a store admin lists only their own stores',
+    northChannels?.totalItems === 1 && northChannels.items.length === 1 && northChannels.items[0].code === 'northside',
+    northChannels?.items?.map(c => c.code).join(','),
+);
+const foreignChannel = await gql('admin-api', `{ channel(id: "${summitId}") { code } }`, { token: north.token, bearer: admin.token });
+check("another merchant's store is not visible by ID", foreignChannel.body.data?.channel === null, JSON.stringify(foreignChannel.body.data));
+const newMerchantChannels = (await channelList(newMerchant.token, newStore?.token)).body.data?.channels;
+check(
+    'a new merchant lists only the store they created',
+    newMerchantChannels?.totalItems === 1 && newMerchantChannels.items[0].code === newStore?.code,
+    newMerchantChannels?.items?.map(c => c.code).join(','),
+);
+check('customer groups are refused to store admins', forbidden((await adminQuery(north, '{ customerGroups { totalItems } }')).body));
+check('tags are refused to store admins', forbidden((await adminQuery(north, '{ tags { totalItems } }')).body));
+const roles = (await gql('admin-api', '{ roles(options: { take: 200 }) { items { code permissions } } }', { bearer: platform.token })).body.data?.roles?.items ?? [];
+const ownerRole = roles.find(r => r.code === 'northside-admin');
+const staffRole = roles.find(r => r.code === 'northside-staff');
+check(
+    'seeded stores have owner and staff roles, aligned at startup',
+    ownerRole?.permissions.includes('ManageStore') && !ownerRole.permissions.includes('ReadCustomerGroup') && staffRole && !staffRole.permissions.includes('ManageStore') && !staffRole.permissions.includes('UpdateShippingMethod'),
+    `${ownerRole?.code} ${staffRole?.code}`,
+);
+
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll tenancy checks passed');
 process.exit(failures ? 1 : 0);

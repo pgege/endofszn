@@ -66,6 +66,7 @@ export class TenancyPlugin implements OnApplicationBootstrap {
     async onApplicationBootstrap() {
         if (this.processContext.isServer) {
             await this.roles.ensureBaseMerchantRole();
+            await this.roles.syncStoreRoles();
         }
     }
 }

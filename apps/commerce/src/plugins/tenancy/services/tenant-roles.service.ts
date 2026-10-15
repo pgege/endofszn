@@ -1,6 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
-import { Channel, ChannelService, ID, RequestContext, Role, RoleService, TransactionalConnection, User } from '@vendure/core';
+import {
+    Channel,
+    ChannelService,
+    ID,
+    Permission,
+    RequestContext,
+    Role,
+    RoleService,
+    TransactionalConnection,
+    User,
+} from '@vendure/core';
 import { PlatformContextService } from './platform-context.service';
 import {
     BASE_MERCHANT_PERMISSIONS,
@@ -42,6 +52,19 @@ export class TenantRolesService {
             permissions: BASE_MERCHANT_PERMISSIONS,
             channelIds: [defaultChannel.id],
         });
+    }
+
+    async syncStoreRoles(): Promise<void> {
+        const ctx = await this.platform.superadmin();
+        const channels = await this.connection.getRepository(ctx, Channel).find();
+        for (const channel of channels) {
+            if (channel.code === DEFAULT_CHANNEL_CODE) {
+                continue;
+            }
+            const name = (channel.customFields as { storefrontName?: string | null }).storefrontName || channel.code;
+            await this.alignRole(ctx, channel, ownerRoleCode(channel.code), `${name} owners`, STORE_OWNER_PERMISSIONS);
+            await this.alignRole(ctx, channel, staffRoleCode(channel.code), `${name} staff`, STORE_STAFF_PERMISSIONS);
+        }
     }
 
     async createStoreRoles(ctx: RequestContext, channel: Channel, storeName: string): Promise<StoreRoles> {
@@ -93,6 +116,25 @@ export class TenantRolesService {
             .findOne({ where: { id: userId }, relations: { roles: { channels: true } } });
         return (user?.roles ?? []).filter(role => role.channels.some(channel => role.code === ownerRoleCode(channel.code)))
             .length;
+    }
+
+    private async alignRole(
+        ctx: RequestContext,
+        channel: Channel,
+        code: string,
+        description: string,
+        permissions: Permission[],
+    ): Promise<void> {
+        const role = await this.findByCode(ctx, code);
+        if (!role) {
+            await this.roleService.create(ctx, { code, description, permissions, channelIds: [channel.id] });
+            return;
+        }
+        const current = new Set(role.permissions);
+        const wanted = new Set([Permission.Authenticated, ...permissions]);
+        if (current.size !== wanted.size || [...wanted].some(permission => !current.has(permission))) {
+            await this.roleService.update(ctx, { id: role.id, permissions });
+        }
     }
 
     private findByCode(ctx: RequestContext, code: string): Promise<Role | null> {

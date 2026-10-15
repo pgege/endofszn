@@ -7,6 +7,7 @@ export default defineConfig({
     base: '/dashboard',
     build: {
         outDir: join(import.meta.dirname, 'dist/dashboard'),
+        watch: process.argv.includes('--watch') ? { exclude: ['src/gql/**'] } : null,
     },
     plugins: [
         vendureDashboardPlugin({

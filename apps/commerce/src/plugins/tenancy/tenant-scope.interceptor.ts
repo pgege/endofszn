@@ -1,6 +1,26 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
-import { ForbiddenError, internal_getRequestContext } from '@vendure/core';
+import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
+import { ForbiddenError, internal_getRequestContext, Permission, RequestContext } from '@vendure/core';
+import { GraphQLResolveInfo } from 'graphql';
+import { of } from 'rxjs';
 import { identifierBelongsToChannel, isMerchantChannel } from './tenant-identity';
+
+const NO_CHANNEL = '-1';
+const SHARED_BETWEEN_STORES = new Set([
+    'customerGroups',
+    'customerGroup',
+    'tag',
+    'tags',
+    'createCustomerGroup',
+    'updateCustomerGroup',
+    'deleteCustomerGroup',
+    'deleteCustomerGroups',
+    'addCustomersToGroup',
+    'removeCustomersFromGroup',
+    'createTag',
+    'updateTag',
+    'deleteTag',
+]);
 
 /**
  * Keeps every shop request inside one merchant: no shopping on the default
@@ -24,7 +44,39 @@ export class TenantScopeInterceptor implements NestInterceptor {
                     throw new ForbiddenError();
                 }
             }
+            if (ctx?.apiType === 'admin') {
+                const info = context.getArgByIndex(3) as GraphQLResolveInfo | undefined;
+                const root = info?.parentType?.name === 'Query' || info?.parentType?.name === 'Mutation';
+                if (root && SHARED_BETWEEN_STORES.has(info.fieldName) && ownStoreIds(ctx)) {
+                    throw new ForbiddenError();
+                }
+                const field = info?.parentType?.name === 'Query' ? info.fieldName : undefined;
+                const stores = field === 'channels' || field === 'channel' ? ownStoreIds(ctx) : null;
+                if (stores) {
+                    const args = context.getArgByIndex(1) as { id?: string; options?: { filter?: Record<string, unknown> } };
+                    if (field === 'channel') {
+                        if (!stores.includes(String(args.id))) {
+                            return of(null);
+                        }
+                    } else {
+                        const own = { id: { in: stores.length ? stores : [NO_CHANNEL] } };
+                        const filter = args.options?.filter;
+                        args.options = { ...(args.options ?? {}), filter: filter ? { _and: [filter, own] } : own };
+                    }
+                }
+            }
         }
         return next.handle();
     }
+}
+
+function ownStoreIds(ctx: RequestContext): string[] | null {
+    const user = ctx.session?.user;
+    if (!user) {
+        return null;
+    }
+    if (user.channelPermissions.some(channel => channel.permissions.includes(Permission.SuperAdmin))) {
+        return null;
+    }
+    return user.channelPermissions.filter(channel => channel.code !== DEFAULT_CHANNEL_CODE).map(channel => String(channel.id));
 }

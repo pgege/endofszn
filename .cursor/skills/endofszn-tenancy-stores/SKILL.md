@@ -20,8 +20,12 @@ description: EndofSzn multi-tenant store model - one Vendure channel per store, 
 
 ## Isolation rules
 
-- **New data is store-scoped.** Vendure entities that aren't channel-aware are global, and must not be granted to merchants. `CustomerGroup` and `Tag` are global: merchants could see or delete other stores' groups and tags, so their permissions are being removed.
-- **Channel listing:** the Admin API's `channels` and `channel` aren't filtered per user in Vendure. The tenancy interceptor filters them to the caller's stores for non-superadmins (planned). Merchants keep `ReadChannel` so the store picker works.
+- **New data is store-scoped.** Vendure entities that aren't channel-aware are global, and must not be granted to merchants.
+  - `CustomerGroup` and `Tag` are global: merchants could see or delete other stores' groups and tags.
+  - Store roles don't include their permissions. Vendure's `@Allow` also admits them through `ReadCustomer` and `ReadCatalog`, so the tenancy interceptor refuses their root queries and mutations to anyone below SuperAdmin.
+- **Role permissions are code:** `tenant-permissions.ts` defines the owner, staff and base permissions. Server startup aligns every store's owner and staff roles to them, so a change there reaches existing stores.
+- **Channel listing:** the Admin API's `channels` and `channel` aren't filtered per user in Vendure. The tenancy interceptor narrows `channels` to the caller's stores and answers `channel` with null for other stores, for anyone below SuperAdmin. Merchants keep `ReadChannel` so the store picker works.
+- **Platform settings in the dashboard:** the channels, countries, zones, tax categories and tax rates pages need SuperAdmin.
 - **Applying role changes:** changing who holds a role doesn't clear Vendure's 5-minute session cache. Refresh the member's cached sessions after any team change.
 - **Checks:** `apps/commerce/scripts/verify-tenancy.mjs` (`nx run commerce:verify-tenancy`) must keep passing. Add a case for every new isolation rule.
 
@@ -65,5 +69,5 @@ description: EndofSzn multi-tenant store model - one Vendure channel per store, 
 |---|---|---|
 | 2026-10-13 | One channel per store; per-store shopper identities | Implemented |
 | 2026-10-13 | Several stores per account; owner and staff roles; base merchant role | `createStore`, roles and the base role implemented; store picker planned |
-| 2026-10-13 | Remove `CustomerGroup` and `Tag` from merchants; filter channel listing | Planned, Increment 2 |
+| 2026-10-13 | Remove `CustomerGroup` and `Tag` from merchants; filter channel listing | Implemented; store roles aligned at startup |
 | 2026-10-13 | `StoreDomain` table; currency change copies prices | Planned, Increment 2 |
