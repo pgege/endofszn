@@ -155,6 +155,15 @@ check(
 );
 check('customer groups are refused to store admins', forbidden((await adminQuery(north, '{ customerGroups { totalItems } }')).body));
 check('tags are refused to store admins', forbidden((await adminQuery(north, '{ tags { totalItems } }')).body));
+check(
+    "store details can't be changed in another merchant's store",
+    forbidden((await adminQuery(summit, 'mutation { updateStoreProfile(input: { name: "Taken over" }) { name } }')).body),
+);
+check(
+    "another merchant's team can't be read or changed",
+    forbidden((await adminQuery(summit, '{ storeTeam { members { name } } }')).body) &&
+        forbidden((await adminQuery(summit, 'mutation { inviteStoreMember(input: { emailAddress: "x@example.com", role: OWNER }) { id } }')).body),
+);
 const roles = (await gql('admin-api', '{ roles(options: { take: 200 }) { items { code permissions } } }', { bearer: platform.token })).body.data?.roles?.items ?? [];
 const ownerRole = roles.find(r => r.code === 'northside-admin');
 const staffRole = roles.find(r => r.code === 'northside-staff');

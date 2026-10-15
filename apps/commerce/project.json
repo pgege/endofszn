@@ -13,7 +13,10 @@
           "yarn vendure dev worker",
           "yarn vite build --watch"
         ],
-        "parallel": true
+        "parallel": true,
+        "env": {
+          "TZ": "UTC"
+        }
       },
       "dependsOn": [
         "^build"
@@ -22,7 +25,10 @@
     "serve-server": {
       "command": "yarn vendure dev server",
       "options": {
-        "cwd": "apps/commerce"
+        "cwd": "apps/commerce",
+        "env": {
+          "TZ": "UTC"
+        }
       },
       "dependsOn": [
         "^build"
@@ -31,7 +37,10 @@
     "serve-worker": {
       "command": "yarn vendure dev worker",
       "options": {
-        "cwd": "apps/commerce"
+        "cwd": "apps/commerce",
+        "env": {
+          "TZ": "UTC"
+        }
       },
       "dependsOn": [
         "^build"
@@ -61,7 +70,10 @@
     "start": {
       "command": "node dist/index.js",
       "options": {
-        "cwd": "apps/commerce"
+        "cwd": "apps/commerce",
+        "env": {
+          "TZ": "UTC"
+        }
       },
       "dependsOn": [
         "build"
@@ -70,7 +82,10 @@
     "start-worker": {
       "command": "node dist/index-worker.js",
       "options": {
-        "cwd": "apps/commerce"
+        "cwd": "apps/commerce",
+        "env": {
+          "TZ": "UTC"
+        }
       },
       "dependsOn": [
         "build"
@@ -79,19 +94,28 @@
     "migration-generate": {
       "command": "yarn vendure migrate --generate {args.name} --output-dir ./src/migrations",
       "options": {
-        "cwd": "apps/commerce"
+        "cwd": "apps/commerce",
+        "env": {
+          "TZ": "UTC"
+        }
       }
     },
     "migrate": {
       "command": "yarn vendure migrate --run",
       "options": {
-        "cwd": "apps/commerce"
+        "cwd": "apps/commerce",
+        "env": {
+          "TZ": "UTC"
+        }
       }
     },
     "seed": {
       "command": "yarn ts-node ./src/seed/seed.ts",
       "options": {
-        "cwd": "apps/commerce"
+        "cwd": "apps/commerce",
+        "env": {
+          "TZ": "UTC"
+        }
       },
       "dependsOn": [
         "^build"
@@ -105,6 +129,12 @@
     },
     "verify-stores": {
       "command": "node ./scripts/verify-stores.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
+    "verify-team": {
+      "command": "node ./scripts/verify-team.mjs",
       "options": {
         "cwd": "apps/commerce"
       }

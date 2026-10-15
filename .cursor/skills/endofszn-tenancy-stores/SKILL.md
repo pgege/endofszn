@@ -58,10 +58,18 @@ Admin API `storeProfile` and `updateStoreProfile` (`StoreProfileService`, `@Allo
 - **Code collisions:** codes are checked first, and the transaction is retried on a unique violation.
 - **Sessions:** a `StoreEvent` after commit refreshes the owner's cached sessions, so the new store's permissions apply on their next request.
 
-## Team (planned)
+## Team
 
-- **`StoreInvitation` records:** 7-day expiry, revocable, emailed, and accepted at sign-in with the verified email. No placeholder administrators.
-- **Last-owner guard:** the last owner can't be removed or demoted.
+The `team` plugin: Admin API `storeTeam`, `inviteStoreMember`, `revokeStoreInvitation`, `updateStoreMemberRole` and `removeStoreMember` (`StoreTeamService`, `@Allow(ManageStore)`), and the dashboard's Settings > Team page (`/team`).
+
+- **`StoreInvitation` records:** email, store, role, who sent it, a 7-day expiry, revoked at and accepted at. At most one open invitation per store and email (a partial unique index); inviting again resends it with a new expiry. Up to 50 live invitations per store. No placeholder administrators.
+- **Joining:** the admin sign-in strategy accepts open, unexpired invitations for the verified email before the session is created, so the first request already has the store. An invitation never demotes an owner.
+- **Email:** `StoreInvitationEvent` (`sent`) through the commerce `EmailPlugin` (`store-invitation` template in `apps/commerce/email-templates/`, found before Vendure's own). The page also copies the sign-in link (`ADMIN_ORIGIN` + `/dashboard/`).
+- **Last-owner guard:** the last owner can't be removed or demoted. Team changes lock the store's channel row, so two owners removing each other at once leave one.
+- **Changes apply immediately:** a `StoreMemberEvent` after commit refreshes the member's cached sessions, assistant sessions included.
+- **Leaving:** a removed member keeps their account and the base merchant role, so they can still create their own store.
+- **The assistant:** listed on the page as acting for whoever is chatting, with their permissions and none of its own.
+- **Checks:** `nx run commerce:verify-team`.
 
 ## Rejected alternatives
 
@@ -78,3 +86,4 @@ Admin API `storeProfile` and `updateStoreProfile` (`StoreProfileService`, `@Allo
 | 2026-10-13 | Several stores per account; owner and staff roles; base merchant role | `createStore`, roles and the base role implemented; store picker planned |
 | 2026-10-13 | Remove `CustomerGroup` and `Tag` from merchants; filter channel listing | Implemented; store roles aligned at startup |
 | 2026-10-13 | `StoreDomain` table; currency change copies prices | Implemented 2026-10-14, replacing the `storefrontDomains` custom field (migrated) |
+| 2026-10-14 | Team: `StoreInvitation`, accepted at sign-in by verified email, last-owner guard under a store lock | Implemented |

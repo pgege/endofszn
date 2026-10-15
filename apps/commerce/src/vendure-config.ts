@@ -8,14 +8,17 @@ import {
     VendureConfig,
 } from '@vendure/core';
 import { DashboardPlugin } from '@vendure/dashboard/plugin';
-import { EmailPlugin, FileBasedTemplateLoader, orderConfirmationHandler } from '@vendure/email-plugin';
+import { EmailPlugin, orderConfirmationHandler } from '@vendure/email-plugin';
 import { GraphiqlPlugin } from '@vendure/graphiql-plugin';
 import { BullMQJobQueuePlugin } from '@vendure/job-queue-plugin/package/bullmq';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { EmailTemplateLoader } from './email';
 import { AgentToolsPlugin } from './plugins/agent-tools/agent-tools.plugin';
 import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
+import { storeInvitationEmailHandler } from './plugins/team/email/store-invitation.handler';
+import { TeamPlugin } from './plugins/team/team.plugin';
 import { TenancyPlugin } from './plugins/tenancy/tenancy.plugin';
 import { redisConnection } from './redis';
 
@@ -24,8 +27,6 @@ const IS_COMPILED = __filename.endsWith('.js');
 const port = Number(process.env.COMMERCE_PORT ?? 3101);
 const publicUrl = process.env.COMMERCE_PUBLIC_URL?.replace(/\/$/, '');
 const assetBucket = process.env.COMMERCE_ASSET_BUCKET;
-
-const emailTemplates = path.join(path.dirname(require.resolve('@vendure/email-plugin/package.json')), 'templates');
 
 export const config: VendureConfig = {
     apiOptions: {
@@ -93,8 +94,8 @@ export const config: VendureConfig = {
             ...(IS_DEV
                 ? { devMode: true as const, outputPath: path.join(__dirname, '../static/email/test-emails'), route: 'mailbox' }
                 : { transport: { type: 'none' as const } }),
-            handlers: [orderConfirmationHandler],
-            templateLoader: new FileBasedTemplateLoader(emailTemplates),
+            handlers: [orderConfirmationHandler, storeInvitationEmailHandler],
+            templateLoader: new EmailTemplateLoader(),
             globalTemplateVars: {
                 fromAddress: '"EndofSzn" <noreply@geeg.dev>',
             },
@@ -106,6 +107,7 @@ export const config: VendureConfig = {
         }),
         TenancyPlugin,
         StoresPlugin,
+        TeamPlugin,
         AgentToolsPlugin,
         LiveEventsPlugin,
     ],

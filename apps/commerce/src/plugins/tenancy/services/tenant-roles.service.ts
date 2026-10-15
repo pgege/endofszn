@@ -83,6 +83,24 @@ export class TenantRolesService {
         return { owner, staff };
     }
 
+    async storeRoles(ctx: RequestContext, channel: Channel): Promise<StoreRoles> {
+        const owner = await this.findByCode(ctx, ownerRoleCode(channel.code));
+        const staff = await this.findByCode(ctx, staffRoleCode(channel.code));
+        if (!owner || !staff) {
+            throw new Error(`The store ${channel.code} has no owner and staff roles`);
+        }
+        return { owner, staff };
+    }
+
+    async revokeRole(ctx: RequestContext, userId: ID, role: Role): Promise<void> {
+        const users = this.connection.getRepository(ctx, User);
+        const user = await users.findOne({ where: { id: userId }, relations: { roles: true } });
+        if (user?.roles.some(existing => existing.id === role.id)) {
+            user.roles = user.roles.filter(existing => existing.id !== role.id);
+            await users.save(user, { reload: false });
+        }
+    }
+
     async grantRole(ctx: RequestContext, userId: ID, role: Role): Promise<void> {
         const users = this.connection.getRepository(ctx, User);
         const user = await users.findOne({ where: { id: userId }, relations: { roles: true } });

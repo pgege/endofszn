@@ -28,8 +28,9 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
 
 - **Test sign-ins:** `signInWithTestIssuer` in `scripts/test-issuer.mjs` mints test-issuer tokens and calls `authenticate`. Use it in checks instead of passwords.
 - **Checks:**
-  - `nx run commerce:verify-tenancy` (43 checks).
+  - `nx run commerce:verify-tenancy` (45 checks).
   - `nx run commerce:verify-stores` (store details: name, address and redirects, currency, tax, region).
+  - `nx run commerce:verify-team` (invitations, joining, roles, the last-owner guard). Emails land in `apps/commerce/static/email/test-emails/` (and `http://localhost:3101/mailbox`).
   - `nx run commerce:verify-tools` (16 checks).
   - `yarn bench`.
   - `nx run service-kit:test` (verifier unit tests).
@@ -45,6 +46,7 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
 - **Library changes:** commerce doesn't reload when `libs/service-kit/dist` changes. Rebuild it, then touch a commerce source file or restart.
 - **Dashboard rebuilds:** every dashboard build rewrites `src/gql/graphql.ts`, so `vite.config.mts` keeps `src/gql` out of the build watcher (otherwise each build triggers the next), and commerce's dev server restarts once per dashboard edit. After adding a plugin or changing the GraphQL schema, restart `yarn dev`: a running dashboard watcher keeps the plugin list and the schema types it started with.
 - **Agent start:** the agent loads its MCP tools when it starts, so `serve.py` waits up to 60 seconds for the gateway's port.
+- **Time zone:** commerce's Nx targets run with `TZ=UTC`, like the containers on AWS. Its `timestamp` columns hold the Node process's wall time, so in SQL against them, shift stored values (`"expiresAt" - interval '8 days'`) rather than comparing with `now()`.
 - **Migrations:** commerce runs pending migrations at startup, and the dev server restarts as soon as a file appears in `src/migrations`. Stop `yarn dev` before `nx run commerce:migration-generate`, and finish editing the migration (data copies, for example) before starting it again.
 - **Cognito sign-in in the browser:** managed login offers the email code first. Use "Try another way", and select the hidden password radio through the DOM.
 - **Shell:**

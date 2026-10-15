@@ -359,6 +359,8 @@ Resources:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
             - Name: STOREFRONT_URL_TEMPLATE
               Value: !Sub https://{code}.${PlatformDomain}
+            - Name: ADMIN_ORIGIN
+              Value: !Sub https://admin.${PlatformDomain}
             - Name: MAX_STORES_PER_ACCOUNT
               Value: '10'
           Secrets:
@@ -478,6 +480,8 @@ Resources:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
             - Name: STOREFRONT_URL_TEMPLATE
               Value: !Sub https://{code}.${PlatformDomain}
+            - Name: ADMIN_ORIGIN
+              Value: !Sub https://admin.${PlatformDomain}
             - Name: MAX_STORES_PER_ACCOUNT
               Value: '10'
           Secrets:

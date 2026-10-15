@@ -11,6 +11,7 @@ import {
     User,
 } from '@vendure/core';
 import { DocumentNode } from 'graphql';
+import { StoreTeamService } from '../team/services/store-team.service';
 import { linkExternalIdentity, OIDC_STRATEGY_NAME, oidcAuthInput, OidcAuthData, verifyOidcToken } from './oidc-identity';
 import { TenantRolesService } from './services/tenant-roles.service';
 
@@ -22,6 +23,7 @@ export class OidcAdminAuthenticationStrategy implements AuthenticationStrategy<O
     private externalAuth!: ExternalAuthenticationService;
     private roleService!: RoleService;
     private tenantRoles!: TenantRolesService;
+    private team!: StoreTeamService;
 
     init(injector: Injector) {
         this.verifier = new OidcVerifier(oidcConfigFromEnv('MERCHANT'));
@@ -29,6 +31,7 @@ export class OidcAdminAuthenticationStrategy implements AuthenticationStrategy<O
         this.externalAuth = injector.get(ExternalAuthenticationService);
         this.roleService = injector.get(RoleService);
         this.tenantRoles = injector.get(TenantRolesService);
+        this.team = injector.get(StoreTeamService);
     }
 
     defineInputType(): DocumentNode {
@@ -62,6 +65,7 @@ export class OidcAdminAuthenticationStrategy implements AuthenticationStrategy<O
         } else if (!isPlatformAdmin) {
             await this.tenantRoles.grantRole(ctx, user.id, await this.tenantRoles.baseMerchantRole(ctx));
         }
+        await this.team.acceptInvitations(ctx, user.id, identity.email);
         await this.syncPlatformAdmin(ctx, user, isPlatformAdmin);
         return user;
     }
