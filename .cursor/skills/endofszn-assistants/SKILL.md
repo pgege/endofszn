@@ -64,13 +64,15 @@ Kaboo's rule for tools that enforce their own approvals applies: **whoever enfor
 - **Agent config:** both agents `interrupt: { tool_approvals: true, ask_user: true }`; no `interrupt.tools` gate and no `ttl_seconds`. Gate only a future write tool outside commerce.
 - **Panel:** the minimized pill's badge counts waiting questions and approvals; an "Allowed in this chat: catalog changes in Summit Outfitters · Stop" chip per live approval (`assistantApprovals(conversation)`, `revokeAssistantApproval`).
 
-## Existing pieces (Increment 1)
+## Running pieces
 
-- **Shopper agent:** `apps/agent/config.yaml` (kaboo-workflows on Bedrock, `serve.py`, AG-UI).
-- **Gateway:** `apps/gateway/config.yaml` (lcgw, `stateless: true`).
-- **api chat runtime:** `apps/api/src/chat/chat-runtime.service.ts` (CopilotKit runtime, threads owned as `<store>:<customerId>`, thread-list filtering, SSE heartbeat).
+- **Shopper agent:** `apps/agent/config.yaml` (kaboo-workflows on Bedrock, `serve.py --config`, AG-UI). It uses the shopper MCP only (`shopper___*`), with `interrupt: { tool_approvals: true, ask_user: true }` and `x-assistant-session: forwarded_props.assistantSession`.
+- **Guides in the prompt:** commerce serves each guide at `GET /api/agent/guides/<audience>`; `serve.py` loads it from `ASSISTANT_GUIDE_URL` at startup into `ASSISTANT_GUIDE`, which the YAML prompt includes (`${ASSISTANT_GUIDE:-}`). One source, `guides.ts`.
+- **Gateway:** `apps/gateway/config.yaml` (lcgw, `stateless: true`): MCP targets `shopper` and `merchant` with `auth: { type: passthrough }`. lcgw lists an MCP target's tools when it starts, so its serve target waits for commerce's health check (compose: `service_healthy`).
+- **api chat runtime:** `apps/api/src/chat/chat-runtime.service.ts` (CopilotKit runtime, threads owned as `<store>:<customerId>`, thread-list filtering, SSE heartbeat, the assistant session in forwarded props, decisions forwarded to commerce).
+- **Storefront tool cards:** `apps/web/src/features/chat/components/tool-cards.tsx` renders `shopper___run_query` / `run_mutation` results by the document's root field (search, product, the cart).
 - **Live cart updates:** `LiveEventsPlugin` (Redis, SSE), with a 35-second watchdog in the web hook.
-- **To be migrated:** the shopper tools (`apps/commerce/src/plugins/agent-tools/tools.ts`) and `ShopperSessionGuard` move to the shopper MCP.
+- **Speed:** a shopper question with one tool call answers in about 3.3 seconds (2.8 with the retired REST tools: the model now writes a GraphQL document); `run_query` itself is 30 to 40 ms (`yarn bench`).
 
 ## Dashboard panel (planned)
 
@@ -94,7 +96,8 @@ Kaboo's rule for tools that enforce their own approvals applies: **whoever enfor
 
 | Date | Decision | Status |
 |---|---|---|
-| 2026-10-13 | Shopper assistant through gateway OpenAPI tools with the shopper session | Implemented; being replaced |
+| 2026-10-13 | Shopper assistant through gateway OpenAPI tools with the shopper session | Superseded 2026-10-14 (below) |
+| 2026-10-14 | Shopper assistant on the shopper GraphQL MCP with an assistant session; guides loaded into the prompt from commerce | Implemented |
 | 2026-10-13 | Assistant sessions as the on-behalf-of credential | Implemented 2026-10-14; the 15 minutes are enforced by commerce, because Vendure extends sessions in use |
 | 2026-10-13 | GraphQL MCP as the only assistant tools; approvals enforced in Vendure | MCP implemented 2026-10-14; approvals planned |
 | 2026-10-13 | Rovo-style panel; layout in the settings store | Planned, Increment 2 |
@@ -106,6 +109,8 @@ Kaboo's rule for tools that enforce their own approvals applies: **whoever enfor
 | 2026-10-14 | The local gateway (lcgw) stays as it is: the assistant session reaches commerce in `Authorization` locally and in `x-assistant-session` on AWS, read like the shopper session; only AgentCore relays annotations | Planned, Increment 2 |
 
 ## Superseded
+
+- **Hand-written shopper tools** (`agent-tools` plugin: `search_products`, `get_product`, `get_cart`, `add_to_cart`, ... behind `ShopperSessionGuard`, described by a generated OpenAPI spec) (2026-10-13). Replaced (2026-10-14) by the shopper GraphQL MCP: every Shop API operation is available without writing a tool, and the shopper's own session no longer reaches the agent.
 
 - **Single-use approvals only, with the ID in `x-endofszn-approval`** (2026-10-13). Replaced because one header per run cannot carry several approvals (Approve all), a single-use approval cannot express "allow for this chat", and the session plus the document hash already identify the call.
 - **`interrupt.tools: [merchant___run_mutation]`** (2026-10-13). Replaced by `merchant___*` with `skip_read_only`, so a write tool added later waits for approval by default.

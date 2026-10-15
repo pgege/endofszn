@@ -77,7 +77,7 @@ export class AssistantSessionService {
         if (reused) {
             return reused;
         }
-        const ctx = await this.requestContextService.create({ apiType, channelOrToken: store });
+        const ctx = await this.requestContextService.create({ apiType, channelOrToken: store.token });
         return this.connection.withTransaction(ctx, async tx => {
             const user = await this.connection
                 .getRepository(tx, User)

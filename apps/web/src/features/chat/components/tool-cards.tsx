@@ -7,42 +7,58 @@ import { paths } from '@/config/paths'
 import { useCartDrawer } from '@/features/cart/components/cart-drawer'
 import { assetUrl } from '@/features/catalog/api'
 import { ProductCard } from '@/features/catalog/components/product-card'
+import { formatMoney } from '@/lib/shop-api'
 
-type ToolProduct = {
+type Price = { min: number; max: number } | { value: number }
+
+type SearchItem = {
+  slug: string
+  productName: string
+  currencyCode: string
+  inStock?: boolean | null
+  priceWithTax?: Price
+  productAsset?: { preview: string } | null
+}
+
+type Product = {
   slug: string
   name: string
-  price_from: number
-  price_to: number
-  currency: string
-  in_stock: boolean | null
-  image: string | null
+  featuredAsset?: { preview: string } | null
+  variants?: Array<{ priceWithTax: number; currencyCode: string; stockLevel?: string }>
 }
 
-type ToolProductDetail = {
-  slug: string
-  name: string
-  image: string | null
-  variants: Array<{ price: number; currency: string; in_stock: boolean }>
+type Cart = { totalQuantity?: number; subTotalWithTax?: number; currencyCode?: string; lines?: unknown[] }
+
+const TOOLS = ['shopper___run_query', 'shopper___run_mutation']
+
+const PENDING: Record<string, string> = {
+  search: 'Searching the catalog…',
+  product: 'Looking at the product…',
+  activeOrder: 'Checking your cart…',
+  addItemToOrder: 'Adding to your cart…',
+  adjustOrderLine: 'Updating your cart…',
+  removeOrderLine: 'Updating your cart…',
 }
 
-type ToolCart = {
-  lines: Array<{ line_id: string; product: string; options: Record<string, string>; quantity: number; line_total: number }>
-  total_quantity: number
-  subtotal: number
-  currency: string
+function rootField(input: unknown): string | undefined {
+  const document = (input as { document?: unknown } | undefined)?.document
+  if (typeof document !== 'string') return undefined
+  return document.match(/^\s*(?:(?:query|mutation)\b[^{]*)?\{\s*(?:\w+\s*:\s*)?(\w+)/)?.[1]
 }
 
-function parse<T>(result: unknown): T | null {
-  if (typeof result !== 'string') return (result as T) ?? null
+function dataOf(result: unknown): Record<string, unknown> | undefined {
   try {
-    return JSON.parse(result) as T
+    const body = typeof result === 'string' ? JSON.parse(result) : result
+    return (body as { data?: Record<string, unknown> } | null)?.data ?? undefined
   } catch {
-    return null
+    return undefined
   }
 }
 
-function money(amount: number, currency: string) {
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount)
+function priceLabel(price: Price | undefined, currency: string) {
+  if (!price) return ''
+  if ('value' in price) return formatMoney(price.value, currency)
+  return price.min === price.max ? formatMoney(price.min, currency) : `From ${formatMoney(price.min, currency)}`
 }
 
 function Pending({ label }: { label: string }) {
@@ -54,65 +70,61 @@ function Pending({ label }: { label: string }) {
   )
 }
 
-function ProductResults({ result }: { result: unknown }) {
-  const data = parse<{ products: ToolProduct[] }>(result)
-  if (!data?.products?.length) return null
+function ProductResults({ items }: { items?: SearchItem[] }) {
+  if (!items?.length) return null
   return (
     <div className="my-2 grid grid-cols-2 gap-3">
-      {data.products.slice(0, 6).map(product => (
+      {items.slice(0, 6).map(item => (
         <ProductCard
-          key={product.slug}
+          key={item.slug}
           compact
-          href={paths.app.product.getHref(product.slug)}
-          name={product.name}
-          price={
-            product.price_from === product.price_to
-              ? money(product.price_from, product.currency)
-              : `From ${money(product.price_from, product.currency)}`
-          }
-          image={assetUrl(product.image, 'small')}
-          inStock={product.in_stock !== false}
+          href={paths.app.product.getHref(item.slug)}
+          name={item.productName}
+          price={priceLabel(item.priceWithTax, item.currencyCode)}
+          image={assetUrl(item.productAsset?.preview, 'small')}
+          inStock={item.inStock !== false}
         />
       ))}
     </div>
   )
 }
 
-function ProductDetailResult({ result }: { result: unknown }) {
-  const data = parse<{ found: boolean; product: ToolProductDetail | null }>(result)
-  const product = data?.product
-  if (!product) return null
-  const prices = product.variants.map(variant => variant.price)
-  const currency = product.variants[0]?.currency ?? 'USD'
-  const low = Math.min(...prices)
-  const high = Math.max(...prices)
+function ProductDetail({ product }: { product?: Product | null }) {
+  if (!product?.slug) return null
+  const prices = (product.variants ?? []).map(variant => variant.priceWithTax)
+  const currency = product.variants?.[0]?.currencyCode ?? 'USD'
+  const price = prices.length
+    ? Math.min(...prices) === Math.max(...prices)
+      ? formatMoney(prices[0], currency)
+      : `${formatMoney(Math.min(...prices), currency)} – ${formatMoney(Math.max(...prices), currency)}`
+    : ''
   return (
     <div className="my-2 w-1/2">
       <ProductCard
         compact
         href={paths.app.product.getHref(product.slug)}
         name={product.name}
-        price={low === high ? money(low, currency) : `${money(low, currency)} – ${money(high, currency)}`}
-        image={assetUrl(product.image, 'small')}
-        inStock={product.variants.some(variant => variant.in_stock)}
+        price={price}
+        image={assetUrl(product.featuredAsset?.preview, 'small')}
+        inStock={(product.variants ?? []).some(variant => variant.stockLevel !== 'OUT_OF_STOCK')}
       />
     </div>
   )
 }
 
-function CartResult({ result }: { result: unknown }) {
+function CartResult({ cart }: { cart?: Cart | null }) {
   const { setOpen } = useCartDrawer()
-  const data = parse<ToolCart & { cart?: ToolCart }>(result)
-  const cart = data?.cart ?? data
-  if (!cart?.lines) return null
+  if (!cart || typeof cart.totalQuantity !== 'number') return null
   return (
     <div className="bg-muted/40 my-2 flex items-center gap-3 rounded-lg border p-3">
       <ShoppingBag className="text-muted-foreground size-5 shrink-0" />
       <div className="min-w-0 flex-1 text-sm">
         <p className="font-medium">
-          {cart.total_quantity} item{cart.total_quantity === 1 ? '' : 's'} in your cart
+          {cart.totalQuantity} item{cart.totalQuantity === 1 ? '' : 's'} in your cart
         </p>
-        <p className="text-muted-foreground">Subtotal {money(cart.subtotal, cart.currency)}</p>
+        {typeof cart.subTotalWithTax === 'number' && cart.currencyCode && (
+          <p className="text-muted-foreground">Subtotal {formatMoney(cart.subTotalWithTax, cart.currencyCode)}</p>
+        )}
       </div>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
         View cart
@@ -121,43 +133,37 @@ function CartResult({ result }: { result: unknown }) {
   )
 }
 
-const CARDS: Record<string, { pending: string; Card: React.ComponentType<{ result: unknown }> }> = {
-  commerce___search_products: { pending: 'Searching the catalog…', Card: ProductResults },
-  commerce___get_product: { pending: 'Looking at the product…', Card: ProductDetailResult },
-  commerce___get_cart: { pending: 'Checking your cart…', Card: CartResult },
-  commerce___add_to_cart: { pending: 'Adding to your cart…', Card: CartResult },
-  commerce___update_cart_line: { pending: 'Updating your cart…', Card: CartResult },
+function ToolCard({ input, result, done }: { input: unknown; result: unknown; done: boolean }) {
+  const field = rootField(input)
+  if (!field || !(field in PENDING)) return null
+  if (!done) return <Pending label={PENDING[field]} />
+  const data = dataOf(result)
+  if (field === 'search') return <ProductResults items={(data?.search as { items?: SearchItem[] } | undefined)?.items} />
+  if (field === 'product') return <ProductDetail product={data?.product as Product | null | undefined} />
+  return <CartResult cart={data?.[field] as Cart | null | undefined} />
 }
 
 const anyParameters = z.record(z.string(), z.unknown())
 
 function useShopperToolCard(name: string) {
-  const { pending, Card } = CARDS[name]
   useRenderTool(
     {
       name,
       parameters: anyParameters,
-      render: ({ status, result }) => (status === 'complete' ? <Card result={result} /> : <Pending label={pending} />),
+      render: ({ status, parameters, result }) => <ToolCard input={parameters} result={result} done={status === 'complete'} />,
     },
     [],
   )
 }
 
 export function ShopperToolCards() {
-  useShopperToolCard('commerce___search_products')
-  useShopperToolCard('commerce___get_product')
-  useShopperToolCard('commerce___get_cart')
-  useShopperToolCard('commerce___add_to_cart')
-  useShopperToolCard('commerce___update_cart_line')
+  useShopperToolCard('shopper___run_query')
+  useShopperToolCard('shopper___run_mutation')
   return null
 }
 
 function TimelineCard({ tool }: ToolRendererProps) {
-  const entry = CARDS[tool.toolName]
-  if (!entry) return null
-  if (tool.status === 'running') return <Pending label={entry.pending} />
-  const { Card } = entry
-  return <Card result={tool.toolResult} />
+  return <ToolCard input={tool.toolInput} result={tool.toolResult} done={tool.status !== 'running'} />
 }
 
-export const shopperToolRenderers: ToolRenderers = Object.fromEntries(Object.keys(CARDS).map(name => [name, TimelineCard]))
+export const shopperToolRenderers: ToolRenderers = Object.fromEntries(TOOLS.map(name => [name, TimelineCard]))

@@ -9,7 +9,6 @@ COPY apps/gateway/vendor ./vendor
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY apps/gateway/config.docker.yaml ./
-COPY apps/commerce/openapi/commerce.agent.json /app/commerce/openapi/commerce.agent.json
 
 EXPOSE 8091
 

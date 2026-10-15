@@ -157,15 +157,6 @@
         "cwd": "apps/commerce"
       }
     },
-    "emit-openapi": {
-      "command": "yarn ts-node ./src/emit-openapi.ts",
-      "options": {
-        "cwd": "apps/commerce"
-      },
-      "dependsOn": [
-        "^build"
-      ]
-    },
     "typecheck": {
       "command": "yarn tsc --noEmit",
       "options": {

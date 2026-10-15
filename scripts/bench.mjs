@@ -17,6 +17,13 @@ async function shop(query, variables, headers = shopHeaders) {
 
 const { token: session } = await signInWithTestIssuer({ base: COMMERCE, channelToken: channel, email });
 const authed = { ...shopHeaders, authorization: `Bearer ${session}` };
+const assistant = await (
+  await fetch(`${COMMERCE}/internal/assistant-sessions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
+    body: JSON.stringify({ session, actor: 'shopper-assistant', conversation: `${store}:bench-${Date.now()}`, store }),
+  })
+).json();
 
 async function measure(name, total, concurrency, run) {
   const latencies = [];
@@ -43,9 +50,16 @@ async function measure(name, total, concurrency, run) {
   return { scenario: name, requests: total, concurrency, p50_ms: pct(50), p95_ms: pct(95), rps: Math.round(latencies.length / seconds), failures };
 }
 
-async function ok(res) {
-  if (!res.ok) throw new Error(String(res.status));
-  return res.json();
+function toolCall(url, name, args) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${assistant.token}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  }).then(async res => {
+    if (!res.ok) throw new Error(String(res.status));
+    const body = await res.json();
+    if (body.error || body.result?.isError) throw new Error('tool error');
+  });
 }
 
 const searchQuery = '{ search(input: { term: "tee", groupByProduct: true, take: 24 }) { totalItems items { productName } } }';
@@ -56,12 +70,8 @@ const variantId = (await shop('{ product(slug: "essential-heavyweight-tee") { va
 const results = [];
 results.push(await measure('storefront search (Shop API)', 300, 10, () => shop(searchQuery)));
 results.push(
-  await measure('agent tool search_products (REST)', 300, 10, () =>
-    fetch(`${COMMERCE}/api/agent/search_products`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${session}` },
-      body: JSON.stringify({ query: 'tee' }),
-    }).then(ok),
+  await measure('assistant search (commerce MCP run_query)', 300, 10, () =>
+    toolCall(`${COMMERCE}/api/agent/mcp/shopper`, 'run_query', { document: searchQuery }),
   ),
 );
 results.push(
@@ -70,25 +80,7 @@ results.push(
   ),
 );
 results.push(
-  await measure('tool round trip via MCP gateway', 150, 5, () =>
-    fetch(GATEWAY, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-        authorization: `Bearer ${session}`,
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: { name: 'commerce___search_products', arguments: { query: 'tee' } },
-      }),
-    }).then(async res => {
-      const body = await ok(res);
-      if (body.error || body.result?.isError) throw new Error('tool error');
-    }),
-  ),
+  await measure('assistant search via the MCP gateway', 150, 5, () => toolCall(GATEWAY, 'shopper___run_query', { document: searchQuery })),
 );
 
 const { data } = await shop('{ activeOrder { lines { id productVariant { id } } } }', undefined, authed);

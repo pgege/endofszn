@@ -28,7 +28,7 @@
     "aws:images": "./scripts/infra/build-push-images.sh",
     "aws:specs": "./scripts/infra/publish-gateway-specs.sh",
     "aws:web": "./scripts/infra/deploy-web.sh",
-    "bench": "node scripts/bench.mjs",
+    "bench": "node --env-file-if-exists=.env scripts/bench.mjs",
     "test-issuer": "node scripts/test-issuer.mjs",
     "link-admin": "node apps/commerce/scripts/link-admin.mjs"
   },

@@ -1,8 +1,8 @@
-"""EndofSzn shopper agent: kaboo-workflows on Amazon Bedrock, served over AG-UI SSE.
+"""EndofSzn agents: kaboo-workflows on Amazon Bedrock, served over AG-UI SSE.
 
-Locally it listens on AGENT_PORT (8101). On AgentCore Runtime, PORT is 8080
-and the image is linux/arm64; the runtime calls POST /invocations and polls
-GET /ping.
+Locally the shopper agent listens on AGENT_PORT (8101) and the merchant agent
+on 8102. On AgentCore Runtime, PORT is 8080 and the image is linux/arm64; the
+runtime calls POST /invocations and polls GET /ping. --config picks the agent.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import json
 import os
 import socket
 import time
+import urllib.request
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -149,10 +150,10 @@ class _Invocations:
             self.runs.active = max(0, self.runs.active - 1)
 
 
-def create_app():
+def create_app(config: Path = CONFIG):
     runs = _RunCounter()
     app = create_agui_app(
-        CONFIG,
+        config,
         auth=verify_run_token,
         ping_path=None,
         # A turn too big for one response pauses at the next tool call and
@@ -172,7 +173,7 @@ def create_app():
     return app
 
 
-def wait_for_gateway(timeout: float = 60.0) -> None:
+def wait_for_gateway(timeout: float = 120.0) -> None:
     url = urlsplit(os.environ.get("GATEWAY_URL", "http://localhost:8091/mcp"))
     port = url.port or (443 if url.scheme == "https" else 80)
     deadline = time.monotonic() + timeout
@@ -186,13 +187,32 @@ def wait_for_gateway(timeout: float = 60.0) -> None:
             time.sleep(0.5)
 
 
+def load_guide(timeout: float = 120.0) -> None:
+    """Put commerce's guide for this agent in ASSISTANT_GUIDE, which the config's prompt includes."""
+    url = os.environ.get("ASSISTANT_GUIDE_URL")
+    if not url or os.environ.get("ASSISTANT_GUIDE"):
+        return
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            with urllib.request.urlopen(url, timeout=5) as response:
+                os.environ["ASSISTANT_GUIDE"] = response.read().decode("utf-8")
+                return
+        except OSError as error:
+            if time.monotonic() >= deadline:
+                raise SystemExit(f"could not load the assistant guide from {url}: {error}") from error
+            time.sleep(1)
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="serve", description="EndofSzn shopper agent")
+    parser = argparse.ArgumentParser(prog="serve", description="EndofSzn agent")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8101")))
+    parser.add_argument("--config", type=Path, default=CONFIG)
     args = parser.parse_args()
+    load_guide()
     wait_for_gateway()
-    uvicorn.run(create_app(), host=args.host, port=args.port)
+    uvicorn.run(create_app(args.config), host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

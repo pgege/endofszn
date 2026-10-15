@@ -8,9 +8,13 @@ server:
   stateless: true
 
 targets:
-  - type: openapi
-    name: commerce
-    spec_file: ../commerce/openapi/commerce.agent.json
-    base_url: http://commerce:3101
+  - type: mcp
+    name: shopper
+    url: http://commerce:3101/api/agent/mcp/shopper
     auth: { type: passthrough }
-    timeout_sec: 120
+    timeout_sec: 60
+  - type: mcp
+    name: merchant
+    url: http://commerce:3101/api/agent/mcp/merchant
+    auth: { type: passthrough }
+    timeout_sec: 60

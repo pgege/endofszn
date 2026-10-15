@@ -4,30 +4,51 @@
   "projectType": "application",
   "root": "apps/agent",
   "sourceRoot": "apps/agent",
-  "tags": ["python"],
+  "tags": [
+    "python"
+  ],
   "targets": {
     "install": {
       "command": "uv sync",
-      "options": { "cwd": "apps/agent" }
+      "options": {
+        "cwd": "apps/agent"
+      }
     },
     "serve": {
       "command": "uv run python serve.py --port ${AGENT_PORT:-8101}",
-      "options": { "cwd": "apps/agent" },
-      "dependsOn": ["install"]
+      "options": {
+        "cwd": "apps/agent",
+        "env": {
+          "ASSISTANT_GUIDE_URL": "http://localhost:3101/api/agent/guides/shopper"
+        }
+      },
+      "dependsOn": [
+        "install"
+      ]
     },
     "validate": {
       "command": "uv run kaboo-workflows check config.yaml",
-      "options": { "cwd": "apps/agent" },
-      "dependsOn": ["install"]
+      "options": {
+        "cwd": "apps/agent"
+      },
+      "dependsOn": [
+        "install"
+      ]
     },
     "test": {
       "command": "uv run pytest",
-      "options": { "cwd": "apps/agent" },
-      "dependsOn": ["install"]
+      "options": {
+        "cwd": "apps/agent"
+      },
+      "dependsOn": [
+        "install"
+      ]
     },
     "docker:build": {
       "command": "docker buildx build --platform linux/arm64 --provenance=false -t endofszn/agent:local --load .",
-      "options": { "cwd": "apps/agent" }
+      "options": {
+        "cwd": "apps/agent"
+      }
     }
   }
 }

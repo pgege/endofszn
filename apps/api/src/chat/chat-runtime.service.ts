@@ -105,7 +105,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
     const props: Record<string, unknown> = { ...((input.forwardedProps as Record<string, unknown> | undefined) ?? {}) };
     delete props['workflow_config'];
     props['store'] = session.store;
-    props['shopperSession'] = assistant.token;
+    props['assistantSession'] = assistant.token;
     props['runToken'] = this.gatewayTokens.enabled ? await this.gatewayTokens.token() : assistant.token;
     return props;
   }

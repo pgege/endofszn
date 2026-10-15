@@ -75,6 +75,11 @@ services:
     depends_on:
       postgres-commerce: { condition: service_healthy }
       redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3101/api/commerce/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
   commerce-worker:
     profiles: [apps]
@@ -92,7 +97,7 @@ services:
     image: endofszn/gateway
     container_name: endofszn-gateway
     depends_on:
-      commerce: { condition: service_started }
+      commerce: { condition: service_healthy }
 
   agent:
     profiles: [apps]
@@ -102,6 +107,7 @@ services:
     env_file: .env
     environment:
       GATEWAY_URL: http://gateway:8091/mcp
+      ASSISTANT_GUIDE_URL: http://commerce:3101/api/agent/guides/shopper
       AWS_ACCESS_KEY_ID:
       AWS_SECRET_ACCESS_KEY:
       AWS_SESSION_TOKEN:

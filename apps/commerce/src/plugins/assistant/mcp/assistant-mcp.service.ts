@@ -36,6 +36,10 @@ export function isAudience(value: string): value is Audience {
     return value in AUDIENCES;
 }
 
+export function guideFor(audience: Audience): string {
+    return AUDIENCES[audience].guide;
+}
+
 function text(value: string, isError = false): CallToolResult {
     return { content: [{ type: 'text', text: value }], ...(isError ? { isError: true } : {}) };
 }

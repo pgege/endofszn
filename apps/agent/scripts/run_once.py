@@ -1,6 +1,6 @@
 """Sends one AG-UI run to the agent and prints what streams back.
 
-Usage: SHOPPER_SESSION=<token> uv run python scripts/run_once.py "find me a black hoodie in M"
+Usage: ASSISTANT_SESSION=<token> uv run python scripts/run_once.py "find me a black hoodie in M"
 """
 
 import json
@@ -16,7 +16,7 @@ AGENT_URL = os.environ.get("AGENT_SERVICE_URL", "http://127.0.0.1:8101/invocatio
 
 def main() -> None:
     prompt = " ".join(sys.argv[1:]) or "What tees do you have?"
-    session = os.environ["SHOPPER_SESSION"]
+    session = os.environ["ASSISTANT_SESSION"]
     body = {
         "threadId": str(uuid.uuid4()),
         "runId": str(uuid.uuid4()),
@@ -24,7 +24,7 @@ def main() -> None:
         "tools": [],
         "context": [],
         "state": {},
-        "forwardedProps": {"runToken": session, "shopperSession": session},
+        "forwardedProps": {"runToken": session, "assistantSession": session},
     }
     started = time.perf_counter()
     first_token = None

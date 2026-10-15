@@ -41,31 +41,28 @@ models:
     thinking: { effort: medium }
 
 mcp_clients:
-  commerce:
+  shopper:
     url: ${GATEWAY_URL:-http://localhost:8091/mcp}
     transport: streamable-http
     auth:
       type: relay
       params:
-        # The run token goes in Authorization: the shopper's session locally
-        # (the gateway passes it through), the gateway's Cognito machine token
-        # on AWS. The session itself also travels in x-shopper-session, which
-        # AgentCore Gateway forwards to the service; lcgw does not need it.
+        # The run token goes in Authorization: the shopper's assistant session
+        # locally (the gateway passes it through), the gateway's Cognito
+        # machine token on AWS. The assistant session also travels in
+        # x-assistant-session, which AgentCore Gateway forwards to commerce.
         header: [Authorization]
         context_headers:
-          x-shopper-session: forwarded_props.shopperSession
+          x-assistant-session: forwarded_props.assistantSession
           x-endofszn-run-id: run_id
     params:
       tool_filters:
         allowed:
-          - commerce___search_products
-          - commerce___get_product
-          - commerce___list_collections
-          - commerce___get_cart
-          - commerce___add_to_cart
-          - commerce___update_cart_line
-          - commerce___list_orders
-          - commerce___get_order
+          - shopper___search_schema
+          - shopper___describe_types
+          - shopper___validate
+          - shopper___run_query
+          - shopper___run_mutation
     transport_options:
       terminate_on_close: false
       timeout: { read: 150 }
@@ -82,11 +79,12 @@ agents:
 
       How you work:
       - Every fact about products, prices, stock, the cart or orders comes from
-        the commerce tools. Never invent a product, price, size or availability.
-      - Search before recommending. Call get_product before suggesting a
+        the store's GraphQL tools. Never invent a product, price, size or
+        availability.
+      - Search before recommending. Read the product before suggesting a
         specific size or colour, or adding anything to the cart.
-      - Prices are before tax, in the currency the tools return. Tax and
-        shipping are added at checkout.
+      - Prices come in minor units (8800 is 88.00) in the currency the store
+        returns; say them in major units. Tax and shipping are added at checkout.
       - Add to the cart only once the shopper has confirmed the exact variant
         and quantity, unless they already said both clearly.
       - If something is out of stock, say so and offer in-stock alternatives:
@@ -97,11 +95,12 @@ agents:
         checkout, point the shopper to the checkout page.
       - Keep replies short and friendly. Use a short list when comparing
         options, and ask one question at a time when you need to clarify.
-    mcp: [commerce]
+
+      ${ASSISTANT_GUIDE:-}
+    mcp: [shopper]
     interrupt:
-      tools: []
+      tool_approvals: true
       ask_user: true
-      ttl_seconds: 86400
 
 entry: shopper
 
