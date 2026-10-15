@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
@@ -152,6 +153,43 @@ const platform = await signInWithTestIssuer({ api: 'admin-api', email: 'platform
 check(
     'the default channel has no store profile',
     /Select a store/.test(errorOf(await gql('admin-api', '{ storeProfile { name } }', { bearer: platform.token })) ?? ''),
+);
+
+const platformAs = (query, variables) => gql('admin-api', query, { bearer: platform.token, variables });
+const psql = sql => execFileSync('psql', [process.env.COMMERCE_DATABASE_URL, '-qc', sql], { stdio: 'pipe' });
+const createRole = code =>
+    platformAs('mutation($i: CreateRoleInput!) { createRole(input: $i) { id } }', {
+        i: { code, description: 'Taken on purpose', permissions: ['Authenticated'], channelIds: [] },
+    });
+
+const takenCode = `taken-role-${stamp}`;
+await createRole(`${takenCode}-admin`);
+check('role codes are unique', !!(await createRole(`${takenCode}-admin`)).errors?.length);
+const besideRole = await newMerchant('taken', `Taken Role ${stamp}`);
+check('a new store skips a code whose roles exist', !!besideRole.store?.code && besideRole.store.code !== takenCode, besideRole.store?.code);
+psql(`DELETE FROM role WHERE code = '${takenCode}-admin'`);
+
+const failName = `Fail Inject ${stamp}`;
+const failCode = `fail-inject-${stamp}`;
+const trigger = `fail_inject_${stamp}`;
+psql(
+    `CREATE FUNCTION ${trigger}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$; ` +
+        `CREATE TRIGGER ${trigger} BEFORE INSERT ON role FOR EACH ROW WHEN (NEW.code LIKE '${failCode}%') EXECUTE FUNCTION ${trigger}();`,
+);
+let failed;
+try {
+    failed = await newMerchant('fail', failName);
+} finally {
+    psql(`DROP TRIGGER ${trigger} ON role; DROP FUNCTION ${trigger}();`);
+}
+const channelsNow = (await platformAs('{ channels(options: { take: 500 }) { items { code } } }')).data?.channels?.items ?? [];
+const sellers = (await platformAs(`{ sellers(options: { filter: { name: { eq: "${failName}" } } }) { totalItems } }`)).data?.sellers?.totalItems;
+const warehouses = (await platformAs(`{ stockLocations(options: { filter: { name: { eq: "${failName} warehouse" } } }) { totalItems } }`)).data
+    ?.stockLocations?.totalItems;
+check(
+    'a store that fails while its roles are created leaves nothing behind',
+    !failed.store && !channelsNow.some(c => c.code.startsWith(failCode)) && sellers === 0 && warehouses === 0 && !(await lookup(`${failCode}.localhost`)),
+    `sellers=${sellers} warehouses=${warehouses}`,
 );
 
 console.log(failures ? `${failures} store check(s) failed` : 'All store checks passed');

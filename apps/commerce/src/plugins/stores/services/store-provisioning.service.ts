@@ -31,9 +31,11 @@ import {
     ZoneService,
 } from '@vendure/core';
 import { randomBytes } from 'node:crypto';
+import { In } from 'typeorm';
 import { OIDC_STRATEGY_NAME } from '../../tenancy/oidc-identity';
 import { PlatformContextService } from '../../tenancy/services/platform-context.service';
 import { TenantRolesService } from '../../tenancy/services/tenant-roles.service';
+import { ownerRoleCode, staffRoleCode } from '../../tenancy/tenant-permissions';
 import { StoreEvent } from '../store.events';
 import { addressProblem, StoreDomainService, storefrontUrlFor } from './store-domain.service';
 import { validStoreName } from './store-profile.service';
@@ -282,10 +284,12 @@ export class StoreProvisioningService {
     private async availableCode(ctx: RequestContext, storeName: string): Promise<string> {
         const base = slugify(storeName) || 'store';
         const channels = this.connection.getRepository(ctx, Channel);
+        const roles = this.connection.getRepository(ctx, Role);
         let code = base;
         while (
             addressProblem(code) ||
             (await channels.exists({ where: { code } })) ||
+            (await roles.exists({ where: { code: In([ownerRoleCode(code), staffRoleCode(code)]) } })) ||
             (await this.domains.isTaken(ctx, code))
         ) {
             code = `${base}-${randomSuffix()}`;

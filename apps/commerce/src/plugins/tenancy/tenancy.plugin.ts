@@ -1,6 +1,7 @@
 import { OnApplicationBootstrap } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
-import { LanguageCode, PluginCommonModule, ProcessContext, VendurePlugin } from '@vendure/core';
+import { LanguageCode, PluginCommonModule, ProcessContext, Role, VendurePlugin } from '@vendure/core';
+import { Index } from 'typeorm';
 import { AdminSessionController } from './admin-session.controller';
 import { OidcAdminAuthenticationStrategy } from './oidc-admin.strategy';
 import { OidcShopAuthenticationStrategy } from './oidc-shop.strategy';
@@ -12,6 +13,8 @@ import { ShopperSessionController } from './shopper-session.controller';
 import { manageStorePermission } from './tenant-permissions';
 import { TenantScopeInterceptor } from './tenant-scope.interceptor';
 import { NoCrossTenantAssignmentStrategy, SignedInCheckoutOnlyStrategy } from './tenant-strategies';
+
+Index('IDX_role_code', ['code'], { unique: true })(Role);
 
 /**
  * One Vendure channel per merchant, with separate customer accounts, sessions

@@ -55,7 +55,8 @@ Admin API `storeProfile` and `updateStoreProfile` (`StoreProfileService`, `@Allo
 
 - **Admin API `createStore(input: { name, locale })`:** for any signed-in administrator (`@Allow(Authenticated)`), with `MAX_STORES_PER_ACCOUNT` (default 10) owned stores per account. The locale picks the currency and selling region.
 - **All-or-nothing:** one transaction, run as the platform (superadmin), because Vendure's `RoleService` only lets a user grant permissions they already hold.
-- **Code collisions:** codes are checked first, and the transaction is retried on a unique violation.
+- **Code collisions:** a code is free only if no channel, address or `<code>-admin` / `<code>-staff` role has it, and the transaction is retried on a unique violation. Role codes are unique in the database (`IDX_role_code`, declared on Vendure's `Role` in `tenancy.plugin.ts`), because store roles are found by code.
+- **Checks:** `nx run commerce:verify-stores` includes a failure injected while the roles are created (a temporary trigger): no channel, seller, warehouse or address is left behind.
 - **Sessions:** a `StoreEvent` after commit refreshes the owner's cached sessions, so the new store's permissions apply on their next request.
 
 ## Team
@@ -83,7 +84,8 @@ The `team` plugin: Admin API `storeTeam`, `inviteStoreMember`, `revokeStoreInvit
 | Date | Decision | Status |
 |---|---|---|
 | 2026-10-13 | One channel per store; per-store shopper identities | Implemented |
-| 2026-10-13 | Several stores per account; owner and staff roles; base merchant role | `createStore`, roles and the base role implemented; store picker planned |
+| 2026-10-13 | Several stores per account; owner and staff roles; base merchant role | Implemented; the store picker shows store names, "All stores" for the default channel and "Add a store" (dashboard patch, 2026-10-14) |
+| 2026-10-14 | Unique role codes in the database; provisioning skips codes whose roles exist | Implemented |
 | 2026-10-13 | Remove `CustomerGroup` and `Tag` from merchants; filter channel listing | Implemented; store roles aligned at startup |
 | 2026-10-13 | `StoreDomain` table; currency change copies prices | Implemented 2026-10-14, replacing the `storefrontDomains` custom field (migrated) |
 | 2026-10-14 | Team: `StoreInvitation`, accepted at sign-in by verified email, last-owner guard under a store lock | Implemented |
