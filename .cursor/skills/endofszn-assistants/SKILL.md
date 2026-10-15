@@ -137,7 +137,7 @@ The assistant plugin's dashboard extension (`apps/commerce/src/plugins/assistant
 | 2026-10-14 | One chat runtime per audience in the api, with daily usage limits in its Postgres | Implemented |
 | 2026-10-15 | The merchant agent always gets the store, the person and the page as context, and looks things up before asking | Implemented |
 | 2026-10-15 | Every tool call shows as a labelled step (kaboo's `ToolRow` with exact `tool_labels`), our result cards under it | Implemented |
-| 2026-10-15 | Questions drawn at the `ask_user` call, fixed in kaboo-react 0.11.1 | Implemented; EndofSzn moves to 0.11.1 once it's published |
+| 2026-10-15 | Questions drawn at the `ask_user` call, fixed in kaboo-react 0.11.1 | Implemented (kaboo-react 0.11.1 in commerce and web) |
 | 2026-10-15 | Files in the merchant chat: kept in commerce with the chat (not the media library), read by the agent with its assistant session, copied into the store only on request and with approval; kaboo's attachment reference with commerce's file ID | Implemented (storefront chat not yet) |
 
 ## Superseded
