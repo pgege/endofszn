@@ -124,6 +124,30 @@ const summitTools = await connect(await assistantFor(summit, summitSession));
 const summitCart = await run(summitTools, 'query', `{ activeOrder ${CART} }`);
 check("a Summit session sees the Summit cart, not Northside's", !summitCart.error && (summitCart.data?.activeOrder?.lines?.length ?? 0) === 0);
 
+const gateway = process.env.GATEWAY_URL ?? 'http://localhost:8091/mcp';
+async function viaGateway(token) {
+    const res = await fetch(gateway, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: {
+                name: 'shopper___run_query',
+                arguments: { document: '{ activeCustomer { emailAddress } }' },
+                _meta: { 'endofszn/assistantSession': token },
+            },
+        }),
+    });
+    return JSON.parse((await res.json()).result?.content?.[0]?.text ?? '{}').data?.activeCustomer?.emailAddress;
+}
+const otherEmail = `tools-other-${stamp}@example.com`;
+const otherSession = (await signInWithTestIssuer({ channelToken: north.token, email: otherEmail })).token;
+const first = await viaGateway(await assistantFor(north, session));
+const second = await viaGateway(await assistantFor(north, otherSession));
+check('through the gateway, each caller acts as themselves', first === email && second === otherEmail, `${first} / ${second}`);
+
 controller.abort();
 await stream;
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll tool checks passed');

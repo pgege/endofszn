@@ -1,6 +1,7 @@
 import { OnApplicationBootstrap } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { LanguageCode, PluginCommonModule, ProcessContext, VendurePlugin } from '@vendure/core';
+import { AdminSessionController } from './admin-session.controller';
 import { OidcAdminAuthenticationStrategy } from './oidc-admin.strategy';
 import { OidcShopAuthenticationStrategy } from './oidc-shop.strategy';
 import { ShopperSessionModule } from './shopper-session';
@@ -27,7 +28,7 @@ import { NoCrossTenantAssignmentStrategy, SignedInCheckoutOnlyStrategy } from '.
         { provide: APP_INTERCEPTOR, useClass: TenantScopeInterceptor },
     ],
     exports: [PlatformContextService, TenantRolesService, TenantSessionsService],
-    controllers: [ShopperSessionController],
+    controllers: [ShopperSessionController, AdminSessionController],
     dashboard: './dashboard/index.tsx',
     configuration: config => {
         config.authOptions.shopAuthenticationStrategy = [new OidcShopAuthenticationStrategy()];

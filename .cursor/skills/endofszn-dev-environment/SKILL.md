@@ -35,7 +35,7 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
   - `nx run commerce:verify-merchant-tools` (the GraphQL MCP endpoints with the SDK's client: tools, annotations, guides, limits, the deny-list, permissions).
   - `nx run commerce:verify-approvals` (asking, deciding, single-use and chat approvals, per-order subjects, the decision route's checks, the cart).
   - Assistant session records are cached per process, since they never change; to test expiry with SQL, use a session the process hasn't seen yet. Emails land in `apps/commerce/static/email/test-emails/` (and `http://localhost:3101/mailbox`).
-  - `nx run commerce:verify-tools` (16 checks: the shopper's tasks through the shopper MCP).
+  - `nx run commerce:verify-tools` (17 checks: the shopper's tasks through the shopper MCP, and identity through the gateway).
   - `uv run python smoke_test.py` in `apps/gateway`, with `ASSISTANT_SESSION` set: a tool call through the gateway.
   - `yarn bench`.
   - `nx run service-kit:test` (verifier unit tests).
@@ -50,6 +50,7 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
 - **Dashboard showing another app:** Vendure's `DashboardPlugin` forwards `/dashboard` to a Vite dev server if one answers on `viteDevServerPort`. It's set to 3102, because another project's Vite server on 5173 was hijacking it.
 - **Library changes:** commerce doesn't reload when `libs/service-kit/dist` changes. Rebuild it, then touch a commerce source file or restart.
 - **Dashboard rebuilds:** every dashboard build rewrites `src/gql/graphql.ts`, so `vite.config.mts` keeps `src/gql` out of the build watcher (otherwise each build triggers the next), and commerce's dev server restarts once per dashboard edit. After adding a plugin or changing the GraphQL schema, restart `yarn dev`: a running dashboard watcher keeps the plugin list and the schema types it started with.
+- **lcgw and identity:** lcgw's MCP targets keep one upstream connection and send the first caller's `Authorization` on it, so anything that calls commerce's MCP through the gateway must put the assistant session in the call's `_meta` (`endofszn/assistantSession`), as the agents and `yarn bench` do. Calling commerce's MCP endpoints directly, `Authorization` works.
 - **Agent start:** the agent loads its MCP tools when it starts, so `serve.py` loads its guide from commerce (`ASSISTANT_GUIDE_URL`) and waits up to 2 minutes for the gateway's port. lcgw in turn lists commerce's MCP tools when it starts, so after a commerce schema change that adds no tool, nothing needs restarting.
 - **Time zone:** commerce's Nx targets run with `TZ=UTC`, like the containers on AWS. Its `timestamp` columns hold the Node process's wall time, so in SQL against them, shift stored values (`"expiresAt" - interval '8 days'`) rather than comparing with `now()`.
 - **Migrations:** commerce runs pending migrations at startup, and the dev server restarts as soon as a file appears in `src/migrations`. Stop `yarn dev` before `nx run commerce:migration-generate`, and finish editing the migration (data copies, for example) before starting it again.

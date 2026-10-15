@@ -54,7 +54,12 @@ function toolCall(url, name, args) {
   return fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${assistant.token}` },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: args, _meta: { 'endofszn/assistantSession': assistant.token } },
+    }),
   }).then(async res => {
     if (!res.ok) throw new Error(String(res.status));
     const body = await res.json();

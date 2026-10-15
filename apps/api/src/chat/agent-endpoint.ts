@@ -4,18 +4,17 @@ import { SignatureV4 } from '@smithy/signature-v4';
 import { createHash } from 'node:crypto';
 import { Agent as UndiciAgent, fetch as undiciFetch } from 'undici';
 
-export function agentRuntimeArn(): string | null {
-  return process.env.AGENT_RUNTIME_ARN || null;
+export interface AgentTarget {
+  runtimeArn: string | null;
+  localUrl: string;
 }
 
-export function agentInvocationsUrl(): string {
-  const arn = agentRuntimeArn();
-  if (arn) {
-    const region = process.env.AWS_REGION ?? arn.split(':')[3];
-    return `https://bedrock-agentcore.${region}.amazonaws.com/runtimes/${encodeURIComponent(arn)}/invocations?qualifier=DEFAULT`;
+export function agentInvocationsUrl(target: AgentTarget): string {
+  if (target.runtimeArn) {
+    const region = process.env.AWS_REGION ?? target.runtimeArn.split(':')[3];
+    return `https://bedrock-agentcore.${region}.amazonaws.com/runtimes/${encodeURIComponent(target.runtimeArn)}/invocations?qualifier=DEFAULT`;
   }
-  const url = process.env.AGENT_SERVICE_URL ?? 'http://localhost:8101/invocations';
-  return url.endsWith('/invocations') ? url : `${url}/invocations`;
+  return target.localUrl.endsWith('/invocations') ? target.localUrl : `${target.localUrl}/invocations`;
 }
 
 export function agentSessionId(threadId: string): string {
@@ -36,39 +35,41 @@ function agentCoreSigner(region: string): SignatureV4 {
   return signer;
 }
 
-export async function agentFetch(url: string, init: RequestInit): Promise<Response> {
-  const headers = Object.fromEntries(new Headers(init.headers));
-  if (agentRuntimeArn() && typeof init.body === 'string') {
-    const target = new URL(url);
-    let threadId = 'no-thread';
-    try {
-      threadId = (JSON.parse(init.body) as { threadId?: string }).threadId ?? threadId;
-    } catch {
+export function agentFetchFor(target: AgentTarget) {
+  return async function agentFetch(url: string, init: RequestInit): Promise<Response> {
+    const headers = Object.fromEntries(new Headers(init.headers));
+    if (target.runtimeArn && typeof init.body === 'string') {
+      const destination = new URL(url);
+      let threadId = 'no-thread';
+      try {
+        threadId = (JSON.parse(init.body) as { threadId?: string }).threadId ?? threadId;
+      } catch {
+      }
+      const signed = await agentCoreSigner(destination.hostname.split('.')[1]).sign({
+        method: 'POST',
+        protocol: destination.protocol,
+        hostname: destination.hostname,
+        path: destination.pathname,
+        query: Object.fromEntries(destination.searchParams),
+        headers: {
+          ...headers,
+          host: destination.hostname,
+          'x-amzn-bedrock-agentcore-runtime-session-id': agentSessionId(threadId),
+        },
+        body: init.body,
+      });
+      return undiciFetch(url, {
+        method: 'POST',
+        headers: signed.headers,
+        body: init.body,
+        signal: init.signal ?? undefined,
+        dispatcher: streamDispatcher,
+      }) as unknown as Promise<Response>;
     }
-    const signed = await agentCoreSigner(target.hostname.split('.')[1]).sign({
-      method: 'POST',
-      protocol: target.protocol,
-      hostname: target.hostname,
-      path: target.pathname,
-      query: Object.fromEntries(target.searchParams),
-      headers: {
-        ...headers,
-        host: target.hostname,
-        'x-amzn-bedrock-agentcore-runtime-session-id': agentSessionId(threadId),
-      },
-      body: init.body,
-    });
     return undiciFetch(url, {
-      method: 'POST',
-      headers: signed.headers,
-      body: init.body,
-      signal: init.signal ?? undefined,
+      ...(init as Parameters<typeof undiciFetch>[1]),
+      headers,
       dispatcher: streamDispatcher,
     }) as unknown as Promise<Response>;
-  }
-  return undiciFetch(url, {
-    ...(init as Parameters<typeof undiciFetch>[1]),
-    headers,
-    dispatcher: streamDispatcher,
-  }) as unknown as Promise<Response>;
+  };
 }

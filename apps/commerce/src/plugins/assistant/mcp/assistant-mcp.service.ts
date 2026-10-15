@@ -16,6 +16,8 @@ import { capResponse, RUN_TIMEOUT_MS } from './limits';
 
 export type Audience = 'merchant' | 'shopper';
 
+const ASSISTANT_SESSION_META = 'endofszn/assistantSession';
+
 interface Caller {
     token: string;
     assistant: AssistantSession;
@@ -89,7 +91,7 @@ export class AssistantMcpService {
                 instructions: `GraphQL tools for EndofSzn's ${api === 'admin' ? 'Admin' : 'Shop'} API, acting for ${who}. Read endofszn://guides/${audience} first.`,
             },
         );
-        const caller = () => this.caller(req, api);
+        const caller = (meta?: Record<string, unknown>) => this.caller(req, api, meta);
         const runId = req.header('x-endofszn-run-id')?.slice(0, 100);
 
         server.registerResource(
@@ -160,7 +162,7 @@ export class AssistantMcpService {
                 inputSchema: runInput,
                 annotations: { readOnlyHint: true, openWorldHint: false },
             },
-            async (run: Run) => this.run(await caller(), api, run, 'query', runId),
+            async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'query', runId),
         );
 
         server.registerTool(
@@ -173,14 +175,17 @@ export class AssistantMcpService {
                 inputSchema: runInput,
                 annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
             },
-            async (run: Run) => this.run(await caller(), api, run, 'mutation', runId),
+            async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'mutation', runId),
         );
 
         return server;
     }
 
-    private async caller(req: Request, api: AssistantApi): Promise<Caller | string> {
-        const token = process.env.GATEWAY_API_KEY ? req.header('x-assistant-session') || undefined : bearerToken(req);
+    private async caller(req: Request, api: AssistantApi, meta?: Record<string, unknown>): Promise<Caller | string> {
+        const fromMeta = meta?.[ASSISTANT_SESSION_META];
+        const token = process.env.GATEWAY_API_KEY
+            ? req.header('x-assistant-session') || undefined
+            : (typeof fromMeta === 'string' && fromMeta) || bearerToken(req);
         if (!token) {
             return 'No assistant session was forwarded. Ask the person to reload the chat.';
         }

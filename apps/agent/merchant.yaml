@@ -86,6 +86,9 @@ agents:
 
       ${ASSISTANT_GUIDE:-}
     mcp: [merchant]
+    hooks:
+      - type: kaboo_workflows.hooks:MCPCallMetaHook
+        params: { provider: mcp_meta:assistant_session }
     interrupt:
       tool_approvals: true
       ask_user: true

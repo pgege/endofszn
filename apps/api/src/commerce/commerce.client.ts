@@ -9,6 +9,13 @@ export interface ShopperSession {
   firstName: string;
 }
 
+export interface AdminSession {
+  token: string;
+  administratorId: string;
+  name: string;
+  store: string;
+}
+
 export type AssistantActor = 'merchant-assistant' | 'shopper-assistant';
 
 export interface AssistantSessionRequest {
@@ -43,6 +50,26 @@ export class CommerceClient {
   private readonly base = (process.env.COMMERCE_URL ?? 'http://localhost:3101').replace(/\/$/, '');
   private readonly sessions = new Map<string, { session: ShopperSession | null; expires: number }>();
   private readonly assistants = new Map<string, AssistantSession>();
+  private readonly adminSessions = new Map<string, { session: AdminSession | null; expires: number }>();
+
+  async adminSession(token: string, storeToken: string): Promise<AdminSession | null> {
+    const key = `${token}\n${storeToken}`;
+    const cached = this.adminSessions.get(key);
+    if (cached && cached.expires > Date.now()) {
+      return cached.session;
+    }
+    const res = await this.fetch('/api/commerce/admin-session', { authorization: `Bearer ${token}`, 'vendure-token': storeToken });
+    if (!res.ok && ![400, 401, 403].includes(res.status)) {
+      throw new BadGatewayException('The commerce service could not check the session');
+    }
+    const body = res.ok ? ((await res.json()) as { administrator_id: string; name: string; store: string }) : null;
+    const session = body ? { token, administratorId: body.administrator_id, name: body.name, store: body.store } : null;
+    if (this.adminSessions.size >= MAX_ASSISTANT_SESSIONS) {
+      this.adminSessions.clear();
+    }
+    this.adminSessions.set(key, { session, expires: Date.now() + SESSION_CACHE_MS });
+    return session;
+  }
 
   async assistantSession(request: AssistantSessionRequest): Promise<AssistantSession> {
     const key = createHash('sha256')

@@ -43,8 +43,9 @@ Endpoints are in commerce (`apps/commerce/src/plugins/assistant/mcp/`): `/api/ag
 - **Checks:** `nx run commerce:verify-merchant-tools`.
 - **Gateway:**
   - AWS: MCP server targets with `MetadataConfiguration.AllowedRequestHeaders: [x-assistant-session, x-endofszn-run-id]`. At most 10 headers, and `Authorization` can't be allow-listed. AgentCore Gateway relays the MCP tools' annotations.
-  - Locally: lcgw MCP targets with `auth: { type: passthrough }`, so the assistant session arrives in `Authorization`. lcgw is local only and isn't changed; its vendored wheel relays no annotations, and nothing needs them, since the agents have no gate.
-  - Commerce reads the session the way `ShopperSessionGuard` reads the shopper's: from `Authorization` locally, and from `x-assistant-session` with `x-gateway-key` required when `GATEWAY_API_KEY` is set. The logic moves into the `assistant` plugin, shared by both MCP endpoints.
+  - Locally: lcgw MCP targets with `auth: { type: passthrough }`. lcgw is local only and isn't changed; its vendored wheel relays no annotations, and nothing needs them, since the agents have no gate.
+  - lcgw keeps one upstream MCP connection per target and sends the first caller's `Authorization` on it for every later call, so a header can't carry the person locally. It relays each call's `_meta`, so the agents also stamp the assistant session there (`endofszn/assistantSession`, kaboo's `MCPCallMetaHook` with `apps/agent/mcp_meta.py`).
+  - Commerce reads the session in this order: `x-assistant-session` with `x-gateway-key` required when `GATEWAY_API_KEY` is set (AWS); otherwise the call's `_meta`, then `Authorization` (direct callers such as the checks). `verify-tools` checks that two people calling through the gateway each act as themselves.
 
 ## Approvals
 
@@ -71,7 +72,11 @@ Kaboo's rule for tools that enforce their own approvals applies: **whoever enfor
 - **On AWS:** two AgentCore runtimes (`agentcore.yaml`: `Runtime` and `MerchantRuntime`, `ASSISTANT_GUIDE_URL` on the site URL) and two MCP server gateway targets (`agent-gateway.yaml`: `shopper` and `merchant` on `<site>/api/agent/mcp/*`, the API-key credential provider for `x-gateway-key`, `AllowedRequestHeaders: [x-assistant-session, x-endofszn-run-id]`). The api may invoke both runtimes. Check on the first deploy that AgentCore accepts the API-key credential provider on MCP server targets; the template schema allows it.
 - **Guides in the prompt:** commerce serves each guide at `GET /api/agent/guides/<audience>`; `serve.py` loads it from `ASSISTANT_GUIDE_URL` at startup into `ASSISTANT_GUIDE`, which the YAML prompt includes (`${ASSISTANT_GUIDE:-}`). One source, `guides.ts`.
 - **Gateway:** `apps/gateway/config.yaml` (lcgw, `stateless: true`): MCP targets `shopper` and `merchant` with `auth: { type: passthrough }`. lcgw lists an MCP target's tools when it starts, so its serve target waits for commerce's health check (compose: `service_healthy`).
-- **api chat runtime:** `apps/api/src/chat/chat-runtime.service.ts` (CopilotKit runtime, threads owned as `<store>:<customerId>`, thread-list filtering, SSE heartbeat, the assistant session in forwarded props, decisions forwarded to commerce).
+- **api chat runtimes:** `apps/api/src/chat/chat-runtime.service.ts`, one CopilotKit runtime and kaboo runner per audience on one thread store:
+  - `/api/copilotkit` (shopper): the shop session cookie or bearer, checked with commerce's `/api/commerce/session`; threads `<store>:<customerId>:<id>`.
+  - `/api/copilotkit-merchant` (merchant): the admin session cookie or bearer plus `vendure-token` (the selected store), checked with commerce's `/api/commerce/admin-session`; threads `admin:<administratorId>:<id>`; agent `MERCHANT_AGENT_URL` or `MERCHANT_AGENT_RUNTIME_ARN`.
+  - Both: owner checks on every thread route, owner-filtered `threads/list`, no clear-all, SSE heartbeat, the assistant session in forwarded props (`assistantSession`, and the run token), decisions forwarded to commerce.
+  - Daily limits per owner, counted atomically in the api's Postgres (`app."AssistantUsage"`, one row per owner and UTC day): `ASSISTANT_DAILY_LIMIT_MERCHANT` (200) and `ASSISTANT_DAILY_LIMIT_SHOPPER` (50). Only runs with a new message count; resuming after an answer doesn't. Over the limit, a 429 with a plain message.
 - **Storefront tool cards:** `apps/web/src/features/chat/components/tool-cards.tsx` renders `shopper___run_query` / `run_mutation` results by the document's root field (search, product, the cart).
 - **Live cart updates:** `LiveEventsPlugin` (Redis, SSE), with a 35-second watchdog in the web hook.
 - **Speed:** a shopper question with one tool call answers in about 3.3 seconds (2.8 with the retired REST tools: the model now writes a GraphQL document); `run_query` itself is 30 to 40 ms (`yarn bench`).
@@ -108,9 +113,13 @@ Kaboo's rule for tools that enforce their own approvals applies: **whoever enfor
 | 2026-10-13 | Shopper cart changes through their own `update_cart` tool; MCP tools annotated; agent gates everything not read-only | Superseded 2026-10-14 (annotations kept) |
 | 2026-10-14 | Store-scoped approvals: subject = store + kind (+ item); commerce's approval policy decides, `run_mutation` asks with `kaboo_approval`, commerce remembers and enforces; `onDecision` forwards decisions; records keyed by conversation and person; request IDs per kaboo's service checklist; cart kind never asks | Enforcement implemented 2026-10-14; the approval card comes with the dashboard panel |
 | 2026-10-14 | No policy engine (OPA, Cedar) yet: the policy is a short table behind `AssistantApprovalService`, so an engine could replace it later without touching callers; keep anything adopted running inside commerce, not tied to a cloud | Decided |
-| 2026-10-14 | The local gateway (lcgw) stays as it is: the assistant session reaches commerce in `Authorization` locally and in `x-assistant-session` on AWS, read like the shopper session; only AgentCore relays annotations | Planned, Increment 2 |
+| 2026-10-14 | The local gateway (lcgw) stays as it is: the assistant session reaches commerce in `Authorization` locally and in `x-assistant-session` on AWS, read like the shopper session; only AgentCore relays annotations | Superseded 2026-10-14 (below) |
+| 2026-10-14 | Locally the assistant session reaches commerce in each call's `_meta`, because lcgw's persistent MCP connection reuses the first caller's headers; on AWS in `x-assistant-session`; lcgw unchanged | Implemented |
+| 2026-10-14 | One chat runtime per audience in the api, with daily usage limits in its Postgres | Implemented |
 
 ## Superseded
+
+- **The assistant session in `Authorization` locally, through lcgw's passthrough** (2026-10-14). Replaced the same day because lcgw's MCP targets hold one upstream connection and send the first caller's headers on it for every later call: a second shopper's calls ran as the first. Each call's `_meta` carries the session instead, and lcgw relays it per call.
 
 - **Hand-written shopper tools** (`agent-tools` plugin: `search_products`, `get_product`, `get_cart`, `add_to_cart`, ... behind `ShopperSessionGuard`, described by a generated OpenAPI spec) (2026-10-13). Replaced (2026-10-14) by the shopper GraphQL MCP: every Shop API operation is available without writing a tool, and the shopper's own session no longer reaches the agent.
 
