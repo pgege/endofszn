@@ -1,4 +1,6 @@
 import { defineDashboardExtension } from '@vendure/dashboard';
+import { ScrollTextIcon } from 'lucide-react';
+import { OpenSourceLicencesPage } from './open-source-licences';
 import { CompleteSignIn, SignIn, SignOutRedirect } from './sign-in';
 
 const PLATFORM_ONLY = new Set(['channels', 'countries', 'zones', 'tax-categories', 'tax-rates']);
@@ -7,6 +9,18 @@ defineDashboardExtension({
     routes: [
         { path: '/signin', authenticated: false, component: () => <SignIn /> },
         { path: '/auth/complete', authenticated: false, component: () => <CompleteSignIn /> },
+        {
+            path: '/open-source-licences',
+            component: () => <OpenSourceLicencesPage />,
+            navMenuItem: {
+                sectionId: 'settings',
+                id: 'open-source-licences',
+                title: 'Open-source licences',
+                url: '/open-source-licences',
+                icon: ScrollTextIcon,
+                order: 10_000,
+            },
+        },
     ],
     customProviders: [{ id: 'endofszn-sign-out', component: SignOutRedirect }],
     navSections: config => ({
