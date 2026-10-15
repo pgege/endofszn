@@ -31,6 +31,13 @@ Parameters:
   GoogleSecretName:
     Type: String
     Default: endofszn-google-oauth
+  MerchantMfa:
+    Type: String
+    AllowedValues: ['OFF', 'OPTIONAL']
+    Default: 'OPTIONAL'
+    Description: >-
+      Authenticator-app (TOTP) MFA for merchants. OPTIONAL challenges merchants who set up an app;
+      required MFA is not possible while email codes are a first sign-in factor.
 
 Conditions:
   HasSes: !Not [!Equals [!Ref SesSourceArn, '']]
@@ -38,6 +45,7 @@ Conditions:
     - !Condition HasSes
     - !Not [!Equals [!Ref SesFromAddress, '']]
   HasGoogle: !Equals [!Ref EnableGoogle, 'true']
+  HasMerchantMfa: !Equals [!Ref MerchantMfa, 'OPTIONAL']
   IsProd: !Equals [!Ref Environment, prod]
   AddLocalOrigin: !And
     - !Not [!Condition IsProd]
@@ -76,7 +84,8 @@ Resources:
           TemporaryPasswordValidityDays: 7
         SignInPolicy:
           AllowedFirstAuthFactors: !If [HasSes, [PASSWORD, EMAIL_OTP], [PASSWORD]]
-      MfaConfiguration: 'OFF'
+      MfaConfiguration: !Ref MerchantMfa
+      EnabledMfas: !If [HasMerchantMfa, [SOFTWARE_TOKEN_MFA], !Ref AWS::NoValue]
       AccountRecoverySetting:
         RecoveryMechanisms:
           - Name: verified_email

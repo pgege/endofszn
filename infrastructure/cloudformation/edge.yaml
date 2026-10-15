@@ -1,7 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  EndofSzn edge - CloudFront in front of the web SPA bucket (OAC) and the ALB that the api and
-  commerce services attach listener rules to
+  EndofSzn edge - CloudFront (with WAF rate limits) in front of the web SPA bucket (OAC) and the
+  ALB that the api and commerce services attach listener rules to; CloudFront reaches the ALB over
+  HTTPS when a custom domain and certificate are given
 
 Parameters:
   Environment:
@@ -20,7 +21,10 @@ Parameters:
   CertificateArn:
     Type: String
     Default: ''
-    Description: us-east-1 ACM certificate covering DomainName
+    Description: >-
+      us-east-1 ACM certificate covering DomainName and every host viewers use (the platform domain
+      and its subdomains). CloudFront uses it for viewers and the ALB for its HTTPS listener, since
+      CloudFront forwards the viewer's Host header to the origin.
 
   PriceClass:
     Type: String
@@ -55,8 +59,13 @@ Resources:
     Type: AWS::ElasticLoadBalancingV2::Listener
     Properties:
       LoadBalancerArn: !Ref ApplicationLoadBalancer
-      Port: 80
-      Protocol: HTTP
+      Port: !If [HasCustomDomain, 443, 80]
+      Protocol: !If [HasCustomDomain, HTTPS, HTTP]
+      Certificates: !If
+        - HasCustomDomain
+        - - CertificateArn: !Ref CertificateArn
+        - !Ref AWS::NoValue
+      SslPolicy: !If [HasCustomDomain, ELBSecurityPolicy-TLS13-1-2-2021-06, !Ref AWS::NoValue]
       DefaultActions:
         - Type: fixed-response
           FixedResponseConfig:
@@ -148,6 +157,122 @@ Resources:
           return { statusCode: 404, statusDescription: 'Not Found' };
         }
 
+  WebAcl:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: !Sub endofszn-edge-${Environment}
+      Description: Per-client rate limits in front of sign-in, the assistants and the Admin API
+      Scope: CLOUDFRONT
+      DefaultAction:
+        Allow: {}
+      VisibilityConfig:
+        SampledRequestsEnabled: true
+        CloudWatchMetricsEnabled: true
+        MetricName: !Sub endofszn-edge-${Environment}
+      Rules:
+        - Name: sign-in
+          Priority: 0
+          Action:
+            Block:
+              CustomResponse:
+                ResponseCode: 429
+          Statement:
+            RateBasedStatement:
+              Limit: 100
+              EvaluationWindowSec: 300
+              AggregateKeyType: IP
+              ScopeDownStatement:
+                ByteMatchStatement:
+                  FieldToMatch:
+                    UriPath: {}
+                  PositionalConstraint: STARTS_WITH
+                  SearchString: /api/auth/
+                  TextTransformations:
+                    - Priority: 0
+                      Type: NONE
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: !Sub endofszn-${Environment}-sign-in-rate
+        - Name: assistant-chat
+          Priority: 1
+          Action:
+            Block:
+              CustomResponse:
+                ResponseCode: 429
+          Statement:
+            RateBasedStatement:
+              Limit: 300
+              EvaluationWindowSec: 300
+              AggregateKeyType: IP
+              ScopeDownStatement:
+                ByteMatchStatement:
+                  FieldToMatch:
+                    UriPath: {}
+                  PositionalConstraint: STARTS_WITH
+                  SearchString: /api/copilotkit
+                  TextTransformations:
+                    - Priority: 0
+                      Type: NONE
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: !Sub endofszn-${Environment}-assistant-chat-rate
+        - Name: assistant-tools
+          Priority: 2
+          Action:
+            Block:
+              CustomResponse:
+                ResponseCode: 429
+          Statement:
+            RateBasedStatement:
+              Limit: 600
+              EvaluationWindowSec: 300
+              AggregateKeyType: CUSTOM_KEYS
+              CustomKeys:
+                - Header:
+                    Name: x-assistant-session
+                    TextTransformations:
+                      - Priority: 0
+                        Type: NONE
+              ScopeDownStatement:
+                ByteMatchStatement:
+                  FieldToMatch:
+                    UriPath: {}
+                  PositionalConstraint: STARTS_WITH
+                  SearchString: /api/agent/
+                  TextTransformations:
+                    - Priority: 0
+                      Type: NONE
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: !Sub endofszn-${Environment}-assistant-tools-rate
+        - Name: admin-api
+          Priority: 3
+          Action:
+            Block:
+              CustomResponse:
+                ResponseCode: 429
+          Statement:
+            RateBasedStatement:
+              Limit: 3000
+              EvaluationWindowSec: 300
+              AggregateKeyType: IP
+              ScopeDownStatement:
+                ByteMatchStatement:
+                  FieldToMatch:
+                    UriPath: {}
+                  PositionalConstraint: STARTS_WITH
+                  SearchString: /admin-api
+                  TextTransformations:
+                    - Priority: 0
+                      Type: NONE
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: !Sub endofszn-${Environment}-admin-api-rate
+
   Distribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -157,6 +282,7 @@ Resources:
         DefaultRootObject: index.html
         HttpVersion: http2and3
         PriceClass: !Ref PriceClass
+        WebACLId: !GetAtt WebAcl.Arn
         Aliases: !If
           - HasCustomDomain
           - [!Ref DomainName]
@@ -176,15 +302,19 @@ Resources:
           - Id: alb
             DomainName: !GetAtt ApplicationLoadBalancer.DNSName
             CustomOriginConfig:
-              OriginProtocolPolicy: http-only
+              OriginProtocolPolicy: !If [HasCustomDomain, https-only, http-only]
               HTTPPort: 80
+              HTTPSPort: 443
+              OriginSSLProtocols: [TLSv1.2]
               OriginReadTimeout: 60
               OriginKeepaliveTimeout: 60
           - Id: alb-stream
             DomainName: !GetAtt ApplicationLoadBalancer.DNSName
             CustomOriginConfig:
-              OriginProtocolPolicy: http-only
+              OriginProtocolPolicy: !If [HasCustomDomain, https-only, http-only]
               HTTPPort: 80
+              HTTPSPort: 443
+              OriginSSLProtocols: [TLSv1.2]
               OriginReadTimeout: 120
               OriginKeepaliveTimeout: 60
         DefaultCacheBehavior:
@@ -274,7 +404,7 @@ Outputs:
       Name: !Sub endofszn-${Environment}-alb-arn
 
   AlbListenerArn:
-    Description: HTTP listener the api and commerce stacks attach their path rules to
+    Description: Listener the api and commerce stacks attach their path rules to (HTTPS with a custom domain, HTTP without)
     Value: !Ref ALBListener
     Export:
       Name: !Sub endofszn-${Environment}-alb-listener-arn

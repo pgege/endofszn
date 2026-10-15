@@ -89,6 +89,17 @@ identity_params() {
   printf '%s\n' "${params[@]}"
 }
 
+ses_params() {
+  local ses_arn ses_from
+  ses_arn="${SES_SOURCE_ARN:-$(stack_param identity SesSourceArn)}"
+  ses_from="${SES_FROM_ADDRESS:-$(stack_param identity SesFromAddress)}"
+  if [ -n "$ses_arn" ] && [ "$ses_arn" != None ] && [ -n "$ses_from" ] && [ "$ses_from" != None ]; then
+    printf '%s\n' "SesSourceArn=$ses_arn" "SesFromAddress=$ses_from"
+  else
+    echo "    no SES identity and from address (SES_SOURCE_ARN, SES_FROM_ADDRESS); store emails stay off" >&2
+  fi
+}
+
 require_bedrock_export() {
   local value
   value="$(aws cloudformation list-exports --region "$REGION" \
@@ -125,10 +136,13 @@ run_stack() {
       ;;
     commerce-service)
       domain="$(platform_domain)"
+      local ses=()
+      while IFS= read -r line; do [ -n "$line" ] && ses+=("$line"); done < <(ses_params)
       ensure_image commerce-service commerce "$domain" ServerDesiredCount=0 WorkerDesiredCount=0
       deploy commerce-service "ImageTag=$IMAGE_TAG" "$domain" \
         "ServerDesiredCount=${COMMERCE_SERVER_DESIRED_COUNT:-1}" \
-        "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}"
+        "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}" \
+        ${ses[@]+"${ses[@]}"}
       ;;
     agent-gateway)
       deploy agent-gateway "GatewayApiKey=$(gateway_api_key)"

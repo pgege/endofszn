@@ -37,7 +37,9 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 
 | Gap | Decision |
 |---|---|
-| CloudFront reaches the ALB over plain HTTP | HTTPS listener with an ACM certificate; origins `https-only` (planned) |
+| CloudFront reached the ALB over plain HTTP | Templates (2026-10-15, not deployed): with `DomainName` and `CertificateArn`, the ALB listener is HTTPS 443 with that us-east-1 certificate (TLS 1.3/1.2 policy) and CloudFront's origins are `https-only`. The certificate must cover every host viewers use, because CloudFront forwards the Host header. Without a custom domain it stays HTTP, since an `elb.amazonaws.com` name can't get a certificate |
+| No per-client limits at the edge | Templates (2026-10-15, not deployed): a WAF web ACL on the distribution answers 429 above, per 5 minutes: `/api/auth/` 100 per IP, `/api/copilotkit` 300 per IP, `/api/agent/` 600 per `x-assistant-session` (the gateway calls from few addresses), `/admin-api` 3000 per IP |
+| Store emails (team invitations, order confirmations) went nowhere on AWS (`transport: none`) | Commerce sends through SES (v2) when `commerce-service` gets `SesSourceArn` and `SesFromAddress`, the same identity Cognito's codes use; `deploy.sh` passes them from `SES_SOURCE_ARN` / `SES_FROM_ADDRESS` or the identity stack |
 | The dashboard copied the session token into localStorage | Patched (2026-10-14): the dashboard's API client sends the HttpOnly cookie only, and clears any old token |
 | Vendure sessions defaulted to 1 year | 30 days (`sessionDuration: '30d'`); cookies `httpOnly`, `sameSite: 'lax'`, `secure` outside local development, and a 30-day `maxAge` so they outlive a browser restart like the session (checked 2026-10-15: no credential in localStorage, sessionStorage or script-readable cookies) |
 | Browsers' live streams were refused (403): Vendure reads its per-API cookies only on the API paths | Fixed 2026-10-15: the stream routes get the matching cookie session; `verify-live` checks both streams with cookies only |

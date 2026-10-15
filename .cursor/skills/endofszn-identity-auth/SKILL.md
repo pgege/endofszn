@@ -44,13 +44,11 @@ description: EndofSzn identity and sign-in decisions - Cognito over OIDC only, t
 | `/logout` needs `client_id` and `logout_uri` | The hub sends both styles of sign-out parameter |
 | At most 20 managed-login branding styles per pool | Per-store branding goes on our accounts page, not Cognito's |
 
-## Planned (Increment 2)
+## Increment 2
 
-- Cookie-only browser sessions: patch the dashboard so it stops storing `vendure-auth-token` in localStorage.
-- Cookies `Secure`, `HttpOnly` and `SameSite=Lax`; 30-day sessions.
-- `oidc-client-ts` sign-in state in sessionStorage.
-- Optional authenticator-app MFA for merchants.
-- Invitations accepted at sign-in.
+- Done: cookie-only browser sessions (the dashboard patch no longer stores `vendure-auth-token`); cookies `HttpOnly`, `SameSite=Lax`, `Secure` on AWS, 30 days (`sessionDuration` and the cookie's `maxAge`); `oidc-client-ts` sign-in state in sessionStorage; invitations accepted at sign-in.
+- Authenticator-app MFA for merchants: the merchant pool has `MerchantMfa` (`OPTIONAL`, `SOFTWARE_TOKEN_MFA`) in `identity.yaml`, not yet deployed. Merchants who set up an app get asked for its code at sign-in. Required MFA isn't possible while email codes are a first factor.
+- Still to build: setting up the app. Managed login doesn't offer it when MFA is optional, so it needs a page on the accounts host that signs in with the `aws.cognito.signin.user.admin` scope and calls `AssociateSoftwareToken`, `VerifySoftwareToken` and `SetUserMFAPreference` with the access token held in memory. It's Cognito-specific, so it shows only when the merchant issuer is Cognito.
 
 ## Rejected alternatives
 

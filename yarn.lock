@@ -718,6 +718,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@aws-sdk/client-sesv2@npm:3.1150.0":
+  version: 3.1150.0
+  resolution: "@aws-sdk/client-sesv2@npm:3.1150.0"
+  dependencies:
+    "@aws-sdk/core": "npm:^3.978.3"
+    "@aws-sdk/credential-provider-node": "npm:^3.972.86"
+    "@aws-sdk/signature-v4-multi-region": "npm:^3.996.48"
+    "@aws-sdk/types": "npm:^3.974.6"
+    "@smithy/core": "npm:^3.35.2"
+    "@smithy/fetch-http-handler": "npm:^5.8.0"
+    "@smithy/node-http-handler": "npm:^4.12.1"
+    "@smithy/types": "npm:^4.19.0"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/7bfeb2cad77aa1d889fc559ee649e2d9aa6908ea01de809055cbee68a085cee85316aac48df78e423be83c8b9839217663db46a501ce4459e04f0a8a86d3f12f
+  languageName: node
+  linkType: hard
+
 "@aws-sdk/core@npm:^3.978.3":
   version: 3.978.3
   resolution: "@aws-sdk/core@npm:3.978.3"
@@ -3447,6 +3464,7 @@ __metadata:
   dependencies:
     "@apollo/server": "npm:5.5.1"
     "@aws-sdk/client-s3": "npm:3.1150.0"
+    "@aws-sdk/client-sesv2": "npm:3.1150.0"
     "@aws-sdk/credential-providers": "npm:3.1150.0"
     "@aws-sdk/lib-storage": "npm:3.1150.0"
     "@copilotkit/react-core": "npm:1.78.0"

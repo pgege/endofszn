@@ -54,6 +54,23 @@ Parameters:
     Default: 1
     MinValue: 0
 
+  SesSourceArn:
+    Type: String
+    Default: ''
+    Description: >-
+      ARN of the verified SES identity that store emails (team invitations, order confirmations)
+      are sent from; the identity stack's one. Empty sends no email.
+
+  SesFromAddress:
+    Type: String
+    Default: ''
+    Description: From address for store emails, for example "EndofSzn <noreply@example.com>"
+
+Conditions:
+  HasSes: !And
+    - !Not [!Equals [!Ref SesSourceArn, '']]
+    - !Not [!Equals [!Ref SesFromAddress, '']]
+
 Resources:
   Repository:
     Type: AWS::ECR::Repository
@@ -200,6 +217,18 @@ Resources:
                   - s3:PutObject
                   - s3:DeleteObject
                 Resource: !Sub ${AssetBucket.Arn}/*
+        - !If
+          - HasSes
+          - PolicyName: send-email
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - ses:SendEmail
+                    - ses:SendRawEmail
+                  Resource: !Ref SesSourceArn
+          - !Ref AWS::NoValue
 
   TargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
@@ -339,6 +368,11 @@ Resources:
               Value: prod
             - Name: VENDURE_DISABLE_TELEMETRY
               Value: 'true'
+            - !If
+              - HasSes
+              - Name: EMAIL_FROM
+                Value: !Ref SesFromAddress
+              - !Ref AWS::NoValue
             - Name: COMMERCE_PORT
               Value: '3101'
             - Name: REDIS_HOST
@@ -462,6 +496,11 @@ Resources:
               Value: prod
             - Name: VENDURE_DISABLE_TELEMETRY
               Value: 'true'
+            - !If
+              - HasSes
+              - Name: EMAIL_FROM
+                Value: !Ref SesFromAddress
+              - !Ref AWS::NoValue
             - Name: COMMERCE_PORT
               Value: '3101'
             - Name: REDIS_HOST

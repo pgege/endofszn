@@ -174,14 +174,19 @@ Resources:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupName: !Sub endofszn-alb-${Environment}
-      GroupDescription: ALB - HTTP from CloudFront origin-facing addresses only
+      GroupDescription: ALB - HTTP and HTTPS from CloudFront origin-facing addresses only
       VpcId: !Ref VPC
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 80
           ToPort: 80
           SourcePrefixListId: !Ref CloudFrontPrefixListId
-          Description: CloudFront origin-facing
+          Description: CloudFront origin-facing (no custom domain)
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          SourcePrefixListId: !Ref CloudFrontPrefixListId
+          Description: CloudFront origin-facing over HTTPS
       Tags:
         - Key: Name
           Value: !Sub endofszn-alb-${Environment}

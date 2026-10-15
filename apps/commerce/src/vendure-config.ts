@@ -1,3 +1,4 @@
+import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 import { AssetServerPlugin, configureS3AssetStorage } from '@vendure/asset-server-plugin';
 import {
@@ -28,6 +29,7 @@ const IS_COMPILED = __filename.endsWith('.js');
 const port = Number(process.env.COMMERCE_PORT ?? 3101);
 const publicUrl = process.env.COMMERCE_PUBLIC_URL?.replace(/\/$/, '');
 const assetBucket = process.env.COMMERCE_ASSET_BUCKET;
+const emailFrom = process.env.EMAIL_FROM;
 
 export const config: VendureConfig = {
     apiOptions: {
@@ -99,11 +101,18 @@ export const config: VendureConfig = {
         EmailPlugin.init({
             ...(IS_DEV
                 ? { devMode: true as const, outputPath: path.join(__dirname, '../static/email/test-emails'), route: 'mailbox' }
-                : { transport: { type: 'none' as const } }),
+                : emailFrom
+                  ? {
+                        transport: {
+                            type: 'ses' as const,
+                            SES: { sesClient: new SESv2Client({ region: process.env.AWS_REGION ?? 'us-east-1' }), SendEmailCommand },
+                        },
+                    }
+                  : { transport: { type: 'none' as const } }),
             handlers: [orderConfirmationHandler, storeInvitationEmailHandler],
             templateLoader: new EmailTemplateLoader(),
             globalTemplateVars: {
-                fromAddress: '"EndofSzn" <noreply@geeg.dev>',
+                fromAddress: emailFrom ?? '"EndofSzn" <noreply@geeg.dev>',
             },
         }),
         DashboardPlugin.init({
