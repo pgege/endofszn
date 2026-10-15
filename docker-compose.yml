@@ -72,6 +72,7 @@ services:
       COMMERCE_PORT: "3101"
       REDIS_HOST: redis
       REDIS_PORT: "6379"
+      VENDURE_DISABLE_TELEMETRY: "true"
     depends_on:
       postgres-commerce: { condition: service_healthy }
       redis: { condition: service_healthy }

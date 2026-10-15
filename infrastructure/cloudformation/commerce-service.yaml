@@ -337,6 +337,8 @@ Resources:
               Value: production
             - Name: APP_ENV
               Value: prod
+            - Name: VENDURE_DISABLE_TELEMETRY
+              Value: 'true'
             - Name: COMMERCE_PORT
               Value: '3101'
             - Name: REDIS_HOST
@@ -458,6 +460,8 @@ Resources:
               Value: production
             - Name: APP_ENV
               Value: prod
+            - Name: VENDURE_DISABLE_TELEMETRY
+              Value: 'true'
             - Name: COMMERCE_PORT
               Value: '3101'
             - Name: REDIS_HOST

@@ -43,7 +43,7 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 | Browsers' live streams were refused (403): Vendure reads its per-API cookies only on the API paths | Fixed 2026-10-15: the stream routes get the matching cookie session; `verify-live` checks both streams with cookies only |
 | Images could not install the patched dashboard: the Dockerfiles copied no `.yarn/patches` | Fixed 2026-10-15 in the api, commerce and web Dockerfiles; the commerce build gives the dashboard build 6 GB of heap |
 | Sign-in state and chat threads in browser storage | oidc-client-ts keeps its state in sessionStorage and users in memory; the storefront chat picks its thread from the server's `threads/list` |
-| Vendure sends anonymous telemetry | `VENDURE_DISABLE_TELEMETRY=true` (planned) |
+| Vendure sent anonymous telemetry | Off (2026-10-15): `VENDURE_DISABLE_TELEMETRY=true` in both commerce containers on AWS, docker compose and commerce's Nx targets (not in the `endofszn-local` secret, which would need an AWS change) |
 | SES sandbox | Production access and a verified domain with DKIM. The user's step |
 | Docker image builds unverified | Build in CI. Docker Desktop crashed on parallel builds locally |
 | The gateway specs bucket is unused since the MCP targets replaced the OpenAPI one | Kept with `DeletionPolicy: Retain`; empty and remove it after the next `agent-gateway` deploy |

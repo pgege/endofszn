@@ -9,7 +9,8 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
 
 - **Start:** `yarn dev` runs `docker compose up -d --wait` and then `nx run-many -t serve --parallel=8`.
 - **Stop:** kill the whole process tree of `yarn dev` before restarting.
-- **Env:** `.env` is generated from the `endofszn-local` secret (`yarn setup:local`). Nx loads `.env` for targets and refills variables that are set but empty, so overrides need explicit values. Scripts run with plain `node` don't load `.env`.
+- **Env:** `.env` is generated from the `endofszn-local` secret (`yarn setup:local`). Nx loads `.env` for targets and refills variables that are set but empty, so overrides need explicit values. Scripts run with plain `node` don't load `.env`. Commerce's Nx targets also set `TZ=UTC` and `VENDURE_DISABLE_TELEMETRY=true` themselves.
+- **Signing out** ends all of that person's sessions, so a check suite that signs out a seeded admin (such as `admin@northside.test`) also signs that admin out of an open dashboard tab.
 
 | Service | Port | Notes |
 |---|---|---|
