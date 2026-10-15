@@ -106,7 +106,7 @@ export class AssistantSessionService {
         });
     }
 
-    async assistantOf(session: CachedSession | undefined): Promise<AssistantSession | 'expired' | null> {
+    async assistantOf(session: Pick<CachedSession, 'id' | 'authenticationStrategy'> | undefined): Promise<AssistantSession | 'expired' | null> {
         if (!session || session.authenticationStrategy !== ASSISTANT_STRATEGY) {
             return null;
         }

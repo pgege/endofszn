@@ -152,6 +152,8 @@ Resources:
           - ${SiteUrl}/api/agent/guides/merchant
           - SiteUrl:
               Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+        SITE_URL:
+          Fn::ImportValue: !Sub endofszn-${Environment}-site-url
         BEDROCK_REGION: !Ref AWS::Region
         BEDROCK_MODEL_ID: !Ref BedrockModelId
         GATEWAY_URL:

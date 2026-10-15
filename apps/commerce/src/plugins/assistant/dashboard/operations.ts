@@ -16,6 +16,17 @@ export const revokeAssistantApprovalDocument = graphql(`
     }
 `);
 
+export const uploadAssistantFileDocument = graphql(`
+    mutation EndofsznUploadAssistantFile($conversation: String!, $file: Upload!) {
+        uploadAssistantFile(conversation: $conversation, file: $file) {
+            id
+            name
+            mimeType
+            url
+        }
+    }
+`);
+
 export const pageEntityDocument = graphql(`
     query EndofsznAssistantPage($id: ID!, $product: Boolean!, $variant: Boolean!, $order: Boolean!, $customer: Boolean!) {
         product(id: $id) @include(if: $product) {

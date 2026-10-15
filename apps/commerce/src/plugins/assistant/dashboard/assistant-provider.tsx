@@ -15,6 +15,7 @@ import {
     toast,
     useAuth,
     useChannel,
+    usePermissions,
 } from '@vendure/dashboard';
 import { History, LayoutPanelLeft, Loader2, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, PictureInPicture2, Sparkles, SquarePen, X } from 'lucide-react';
 import {
@@ -58,6 +59,7 @@ const AssistantChat = lazy(() => import('./assistant-chat'));
 
 export const ASSISTANT_BUTTON_ID = 'endofszn-assistant-button';
 const DEFAULT_CHANNEL_CODE = '__default_channel__';
+const MANAGE_STORE = 'ManageStore';
 
 const LAYOUTS: Array<{ mode: AssistantMode; label: string; icon: typeof PanelLeft }> = [
     { mode: 'floating', label: 'Floating', icon: PictureInPicture2 },
@@ -200,6 +202,7 @@ interface SurfaceProps {
 function AssistantSurface({ layout, setLayout, route, status, onStatus, mounted, setOpen, toggle }: SurfaceProps) {
     const { user } = useAuth();
     const { activeChannel } = useChannel();
+    const { hasPermissions } = usePermissions();
     const queryClient = useQueryClient();
     const small = useMediaQuery(SMALL_SCREEN);
     const onScreen = !!route;
@@ -463,7 +466,11 @@ function AssistantSurface({ layout, setLayout, route, status, onStatus, mounted,
                                     threadId={threadId}
                                     channelToken={channelToken}
                                     storeName={storeName}
+                                    storeCode={activeChannel?.code ?? ''}
+                                    currency={activeChannel?.defaultCurrencyCode}
                                     firstName={user?.firstName}
+                                    role={hasPermissions([MANAGE_STORE]) ? 'owner' : 'staff'}
+                                    pathname={dismissedPage === route?.pathname ? undefined : route?.pathname}
                                     page={shownPage}
                                     navigate={navigate}
                                     onStatus={onStatus}

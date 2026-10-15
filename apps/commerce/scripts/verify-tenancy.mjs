@@ -173,5 +173,34 @@ check(
     `${ownerRole?.code} ${staffRole?.code}`,
 );
 
+const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+async function attach(store, bearer, name, bytes) {
+    const body = new FormData();
+    body.append(
+        'operations',
+        JSON.stringify({ query: 'mutation($file: Upload!) { uploadAssistantFile(conversation: "tenancy-check", file: $file) { id url mimeType } }', variables: { file: null } }),
+    );
+    body.append('map', JSON.stringify({ 0: ['variables.file'] }));
+    body.append('0', new Blob([bytes], { type: 'image/png' }), name);
+    const headers = { 'apollo-require-preflight': 'true', authorization: `Bearer ${bearer}`, ...(store ? { 'vendure-token': store.token } : {}) };
+    return (await fetch(`${base}/admin-api`, { method: 'POST', headers, body })).json();
+}
+const attachedResult = await attach(north, admin.token, 'swatch.png', tinyPng);
+const attached = attachedResult.data?.uploadAssistantFile;
+check('a store admin attaches a picture to a chat', !!attached?.id && attached.mimeType === 'image/png', attachedResult.errors?.[0]?.message);
+const openFile = bearer => fetch(`${base}${attached?.url}`, { headers: { authorization: `Bearer ${bearer}` } });
+const ownFile = await openFile(admin.token);
+check(
+    'the person who attached a chat file can open it',
+    ownFile.status === 200 && ownFile.headers.get('content-type') === 'image/png' && ownFile.headers.get('x-content-type-options') === 'nosniff',
+    `${ownFile.status} ${ownFile.headers.get('content-type')}`,
+);
+check("another merchant can't open someone else's chat file", (await openFile(newMerchant.token)).status === 404);
+const foreignSave = await gql('admin-api', `mutation { saveAssistantFileAsAsset(id: "${attached?.id}") { id } }`, { token: newStore?.token, bearer: newMerchant.token });
+check("another merchant can't add someone else's chat file to their store", !!foreignSave.body.errors?.length && !foreignSave.body.data?.saveAssistantFileAsAsset);
+const disguised = await attach(north, admin.token, 'not-a-picture.png', Buffer.from('<html>hello</html>'));
+check('a file that only claims to be a picture is refused', !!disguised.errors?.length && !disguised.data?.uploadAssistantFile);
+check('chat files are refused outside a store', !!(await attach(undefined, admin.token, 'swatch.png', tinyPng)).errors?.length);
+
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll tenancy checks passed');
 process.exit(failures ? 1 : 0);

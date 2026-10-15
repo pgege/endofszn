@@ -16,7 +16,7 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         kind: 'catalog',
         label: 'catalog changes',
         api: 'admin',
-        mutations: [/^(create|update|delete)(Product|ProductVariant|ProductOption|ProductOptionGroup|Collection|Facet|FacetValue)s?$/],
+        mutations: [/^(create|update|delete)(Product|ProductVariant|ProductOption|ProductOptionGroup|Collection|Facet|FacetValue)s?$/, 'saveAssistantFileAsAsset'],
         per: 'store',
         scopes: ['once', 'thread'],
     },

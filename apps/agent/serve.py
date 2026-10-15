@@ -26,9 +26,11 @@ from ag_ui.core import (
     TextMessageStartEvent,
 )
 from ag_ui.encoder import EventEncoder
+from ag_ui_strands import utils as agui_utils
 
 from auth import verify_run_token
 from kaboo_workflows.adapters import create_agui_app
+from kaboo_workflows.tools import fetch_reference_bytes
 
 CONFIG = Path(__file__).parent / os.environ.get("AGENT_CONFIG", "config.yaml")
 
@@ -150,6 +152,10 @@ class _Invocations:
             self.runs.active = max(0, self.runs.active - 1)
 
 
+def _fetch_url_bytes(url: str, policy: object = None, budget: object = None) -> bytes | None:
+    return fetch_reference_bytes(url)
+
+
 def create_app(config: Path = CONFIG):
     runs = _RunCounter()
     app = create_agui_app(
@@ -160,6 +166,7 @@ def create_app(config: Path = CONFIG):
         # continues in the next response, before the hard budget is reached.
         response_budget=_RESPONSE_BUDGET * 3 // 4,
     )
+    agui_utils._fetch_url_bytes = _fetch_url_bytes
 
     @app.get("/ping")
     def ping():

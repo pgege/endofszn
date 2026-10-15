@@ -1,27 +1,29 @@
 import { useRenderTool } from '@copilotkit/react-core/v2';
-import { type ToolRendererProps, type ToolRenderers, useInterruptBridge, useInterruptFor, useInterruptRenderer } from '@pgege/kaboo-react';
+import {
+    type StreamGroup,
+    type ToolCall,
+    type ToolRendererProps,
+    type ToolRenderers,
+    ToolRow,
+    useActivity,
+    useInterruptBridge,
+    useInterruptFor,
+    useInterruptRenderer,
+} from '@pgege/kaboo-react';
 import { useChannel } from '@vendure/dashboard';
-import { CheckCircle2, CircleAlert, Loader2 } from 'lucide-react';
+import { CheckCircle2, CircleAlert } from 'lucide-react';
 import { createContext, ReactNode, useContext } from 'react';
 import { z } from 'zod';
 import { formatMoney, humanize, resultData, resultError, rootFields, runInputOf, waitsForApproval } from './format';
 
 export const NavigateContext = createContext<(path: string) => void>(() => undefined);
 
-const TOOLS = ['merchant___run_query', 'merchant___run_mutation'];
-
-const PENDING: Record<string, string> = {
-    products: 'Looking up products…',
-    product: 'Looking at the product…',
-    productVariants: 'Looking up variants…',
-    productVariant: 'Looking at the variant…',
-    orders: 'Checking orders…',
-    order: 'Looking at the order…',
-    customers: 'Looking up customers…',
-    customer: 'Looking at the customer…',
-    storeProfile: 'Checking the store details…',
-    me: 'Checking your stores…',
+const STEP_LABELS: Record<string, string> = {
+    merchant___run_query: 'Looking up store data',
+    merchant___run_mutation: 'Making a change',
 };
+
+const TOOLS = Object.keys(STEP_LABELS);
 
 const SHOWN = 8;
 
@@ -33,13 +35,22 @@ function itemsOf(value: unknown): { items: Item[]; total: number } {
     return { items, total: typeof list?.totalItems === 'number' ? list.totalItems : items.length };
 }
 
-function Pending({ label }: { label: string }) {
-    return (
-        <div className="my-2 flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-            {label}
-        </div>
-    );
+function findTool(groups: Record<string, StreamGroup>, toolCallId: string | undefined): ToolCall | undefined {
+    if (!toolCallId) return undefined;
+    for (const group of Object.values(groups)) {
+        const match = group.tools.find(tool => tool.toolUseId === toolCallId);
+        if (match) return match;
+    }
+    return undefined;
+}
+
+function stepOf(tool: ToolCall): ToolCall {
+    const { document, description } = runInputOf(tool.toolInput);
+    return {
+        ...tool,
+        toolLabel: tool.toolLabel || STEP_LABELS[tool.toolName],
+        toolInput: description || rootFields(document).map(humanize).join(', '),
+    };
 }
 
 function EntityLink({ path, children }: { path: string; children: ReactNode }) {
@@ -183,11 +194,9 @@ function ToolCard({ tool, input, result, done }: { tool: string; input: unknown;
     const { activeChannel } = useChannel();
     const field = rootFields(runInputOf(input).document)[0];
     const mutation = tool.endsWith('run_mutation');
-    if (!field) return null;
-    if (!done) return <Pending label={mutation ? `${humanize(field)}…` : (PENDING[field] ?? 'Looking that up…')} />;
-    if (waitsForApproval(result)) return null;
+    if (!field || !done || waitsForApproval(result)) return null;
     const error = resultError(result);
-    if (mutation) return <Outcome field={field} error={error} />;
+    if (mutation) return error || resultData(result) ? <Outcome field={field} error={error} /> : null;
     if (error) return null;
     const value = Object.values(resultData(result) ?? {})[0];
     const currency = activeChannel?.defaultCurrencyCode;
@@ -208,12 +217,21 @@ function InlineGate({ toolCallId }: { toolCallId?: string }) {
 }
 
 function ChatToolCard({ tool, toolCallId, input, result, done }: { tool: string; toolCallId?: string; input: unknown; result: unknown; done: boolean }) {
+    const { groups } = useActivity();
     const interrupt = useInterruptFor(toolCallId);
+    const step: ToolCall = findTool(groups, toolCallId) ?? {
+        toolUseId: toolCallId ?? tool,
+        toolName: tool,
+        toolInput: input,
+        toolResult: typeof result === 'string' ? result : undefined,
+        status: done ? 'success' : 'running',
+    };
     return (
-        <>
+        <div className="kaboo-inline-tool">
+            <ToolRow tool={stepOf(step)} />
             {!interrupt && <ToolCard tool={tool} input={input} result={result} done={done} />}
             <InlineGate toolCallId={toolCallId} />
-        </>
+        </div>
     );
 }
 
@@ -239,7 +257,12 @@ export function MerchantToolCards() {
 }
 
 function TimelineCard({ tool }: ToolRendererProps) {
-    return <ToolCard tool={tool.toolName} input={tool.toolInput} result={tool.toolResult} done={tool.status !== 'running'} />;
+    return (
+        <>
+            <ToolRow tool={stepOf(tool)} />
+            <ToolCard tool={tool.toolName} input={tool.toolInput} result={tool.toolResult} done={tool.status !== 'running'} />
+        </>
+    );
 }
 
 export const merchantToolRenderers: ToolRenderers = Object.fromEntries(TOOLS.map(name => [name, TimelineCard]));

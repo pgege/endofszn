@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
 import {
     Administrator,
+    AssetEvent,
     Channel,
     CollectionEvent,
     CustomerEvent,
@@ -53,6 +54,7 @@ export const RECORDED_EVENTS = [
     ShippingMethodEvent,
     PaymentMethodEvent,
     CustomerEvent,
+    AssetEvent,
     OrderStateTransitionEvent,
     PaymentStateTransitionEvent,
     RefundStateTransitionEvent,
@@ -398,6 +400,7 @@ export class StoreActivityService {
             [ShippingMethodEvent, 'shipping method'],
             [PaymentMethodEvent, 'payment method'],
             [CustomerEvent, 'customer'],
+            [AssetEvent, 'asset'],
         ];
         for (const [type, label] of simple) {
             if (event instanceof type) {

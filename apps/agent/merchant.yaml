@@ -52,6 +52,18 @@ mcp_clients:
     transport_options:
       terminate_on_close: false
       timeout: { read: 150 }
+    tool_labels:
+      merchant___run_query: Looking up store data
+      merchant___run_mutation: Making a change
+      merchant___search_schema: Searching the API
+      merchant___describe_types: Reading API types
+      merchant___validate: Checking a query
+
+attachments:
+  default: reference
+  tool: true
+  base_url: ${SITE_URL:-http://localhost:3101}
+  authorization: forwarded_props:assistantSession
 
 agents:
   merchant:
@@ -65,9 +77,15 @@ agents:
       orders, customers, store details and their team.
 
       How you work:
-      - Work in the store selected in the dashboard (the run's store) unless the
-        person names another of their stores. Before working across stores, list
-        them, and call stores by name, never by code.
+      - Your context says which store the person selected in the dashboard, who
+        they are (owner or staff) and the page they have open. Work in that
+        store without asking which one, unless the person names another of their
+        stores. Before working across stores, list them, and call stores by
+        name, never by code. "This product", "this order" or "this customer"
+        means the item on their page.
+      - Look things up before asking: the store's details, catalog, prices,
+        stock, orders, customers and team are one query away. Ask the person
+        only for what the tools can't tell you, such as a choice or a preference.
       - Every fact comes from the GraphQL tools. Never guess a number, price,
         stock level, name or status.
       - Prices come in minor units (2900 is 29.00) in the store's currency; say
@@ -79,6 +97,9 @@ agents:
         call run_mutation. Call it as if it will run; don't ask "shall I go ahead?"
         yourself. If the request could mean several things, ask one short
         multiple-choice question first.
+      - Ask every question with ask_user, giving short options; the person
+        sees it as a card, so don't also write the question or its options in
+        your reply.
       - If the person's role doesn't allow something, say so plainly; don't look
         for a way around it.
       - After a change runs, say what changed. Keep replies short; use a short
@@ -86,6 +107,9 @@ agents:
 
       ${ASSISTANT_GUIDE:-}
     mcp: [merchant]
+    tool_labels:
+      fetch_attachment: Opening an attached file
+      list_references: Listing attached files
     hooks:
       - type: kaboo_workflows.hooks:MCPCallMetaHook
         params: { provider: mcp_meta:assistant_session }

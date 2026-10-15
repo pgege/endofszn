@@ -42,7 +42,7 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
   - `stores`: provisioning, store profile, `StoreDomain`.
   - `team`: members, invitations.
   - `activity`: the audit log.
-  - `assistant`: assistant sessions, approvals, the GraphQL MCP.
+  - `assistant`: assistant sessions, approvals, files attached in chats, the GraphQL MCP.
   - `agent-tools`: being retired into `assistant`.
   - `live-events`: SSE.
 
@@ -60,7 +60,7 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
 
 - **Every server-to-browser live update uses Server-Sent Events.** That covers the storefront cart and orders, catalog changes, the dashboard, and assistant chat (AG-UI over SSE).
 - **Dashboard stream:** `GET /api/commerce/events/admin?vendure-token=<store>` for anyone with a role in the store (assistant sessions refused), scope `<store>:admin`: `catalog.updated` (products, variants, prices, stock), `order.updated`, `customer.updated`, `store.updated`, `team.updated`, each with `actor` (`person`, `assistant`, `shopper` or `system`, with the person's name). The `live-events` dashboard extension (`LiveUpdates` provider) invalidates matching queries by `queryHash` and toasts changes by the assistant or a teammate. Checks: `nx run commerce:verify-live`.
-- **Session cookies on stream routes:** Vendure mounts its per-API session cookies (`endofszn-shop-session`, `endofszn-admin-session`) only on `/shop-api` and `/admin-api`, so `LiveEventsPlugin` adds the matching cookie session to `/api/commerce/events` and `/api/commerce/events/admin`. Until 2026-10-15 browsers were refused there (checks used bearer tokens); `verify-live` now opens both streams with cookies only. Any new custom route a browser calls with its cookie needs the same.
+- **Session cookies on stream routes:** Vendure mounts its per-API session cookies (`endofszn-shop-session`, `endofszn-admin-session`) only on `/shop-api` and `/admin-api`, so `LiveEventsPlugin` adds the matching cookie session to `/api/commerce/events` and `/api/commerce/events/admin`. Until 2026-10-15 browsers were refused there (checks used bearer tokens); `verify-live` now opens both streams with cookies only. Any new custom route a browser calls with its cookie needs the same, as `/api/commerce/assistant-files/:id` has (the assistant plugin mounts the admin cookie for it).
 - **Payloads:** the SSE `data` is the service-kit envelope (`{ id, type, service, data, ts }`); our fields are in `data.data`.
 - **RxJS copies:** service-kit has its own RxJS, so a controller returns its stream through `from(...)` (or another local operator); returned as is, Nest's SSE writes one empty message and closes.
 - **Pattern** (`apps/commerce/src/plugins/live-events/`, `libs/service-kit/src/live-events.ts`):
@@ -83,6 +83,7 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
 | `/api/copilotkit*` (api), `/api/commerce/events` (commerce) | Streaming |
 | Webhooks from payment and shipping providers (future) | Providers call plain HTTP; thin controllers over the plugin's services |
 | `/internal/*`, health, `/media`, the MCP endpoint | Machine-to-machine and infrastructure |
+| `GET /api/commerce/assistant-files/:id` (commerce) | Raw bytes of a file attached to an assistant chat, for the chat's thumbnails (admin cookie) and the agent's fetch (assistant session). Attaching is GraphQL (`uploadAssistantFile`, multipart), and so is adding one to the store (`saveAssistantFileAsAsset`) |
 
 The assistants can't reach these, so anything an assistant should be able to do must also exist as a GraphQL operation. The api service (NestJS) holds only plumbing: hand-off codes, chat threads and usage counters (Prisma, schema `app`).
 

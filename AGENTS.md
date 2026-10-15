@@ -17,6 +17,8 @@ Read the matching decision skill in `.cursor/skills/` before changing one of the
   - In the dashboard the merchant assistant is one Rovo-style panel, the assistant plugin's dashboard extension; on storefronts the shopper assistant is the web app's chat.
   - Vendure enforces approval for mutations, and every change goes in the activity log.
   - Approvals cover one store: commerce's approval policy decides what each change needs and how far a decision reaches, asks through the agent (kaboo's tool-requested approvals), remembers the answer and enforces it. Questions are multiple choice; nothing waiting has a deadline, and a message sent instead skips it.
+  - The merchant assistant always gets the store, the person and their page as context, looks things up before asking, and every tool call shows in the chat as a labelled step.
+  - Files people attach stay with the chat in commerce; the assistant reads them with its assistant session and adds one to the store only when asked, with approval.
 - **Production bar** (`endofszn-production-readiness`):
   - No tokens in browser storage.
   - No Vendure branding in the UI; the open-source notices (Vendure's GPLv3 notice, our dashboard patch, every bundled package) live on Settings > Open-source licences.

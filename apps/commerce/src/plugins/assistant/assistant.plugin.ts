@@ -10,17 +10,22 @@ import {
     SettingsStoreScopes,
     VendurePlugin,
 } from '@vendure/core';
+import cookieSession from 'cookie-session';
 import { assistantAdminApiExtensions } from './api/api-extensions';
 import { AssistantAdminResolver } from './api/assistant-admin.resolver';
+import { AssistantFileResolver } from './api/assistant-file.resolver';
+import { AssistantFilesController } from './api/assistant-files.controller';
 import { AssistantGuardPlugin } from './api/assistant-guard.apollo-plugin';
 import { InternalApprovalsController } from './api/internal-approvals.controller';
 import { InternalAssistantSessionsController } from './api/internal-assistant-sessions.controller';
 import { AssistantApproval } from './entities/assistant-approval.entity';
+import { AssistantFile } from './entities/assistant-file.entity';
 import { AssistantSession } from './entities/assistant-session.entity';
 import { AssistantMcpController } from './mcp/assistant-mcp.controller';
 import { AssistantMcpService } from './mcp/assistant-mcp.service';
 import { AssistantSchemaService } from './mcp/assistant-schema.service';
 import { AssistantApprovalService } from './services/assistant-approval.service';
+import { ASSISTANT_FILES_ROUTE, AssistantFileService } from './services/assistant-file.service';
 import { AssistantSessionService } from './services/assistant-session.service';
 
 const assistantGuard = new AssistantGuardPlugin();
@@ -36,14 +41,21 @@ const endExpiredAssistantSessions = new ScheduledTask({
 
 @VendurePlugin({
     imports: [PluginCommonModule],
-    entities: [AssistantSession, AssistantApproval],
-    providers: [AssistantSessionService, AssistantSchemaService, AssistantApprovalService, AssistantMcpService],
-    exports: [AssistantSessionService, AssistantSchemaService, AssistantApprovalService],
-    controllers: [InternalAssistantSessionsController, InternalApprovalsController, AssistantMcpController],
-    adminApiExtensions: { schema: assistantAdminApiExtensions, resolvers: [AssistantAdminResolver] },
+    entities: [AssistantSession, AssistantApproval, AssistantFile],
+    providers: [AssistantSessionService, AssistantSchemaService, AssistantApprovalService, AssistantFileService, AssistantMcpService],
+    exports: [AssistantSessionService, AssistantSchemaService, AssistantApprovalService, AssistantFileService],
+    controllers: [InternalAssistantSessionsController, InternalApprovalsController, AssistantMcpController, AssistantFilesController],
+    adminApiExtensions: { schema: assistantAdminApiExtensions, resolvers: [AssistantAdminResolver, AssistantFileResolver] },
     configuration: config => {
         config.apiOptions.apolloServerPlugins.push(assistantGuard);
         config.schedulerOptions.tasks.push(endExpiredAssistantSessions);
+        const { cookieOptions } = config.authOptions;
+        if (cookieOptions && typeof cookieOptions.name === 'object') {
+            config.apiOptions.middleware.push({
+                route: `${ASSISTANT_FILES_ROUTE}/:id`,
+                handler: cookieSession({ ...cookieOptions, name: cookieOptions.name.admin }),
+            });
+        }
         config.settingsStoreFields = {
             ...config.settingsStoreFields,
             endofszn: [

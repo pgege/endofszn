@@ -66,6 +66,12 @@ mcp_clients:
     transport_options:
       terminate_on_close: false
       timeout: { read: 150 }
+    tool_labels:
+      shopper___run_query: Looking up the store
+      shopper___run_mutation: Making a change
+      shopper___search_schema: Searching the API
+      shopper___describe_types: Reading API types
+      shopper___validate: Checking a query
 
 agents:
   shopper:
