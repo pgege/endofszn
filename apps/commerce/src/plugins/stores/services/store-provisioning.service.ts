@@ -35,6 +35,8 @@ import { OIDC_STRATEGY_NAME } from '../../tenancy/oidc-identity';
 import { PlatformContextService } from '../../tenancy/services/platform-context.service';
 import { TenantRolesService } from '../../tenancy/services/tenant-roles.service';
 import { StoreEvent } from '../store.events';
+import { addressProblem, StoreDomainService, storefrontUrlFor } from './store-domain.service';
+import { validStoreName } from './store-profile.service';
 
 export interface CreateStoreInput {
     name: string;
@@ -88,11 +90,7 @@ const REGIONS: Record<string, { currencyCode: CurrencyCode; zone: string }> = {
     AU: { currencyCode: CurrencyCode.AUD, zone: 'Oceania' },
 };
 const EURO_REGIONS = new Set('AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' '));
-const RESERVED_CODES = new Set(
-    'accounts admin api app assets auth cdn dashboard default help internal mail media shop static status store support www'.split(' '),
-);
 const CODE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
-const MAX_NAME_LENGTH = 60;
 const CODE_ATTEMPTS = 3;
 
 export function maxStoresPerAccount(): number {
@@ -116,18 +114,13 @@ export function storeSetupForLocale(locale?: string): { currencyCode: CurrencyCo
     return REGIONS.US;
 }
 
-export function storefrontUrlFor(code: string): string {
-    const template = process.env.STOREFRONT_URL_TEMPLATE ?? 'http://{code}.localhost:4200';
-    return template.replace('{code}', code).replace(/\/+$/, '');
-}
-
 function slugify(name: string): string {
     return name
         .normalize('NFKD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
-        .slice(0, 40)
+        .slice(0, 35)
         .replace(/^-+|-+$/g, '');
 }
 
@@ -153,6 +146,7 @@ export class StoreProvisioningService {
         private paymentMethodService: PaymentMethodService,
         private externalAuth: ExternalAuthenticationService,
         private tenantRoles: TenantRolesService,
+        private domains: StoreDomainService,
         private eventBus: EventBus,
     ) {}
 
@@ -161,10 +155,7 @@ export class StoreProvisioningService {
         if (!userId) {
             throw new ForbiddenError();
         }
-        const name = input.name?.trim() ?? '';
-        if (!name || name.length > MAX_NAME_LENGTH) {
-            throw new UserInputError(`A store name is 1 to ${MAX_NAME_LENGTH} characters`);
-        }
+        const name = validStoreName(input.name);
         const limit = maxStoresPerAccount();
         if ((await this.tenantRoles.ownedStoreCount(ctx, userId)) >= limit) {
             throw new UserInputError(`An account can own up to ${limit} stores`);
@@ -236,11 +227,12 @@ export class StoreProvisioningService {
             defaultShippingZoneId: zone.id,
             defaultTaxZoneId: zone.id,
             sellerId: seller.id,
-            customFields: { storefrontName: input.name, storefrontDomains: [new URL(storefrontUrl).hostname] },
+            customFields: { storefrontName: input.name },
         });
         if (isGraphQlErrorResult(channel)) {
             throw new Error(`Could not create the store ${code}: ${channel.message}`);
         }
+        await this.domains.add(ctx, channel.id, code);
         const warehouse = await this.stockLocationService.create(ctx, { name: `${input.name} warehouse`, description: '' });
         await this.channelService.assignToChannels(ctx, StockLocation, warehouse.id, [channel.id]);
         for (const method of SHIPPING_METHODS) {
@@ -291,7 +283,11 @@ export class StoreProvisioningService {
         const base = slugify(storeName) || 'store';
         const channels = this.connection.getRepository(ctx, Channel);
         let code = base;
-        while (RESERVED_CODES.has(code) || (await channels.exists({ where: { code } }))) {
+        while (
+            addressProblem(code) ||
+            (await channels.exists({ where: { code } })) ||
+            (await this.domains.isTaken(ctx, code))
+        ) {
             code = `${base}-${randomSuffix()}`;
         }
         return code;

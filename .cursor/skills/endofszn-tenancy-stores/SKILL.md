@@ -31,12 +31,19 @@ description: EndofSzn multi-tenant store model - one Vendure channel per store, 
 
 ## Store details
 
+Admin API `storeProfile` and `updateStoreProfile` (`StoreProfileService`, `@Allow(ManageStore)`), for the store in `vendure-token`, and the dashboard's Settings > Store page (`/store`), which warns before an address or currency change.
+
 | Detail | Rule |
 |---|---|
 | Store code, channel token | Internal IDs, never shown. The code is inside shopper identifiers and role codes, so changing it breaks accounts |
-| Store address (subdomain) | `StoreDomain` table, unique hostname, cached lookup; the old address redirects for 90 days, then is released. Not tied to the code |
-| Currency | Changing it copies prices into the new currency (old prices kept), switches defaults, re-prices carts and reindexes search. Placed orders keep theirs |
-| Name, prices include tax, selling region | Editable by owners (`ManageStore`) |
+| Store address (subdomain) | `StoreDomain` rows (`StoreDomainService`): unique hostname, one primary per store, lookups cached for 60 seconds in Vendure's Redis cache and cleared after a change. The old address redirects for 90 days (the storefront lookup returns `redirectTo`), then any store can claim it. 3 to 40 lowercase letters, numbers and hyphens, not reserved. Starts as the code, not tied to it |
+| Currency | USD, CAD, GBP, EUR or AUD. Changing it copies prices into the new currency with the same amounts (old prices kept, so changing back restores them), switches the default and available currencies, and re-prices carts in progress, all in one transaction; the store's search index is rebuilt after commit. Placed orders keep theirs. Insights totals only count orders in the current currency (dashboard patch) |
+| Name | The channel's `storefrontName` and the seller's name |
+| Prices include tax, selling region | The region is the default tax and shipping zone. Both re-price carts in progress |
+
+- **Run as the platform:** the changes run in one transaction as the platform, because `ChannelService.update` requires `UpdateChannel`, which store roles don't hold. Vendure's `@Allow(ManageStore)` has already checked the caller.
+- **Events:** a `StoreEvent` (`updated`, with before and after values) after commit.
+- **Checks:** `nx run commerce:verify-stores`.
 
 ## Provisioning
 
@@ -44,7 +51,7 @@ description: EndofSzn multi-tenant store model - one Vendure channel per store, 
 
 - the seller, channel, warehouse and default shipping and test-card methods, created in the default channel and assigned to the store;
 - the owner and staff roles, with the caller as owner;
-- the storefront domain, from `STOREFRONT_URL_TEMPLATE`.
+- the store's address (a `StoreDomain` row), from `STOREFRONT_URL_TEMPLATE`.
 
 - **Admin API `createStore(input: { name, locale })`:** for any signed-in administrator (`@Allow(Authenticated)`), with `MAX_STORES_PER_ACCOUNT` (default 10) owned stores per account. The locale picks the currency and selling region.
 - **All-or-nothing:** one transaction, run as the platform (superadmin), because Vendure's `RoleService` only lets a user grant permissions they already hold.
@@ -70,4 +77,4 @@ description: EndofSzn multi-tenant store model - one Vendure channel per store, 
 | 2026-10-13 | One channel per store; per-store shopper identities | Implemented |
 | 2026-10-13 | Several stores per account; owner and staff roles; base merchant role | `createStore`, roles and the base role implemented; store picker planned |
 | 2026-10-13 | Remove `CustomerGroup` and `Tag` from merchants; filter channel listing | Implemented; store roles aligned at startup |
-| 2026-10-13 | `StoreDomain` table; currency change copies prices | Planned, Increment 2 |
+| 2026-10-13 | `StoreDomain` table; currency change copies prices | Implemented 2026-10-14, replacing the `storefrontDomains` custom field (migrated) |

@@ -103,6 +103,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-stores": {
+      "command": "node ./scripts/verify-stores.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "emit-openapi": {
       "command": "yarn ts-node ./src/emit-openapi.ts",
       "options": {

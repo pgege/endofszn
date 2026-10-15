@@ -1,3 +1,15 @@
+diff --git a/dist/plugin/service/metrics.service.js b/dist/plugin/service/metrics.service.js
+index 696fc66b8002ddffab50313c454aa8277f930372..c2b143ea7ded805515daf65d061b22f09b6cc9f0 100644
+--- a/dist/plugin/service/metrics.service.js
++++ b/dist/plugin/service/metrics.service.js
+@@ -62,6 +62,7 @@ let MetricsService = class MetricsService {
+             .addSelect('COALESCE(ROUND(AVG(order.subTotalWithTax + order.shippingWithTax)), 0)', 'averageOrderValue')
+             .innerJoin('order.channels', 'orderChannel')
+             .where('orderChannel.id = :channelId', { channelId: ctx.channelId })
++            .andWhere('order.currencyCode = :currencyCode', { currencyCode: ctx.currencyCode })
+             .andWhere('order.orderPlacedAt >= :startDate', { startDate: startDate.toISOString() })
+             .andWhere('order.orderPlacedAt <= :endDate', { endDate: endDate.toISOString() })
+             .groupBy(dateExpression)
 diff --git a/src/app/routes/_authenticated/_profile/profile.tsx b/src/app/routes/_authenticated/_profile/profile.tsx
 index 5cf2a33d401dc420bf3e72bf20804e3df9b3e09b..0e4f8002fc212f017bebedc2571b9c79b14be1e4 100644
 --- a/src/app/routes/_authenticated/_profile/profile.tsx

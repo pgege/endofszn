@@ -19,7 +19,7 @@ import { orderKeys } from '@/features/orders/api'
 import { useLiveEvents } from '@/hooks/use-live-events'
 import { useSignOut } from '@/lib/api/auth'
 import { useAuth, useSignIn } from '@/lib/auth'
-import { storeHref, useStore } from '@/lib/store'
+import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
 const ShopperChat = lazy(() => import('@/features/chat/components/chat-panel'))
@@ -55,7 +55,7 @@ function StoreSwitcher() {
         <DropdownMenuLabel>Local stores</DropdownMenuLabel>
         {stores.map(item => (
           <DropdownMenuItem key={item.code} asChild disabled={item.code === store.code}>
-            <a href={storeHref(item.code)}>{item.name}</a>
+            <a href={`${item.url}/`}>{item.name}</a>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

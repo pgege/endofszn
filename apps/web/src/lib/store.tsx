@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { createContext, ReactNode, useContext, useMemo } from 'react'
+import { createContext, ReactNode, useContext, useEffect, useMemo } from 'react'
 import { api } from '@/lib/api-client'
 import { createShopClient, ShopRequest } from '@/lib/shop-api'
 
@@ -8,9 +8,10 @@ export type Storefront = {
   token: string
   name: string
   currencyCode: string
+  url: string
 }
 
-type StorefrontResponse = Storefront & { stores?: Storefront[] }
+type StorefrontResponse = Storefront & { redirectTo?: string; stores?: Storefront[] }
 
 type StoreContextValue = {
   store: Storefront
@@ -28,8 +29,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     retry: 2,
   })
 
+  const redirectTo = data?.redirectTo
+  useEffect(() => {
+    if (redirectTo) {
+      const { pathname, search, hash } = window.location
+      window.location.replace(new URL(`${pathname}${search}${hash}`, redirectTo))
+    }
+  }, [redirectTo])
+
   const value = useMemo<StoreContextValue | null>(() => {
-    if (!data) return null
+    if (!data || data.redirectTo) return null
     const { stores, ...store } = data
     return { store, stores: stores ?? [], shop: createShopClient(store.token) }
   }, [data])
@@ -62,9 +71,4 @@ export function useStore() {
     throw new Error('useStore must be used inside StoreProvider')
   }
   return value
-}
-
-export function storeHref(code: string) {
-  const { protocol, port } = window.location
-  return `${protocol}//${code}.localhost${port ? `:${port}` : ''}/`
 }

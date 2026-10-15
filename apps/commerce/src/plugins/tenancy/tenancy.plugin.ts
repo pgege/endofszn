@@ -8,7 +8,6 @@ import { PlatformContextService } from './services/platform-context.service';
 import { TenantRolesService } from './services/tenant-roles.service';
 import { TenantSessionsService } from './services/tenant-sessions.service';
 import { ShopperSessionController } from './shopper-session.controller';
-import { StorefrontController } from './storefront.controller';
 import { manageStorePermission } from './tenant-permissions';
 import { TenantScopeInterceptor } from './tenant-scope.interceptor';
 import { NoCrossTenantAssignmentStrategy, SignedInCheckoutOnlyStrategy } from './tenant-strategies';
@@ -28,7 +27,7 @@ import { NoCrossTenantAssignmentStrategy, SignedInCheckoutOnlyStrategy } from '.
         { provide: APP_INTERCEPTOR, useClass: TenantScopeInterceptor },
     ],
     exports: [PlatformContextService, TenantRolesService, TenantSessionsService],
-    controllers: [StorefrontController, ShopperSessionController],
+    controllers: [ShopperSessionController],
     dashboard: './dashboard/index.tsx',
     configuration: config => {
         config.authOptions.shopAuthenticationStrategy = [new OidcShopAuthenticationStrategy()];
@@ -36,23 +35,13 @@ import { NoCrossTenantAssignmentStrategy, SignedInCheckoutOnlyStrategy } from '.
         config.authOptions.customerChannelAssignmentStrategy = new NoCrossTenantAssignmentStrategy();
         config.orderOptions.guestCheckoutStrategy = new SignedInCheckoutOnlyStrategy();
         config.authOptions.customPermissions.push(manageStorePermission);
-        config.customFields.Channel.push(
-            {
-                name: 'storefrontName',
-                type: 'string',
-                public: true,
-                nullable: true,
-                label: [{ languageCode: LanguageCode.en, value: 'Storefront name' }],
-            },
-            {
-                name: 'storefrontDomains',
-                type: 'string',
-                list: true,
-                public: false,
-                nullable: true,
-                label: [{ languageCode: LanguageCode.en, value: 'Storefront domains' }],
-            },
-        );
+        config.customFields.Channel.push({
+            name: 'storefrontName',
+            type: 'string',
+            public: true,
+            nullable: true,
+            label: [{ languageCode: LanguageCode.en, value: 'Storefront name' }],
+        });
         return config;
     },
     compatibility: '^3.8.0',
