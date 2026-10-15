@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
+import { mintIdToken, signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
 const stamp = Date.now();
@@ -110,5 +110,32 @@ const byAssistant = stream.events.filter(event => event.type === 'catalog.update
 check('an assistant change says the assistant made it, for whom', byAssistant?.data?.actor?.kind === 'assistant' && byAssistant.data.actor.name === 'Lena Live');
 
 stream.stop();
+
+async function sessionCookie(api, claims, channelToken) {
+    const res = await fetch(`${base}/${api}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(channelToken ? { 'vendure-token': channelToken } : {}) },
+        body: JSON.stringify({
+            query: 'mutation($t: String!) { authenticate(input: { oidc: { idToken: $t } }) { __typename } }',
+            variables: { t: await mintIdToken(claims) },
+        }),
+    });
+    return res.headers
+        .getSetCookie()
+        .map(cookie => cookie.split(';')[0])
+        .join('; ');
+}
+
+async function streamStatus(path, cookie) {
+    const res = await fetch(`${base}${path}`, { headers: { cookie, accept: 'text/event-stream' }, signal: AbortSignal.timeout(5000) });
+    await res.body?.cancel();
+    return res.status;
+}
+
+const ownerCookie = await sessionCookie('admin-api', { audience: 'merchant', email: `live-owner-${stamp}@example.com`, givenName: 'Lena', familyName: 'Live' });
+check('the admin stream accepts the dashboard session cookie', (await streamStatus(`/api/commerce/events/admin?vendure-token=${store.token}`, ownerCookie)) === 200);
+const shopperCookie = await sessionCookie('shop-api', { audience: 'shopper', email: `live-cookie-shopper-${stamp}@example.com` }, store.token);
+check('the shopper stream accepts the storefront session cookie', (await streamStatus(`/api/commerce/events?vendure-token=${store.token}`, shopperCookie)) === 200);
+
 console.log(failures ? `${failures} live update check(s) failed` : 'All live update checks passed');
 process.exit(failures ? 1 : 0);

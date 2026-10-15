@@ -7,6 +7,7 @@ RUN corepack enable
 
 COPY package.json yarn.lock .yarnrc.yml ./
 COPY .yarn/releases ./.yarn/releases
+COPY .yarn/patches ./.yarn/patches
 COPY apps/api/package.json ./apps/api/
 COPY apps/commerce/package.json ./apps/commerce/
 COPY apps/web/package.json ./apps/web/
@@ -17,7 +18,7 @@ COPY tsconfig.base.json ./
 COPY libs/service-kit ./libs/service-kit
 COPY apps/commerce ./apps/commerce
 RUN yarn workspace @endofszn/service-kit build \
- && cd apps/commerce && yarn build && yarn build:dashboard
+ && cd apps/commerce && yarn build && NODE_OPTIONS=--max-old-space-size=6144 yarn build:dashboard
 
 FROM node:24-alpine
 

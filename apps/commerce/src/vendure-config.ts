@@ -57,6 +57,7 @@ export const config: VendureConfig = {
             httpOnly: true,
             sameSite: 'lax',
             secure: !IS_DEV,
+            maxAge: 30 * 24 * 60 * 60 * 1000,
         },
     },
     dbConnectionOptions: {

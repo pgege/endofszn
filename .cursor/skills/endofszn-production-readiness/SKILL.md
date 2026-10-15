@@ -39,7 +39,9 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 |---|---|
 | CloudFront reaches the ALB over plain HTTP | HTTPS listener with an ACM certificate; origins `https-only` (planned) |
 | The dashboard copied the session token into localStorage | Patched (2026-10-14): the dashboard's API client sends the HttpOnly cookie only, and clears any old token |
-| Vendure sessions defaulted to 1 year | 30 days (`sessionDuration: '30d'`); cookies `httpOnly`, `sameSite: 'lax'`, `secure` outside local development |
+| Vendure sessions defaulted to 1 year | 30 days (`sessionDuration: '30d'`); cookies `httpOnly`, `sameSite: 'lax'`, `secure` outside local development, and a 30-day `maxAge` so they outlive a browser restart like the session (checked 2026-10-15: no credential in localStorage, sessionStorage or script-readable cookies) |
+| Browsers' live streams were refused (403): Vendure reads its per-API cookies only on the API paths | Fixed 2026-10-15: the stream routes get the matching cookie session; `verify-live` checks both streams with cookies only |
+| Images could not install the patched dashboard: the Dockerfiles copied no `.yarn/patches` | Fixed 2026-10-15 in the api, commerce and web Dockerfiles; the commerce build gives the dashboard build 6 GB of heap |
 | Sign-in state and chat threads in browser storage | oidc-client-ts keeps its state in sessionStorage and users in memory; the storefront chat picks its thread from the server's `threads/list` |
 | Vendure sends anonymous telemetry | `VENDURE_DISABLE_TELEMETRY=true` (planned) |
 | SES sandbox | Production access and a verified domain with DKIM. The user's step |
