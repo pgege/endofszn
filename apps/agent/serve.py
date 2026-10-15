@@ -30,7 +30,7 @@ from ag_ui.encoder import EventEncoder
 from auth import verify_run_token
 from kaboo_workflows.adapters import create_agui_app
 
-CONFIG = Path(__file__).parent / "config.yaml"
+CONFIG = Path(__file__).parent / os.environ.get("AGENT_CONFIG", "config.yaml")
 
 bedrock_models.DEFAULT_READ_TIMEOUT = int(os.environ.get("BEDROCK_READ_TIMEOUT", "300"))
 

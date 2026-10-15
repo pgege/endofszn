@@ -123,6 +123,11 @@ Resources:
                     - ${RuntimeArn}/runtime-endpoint/*
                     - RuntimeArn:
                         Fn::ImportValue: !Sub endofszn-${Environment}-agent-runtime-arn
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-merchant-agent-runtime-arn
+                  - !Sub
+                    - ${RuntimeArn}/runtime-endpoint/*
+                    - RuntimeArn:
+                        Fn::ImportValue: !Sub endofszn-${Environment}-merchant-agent-runtime-arn
 
   TargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
@@ -203,6 +208,9 @@ Resources:
             - Name: AGENT_RUNTIME_ARN
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-agent-runtime-arn
+            - Name: MERCHANT_AGENT_RUNTIME_ARN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-merchant-agent-runtime-arn
             - Name: AWS_REGION
               Value: !Ref AWS::Region
             - Name: GATEWAY_M2M_TOKEN_URL

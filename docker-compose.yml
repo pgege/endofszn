@@ -115,6 +115,23 @@ services:
     depends_on:
       gateway: { condition: service_started }
 
+  agent-merchant:
+    profiles: [apps]
+    image: endofszn/agent
+    container_name: endofszn-agent-merchant
+    command: ["uv", "run", "--no-dev", "python", "serve.py", "--host", "0.0.0.0", "--config", "merchant.yaml", "--port", "8102"]
+    env_file: .env
+    environment:
+      GATEWAY_URL: http://gateway:8091/mcp
+      ASSISTANT_GUIDE_URL: http://commerce:3101/api/agent/guides/merchant
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+      AWS_SESSION_TOKEN:
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+    depends_on:
+      gateway: { condition: service_started }
+      agent: { condition: service_started }
+
   api:
     profiles: [apps]
     build: { context: ., dockerfile: apps/api/Dockerfile }
@@ -126,10 +143,12 @@ services:
       API_PORT: "3100"
       COMMERCE_URL: http://commerce:3101
       AGENT_SERVICE_URL: http://agent:8101/invocations
+      MERCHANT_AGENT_URL: http://agent-merchant:8102/invocations
     depends_on:
       postgres: { condition: service_healthy }
       commerce: { condition: service_started }
       agent: { condition: service_started }
+      agent-merchant: { condition: service_started }
 
   web:
     profiles: [apps]

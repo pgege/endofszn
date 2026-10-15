@@ -1,8 +1,9 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  EndofSzn AgentCore Gateway - the managed MCP gateway the agent calls. Inbound CUSTOM_JWT against a
-  machine-to-machine Cognito user pool; one OpenAPI target, commerce, whose spec is read from the
-  specs bucket and whose calls carry the commerce API key in x-gateway-key.
+  EndofSzn AgentCore Gateway - the managed MCP gateway the agents call. Inbound CUSTOM_JWT against a
+  machine-to-machine Cognito user pool; two MCP server targets, shopper and merchant, on commerce's
+  GraphQL MCP endpoints, whose calls carry the commerce API key in x-gateway-key and the person's
+  assistant session in x-assistant-session.
 
 Parameters:
   Environment:
@@ -20,16 +21,6 @@ Parameters:
     Description: >-
       GATEWAY_API_KEY, sent to commerce as x-gateway-key. deploy.sh reads it from the
       endofszn-gateway-api-key-<env> secret that commerce-service.yaml generates.
-
-  SpecsPrefix:
-    Type: String
-    Default: ''
-    Description: >-
-      Key prefix printed by scripts/infra/publish-gateway-specs.sh. Empty creates everything but the
-      commerce target, which reads its spec from the bucket this stack creates.
-
-Conditions:
-  HasSpecs: !Not [!Equals [!Ref SpecsPrefix, '']]
 
 Resources:
   UserPool:
@@ -84,6 +75,8 @@ Resources:
 
   SpecsBucket:
     Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       BucketName: !Sub endofszn-gateway-specs-${Environment}-${AWS::AccountId}
       PublicAccessBlockConfiguration:
@@ -123,10 +116,6 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
-              - Sid: ReadTargetSpecs
-                Effect: Allow
-                Action: s3:GetObject
-                Resource: !Sub ${SpecsBucket.Arn}/*
               - Sid: OutboundApiKey
                 Effect: Allow
                 Action:
@@ -146,7 +135,7 @@ Resources:
     Type: AWS::BedrockAgentCore::Gateway
     Properties:
       Name: !Sub endofszn-gateway-${Environment}
-      Description: EndofSzn service OpenAPI specs exposed as MCP tools
+      Description: EndofSzn's GraphQL MCP tools for the shopper and merchant agents
       ProtocolType: MCP
       RoleArn: !GetAtt GatewayRole.Arn
       AuthorizerType: CUSTOM_JWT
@@ -181,18 +170,19 @@ Resources:
       DeliverySourceName: !Ref GatewayLogSource
       DeliveryDestinationArn: !GetAtt GatewayLogDestination.Arn
 
-  CommerceTarget:
+  ShopperTarget:
     Type: AWS::BedrockAgentCore::GatewayTarget
-    Condition: HasSpecs
     Properties:
       GatewayIdentifier: !GetAtt Gateway.GatewayIdentifier
-      Name: commerce
-      Description: Vendure shopper tools from apps/commerce/openapi/commerce.agent.json
+      Name: shopper
+      Description: GraphQL MCP over commerce's Shop API, for the shopper agent
       TargetConfiguration:
         Mcp:
-          OpenApiSchema:
-            S3:
-              Uri: !Sub s3://${SpecsBucket}/${SpecsPrefix}/commerce.agent.json
+          McpServer:
+            Endpoint: !Sub
+              - ${SiteUrl}/api/agent/mcp/shopper
+              - SiteUrl:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-site-url
       CredentialProviderConfigurations:
         - CredentialProviderType: API_KEY
           CredentialProvider:
@@ -202,7 +192,32 @@ Resources:
               CredentialLocation: HEADER
       MetadataConfiguration:
         AllowedRequestHeaders:
-          - x-shopper-session
+          - x-assistant-session
+          - x-endofszn-run-id
+
+  MerchantTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Properties:
+      GatewayIdentifier: !GetAtt Gateway.GatewayIdentifier
+      Name: merchant
+      Description: GraphQL MCP over commerce's Admin API, for the merchant agent
+      TargetConfiguration:
+        Mcp:
+          McpServer:
+            Endpoint: !Sub
+              - ${SiteUrl}/api/agent/mcp/merchant
+              - SiteUrl:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+      CredentialProviderConfigurations:
+        - CredentialProviderType: API_KEY
+          CredentialProvider:
+            ApiKeyCredentialProvider:
+              ProviderArn: !GetAtt ApiKeyProvider.CredentialProviderArn
+              CredentialParameterName: x-gateway-key
+              CredentialLocation: HEADER
+      MetadataConfiguration:
+        AllowedRequestHeaders:
+          - x-assistant-session
           - x-endofszn-run-id
 
 Outputs:
@@ -258,6 +273,8 @@ Outputs:
     Export:
       Name: !Sub endofszn-${Environment}-gateway-m2m-client-secret-arn
 
-  CommerceTargetId:
-    Condition: HasSpecs
-    Value: !GetAtt CommerceTarget.TargetId
+  ShopperTargetId:
+    Value: !GetAtt ShopperTarget.TargetId
+
+  MerchantTargetId:
+    Value: !GetAtt MerchantTarget.TargetId

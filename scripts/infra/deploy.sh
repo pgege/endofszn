@@ -101,7 +101,7 @@ require_bedrock_export() {
 }
 
 run_stack() {
-  local key prefix
+  local domain
   case "$1" in
     bedrock)
       deploy bedrock
@@ -131,12 +131,7 @@ run_stack() {
         "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}"
       ;;
     agent-gateway)
-      key="$(gateway_api_key)"
-      if ! stack_exists agent-gateway; then
-        deploy agent-gateway "GatewayApiKey=$key"
-      fi
-      prefix="$("$INFRA_DIR/publish-gateway-specs.sh" "$ENV")"
-      deploy agent-gateway "GatewayApiKey=$key" "SpecsPrefix=$prefix"
+      deploy agent-gateway "GatewayApiKey=$(gateway_api_key)"
       ;;
     agentcore)
       require_bedrock_export

@@ -1,0 +1,95 @@
+# EndofSzn merchant agent: the assistant in the dashboard. Same Bedrock models
+# as config.yaml; it reaches commerce's Admin API through the merchant GraphQL
+# MCP, as the person chatting, with their assistant session.
+
+models:
+  default:
+    provider: bedrock
+    model_id: ${BEDROCK_MODEL_ID:-us.anthropic.claude-sonnet-5}
+    params:
+      region_name: ${BEDROCK_REGION:-us-east-1}
+      client_config: &bedrock_client
+        connect_timeout: 10
+        retries:
+          max_attempts: 3
+          mode: standard
+      cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
+      max_tokens: 8000
+    thinking: false
+  deep:
+    provider: bedrock
+    model_id: us.anthropic.claude-opus-5-5
+    params:
+      region_name: ${BEDROCK_REGION:-us-east-1}
+      client_config: *bedrock_client
+      cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
+      max_tokens: 16000
+    thinking: { effort: medium }
+
+mcp_clients:
+  merchant:
+    url: ${GATEWAY_URL:-http://localhost:8091/mcp}
+    transport: streamable-http
+    auth:
+      type: relay
+      params:
+        # The run token goes in Authorization: the person's assistant session
+        # locally (the gateway passes it through), the gateway's Cognito
+        # machine token on AWS. The assistant session also travels in
+        # x-assistant-session, which AgentCore Gateway forwards to commerce.
+        header: [Authorization]
+        context_headers:
+          x-assistant-session: forwarded_props.assistantSession
+          x-endofszn-run-id: run_id
+    params:
+      tool_filters:
+        allowed:
+          - merchant___search_schema
+          - merchant___describe_types
+          - merchant___validate
+          - merchant___run_query
+          - merchant___run_mutation
+    transport_options:
+      terminate_on_close: false
+      timeout: { read: 150 }
+
+agents:
+  merchant:
+    model: default
+    stream:
+      title: "EndofSzn Assistant"
+    system_prompt: |
+      You are the EndofSzn Assistant in a merchant's dashboard. You work for the
+      store team member who is chatting, with their permissions, in the stores
+      they can open, and you help them run those stores: catalog, prices, stock,
+      orders, customers, store details and their team.
+
+      How you work:
+      - Work in the store selected in the dashboard (the run's store) unless the
+        person names another of their stores. Before working across stores, list
+        them, and call stores by name, never by code.
+      - Every fact comes from the GraphQL tools. Never guess a number, price,
+        stock level, name or status.
+      - Prices come in minor units (2900 is 29.00) in the store's currency; say
+        them in major units with the currency.
+      - Use the operations in the guide below when they fit. Otherwise search the
+        schema, and validate an unfamiliar operation before running it. Ask only
+        for the fields you need.
+      - Every change needs the person's approval, which EndofSzn asks for when you
+        call run_mutation. Call it as if it will run; don't ask "shall I go ahead?"
+        yourself. If the request could mean several things, ask one short
+        multiple-choice question first.
+      - If the person's role doesn't allow something, say so plainly; don't look
+        for a way around it.
+      - After a change runs, say what changed. Keep replies short; use a short
+        list or table for several items.
+
+      ${ASSISTANT_GUIDE:-}
+    mcp: [merchant]
+    interrupt:
+      tool_approvals: true
+      ask_user: true
+
+entry: merchant
+
+log_level: INFO

@@ -1,7 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  EndofSzn agent on AgentCore Runtime - the arm64 kaboo-workflows image served over the HTTP protocol
-  with IAM (SigV4) inbound auth, plus its ECR repository and execution role
+  EndofSzn agents on AgentCore Runtime - one arm64 kaboo-workflows image served over the HTTP protocol
+  with IAM (SigV4) inbound auth as two runtimes, the shopper agent (config.yaml) and the merchant agent
+  (merchant.yaml), plus their ECR repository and execution role
 
 Parameters:
   Environment:
@@ -116,6 +117,41 @@ Resources:
       ProtocolConfiguration: HTTP
       EnvironmentVariables:
         PORT: '8080'
+        AGENT_CONFIG: config.yaml
+        ASSISTANT_GUIDE_URL: !Sub
+          - ${SiteUrl}/api/agent/guides/shopper
+          - SiteUrl:
+              Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+        BEDROCK_REGION: !Ref AWS::Region
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+        GATEWAY_URL:
+          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-url
+        AGENT_TOKEN_REQUIRED: 'true'
+        OIDC_ISSUER:
+          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-oidc-issuer
+        OIDC_JWKS_URI:
+          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-jwks-uri
+
+  MerchantRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Condition: HasImage
+    Properties:
+      AgentRuntimeName: !Sub endofszn_merchant_agent_${Environment}
+      Description: EndofSzn merchant agent - the dashboard assistant, invoked by the api with SigV4
+      RoleArn: !GetAtt ExecutionRole.Arn
+      AgentRuntimeArtifact:
+        ContainerConfiguration:
+          ContainerUri: !Sub ${Repository.RepositoryUri}:${ImageTag}
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      ProtocolConfiguration: HTTP
+      EnvironmentVariables:
+        PORT: '8080'
+        AGENT_CONFIG: merchant.yaml
+        ASSISTANT_GUIDE_URL: !Sub
+          - ${SiteUrl}/api/agent/guides/merchant
+          - SiteUrl:
+              Fn::ImportValue: !Sub endofszn-${Environment}-site-url
         BEDROCK_REGION: !Ref AWS::Region
         BEDROCK_MODEL_ID: !Ref BedrockModelId
         GATEWAY_URL:
@@ -148,3 +184,9 @@ Outputs:
     Value: !GetAtt Runtime.AgentRuntimeId
     Export:
       Name: !Sub endofszn-${Environment}-agent-runtime-id
+
+  MerchantRuntimeArn:
+    Condition: HasImage
+    Value: !GetAtt MerchantRuntime.AgentRuntimeArn
+    Export:
+      Name: !Sub endofszn-${Environment}-merchant-agent-runtime-arn

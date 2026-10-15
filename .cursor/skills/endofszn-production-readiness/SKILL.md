@@ -37,6 +37,8 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 | Vendure sends anonymous telemetry | `VENDURE_DISABLE_TELEMETRY=true` (planned) |
 | SES sandbox | Production access and a verified domain with DKIM. The user's step |
 | Docker image builds unverified | Build in CI. Docker Desktop crashed on parallel builds locally |
+| The gateway specs bucket is unused since the MCP targets replaced the OpenAPI one | Kept with `DeletionPolicy: Retain`; empty and remove it after the next `agent-gateway` deploy |
+| API-key outbound auth on AgentCore MCP server targets is unproven | Confirm on the first `agent-gateway` deploy; otherwise give commerce the gateway's OAuth or IAM identity instead |
 
 ## AWS policy
 

@@ -17,7 +17,7 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
 | commerce | 3101 | Vendure server and worker; the dashboard rebuilds with `vite build --watch` |
 | web | 4200 | Accounts hub on `localhost`, dashboard on `admin.localhost`, stores on `<code>.localhost` |
 | gateway | 8091 | lcgw MCP gateway, local only: never built, pushed or deployed (AWS uses AgentCore Gateway; `build-push-images.sh` builds only the api, commerce and the agent). MCP targets `shopper` and `merchant` on commerce; it waits for commerce before starting |
-| agent | 8101 | Shopper agent (merchant agent planned on 8102) |
+| agent | 8101, 8102 | Shopper agent (`config.yaml`) and merchant agent (`merchant.yaml`), both from `nx run agent:serve` |
 | test issuer | 8092 | Started in-process by the scripts |
 | Postgres (api) | 5434 | Database `endofszn`; Prisma in schema `app` |
 | Postgres (commerce) | 5433 | Database `vendure` |

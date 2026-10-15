@@ -26,7 +26,6 @@
     "aws:deploy": "./scripts/infra/deploy.sh",
     "aws:destroy": "./scripts/infra/destroy.sh",
     "aws:images": "./scripts/infra/build-push-images.sh",
-    "aws:specs": "./scripts/infra/publish-gateway-specs.sh",
     "aws:web": "./scripts/infra/deploy-web.sh",
     "bench": "node --env-file-if-exists=.env scripts/bench.mjs",
     "test-issuer": "node scripts/test-issuer.mjs",
