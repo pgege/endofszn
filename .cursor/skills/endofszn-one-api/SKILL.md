@@ -87,7 +87,7 @@ The assistants can't reach these, so anything an assistant should be able to do 
 - **A separate REST or OpenAPI tool API beside GraphQL:** two ways to reach the same logic, plus drift and a second auth path.
 - **A catalog of named operations with generated OpenAPI:** upkeep for every capability. Superseded by the GraphQL MCP.
 - **Business logic in resolvers or controllers:** it can't be reused by subscribers, jobs or other plugins.
-- **First-store provisioning outside Vendure** (`POST /api/merchants`, `/internal/merchants`): being replaced by the Admin API's `createStore`.
+- **First-store provisioning outside Vendure** (`POST /api/merchants`, `/internal/merchants`): replaced (2026-10-14) by the Admin API's `createStore`.
 
 ## Decision log
 

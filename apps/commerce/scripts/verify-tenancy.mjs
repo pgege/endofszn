@@ -96,8 +96,31 @@ check('guest checkout is refused', guest.body.data?.setCustomerForOrder?.errorCo
 
 const shopperAtAdmin = await signInWithTestIssuer({ api: 'admin-api', email: 'admin@northside.test', clientId: 'endofszn-test-shopper' });
 check('a shopper token is refused by the Admin API', shopperAtAdmin.result?.__typename === 'InvalidCredentialsError');
-const noStore = await signInWithTestIssuer({ api: 'admin-api', email: `new-merchant-${stamp}@example.com` });
-check('a merchant without a store gets the no-store result', noStore.result?.authenticationError === 'NO_STORE_YET', noStore.result?.authenticationError);
+const newMerchant = await signInWithTestIssuer({ api: 'admin-api', email: `new-merchant-${stamp}@example.com` });
+const storeCodes = user => (user?.channels ?? []).map(c => c.code).filter(code => code !== '__default_channel__');
+check(
+    'a merchant without a store signs in, with no store yet',
+    newMerchant.result?.__typename === 'CurrentUser' && storeCodes(newMerchant.result).length === 0,
+    newMerchant.result?.authenticationError,
+);
+const created = await gql('admin-api', `mutation { createStore(input: { name: "Verify ${stamp}", locale: "en-CA" }) { id code token } }`, {
+    bearer: newMerchant.token,
+});
+const newStore = created.body.data?.createStore;
+check('createStore creates a store for that merchant', !!newStore?.code && !!newStore?.token, created.body.errors?.[0]?.message);
+const newMe = (await gql('admin-api', '{ me { channels { code permissions } } }', { bearer: newMerchant.token })).body.data?.me;
+check(
+    'the merchant owns the new store',
+    newMe?.channels?.some(c => c.code === newStore?.code && c.permissions.includes('ManageStore')),
+    storeCodes(newMe).join(','),
+);
+const newChannel = (await gql('admin-api', '{ activeChannel { defaultCurrencyCode } }', { token: newStore?.token, bearer: newMerchant.token })).body.data
+    ?.activeChannel;
+check("the new store's currency follows the locale", newChannel?.defaultCurrencyCode === 'CAD', newChannel?.defaultCurrencyCode);
+check(
+    "the new merchant is refused in another merchant's store",
+    forbidden((await gql('admin-api', '{ products(options: { take: 1 }) { totalItems } }', { token: north.token, bearer: newMerchant.token })).body),
+);
 const platform = await signInWithTestIssuer({ api: 'admin-api', email: 'platform-check@endofszn.test', groups: ['platform-admins'] });
 check('a platform-admins member gets superadmin access', platform.result?.channels?.some(c => c.permissions.includes('SuperAdmin')));
 

@@ -3,7 +3,6 @@ import { ExternalAuthenticationMethod, RequestContext, TransactionalConnection, 
 import gql from 'graphql-tag';
 
 export const OIDC_STRATEGY_NAME = 'oidc';
-export const NO_STORE_YET = 'NO_STORE_YET';
 
 export interface OidcAuthData {
     idToken: string;

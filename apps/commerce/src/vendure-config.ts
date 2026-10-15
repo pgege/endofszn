@@ -15,6 +15,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { AgentToolsPlugin } from './plugins/agent-tools/agent-tools.plugin';
 import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
+import { StoresPlugin } from './plugins/stores/stores.plugin';
 import { TenancyPlugin } from './plugins/tenancy/tenancy.plugin';
 import { redisConnection } from './redis';
 
@@ -104,6 +105,7 @@ export const config: VendureConfig = {
             appDir: IS_COMPILED ? path.join(__dirname, 'dashboard') : path.join(__dirname, '../dist/dashboard'),
         }),
         TenancyPlugin,
+        StoresPlugin,
         AgentToolsPlugin,
         LiveEventsPlugin,
     ],

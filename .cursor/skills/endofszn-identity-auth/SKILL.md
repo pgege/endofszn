@@ -11,7 +11,7 @@ description: EndofSzn identity and sign-in decisions - Cognito over OIDC only, t
   - Native password login is off on both APIs; Vendure returns `NativeAuthStrategyError`.
   - Two audiences, each with its own Cognito pool and env vars: merchants (Admin API) and shoppers (Shop API).
 - **Strategies** live in `apps/commerce/src/plugins/tenancy/`:
-  - `OidcAdminAuthenticationStrategy`: external ID `<issuer>#<sub>`. Relinks by verified email. The `platform-admins` group maps to SuperAdmin, re-checked at every sign-in.
+  - `OidcAdminAuthenticationStrategy`: external ID `<issuer>#<sub>`. Relinks by verified email. The `platform-admins` group maps to SuperAdmin, re-checked at every sign-in. Anyone else signs in with the base merchant role (`merchant`: `Authenticated` on the default channel only), created at their first sign-in if they have no administrator yet, so a person with no store can create one with `createStore`.
   - `OidcShopAuthenticationStrategy`: per-store users with external ID `<store>:<issuer>#<sub>` and identifier `<store>:<email>`. A customer is created on the first sign-in at each store.
 - **Verifier** (`libs/service-kit/src/oidc.ts`):
   - Issuer matched exactly (never trim slashes; Auth0 issuers end with `/`).
@@ -29,7 +29,7 @@ description: EndofSzn identity and sign-in decisions - Cognito over OIDC only, t
 - **Tokens:** Cognito ID tokens last 5 minutes and are discarded after the hand-off. We never store provider tokens.
 - **Dashboard sign-in:**
   - A Yarn patch of `@vendure/dashboard` redirects `/login` to `/signin` and removes the profile password field.
-  - The extension routes `/signin` and `/auth/complete` complete sign-in with a full reload.
+  - The extension routes `/signin` and `/auth/complete` complete sign-in with a full reload. Someone with no store and no platform access goes to `/stores/new` ("Name your store").
   - A custom provider sends a logout through the hub's sign-out.
 - **Password-era sessions** were ended by a migration. Logging out of a session whose strategy is no longer configured throws `unrecognized-authentication-strategy`.
 - **Test issuer** for automated checks (`scripts/test-issuer.mjs`, port 8092, `/mint`, `signInWithTestIssuer`). It's trusted only locally, through `OIDC_*_ADDITIONAL_ISSUERS`, and never in production.
@@ -50,7 +50,6 @@ description: EndofSzn identity and sign-in decisions - Cognito over OIDC only, t
 - Cookies `Secure`, `HttpOnly` and `SameSite=Lax`; 30-day sessions.
 - `oidc-client-ts` sign-in state in sessionStorage.
 - Optional authenticator-app MFA for merchants.
-- A base merchant role at sign-in instead of `NO_STORE_YET`.
 - Invitations accepted at sign-in.
 
 ## Rejected alternatives
@@ -69,3 +68,8 @@ description: EndofSzn identity and sign-in decisions - Cognito over OIDC only, t
 | 2026-10-13 | Accounts host and one-time hand-off | Implemented |
 | 2026-10-13 | Exact issuer matching; both logout parameter styles | Implemented |
 | 2026-10-13 | Cookie-only browser sessions, 30-day lifetime | Planned, Increment 2 |
+| 2026-10-14 | The base merchant role at sign-in; first and later stores through the Admin API's `createStore` | Implemented |
+
+## Superseded
+
+- **`NO_STORE_YET` and provisioning outside Vendure** (Increment 1). Signing in without an administrator returned `NO_STORE_YET`, and the dashboard created the first store through the api's `POST /api/merchants` and commerce's `/internal/merchants`. Replaced (2026-10-14) by the base merchant role at sign-in and `createStore`, so stores are created through Vendure's own API, sessions and permissions, like every other change.

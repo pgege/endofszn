@@ -11,7 +11,7 @@ description: EndofSzn multi-tenant store model - one Vendure channel per store, 
 - **Accounts and roles:**
   - An account is one Vendure administrator, who may hold roles in any number of stores.
   - Per store: owner `<code>-admin` (everything for the store, plus `ManageStore`) and staff `<code>-staff` (operations; shipping and payment methods read-only).
-  - Planned: a base merchant role (`Authenticated` on the default channel only), so someone with no store can create one.
+  - A base merchant role `merchant` (`Authenticated` on the default channel only), so someone with no store can create one. Sign-in gives it to every merchant administrator; it's created at server startup.
 - **Platform admins:** the `platform-admins` Cognito group gives SuperAdmin over every store and the platform settings. Keep the group to one or two people; it's for emergencies, not daily work.
 - **Shoppers:** separate customers per store, with identifier `<store>:<email>`.
   - `TenantScopeInterceptor` binds a shop session to the store its customer belongs to.
@@ -36,17 +36,16 @@ description: EndofSzn multi-tenant store model - one Vendure channel per store, 
 
 ## Provisioning
 
-`MerchantProvisioningService` (`apps/commerce/src/plugins/tenancy/merchant-provisioning.service.ts`) creates:
+`StoreProvisioningService` (`apps/commerce/src/plugins/stores/services/store-provisioning.service.ts`) creates:
 
-- the seller, channel, warehouse and default shipping and test-card methods;
-- the roles;
+- the seller, channel, warehouse and default shipping and test-card methods, created in the default channel and assigned to the store;
+- the owner and staff roles, with the caller as owner;
 - the storefront domain, from `STOREFRONT_URL_TEMPLATE`.
 
-Planned:
-
-- **All-or-nothing:** one transaction, or cleanup on failure.
-- **Admin API `createStore`:** for any signed-in administrator, with `MAX_STORES_PER_ACCOUNT` (default 10).
-- **Code collisions:** retried.
+- **Admin API `createStore(input: { name, locale })`:** for any signed-in administrator (`@Allow(Authenticated)`), with `MAX_STORES_PER_ACCOUNT` (default 10) owned stores per account. The locale picks the currency and selling region.
+- **All-or-nothing:** one transaction, run as the platform (superadmin), because Vendure's `RoleService` only lets a user grant permissions they already hold.
+- **Code collisions:** codes are checked first, and the transaction is retried on a unique violation.
+- **Sessions:** a `StoreEvent` after commit refreshes the owner's cached sessions, so the new store's permissions apply on their next request.
 
 ## Team (planned)
 
@@ -65,6 +64,6 @@ Planned:
 | Date | Decision | Status |
 |---|---|---|
 | 2026-10-13 | One channel per store; per-store shopper identities | Implemented |
-| 2026-10-13 | Several stores per account; owner and staff roles; base merchant role | Planned, Increment 2 |
+| 2026-10-13 | Several stores per account; owner and staff roles; base merchant role | `createStore`, roles and the base role implemented; store picker planned |
 | 2026-10-13 | Remove `CustomerGroup` and `Tag` from merchants; filter channel listing | Planned, Increment 2 |
 | 2026-10-13 | `StoreDomain` table; currency change copies prices | Planned, Increment 2 |

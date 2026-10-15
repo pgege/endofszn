@@ -1,17 +1,6 @@
 import { graphql } from '@/gql';
-import {
-    api,
-    Button,
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-    Input,
-    Label,
-    useAuth,
-} from '@vendure/dashboard';
-import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import { api, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, useAuth } from '@vendure/dashboard';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { dashboardPath, hubUrl, postJson, selectChannel, signOut } from './accounts';
 
 const authenticateDocument = graphql(`
@@ -24,6 +13,7 @@ const authenticateDocument = graphql(`
                     id
                     code
                     token
+                    permissions
                 }
             }
             ... on InvalidCredentialsError {
@@ -36,8 +26,6 @@ const authenticateDocument = graphql(`
         }
     }
 `);
-
-const NO_STORE_YET = 'NO_STORE_YET';
 
 function Shell({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
     return (
@@ -53,17 +41,14 @@ function Shell({ title, description, children }: { title: string; description?: 
     );
 }
 
-async function signInWithToken(idToken: string, returnTo: string): Promise<typeof NO_STORE_YET | undefined> {
+async function signInWithToken(idToken: string, returnTo: string): Promise<void> {
     const { authenticate } = await api.mutate(authenticateDocument, { idToken });
     if (authenticate.__typename === 'CurrentUser') {
-        const channel =
-            authenticate.channels.find(item => item.code !== '__default_channel__') ?? authenticate.channels[0];
-        if (channel) selectChannel(channel);
-        window.location.replace(returnTo);
-        return undefined;
-    }
-    if (authenticate.__typename === 'InvalidCredentialsError' && authenticate.authenticationError === NO_STORE_YET) {
-        return NO_STORE_YET;
+        const store = authenticate.channels.find(item => item.code !== '__default_channel__');
+        const platformAdmin = authenticate.channels.some(item => item.permissions.includes('SuperAdmin'));
+        if (store) selectChannel(store);
+        window.location.replace(store || platformAdmin ? returnTo : '/dashboard/stores/new');
+        return;
     }
     const reason =
         authenticate.__typename === 'InvalidCredentialsError' ? authenticate.authenticationError : undefined;
@@ -103,56 +88,8 @@ export function SignIn() {
     return <Shell title="Taking you to sign in…" />;
 }
 
-function NameYourStore({ idToken }: { idToken: string }) {
-    const [name, setName] = useState('');
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<{ message: string; expired: boolean }>();
-
-    const submit = async (event: FormEvent) => {
-        event.preventDefault();
-        setBusy(true);
-        setError(undefined);
-        try {
-            await postJson('/api/merchants', { idToken, storeName: name.trim(), locale: navigator.language });
-            await signInWithToken(idToken, '/dashboard/');
-        } catch (err) {
-            const { message, status } = err as Error & { status?: number };
-            setError({ message, expired: status === 401 });
-            setBusy(false);
-        }
-    };
-
-    return (
-        <Shell title="Name your store" description="This is the name shoppers see on your storefront.">
-            <form onSubmit={submit} className="flex flex-col gap-4">
-                <div className="flex flex-col gap-2">
-                    <Label htmlFor="store-name">Store name</Label>
-                    <Input
-                        id="store-name"
-                        value={name}
-                        maxLength={60}
-                        autoFocus
-                        required
-                        onChange={event => setName(event.target.value)}
-                    />
-                </div>
-                {error && <p className="text-sm text-destructive">{error.message}</p>}
-                {error?.expired ? (
-                    <SignInAgain />
-                ) : (
-                    <Button type="submit" disabled={busy || !name.trim()}>
-                        Create store
-                    </Button>
-                )}
-            </form>
-        </Shell>
-    );
-}
-
 export function CompleteSignIn() {
-    const [step, setStep] = useState<
-        { kind: 'working' } | { kind: 'name-store'; idToken: string } | { kind: 'error'; message: string }
-    >({ kind: 'working' });
+    const [step, setStep] = useState<{ kind: 'working' } | { kind: 'error'; message: string }>({ kind: 'working' });
     const started = useRef(false);
 
     useEffect(() => {
@@ -166,15 +103,10 @@ export function CompleteSignIn() {
             return;
         }
         postJson<{ idToken: string }>('/api/auth/handoff/redeem', { code })
-            .then(async ({ idToken }) => {
-                if ((await signInWithToken(idToken, returnTo)) === NO_STORE_YET) {
-                    setStep({ kind: 'name-store', idToken });
-                }
-            })
+            .then(({ idToken }) => signInWithToken(idToken, returnTo))
             .catch((err: Error) => setStep({ kind: 'error', message: err.message }));
     }, []);
 
-    if (step.kind === 'name-store') return <NameYourStore idToken={step.idToken} />;
     if (step.kind === 'error') {
         return (
             <Shell title="Sign-in didn't finish" description={step.message}>

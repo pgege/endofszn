@@ -11,14 +11,8 @@ import {
     User,
 } from '@vendure/core';
 import { DocumentNode } from 'graphql';
-import {
-    linkExternalIdentity,
-    NO_STORE_YET,
-    OIDC_STRATEGY_NAME,
-    oidcAuthInput,
-    OidcAuthData,
-    verifyOidcToken,
-} from './oidc-identity';
+import { linkExternalIdentity, OIDC_STRATEGY_NAME, oidcAuthInput, OidcAuthData, verifyOidcToken } from './oidc-identity';
+import { TenantRolesService } from './services/tenant-roles.service';
 
 export class OidcAdminAuthenticationStrategy implements AuthenticationStrategy<OidcAuthData> {
     readonly name = OIDC_STRATEGY_NAME;
@@ -27,12 +21,14 @@ export class OidcAdminAuthenticationStrategy implements AuthenticationStrategy<O
     private connection!: TransactionalConnection;
     private externalAuth!: ExternalAuthenticationService;
     private roleService!: RoleService;
+    private tenantRoles!: TenantRolesService;
 
     init(injector: Injector) {
         this.verifier = new OidcVerifier(oidcConfigFromEnv('MERCHANT'));
         this.connection = injector.get(TransactionalConnection);
         this.externalAuth = injector.get(ExternalAuthenticationService);
         this.roleService = injector.get(RoleService);
+        this.tenantRoles = injector.get(TenantRolesService);
     }
 
     defineInputType(): DocumentNode {
@@ -49,7 +45,7 @@ export class OidcAdminAuthenticationStrategy implements AuthenticationStrategy<O
         let user =
             (await this.externalAuth.findAdministratorUser(ctx, this.name, externalId)) ??
             (await this.relinkByEmail(ctx, identity, externalId));
-        if (!user && isPlatformAdmin) {
+        if (!user) {
             user = await this.externalAuth.createAdministratorAndUser(ctx, {
                 strategy: this.name,
                 externalIdentifier: externalId,
@@ -57,11 +53,14 @@ export class OidcAdminAuthenticationStrategy implements AuthenticationStrategy<O
                 emailAddress: identity.email,
                 firstName: identity.givenName,
                 lastName: identity.familyName,
-                roles: [await this.roleService.getSuperAdminRole(ctx)],
+                roles: [
+                    isPlatformAdmin
+                        ? await this.roleService.getSuperAdminRole(ctx)
+                        : await this.tenantRoles.baseMerchantRole(ctx),
+                ],
             });
-        }
-        if (!user) {
-            return NO_STORE_YET;
+        } else if (!isPlatformAdmin) {
+            await this.tenantRoles.grantRole(ctx, user.id, await this.tenantRoles.baseMerchantRole(ctx));
         }
         await this.syncPlatformAdmin(ctx, user, isPlatformAdmin);
         return user;

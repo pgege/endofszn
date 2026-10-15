@@ -16,7 +16,7 @@ import {
 import { importProductsFromCsv, populateCollections, populateInitialData } from '@vendure/core/cli';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { MerchantProvisioningService } from '../plugins/tenancy/merchant-provisioning.service';
+import { StoreProvisioningService } from '../plugins/stores/services/store-provisioning.service';
 import { config } from '../vendure-config';
 import { MERCHANTS } from './merchants';
 
@@ -30,7 +30,7 @@ async function main() {
     const channelService = app.get(ChannelService);
     const countryService = app.get(CountryService);
     const searchService = app.get(SearchService);
-    const provisioning = app.get(MerchantProvisioningService);
+    const provisioning = app.get(StoreProvisioningService);
     const superadminIdentifier = app.get(ConfigService).authOptions.superadminCredentials?.identifier ?? 'superadmin';
 
     const adminContext = async (channel?: Channel) => {
@@ -56,7 +56,7 @@ async function main() {
             Logger.info(`${merchant.name} already exists, skipping`, LOG);
             continue;
         }
-        const { channel } = await provisioning.provision({
+        const { channel } = await provisioning.seedStore({
             storeName: merchant.name,
             code: merchant.code,
             currencyCode: merchant.currency,
