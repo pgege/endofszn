@@ -14,6 +14,12 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
   - Per IP: AWS WAF rate-based rules at CloudFront. In-memory limiters don't work across tasks.
   - Per account: caps stored in the database.
 - **Audit:** every change publishes a Vendure event that the activity log records, with actor, on whose behalf and who approved.
+  - The `activity` plugin: `StoreAuditEvent` rows written by one subscriber (`StoreActivityService`, the events in `RECORDED_EVENTS`) for Admin API changes, in the store the change ran in; source dashboard, assistant (with the `AssistantSession` actor and the `AssistantApproval` used: scope and expiry) or system (a context with no request).
+  - Before and after values: prices from `PreviousPricesSubscriber` (a TypeORM subscriber that keeps the old price for a minute), stock from the adjustment and the new level, store details and roles from our events.
+  - Request, run and tool-call IDs (`x-endofszn-run-id`, `x-endofszn-tool-call-id` from the MCP call's `_meta.toolCallId`).
+  - Append-only: a trigger refuses updates, and deletes younger than 365 days; a daily task removes older rows. No foreign key to the channel, so the log outlives a store.
+  - Settings > Activity (`/activity`) and `storeActivity` for owners (`ManageStore`). Checks: `nx run commerce:verify-activity`.
+  - A new kind of change needs its event in `RECORDED_EVENTS` and a line in `entriesOf`.
 - **Secrets:**
   - Stored in Secrets Manager, never printed in output or logs.
   - Locally they come from the `endofszn-local` secret through `yarn setup:local`.
@@ -50,4 +56,4 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 
 | Date | Decision | Status |
 |---|---|---|
-| 2026-10-13 | Production audit folded into Increment 2 (browser storage, HTTPS origin, WAF, SES, MFA, audit log, CI) | Planned |
+| 2026-10-13 | Production audit folded into Increment 2 (browser storage, HTTPS origin, WAF, SES, MFA, audit log, CI) | Audit log implemented 2026-10-14; the rest planned |

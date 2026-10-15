@@ -46,6 +46,11 @@ function text(value: string, isError = false): CallToolResult {
     return { content: [{ type: 'text', text: value }], ...(isError ? { isError: true } : {}) };
 }
 
+function toolCallIdOf(meta?: Record<string, unknown>): string | undefined {
+    const id = meta?.toolCallId;
+    return typeof id === 'string' && id ? id.slice(0, 100) : undefined;
+}
+
 function sameSecret(presented: string, expected: string): boolean {
     const a = Buffer.from(presented);
     const b = Buffer.from(expected);
@@ -162,7 +167,7 @@ export class AssistantMcpService {
                 inputSchema: runInput,
                 annotations: { readOnlyHint: true, openWorldHint: false },
             },
-            async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'query', runId),
+            async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'query', runId, toolCallIdOf(extra._meta)),
         );
 
         server.registerTool(
@@ -175,7 +180,7 @@ export class AssistantMcpService {
                 inputSchema: runInput,
                 annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
             },
-            async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'mutation', runId),
+            async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'mutation', runId, toolCallIdOf(extra._meta)),
         );
 
         return server;
@@ -206,6 +211,7 @@ export class AssistantMcpService {
         run: Run,
         kind: 'query' | 'mutation',
         runId?: string,
+        toolCallId?: string,
     ): Promise<CallToolResult> {
         if (typeof caller === 'string') {
             return text(caller, true);
@@ -230,6 +236,7 @@ export class AssistantMcpService {
                     authorization: `Bearer ${caller.token}`,
                     'vendure-token': store.token,
                     ...(runId ? { 'x-endofszn-run-id': runId } : {}),
+                    ...(toolCallId ? { 'x-endofszn-tool-call-id': toolCallId } : {}),
                 },
                 body: JSON.stringify({ query: run.document, variables: run.variables ?? {} }),
                 signal: AbortSignal.timeout(RUN_TIMEOUT_MS),

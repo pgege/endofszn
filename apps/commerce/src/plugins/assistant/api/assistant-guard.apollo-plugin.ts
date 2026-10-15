@@ -15,6 +15,7 @@ export interface AssistantRequestInfo {
     conversation: string;
     approvalId?: ID;
     runId?: string;
+    toolCallId?: string;
 }
 
 export type AssistantRequest = Request & { endofsznAssistant?: AssistantRequestInfo };
@@ -55,6 +56,7 @@ export class AssistantGuardPlugin implements ApolloServerPlugin {
                     userId: assistant.userId,
                     conversation: assistant.conversation,
                     runId: req.header('x-endofszn-run-id')?.slice(0, 100),
+                    toolCallId: req.header('x-endofszn-tool-call-id')?.slice(0, 100),
                 };
                 if (operation?.operation === 'mutation') {
                     const denied = rootFields(operation, fragmentsOf(document)).filter(field => DENIED_MUTATIONS.has(field));

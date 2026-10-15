@@ -157,6 +157,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-activity": {
+      "command": "node ./scripts/verify-activity.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "typecheck": {
       "command": "yarn tsc --noEmit",
       "options": {
