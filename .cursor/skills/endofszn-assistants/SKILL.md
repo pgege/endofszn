@@ -37,8 +37,9 @@ Endpoints are in commerce: `/api/agent/mcp/merchant` (Admin API) and `/api/agent
 - **Documentation:** the schema descriptions, plus guides (`endofszn://guides/merchant`, `endofszn://guides/shopper`) as MCP resources and in each agent's cached prompt.
 - **Guardrails:** depth 10, `take` up to 100, 64 KB responses, 10-second timeouts, and a deny-list of irreversible platform mutations (deleting channels, roles, sellers, administrators).
 - **Gateway:**
-  - AWS: MCP server targets with `MetadataConfiguration.AllowedRequestHeaders: [x-assistant-session]`. At most 10 headers, and `Authorization` can't be allow-listed.
-  - Locally: lcgw MCP-passthrough. Both relay the MCP tools' annotations (the vendored lcgw wheel includes it).
+  - AWS: MCP server targets with `MetadataConfiguration.AllowedRequestHeaders: [x-assistant-session, x-endofszn-run-id]`. At most 10 headers, and `Authorization` can't be allow-listed. AgentCore Gateway relays the MCP tools' annotations.
+  - Locally: lcgw MCP targets with `auth: { type: passthrough }`, so the assistant session arrives in `Authorization`. lcgw is local only and isn't changed; its vendored wheel relays no annotations, and nothing needs them, since the agents have no gate.
+  - Commerce reads the session the way `ShopperSessionGuard` reads the shopper's: from `Authorization` locally, and from `x-assistant-session` with `x-gateway-key` required when `GATEWAY_API_KEY` is set. The logic moves into the `assistant` plugin, shared by both MCP endpoints.
 
 ## Approvals
 
@@ -91,10 +92,11 @@ Kaboo's rule for tools that enforce their own approvals applies: **whoever enfor
 | 2026-10-13 | GraphQL MCP as the only assistant tools; approvals enforced in Vendure | Planned, Increment 2 |
 | 2026-10-13 | Rovo-style panel; layout in the settings store | Planned, Increment 2 |
 | 2026-10-13 | Approvals on Kaboo's pattern: options once / chat / deny with reason / approve all; onDecision registers before the run; Vendure-backed GrantStore; single-use by session + hash or a 12-hour chat approval; no approval header | Superseded 2026-10-14 (below) |
-| 2026-10-13 | Questions multiple choice only; no deadline on questions or changes; a message sent while something waits skips it | Planned, Increment 2 (libraries: kaboo-workflows 0.27, kaboo-runtime 0.6, kaboo-react 0.10) |
+| 2026-10-13 | Questions multiple choice only; no deadline on questions or changes; a message sent while something waits skips it | Planned, Increment 2 (libraries: kaboo-workflows 0.28, kaboo-runtime 0.7, kaboo-react 0.11) |
 | 2026-10-13 | Shopper cart changes through their own `update_cart` tool; MCP tools annotated; agent gates everything not read-only | Superseded 2026-10-14 (annotations kept) |
 | 2026-10-14 | Store-scoped approvals: subject = store + kind (+ item); commerce's approval policy decides, `run_mutation` asks with `kaboo_approval`, commerce remembers and enforces; `onDecision` forwards decisions; records keyed by conversation and person; request IDs per kaboo's service checklist; cart kind never asks | Planned, Increment 2 (kaboo-workflows `interrupt.tool_approvals`, kaboo-runtime `ApprovalDecision.request`, kaboo-react "Applies to …") |
 | 2026-10-14 | No policy engine (OPA, Cedar) yet: the policy is a short table behind `AssistantApprovalService`, so an engine could replace it later without touching callers; keep anything adopted running inside commerce, not tied to a cloud | Decided |
+| 2026-10-14 | The local gateway (lcgw) stays as it is: the assistant session reaches commerce in `Authorization` locally and in `x-assistant-session` on AWS, read like the shopper session; only AgentCore relays annotations | Planned, Increment 2 |
 
 ## Superseded
 
@@ -105,3 +107,4 @@ Kaboo's rule for tools that enforce their own approvals applies: **whoever enfor
 - **A Vendure-backed kaboo `GrantStore` with `kaboo_grants` for the assistants** (2026-10-13). Replaced (2026-10-14) because commerce enforces approvals, so it should decide and remember them; the agent can't work out the store, kind and items of a generic GraphQL call without a second copy of the policy.
 - **The agent gate `interrupt: { tools: ["merchant___*"], skip_read_only: true, remember: thread }`** (2026-10-13). Replaced (2026-10-14) by `interrupt.tool_approvals`: commerce decides for every mutation, and a gate as well would ask twice.
 - **The `update_cart` tool** (2026-10-13). Replaced (2026-10-14) by the policy's `cart` kind, which never asks; the separate tool existed only because the agent's gate judged risk by tool name.
+- **Locally, lcgw MCP-passthrough relaying the MCP tools' annotations, from a vendored wheel said to include it** (2026-10-14). Replaced (2026-10-14) because the vendored wheel relays neither annotations nor `x-assistant-session`, and lcgw is local only, so it isn't changed: the session travels in `Authorization` locally, as the shopper's does, and only AgentCore relays annotations.

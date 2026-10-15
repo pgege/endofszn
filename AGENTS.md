@@ -21,4 +21,4 @@ Read the matching decision skill in `.cursor/skills/` before changing one of the
   - Atomic multi-step writes, and unique values enforced by the database.
   - Limits that hold across tasks, audit, alarms, and `yarn aws:validate` passing.
   - On AWS, deploy only the stacks the user approves.
-- **Local development** (`endofszn-dev-environment`): hosts, ports, the test issuer, scripts and known quirks.
+- **Local development** (`endofszn-dev-environment`): hosts, ports, the test issuer, scripts and known quirks. The gateway (lcgw, `apps/gateway`) is local only: AWS uses AgentCore Gateway, so never build, push or deploy it.
