@@ -163,6 +163,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-live": {
+      "command": "node ./scripts/verify-live.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "typecheck": {
       "command": "yarn tsc --noEmit",
       "options": {

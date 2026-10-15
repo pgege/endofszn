@@ -35,6 +35,7 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
   - `nx run commerce:verify-merchant-tools` (the GraphQL MCP endpoints with the SDK's client: tools, annotations, guides, limits, the deny-list, permissions).
   - `nx run commerce:verify-approvals` (asking, deciding, single-use and chat approvals, per-order subjects, the decision route's checks, the cart).
   - `nx run commerce:verify-activity` (the activity log: wording, before and after, append-only, who can read it).
+  - `nx run commerce:verify-live` (the dashboard's live stream: access, events and their actor).
   - Assistant session records are cached per process, since they never change; to test expiry with SQL, use a session the process hasn't seen yet. Emails land in `apps/commerce/static/email/test-emails/` (and `http://localhost:3101/mailbox`).
   - `nx run commerce:verify-tools` (17 checks: the shopper's tasks through the shopper MCP, and identity through the gateway).
   - `uv run python smoke_test.py` in `apps/gateway`, with `ASSISTANT_SESSION` set: a tool call through the gateway.

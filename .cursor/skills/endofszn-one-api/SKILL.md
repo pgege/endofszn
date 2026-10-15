@@ -58,7 +58,10 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
 
 ## Live updates: SSE
 
-- **Every server-to-browser live update uses Server-Sent Events.** That covers the storefront cart and orders, catalog changes, the dashboard (planned), and assistant chat (AG-UI over SSE).
+- **Every server-to-browser live update uses Server-Sent Events.** That covers the storefront cart and orders, catalog changes, the dashboard, and assistant chat (AG-UI over SSE).
+- **Dashboard stream:** `GET /api/commerce/events/admin?vendure-token=<store>` for anyone with a role in the store (assistant sessions refused), scope `<store>:admin`: `catalog.updated` (products, variants, prices, stock), `order.updated`, `customer.updated`, `store.updated`, `team.updated`, each with `actor` (`person`, `assistant`, `shopper` or `system`, with the person's name). The `live-events` dashboard extension (`LiveUpdates` provider) invalidates matching queries by `queryHash` and toasts changes by the assistant or a teammate. Checks: `nx run commerce:verify-live`.
+- **Payloads:** the SSE `data` is the service-kit envelope (`{ id, type, service, data, ts }`); our fields are in `data.data`.
+- **RxJS copies:** service-kit has its own RxJS, so a controller returns its stream through `from(...)` (or another local operator); returned as is, Nest's SSE writes one empty message and closes.
 - **Pattern** (`apps/commerce/src/plugins/live-events/`, `libs/service-kit/src/live-events.ts`):
   - Vendure events go to `CommerceEventPublisher`, which publishes store-scoped messages (`<store>:customer:<id>`, `<store>:catalog`, `<store>:admin`).
   - Redis pub/sub fans them out to every task, and an `@Sse` route streams them.
@@ -96,7 +99,7 @@ The assistants can't reach these, so anything an assistant should be able to do 
 | 2026-10-13 | GraphQL is the single UI-to-API path; outside it only for technical constraints | Planned, Increment 2 |
 | 2026-10-13 | Domain plugins layered as entities, services, api and dashboard, with exported services | Planned, Increment 2 |
 | 2026-10-13 | Assistants use the same GraphQL through an MCP; assistant-specific GraphQL operations allowed | Planned, Increment 2 |
-| 2026-10-13 | SSE for all live updates; WebSockets only when truly necessary | Shopper streams implemented; dashboard stream planned |
+| 2026-10-13 | SSE for all live updates; WebSockets only when truly necessary | Shopper and dashboard streams implemented (2026-10-14) |
 
 ### Superseded
 

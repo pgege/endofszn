@@ -9,6 +9,7 @@ import { CommerceEventsController } from './commerce-events.controller';
     imports: [PluginCommonModule, LiveEventsModule.forRoot({ service: 'commerce', redis: redisConnection })],
     controllers: [CommerceEventsController],
     providers: [CommerceEventPublisher],
+    dashboard: './dashboard/index.tsx',
     compatibility: '^3.8.0',
 })
 export class LiveEventsPlugin {}
