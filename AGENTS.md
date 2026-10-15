@@ -6,7 +6,7 @@ Read the matching decision skill in `.cursor/skills/` before changing one of the
   - GraphQL is the only way the UI talks to the API: Vendure's Admin and Shop APIs, extended by our domain plugins.
   - Each plugin is layered as entities, repositories, exported services (all logic and events) and thin resolvers.
   - Every query and mutation is usable by the assistants on the person's behalf, and assistant-specific GraphQL operations on the same services are welcome.
-  - Anything outside GraphQL (sign-in plumbing, streaming, webhooks, internal routes) exists only for technical reasons.
+  - Anything outside GraphQL (sign-in plumbing, streaming, webhooks, internal routes) exists only for technical reasons. A custom route that browsers call with their session cookie needs Vendure's cookie session mounted for it, as the live streams do.
   - Live updates use SSE (store-scoped events through Redis to `@Sse` routes). Use WebSockets only when two-way, low-latency messaging is truly needed, and record that decision in the skill.
 - **Identity** (`endofszn-identity-auth`): Cognito only signs people in, over OIDC, swappable by env. Permissions come only from Vendure roles per store, and no token carries permissions.
 - **Tenancy** (`endofszn-tenancy-stores`):
@@ -14,6 +14,7 @@ Read the matching decision skill in `.cursor/skills/` before changing one of the
   - An account can have many stores, with owners and staff; the platform is self-serve.
 - **Assistants** (`endofszn-assistants`):
   - They act on behalf of the person through short-lived Vendure assistant sessions, using only the GraphQL MCP tools.
+  - In the dashboard the merchant assistant is one Rovo-style panel, the assistant plugin's dashboard extension; on storefronts the shopper assistant is the web app's chat.
   - Vendure enforces approval for mutations, and every change goes in the activity log.
   - Approvals cover one store: commerce's approval policy decides what each change needs and how far a decision reaches, asks through the agent (kaboo's tool-requested approvals), remembers the answer and enforces it. Questions are multiple choice; nothing waiting has a deadline, and a message sent instead skips it.
 - **Production bar** (`endofszn-production-readiness`):
