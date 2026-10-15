@@ -15,6 +15,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { EmailTemplateLoader } from './email';
 import { AgentToolsPlugin } from './plugins/agent-tools/agent-tools.plugin';
+import { AssistantPlugin } from './plugins/assistant/assistant.plugin';
 import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
 import { storeInvitationEmailHandler } from './plugins/team/email/store-invitation.handler';
@@ -108,6 +109,7 @@ export const config: VendureConfig = {
         TenancyPlugin,
         StoresPlugin,
         TeamPlugin,
+        AssistantPlugin,
         AgentToolsPlugin,
         LiveEventsPlugin,
     ],

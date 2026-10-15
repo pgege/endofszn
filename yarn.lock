@@ -504,7 +504,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@apollo/server@npm:^5.5.1":
+"@apollo/server@npm:5.5.1, @apollo/server@npm:^5.5.1":
   version: 5.5.1
   resolution: "@apollo/server@npm:5.5.1"
   dependencies:
@@ -3445,6 +3445,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@endofszn/commerce@workspace:apps/commerce"
   dependencies:
+    "@apollo/server": "npm:5.5.1"
     "@aws-sdk/client-s3": "npm:3.1150.0"
     "@aws-sdk/credential-providers": "npm:3.1150.0"
     "@aws-sdk/lib-storage": "npm:3.1150.0"

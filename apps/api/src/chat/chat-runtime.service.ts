@@ -13,7 +13,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ServerResponse } from 'node:http';
 import { Pool } from 'pg';
 import { CommerceClient, type ShopperSession } from '../commerce/commerce.client';
-import { agentFetch, agentInvocationsUrl } from './agent-endpoint';
+import { agentFetch, agentInvocationsUrl, agentRuntimeArn } from './agent-endpoint';
 import { GatewayTokenService } from './gateway-token.service';
 
 export const COPILOTKIT_BASE_PATH = '/api/copilotkit';
@@ -73,11 +73,18 @@ export class ChatRuntimeService implements OnModuleDestroy {
     if (!session) {
       throw new Error('No verified shopper session for this run');
     }
+    const assistant = await this.commerce.assistantSession({
+      session: session.token,
+      actor: 'shopper-assistant',
+      conversation: input.threadId,
+      store: session.store,
+      runtime: agentRuntimeArn() ?? agentInvocationsUrl(),
+    });
     const props: Record<string, unknown> = { ...((input.forwardedProps as Record<string, unknown> | undefined) ?? {}) };
     delete props['workflow_config'];
     props['store'] = session.store;
-    props['shopperSession'] = session.token;
-    props['runToken'] = this.gatewayTokens.enabled ? await this.gatewayTokens.token() : session.token;
+    props['shopperSession'] = assistant.token;
+    props['runToken'] = this.gatewayTokens.enabled ? await this.gatewayTokens.token() : assistant.token;
     return props;
   }
 

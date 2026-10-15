@@ -139,6 +139,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-assistant": {
+      "command": "node ./scripts/verify-assistant.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "emit-openapi": {
       "command": "yarn ts-node ./src/emit-openapi.ts",
       "options": {

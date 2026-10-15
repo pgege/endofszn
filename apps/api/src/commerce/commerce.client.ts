@@ -1,4 +1,5 @@
-import { BadGatewayException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 
 export interface ShopperSession {
   token: string;
@@ -8,12 +9,63 @@ export interface ShopperSession {
   firstName: string;
 }
 
+export type AssistantActor = 'merchant-assistant' | 'shopper-assistant';
+
+export interface AssistantSessionRequest {
+  session: string;
+  actor: AssistantActor;
+  conversation: string;
+  store: string;
+  runtime?: string;
+}
+
+export interface AssistantSession {
+  token: string;
+  expiresAt: number;
+  store: string;
+}
+
 const SESSION_CACHE_MS = 60_000;
+const ASSISTANT_REUSE_MARGIN_MS = 2 * 60_000;
+const MAX_ASSISTANT_SESSIONS = 5_000;
 
 @Injectable()
 export class CommerceClient {
   private readonly base = (process.env.COMMERCE_URL ?? 'http://localhost:3101').replace(/\/$/, '');
   private readonly sessions = new Map<string, { session: ShopperSession | null; expires: number }>();
+  private readonly assistants = new Map<string, AssistantSession>();
+
+  async assistantSession(request: AssistantSessionRequest): Promise<AssistantSession> {
+    const key = createHash('sha256')
+      .update(JSON.stringify([request.session, request.actor, request.conversation, request.store]))
+      .digest('hex');
+    const cached = this.assistants.get(key);
+    if (cached && cached.expiresAt - Date.now() > ASSISTANT_REUSE_MARGIN_MS) {
+      return cached;
+    }
+    const res = await fetch(`${this.base}/internal/assistant-sessions`, {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '',
+      },
+      body: JSON.stringify(request),
+    });
+    if (res.status === 401 || res.status === 403) {
+      throw new UnauthorizedException('Your session has expired. Sign in again');
+    }
+    if (!res.ok) {
+      throw new BadGatewayException('The commerce service could not start the assistant session');
+    }
+    const body = (await res.json()) as { token: string; expiresAt: string; store: string };
+    const issued = { token: body.token, expiresAt: Date.parse(body.expiresAt), store: body.store };
+    if (this.assistants.size >= MAX_ASSISTANT_SESSIONS) {
+      this.assistants.clear();
+    }
+    this.assistants.set(key, issued);
+    return issued;
+  }
 
   async storefront(params: { host?: string; store?: string }): Promise<unknown> {
     const query = new URLSearchParams();

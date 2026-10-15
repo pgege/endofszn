@@ -17,14 +17,18 @@ description: EndofSzn assistant architecture - on-behalf-of assistant sessions (
 
 Cognito has no token exchange and no actor claim, so commerce performs the exchange with Vendure's own sessions.
 
-- **Exchange:** `POST /internal/assistant-sessions`, with `x-internal-key`, called by the api only. It takes the verified person's session, the actor (`merchant-assistant` or `shopper-assistant`), the default store and the conversation.
+Implemented in the `assistant` plugin (`AssistantSessionService`), and used by the shopper runtime: the api forwards an assistant session, never the shopper's own.
+
+- **Exchange:** `POST /internal/assistant-sessions`, with `x-internal-key` (`COMMERCE_INTERNAL_KEY`), called by the api only (`CommerceClient.assistantSession`). It takes the person's session token, the actor (`merchant-assistant` or `shopper-assistant`), the conversation, the default store (the selected store for merchants; the shopper's own store) and the agent runtime. Commerce checks the session again, the actor against its API, and the person's access to the store.
 - **The session:**
-  - A new Vendure session for that person, created with `SessionService.createNewAuthenticatedSession`.
-  - Limited to one API (Admin or Shop) and valid 15 minutes.
-  - Recorded in an `AssistantSession`: actor, parent session, conversation, default store.
-- **Reuse:** one session per conversation; a new one when less than 2 minutes remain.
-- **Revocation:** a `LogoutEvent` subscriber deletes sessions whose parent ended. Team changes refresh them.
+  - A new Vendure session for that person, created with `SessionService.createNewAuthenticatedSession` and the API type of the actor, under the strategy name `endofszn-assistant`. An assistant session can't start another.
+  - Valid 15 minutes, enforced by commerce: Vendure extends any session used past half its `sessionDuration`, so the `AssistantGuardPlugin` (Apollo, both APIs) and the shopper tools refuse an assistant session once its `AssistantSession.expiresAt` passes, and a scheduled task ends expired ones every 5 minutes.
+  - One API: Vendure refuses shop sessions on the Admin API, and the tenancy interceptor refuses non-shopper sessions on the Shop API.
+  - Recorded in an `AssistantSession`: session, actor, runtime, parent session, person, conversation, default store, expiry.
+- **Reuse:** one session per conversation, parent session and store; a new one when less than 2 minutes remain. The api caches it too, so a conversation costs one exchange per 13 minutes.
+- **Revocation:** Vendure's logout deletes all of the person's sessions, and a `LogoutEvent` subscriber also ends assistant sessions whose parent signed out. Team changes refresh them.
 - **Vendure checks it like any session,** so it can never exceed the person's permissions.
+- **Checks:** `nx run commerce:verify-assistant`.
 
 ## GraphQL MCP (the only assistant tools)
 
@@ -88,7 +92,7 @@ Kaboo's rule for tools that enforce their own approvals applies: **whoever enfor
 | Date | Decision | Status |
 |---|---|---|
 | 2026-10-13 | Shopper assistant through gateway OpenAPI tools with the shopper session | Implemented; being replaced |
-| 2026-10-13 | Assistant sessions as the on-behalf-of credential | Planned, Increment 2 |
+| 2026-10-13 | Assistant sessions as the on-behalf-of credential | Implemented 2026-10-14; the 15 minutes are enforced by commerce, because Vendure extends sessions in use |
 | 2026-10-13 | GraphQL MCP as the only assistant tools; approvals enforced in Vendure | Planned, Increment 2 |
 | 2026-10-13 | Rovo-style panel; layout in the settings store | Planned, Increment 2 |
 | 2026-10-13 | Approvals on Kaboo's pattern: options once / chat / deny with reason / approve all; onDecision registers before the run; Vendure-backed GrantStore; single-use by session + hash or a 12-hour chat approval; no approval header | Superseded 2026-10-14 (below) |

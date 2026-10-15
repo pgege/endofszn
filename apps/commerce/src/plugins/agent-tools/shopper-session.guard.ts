@@ -9,6 +9,7 @@ import {
 import { RequestContext } from '@vendure/core';
 import { Request } from 'express';
 import { timingSafeEqual } from 'node:crypto';
+import { AssistantSessionService } from '../assistant/services/assistant-session.service';
 import { bearerToken, ShopperSessionResolver } from '../tenancy/shopper-session';
 
 type ShopperRequest = Request & { shopperCtx?: RequestContext };
@@ -24,7 +25,10 @@ type ShopperRequest = Request & { shopperCtx?: RequestContext };
  */
 @Injectable()
 export class ShopperSessionGuard implements CanActivate {
-    constructor(private resolver: ShopperSessionResolver) {}
+    constructor(
+        private resolver: ShopperSessionResolver,
+        private assistants: AssistantSessionService,
+    ) {}
 
     async canActivate(context: ExecutionContext): Promise<boolean> {
         const req = context.switchToHttp().getRequest<ShopperRequest>();
@@ -38,6 +42,9 @@ export class ShopperSessionGuard implements CanActivate {
         }
         if (resolved === 'not-a-shopper') {
             throw new ForbiddenException('The session does not belong to a store shopper');
+        }
+        if ((await this.assistants.assistantOf(resolved.session)) === 'expired') {
+            throw new UnauthorizedException('The assistant session has expired');
         }
         req.shopperCtx = this.resolver.context(req, resolved);
         return true;
