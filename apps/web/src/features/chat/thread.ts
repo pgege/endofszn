@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 type ThreadRecord = { id: string; archived?: boolean; updatedAt: string }
 
@@ -11,6 +11,11 @@ export function useChatThread(store: string, customerId: string) {
   const owner = `${store}:${customerId}`
   const [started, setStarted] = useState<string>()
   const [fallback] = useState(() => newThreadId(owner))
+  useEffect(() => {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith('endofszn.chat.')) window.localStorage.removeItem(key)
+    }
+  }, [])
   const { data: latest } = useQuery({
     queryKey: ['chat-threads', owner],
     queryFn: async () => {
