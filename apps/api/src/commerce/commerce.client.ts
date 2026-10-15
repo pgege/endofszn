@@ -25,6 +25,15 @@ export interface AssistantSession {
   store: string;
 }
 
+export interface ApprovalDecisionBody {
+  owner: string;
+  conversation: string;
+  decision: 'approved' | 'denied' | 'skipped' | 'expired';
+  scope?: string;
+  reason?: string;
+  input?: unknown;
+}
+
 const SESSION_CACHE_MS = 60_000;
 const ASSISTANT_REUSE_MARGIN_MS = 2 * 60_000;
 const MAX_ASSISTANT_SESSIONS = 5_000;
@@ -65,6 +74,21 @@ export class CommerceClient {
     }
     this.assistants.set(key, issued);
     return issued;
+  }
+
+  async decideApproval(request: string, body: ApprovalDecisionBody): Promise<void> {
+    const res = await fetch(`${this.base}/internal/approvals/${encodeURIComponent(request)}/decision`, {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '',
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      throw new BadGatewayException(`The commerce service did not take the decision (${res.status})`);
+    }
   }
 
   async storefront(params: { host?: string; store?: string }): Promise<unknown> {

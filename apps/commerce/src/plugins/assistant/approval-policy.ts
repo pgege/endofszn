@@ -1,0 +1,70 @@
+export type ApprovalScope = 'once' | 'thread';
+
+export interface ChangeKind {
+    kind: string;
+    label: string;
+    api: 'admin' | 'shop';
+    mutations: Array<string | RegExp>;
+    per: 'store' | 'item';
+    scopes: ApprovalScope[] | 'never';
+}
+
+export const THREAD_APPROVAL_HOURS = 12;
+
+export const APPROVAL_POLICY: ChangeKind[] = [
+    {
+        kind: 'catalog',
+        label: 'catalog changes',
+        api: 'admin',
+        mutations: [/^(create|update|delete)(Product|ProductVariant|ProductOption|ProductOptionGroup|Collection|Facet|FacetValue)s?$/],
+        per: 'store',
+        scopes: ['once', 'thread'],
+    },
+    {
+        kind: 'orders',
+        label: 'changes to order',
+        api: 'admin',
+        mutations: [
+            'refundOrder',
+            'cancelOrder',
+            'modifyOrder',
+            'addFulfillmentToOrder',
+            'transitionOrderToState',
+            'addNoteToOrder',
+            'settlePayment',
+            'cancelPayment',
+        ],
+        per: 'item',
+        scopes: ['once', 'thread'],
+    },
+    {
+        kind: 'team',
+        label: 'team changes',
+        api: 'admin',
+        mutations: ['inviteStoreMember', 'revokeStoreInvitation', 'updateStoreMemberRole', 'removeStoreMember'],
+        per: 'store',
+        scopes: ['once'],
+    },
+    {
+        kind: 'store',
+        label: 'store detail changes',
+        api: 'admin',
+        mutations: ['updateStoreProfile'],
+        per: 'store',
+        scopes: ['once'],
+    },
+    {
+        kind: 'cart',
+        label: 'cart changes',
+        api: 'shop',
+        mutations: ['addItemToOrder', 'adjustOrderLine', 'removeOrderLine'],
+        per: 'store',
+        scopes: 'never',
+    },
+];
+
+export function kindOf(api: 'admin' | 'shop', mutation: string): ChangeKind | undefined {
+    return APPROVAL_POLICY.find(
+        kind => kind.api === api && kind.mutations.some(pattern => (typeof pattern === 'string' ? pattern === mutation : pattern.test(mutation))),
+    );
+}

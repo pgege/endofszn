@@ -151,6 +151,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-approvals": {
+      "command": "node ./scripts/verify-approvals.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "emit-openapi": {
       "command": "yarn ts-node ./src/emit-openapi.ts",
       "options": {

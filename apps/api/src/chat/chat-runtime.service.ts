@@ -8,7 +8,13 @@ import {
   type RouteInfo,
 } from '@copilotkit/runtime/v2';
 import { createCopilotExpressHandler } from '@copilotkit/runtime/v2/express';
-import { createKabooRunner, type KabooAgentRunner, PostgresThreadStore } from '@pgege/kaboo-runtime';
+import {
+  type ApprovalDecision,
+  createKabooRunner,
+  type KabooAgentRunner,
+  type KabooRunContext,
+  PostgresThreadStore,
+} from '@pgege/kaboo-runtime';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ServerResponse } from 'node:http';
 import { Pool } from 'pg';
@@ -56,6 +62,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
           this.logger.warn(`thread store ${context.op} failed for ${context.threadId}: ${String(error)}`),
         accessPolicy: { ownerOf: threadOwner, allowClearAll: false },
         enrich: ({ input }) => this.forwardedProps(input),
+        approvals: { onDecision: (decisions, context) => this.forwardDecisions(decisions, context) },
       });
       void this.runner.hydrate().catch(error => this.logger.warn(`thread index hydration failed: ${String(error)}`));
     }
@@ -66,6 +73,21 @@ export class ChatRuntimeService implements OnModuleDestroy {
     const agent = new HttpAgent({ url: agentInvocationsUrl(), fetch: agentFetch });
     agent.agentId = AGENT_ID;
     return agent;
+  }
+
+  private async forwardDecisions(decisions: ApprovalDecision[], context: KabooRunContext): Promise<void> {
+    for (const decision of decisions) {
+      if (!decision.request || !/^(merchant|shopper)___/.test(decision.tool)) continue;
+      if (!context.ownerId) throw new Error('The conversation has no owner to decide for');
+      await this.commerce.decideApproval(decision.request, {
+        owner: context.ownerId,
+        conversation: context.threadId,
+        decision: decision.decision,
+        scope: decision.scope,
+        reason: decision.reason,
+        input: decision.input,
+      });
+    }
   }
 
   private async forwardedProps(input: RunAgentInput): Promise<Record<string, unknown>> {

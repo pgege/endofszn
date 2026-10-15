@@ -1,11 +1,25 @@
 import { OnApplicationBootstrap } from '@nestjs/common';
-import { EventBus, Logger, LogoutEvent, PluginCommonModule, ScheduledTask, SessionService, VendurePlugin } from '@vendure/core';
+import {
+    ChannelService,
+    EventBus,
+    Logger,
+    LogoutEvent,
+    PluginCommonModule,
+    ScheduledTask,
+    SessionService,
+    VendurePlugin,
+} from '@vendure/core';
+import { assistantAdminApiExtensions } from './api/api-extensions';
+import { AssistantAdminResolver } from './api/assistant-admin.resolver';
 import { AssistantGuardPlugin } from './api/assistant-guard.apollo-plugin';
+import { InternalApprovalsController } from './api/internal-approvals.controller';
 import { InternalAssistantSessionsController } from './api/internal-assistant-sessions.controller';
+import { AssistantApproval } from './entities/assistant-approval.entity';
 import { AssistantSession } from './entities/assistant-session.entity';
 import { AssistantMcpController } from './mcp/assistant-mcp.controller';
 import { AssistantMcpService } from './mcp/assistant-mcp.service';
 import { AssistantSchemaService } from './mcp/assistant-schema.service';
+import { AssistantApprovalService } from './services/assistant-approval.service';
 import { AssistantSessionService } from './services/assistant-session.service';
 
 const assistantGuard = new AssistantGuardPlugin();
@@ -21,10 +35,11 @@ const endExpiredAssistantSessions = new ScheduledTask({
 
 @VendurePlugin({
     imports: [PluginCommonModule],
-    entities: [AssistantSession],
-    providers: [AssistantSessionService, AssistantSchemaService, AssistantMcpService],
-    exports: [AssistantSessionService, AssistantSchemaService],
-    controllers: [InternalAssistantSessionsController, AssistantMcpController],
+    entities: [AssistantSession, AssistantApproval],
+    providers: [AssistantSessionService, AssistantSchemaService, AssistantApprovalService, AssistantMcpService],
+    exports: [AssistantSessionService, AssistantSchemaService, AssistantApprovalService],
+    controllers: [InternalAssistantSessionsController, InternalApprovalsController, AssistantMcpController],
+    adminApiExtensions: { schema: assistantAdminApiExtensions, resolvers: [AssistantAdminResolver] },
     configuration: config => {
         config.apiOptions.apolloServerPlugins.push(assistantGuard);
         config.schedulerOptions.tasks.push(endExpiredAssistantSessions);
@@ -36,11 +51,18 @@ export class AssistantPlugin implements OnApplicationBootstrap {
     constructor(
         private eventBus: EventBus,
         private sessionService: SessionService,
+        private channelService: ChannelService,
         private assistants: AssistantSessionService,
+        private approvals: AssistantApprovalService,
     ) {}
 
     onApplicationBootstrap() {
-        assistantGuard.init(this.sessionService, this.assistants);
+        assistantGuard.init({
+            sessionService: this.sessionService,
+            channelService: this.channelService,
+            assistants: this.assistants,
+            approvals: this.approvals,
+        });
         this.eventBus.ofType(LogoutEvent).subscribe(event => {
             const parent = event.ctx.session?.id;
             if (parent) {
