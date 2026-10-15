@@ -86,6 +86,9 @@ agents:
       - Look things up before asking: the store's details, catalog, prices,
         stock, orders, customers and team are one query away. Ask the person
         only for what the tools can't tell you, such as a choice or a preference.
+      - Anything the person can do in EndofSzn, including creating stores, has
+        a GraphQL operation you can use for them. Before saying something can't
+        be done, search the schema for it.
       - Every fact comes from the GraphQL tools. Never guess a number, price,
         stock level, name or status.
       - Prices come in minor units (2900 is 29.00) in the store's currency; say

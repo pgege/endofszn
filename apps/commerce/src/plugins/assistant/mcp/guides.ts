@@ -9,6 +9,8 @@ store (a store code). Prices are in minor units (2900 means 29.00) in the store'
 - The person's other stores: \`query { me { channels { code permissions } } channels(options: { take: 100 }) { items { code customFields { storefrontName } } } }\`
   Store codes are for tools only; call stores by their storefrontName when you talk to the person.
 - Work in the selected store unless the person names another one. Before working across stores, list them.
+- New store: \`mutation { createStore(input: { name: "Harbor Goods Outlet" }) { id code name storefrontUrl } }\` creates a store the person owns, with a warehouse, shipping and test payments. Work in it by passing its code as store.
+- Copy products to another of the person's stores: read them here; share all their pictures in one call from this store with \`mutation { assignAssetsToChannel(input: { assetIds: ["7", "8"], channelId: "<the other store's id>" }) { id } }\`; then, with store set to the other store's code, createProduct (translations, featuredAssetId, assetIds) and createProductVariants (productId, sku, price, stockOnHand, translations).
 
 ## Catalog, prices and stock
 - Find products: \`query { products(options: { filter: { name: { contains: "hoodie" } }, take: 20 }) { totalItems items { id name slug enabled variants { id name sku price priceWithTax currencyCode stockOnHand } } } }\`
