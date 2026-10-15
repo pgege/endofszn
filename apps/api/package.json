@@ -15,15 +15,15 @@
     "db:studio": "prisma studio"
   },
   "dependencies": {
-    "@ag-ui/client": "0.0.57",
+    "@ag-ui/client": "1.0.2",
     "@aws-crypto/sha256-js": "5.2.0",
     "@aws-sdk/credential-providers": "3.1150.0",
-    "@copilotkit/runtime": "1.66.4",
+    "@copilotkit/runtime": "1.78.0",
     "@endofszn/service-kit": "workspace:*",
     "@nestjs/common": "12.1.2",
     "@nestjs/core": "12.1.2",
     "@nestjs/platform-express": "12.1.2",
-    "@pgege/kaboo-runtime": "0.5.2",
+    "@pgege/kaboo-runtime": "0.7.0",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
     "@smithy/signature-v4": "5.7.4",

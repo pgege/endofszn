@@ -10,8 +10,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import socket
+import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import strands.models.bedrock as bedrock_models
 import uvicorn
@@ -169,11 +172,26 @@ def create_app():
     return app
 
 
+def wait_for_gateway(timeout: float = 60.0) -> None:
+    url = urlsplit(os.environ.get("GATEWAY_URL", "http://localhost:8091/mcp"))
+    port = url.port or (443 if url.scheme == "https" else 80)
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            with socket.create_connection((url.hostname or "localhost", port), timeout=2):
+                return
+        except OSError:
+            if time.monotonic() >= deadline:
+                return
+            time.sleep(0.5)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="serve", description="EndofSzn shopper agent")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8101")))
     args = parser.parse_args()
+    wait_for_gateway()
     uvicorn.run(create_app(), host=args.host, port=args.port)
 
 

@@ -17,9 +17,7 @@ models:
           mode: standard
       # System prompt, tool list and conversation are cached, so a tool loop
       # re-reads its earlier turns from the cache instead of paying for them.
-      cache_prompt: default
-      cache_tools: default
-      cache_config: { strategy: auto }
+      cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
       max_tokens: 8000
     # Shopping answers are short; thinking would only add latency.
     thinking: false
@@ -29,9 +27,7 @@ models:
     params:
       region_name: ${BEDROCK_REGION:-us-east-1}
       client_config: *bedrock_client
-      cache_prompt: default
-      cache_tools: default
-      cache_config: { strategy: auto }
+      cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
       max_tokens: 4000
     thinking: false
   deep:
@@ -40,9 +36,7 @@ models:
     params:
       region_name: ${BEDROCK_REGION:-us-east-1}
       client_config: *bedrock_client
-      cache_prompt: default
-      cache_tools: default
-      cache_config: { strategy: auto }
+      cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
       max_tokens: 16000
     thinking: { effort: medium }
 
