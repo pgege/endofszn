@@ -145,6 +145,10 @@ run_stack() {
         "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}" \
         ${ses[@]+"${ses[@]}"}
       ;;
+    skills-service)
+      ensure_image skills-service skills DesiredCount=0
+      deploy skills-service "ImageTag=$IMAGE_TAG" "DesiredCount=${SKILLS_DESIRED_COUNT:-1}"
+      ;;
     agent-gateway)
       deploy agent-gateway "GatewayApiKey=$(gateway_api_key)"
       ;;

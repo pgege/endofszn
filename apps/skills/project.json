@@ -1,0 +1,56 @@
+{
+  "name": "skills",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/skills/src",
+  "targets": {
+    "serve": {
+      "command": "yarn nest start --watch",
+      "options": {
+        "cwd": "apps/skills"
+      },
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "build": {
+      "command": "yarn nest build",
+      "options": {
+        "cwd": "apps/skills"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ]
+    },
+    "start": {
+      "command": "node dist/main",
+      "options": {
+        "cwd": "apps/skills"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "typecheck": {
+      "command": "yarn tsc --noEmit",
+      "options": {
+        "cwd": "apps/skills"
+      }
+    },
+    "test": {
+      "command": "node --test test/*.test.mjs",
+      "options": {
+        "cwd": "apps/skills"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "verify": {
+      "command": "node scripts/verify-skills.mjs",
+      "options": {
+        "cwd": "apps/skills"
+      }
+    }
+  }
+}

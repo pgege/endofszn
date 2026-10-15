@@ -203,6 +203,11 @@ Resources:
           ToPort: 3101
           SourceSecurityGroupId: !Ref ALBSecurityGroup
           Description: api and commerce from the ALB
+        - IpProtocol: tcp
+          FromPort: 3103
+          ToPort: 3103
+          SourceSecurityGroupId: !Ref ALBSecurityGroup
+          Description: skills from the ALB
       Tags:
         - Key: Name
           Value: !Sub endofszn-ecs-${Environment}

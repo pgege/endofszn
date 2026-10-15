@@ -34,6 +34,7 @@ const storeActivityDocument = graphql(`
                 who
                 summary
                 changes
+                recipes
             }
         }
     }
@@ -120,7 +121,7 @@ export function ActivityPage() {
                             {(activity?.items ?? []).map(entry => (
                                 <TableRow key={entry.id}>
                                     <TableCell className="whitespace-nowrap text-sm">{new Date(entry.createdAt).toLocaleString()}</TableCell>
-                                    <TableCell className="text-sm">
+                                    <TableCell className="whitespace-normal text-sm">
                                         {entry.source === 'assistant' && (
                                             <Badge variant="outline" className="mr-2">
                                                 Assistant
@@ -128,9 +129,12 @@ export function ActivityPage() {
                                         )}
                                         {entry.who}
                                     </TableCell>
-                                    <TableCell className="text-sm">
+                                    <TableCell className="whitespace-normal text-sm">
                                         <div>{entry.summary}</div>
                                         {changeLine(entry.changes) && <div className="text-muted-foreground">{changeLine(entry.changes)}</div>}
+                                        {entry.recipes.length > 0 && (
+                                            <div className="text-muted-foreground">Followed: {entry.recipes.join(', ')}</div>
+                                        )}
                                     </TableCell>
                                 </TableRow>
                             ))}

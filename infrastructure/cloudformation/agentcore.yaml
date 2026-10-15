@@ -122,6 +122,10 @@ Resources:
           - ${SiteUrl}/api/agent/guides/shopper
           - SiteUrl:
               Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+        SKILLS_CATALOG_URL: !Sub
+          - ${SiteUrl}/api/agent/skills/catalog/shopper
+          - SiteUrl:
+              Fn::ImportValue: !Sub endofszn-${Environment}-site-url
         BEDROCK_REGION: !Ref AWS::Region
         BEDROCK_MODEL_ID: !Ref BedrockModelId
         GATEWAY_URL:
@@ -150,6 +154,10 @@ Resources:
         AGENT_CONFIG: merchant.yaml
         ASSISTANT_GUIDE_URL: !Sub
           - ${SiteUrl}/api/agent/guides/merchant
+          - SiteUrl:
+              Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+        SKILLS_CATALOG_URL: !Sub
+          - ${SiteUrl}/api/agent/skills/catalog/merchant
           - SiteUrl:
               Fn::ImportValue: !Sub endofszn-${Environment}-site-url
         SITE_URL:

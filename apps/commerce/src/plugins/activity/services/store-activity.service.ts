@@ -34,6 +34,7 @@ import { In, LessThan } from 'typeorm';
 import { AssistantRequest } from '../../assistant/api/assistant-guard.apollo-plugin';
 import { AssistantApprovalEvent } from '../../assistant/assistant.events';
 import { AssistantApproval } from '../../assistant/entities/assistant-approval.entity';
+import { recipeTitlesByTurn } from '../../assistant/services/assistant-skill-use.service';
 import { StoreEvent } from '../../stores/store.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../../team/team.events';
 import { ActivitySource, StoreAuditEvent } from '../entities/store-audit-event.entity';
@@ -91,6 +92,7 @@ export interface ActivityView {
     summary: string;
     changes: Record<string, { before: unknown; after: unknown }> | null;
     runId: string | null;
+    recipes: string[];
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -128,7 +130,12 @@ export class StoreActivityService {
         if (options.entity) query.andWhere('event.entity = :entity', { entity: options.entity });
         if (options.source) query.andWhere('event.source = :source', { source: options.source });
         const [rows, totalItems] = await query.getManyAndCount();
-        return { items: rows.map(row => this.view(row)), totalItems };
+        const turnOf = (row: StoreAuditEvent) => (row.source === 'assistant' ? row.turnId ?? row.runId : null);
+        const recipes = await recipeTitlesByTurn(
+            this.connection,
+            rows.map(turnOf).filter((key): key is string => !!key),
+        );
+        return { items: rows.map(row => this.view(row, recipes.get(turnOf(row) ?? '') ?? [])), totalItems };
     }
 
     async removeExpired(): Promise<number> {
@@ -138,7 +145,7 @@ export class StoreActivityService {
         return result.affected ?? 0;
     }
 
-    private view(row: StoreAuditEvent): ActivityView {
+    private view(row: StoreAuditEvent, recipes: string[]): ActivityView {
         const person = row.actorName ?? 'Someone';
         const assistant = row.source === 'assistant';
         const approval =
@@ -164,6 +171,7 @@ export class StoreActivityService {
             summary: row.summary,
             changes: row.changes,
             runId: row.runId,
+            recipes,
         };
     }
 
@@ -201,6 +209,7 @@ export class StoreActivityService {
                     changes: (entry.changes as StoreAuditEvent['changes']) ?? null,
                     requestId: req?.header('x-request-id') ?? req?.header('x-amzn-trace-id') ?? null,
                     runId: info?.runId ?? null,
+                    turnId: info?.turnId ?? null,
                     toolCallId: info?.toolCallId ?? null,
                 }),
             );

@@ -59,5 +59,8 @@ export class StoreAuditEvent extends VendureEntity {
     runId: string | null;
 
     @Column({ type: 'varchar', length: 128, nullable: true })
+    turnId: string | null;
+
+    @Column({ type: 'varchar', length: 128, nullable: true })
     toolCallId: string | null;
 }

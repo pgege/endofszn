@@ -63,6 +63,7 @@ mcp_clients:
           - shopper___validate
           - shopper___run_query
           - shopper___run_mutation
+          - skills___load_skill
     transport_options:
       terminate_on_close: false
       timeout: { read: 150 }
@@ -72,6 +73,7 @@ mcp_clients:
       shopper___search_schema: Searching the API
       shopper___describe_types: Reading API types
       shopper___validate: Checking a query
+      skills___load_skill: Reading a recipe
 
 agents:
   shopper:
@@ -103,6 +105,8 @@ agents:
         options, and ask one question at a time when you need to clarify.
 
       ${ASSISTANT_GUIDE:-}
+
+      ${SKILLS_CATALOG:-}
     mcp: [shopper]
     hooks:
       - type: kaboo_workflows.hooks:MCPCallMetaHook

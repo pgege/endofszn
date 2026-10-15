@@ -1,0 +1,31 @@
+---
+name: store-details
+title: Store details
+description: Use to change the store's name, web address, currency, whether prices include tax, or the region it sells to. Owners only.
+audience: [merchant]
+---
+
+## Read them
+
+```graphql
+query StoreDetails {
+  storeProfile { name address storefrontUrl currencyCode currencyCodes pricesIncludeTax sellingRegion { id name } }
+}
+```
+
+Only owners can read or change the store's details; for staff it's refused.
+
+## Change them
+
+```graphql
+mutation UpdateStore($input: UpdateStoreProfileInput!) {
+  updateStoreProfile(input: $input) { name address storefrontUrl currencyCode pricesIncludeTax sellingRegion { name } }
+}
+```
+
+with only what changes, such as `{ "input": { "name": "Harbor Goods Co." } }`.
+
+- `address` is the storefront's web address: 3 to 40 lowercase letters, numbers and hyphens. The old address redirects to the new one for 90 days.
+- `currencyCode` must be one of `currencyCodes`. Prices keep their amounts in the new currency, and switching back restores the old ones.
+- The regions: `zones(options: { take: 100 }) { items { id name } }`. Pass the chosen one's id as `sellingRegionId`.
+- These change carts in progress, so say so before you change them.

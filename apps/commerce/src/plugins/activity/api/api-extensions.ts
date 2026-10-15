@@ -62,6 +62,11 @@ export const activityAdminApiExtensions = gql`
         The assistant run that made the change.
         """
         runId: String
+        """
+        For assistant changes, the titles of the recipes the assistant loaded in the turn that made the change, such as
+        "Copy products to another store". Empty for other changes.
+        """
+        recipes: [String!]!
     }
 
     type StoreActivityList {

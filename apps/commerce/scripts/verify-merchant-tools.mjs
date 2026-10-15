@@ -53,7 +53,7 @@ check('the merchant tools take a store', !!byName.run_query.inputSchema?.propert
 const resources = await anonymous.listResources();
 check('the merchant guide is an MCP resource', resources.resources.some(resource => resource.uri === 'endofszn://guides/merchant'));
 const guide = await anonymous.readResource({ uri: 'endofszn://guides/merchant' });
-check('the guide has example operations', /updateProductVariants/.test(guide.contents?.[0]?.text ?? ''));
+check('the guide has example operations', /products\(options/.test(guide.contents?.[0]?.text ?? ''));
 check('running without an assistant session is refused', (await call(anonymous, 'run_query', { document: '{ me { id } }' })).error);
 
 const merchant = await signInWithTestIssuer({ api: 'admin-api', email: 'admin@northside.test' });

@@ -1,0 +1,36 @@
+---
+name: placed-orders
+title: Placed orders
+description: Use when the shopper asks about an order they've placed - its status, what was in it, or when it ships.
+audience: [shopper]
+---
+
+## Their orders
+
+```graphql
+query MyOrders {
+  activeCustomer {
+    orders(options: { filter: { active: { eq: false } }, sort: { orderPlacedAt: DESC }, take: 5 }) {
+      items { code state orderPlacedAt totalWithTax currencyCode }
+    }
+  }
+}
+```
+
+The open cart is an active order, so it's left out.
+
+## One order
+
+```graphql
+query MyOrder {
+  orderByCode(code: "ABC123") {
+    code state orderPlacedAt totalWithTax currencyCode
+    lines { quantity linePriceWithTax productVariant { name } }
+    fulfillments { state method trackingCode }
+  }
+}
+```
+
+- Say the state in plain words: PaymentSettled is "paid, getting ready to ship", Shipped and Delivered as they are, Cancelled as cancelled.
+- Give the tracking code when there is one.
+- You can't change, cancel or refund a placed order: tell the shopper to contact the store.

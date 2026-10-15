@@ -16,7 +16,8 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 - **Audit:** every change publishes a Vendure event that the activity log records, with actor, on whose behalf and who approved.
   - The `activity` plugin: `StoreAuditEvent` rows written by one subscriber (`StoreActivityService`, the events in `RECORDED_EVENTS`) for Admin API changes, in the store the change ran in; source dashboard, assistant (with the `AssistantSession` actor and the `AssistantApproval` used: scope and expiry) or system (a context with no request).
   - Before and after values: prices from `PreviousPricesSubscriber` (a TypeORM subscriber that keeps the old price for a minute), stock from the adjustment and the new level, store details and roles from our events.
-  - Request, run and tool-call IDs (`x-endofszn-run-id`, `x-endofszn-tool-call-id` from the MCP call's `_meta.toolCallId`).
+  - Request, run and tool-call IDs (`x-endofszn-run-id`, `x-endofszn-tool-call-id` from the MCP call's `_meta.toolCallId`), and the agent's turn ID (`x-endofszn-turn-id`, from `_meta['endofszn/turnId']`), which links a change to the recipes loaded in the same turn (`recipes`, "Followed: …").
+  - Recipe loads: an `AssistantSkillUse` per load (recipe, title, turn, run, actor, person, store, conversation), written by commerce for the skills service and kept a year like the log, then removed by a daily task. No foreign keys, so the record outlives a store.
   - Append-only: a trigger refuses updates, and deletes younger than 365 days; a daily task removes older rows. No foreign key to the channel, so the log outlives a store.
   - Settings > Activity (`/activity`) and `storeActivity` for owners (`ManageStore`). Checks: `nx run commerce:verify-activity`.
   - A new kind of change needs its event in `RECORDED_EVENTS` and a line in `entriesOf`. Media library changes (`AssetEvent`) are recorded since 2026-10-15, so a picture the assistant adds to the store shows who did it and who approved.
@@ -25,7 +26,7 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
   - Locally they come from the `endofszn-local` secret through `yarn setup:local`.
   - Service keys are rotated.
 - **Observability:**
-  - Structured JSON logs on AWS, one object per line (`time`, `level`, `service`, `requestId`, `context`, `message`): commerce (`src/logging.ts`, `APP_ENV=prod`: Vendure's logger plus one access line per request with method, path, status, duration, store, person, actor `person`/`assistant`/`shopper` and the agent run ID) and the api (`src/logging.ts`, `NODE_ENV=production`: Nest's logger plus access lines with the verified owner and store). Both honour and return `x-request-id`. Locally the logs stay plain text.
+  - Structured JSON logs on AWS, one object per line (`time`, `level`, `service`, `requestId`, `context`, `message`): commerce (`src/logging.ts`, `APP_ENV=prod`: Vendure's logger plus one access line per request with method, path, status, duration, store, person, actor `person`/`assistant`/`shopper` and the agent run ID) and the api (`src/logging.ts`, `NODE_ENV=production`: Nest's logger plus access lines with the verified owner and store), and the skills service (the same logger as the api, plus `event: skill.loaded` per recipe served). All honour and return `x-request-id`. Locally the logs stay plain text.
   - Agent run failures (a `RUN_ERROR` event or a broken stream) log `event: agent.run.failed` from the api's `MonitoredAgent`.
   - CloudWatch alarms to the `endofszn-alarms-<env>` topic (edge stack, optional `AlarmEmail`): 10 or more 5xx in 5 minutes per service (ALB target metrics), and 3 or more failed agent runs in 5 minutes (a metric filter on the api's logs).
 - **Migrations:**
@@ -33,7 +34,7 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
   - api: Prisma migrations in schema `app`, applied with `prisma migrate deploy`. The kaboo tables live in `public`, so never run `migrate dev` against it.
 - **CI:**
   - Every workflow installs with `yarn install --immutable`, which fails if the `@vendure/dashboard` patch stops applying after an upgrade.
-  - `commerce-ci.yml`: the server and dashboard type checks, `yarn build` (Vendure's build is stricter than the plain type check) and the dashboard build, then the image; `api-ci.yml` and `web-ci.yml` likewise for theirs.
+  - `commerce-ci.yml`: the server and dashboard type checks, `yarn build` (Vendure's build is stricter than the plain type check) and the dashboard build, then the image; `api-ci.yml` and `web-ci.yml` likewise for theirs; `skills-ci.yml`: type check, build, the recipe tests (a bad recipe fails them), then the image.
   - `infra-ci.yml`: `cfn-lint` on every template and `bash -n` on the deploy scripts. `yarn aws:validate` (which also calls `validate-template`) reports 0 errors before finishing.
   - Images for AWS build with `yarn aws:images`.
 
@@ -56,15 +57,18 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 | Docker image builds unverified | Build in CI. Docker Desktop crashed on parallel builds locally |
 | The gateway specs bucket is unused since the MCP targets replaced the OpenAPI one | Kept with `DeletionPolicy: Retain`; empty and remove it after the next `agent-gateway` deploy |
 | API-key outbound auth on AgentCore MCP server targets is unproven | Confirm on the first `agent-gateway` deploy; otherwise give commerce the gateway's OAuth or IAM identity instead |
+| The skills service (2026-10-15) | Templates only: the `skills-service` stack (ECR, logs, a Fargate service behind the ALB's `/api/agent/skills/*` rule at priority 5, ahead of commerce's `/api/agent/*`), port 3103 open to the ALB's security group only, a 5xx alarm, `COMMERCE_URL` over Cloud Map with the internal key, and the gateway key on its MCP route. The WAF's `/api/agent/` rule covers it |
+| Whether AgentCore Gateway relays each MCP call's `_meta` is unconfirmed | Without it the agents' turn ID doesn't reach the skills service or commerce on AWS, the run ID is used instead, and a change made after an approval isn't linked to its recipe. Confirm on the first `agent-gateway` deploy; otherwise send the turn ID as an allowed header, like the run ID |
 
 ## AWS policy
 
 - Deploy only the stacks the user approves. So far that's `bedrock` and the dev `identity` stack; everything else is templates only.
 - Validate templates with `yarn aws:validate` before finishing.
-- Deploy through `./scripts/infra/deploy.sh <env> <stack>`. `api-service` and `commerce-service` need `PLATFORM_DOMAIN`.
+- Deploy through `./scripts/infra/deploy.sh <env> <stack>`. `api-service` and `commerce-service` need `PLATFORM_DOMAIN`. `skills-service` goes after `commerce-service` and before `agent-gateway`, whose `skills` target lists its tool.
 
 ## Decision log
 
 | Date | Decision | Status |
 |---|---|---|
 | 2026-10-13 | Production audit folded into Increment 2 (browser storage, HTTPS origin, WAF, SES, MFA, audit log, CI) | Audit log implemented 2026-10-14; the rest planned |
+| 2026-10-15 | The skills service is its own ECS service behind the same ALB, reaching commerce over Cloud Map; recipe loads are recorded in commerce and kept a year like the activity log | Templates only |

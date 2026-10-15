@@ -42,7 +42,7 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
   - `stores`: provisioning, store profile, `StoreDomain`.
   - `team`: members, invitations.
   - `activity`: the audit log.
-  - `assistant`: assistant sessions, approvals, files attached in chats, the GraphQL MCP.
+  - `assistant`: assistant sessions, approvals, files attached in chats, the record of recipes the assistants loaded, the GraphQL MCP.
   - `agent-tools`: being retired into `assistant`.
   - `live-events`: SSE.
 
@@ -54,7 +54,7 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
 4. A Vendure event for every change, so the activity log records it.
 5. The job queue or scheduler for background work, never ad-hoc timers.
 6. A dashboard extension for the UI.
-7. If it helps the assistant, a line in its guide (`endofszn://guides/...`), or an agent-friendly query on the same service.
+7. If the assistant needs steps to use it, a recipe in `apps/skills/recipes` (`nx run skills:verify` checks its examples against the schema), or an agent-friendly query on the same service. The guides keep only the always-on rules.
 
 ## Live updates: SSE
 
@@ -84,6 +84,7 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
 | Webhooks from payment and shipping providers (future) | Providers call plain HTTP; thin controllers over the plugin's services |
 | `/internal/*`, health, `/media`, the MCP endpoint | Machine-to-machine and infrastructure |
 | `GET /api/commerce/assistant-files/:id` (commerce) | Raw bytes of a file attached to an assistant chat, for the chat's thumbnails (admin cookie) and the agent's fetch (assistant session). Attaching is GraphQL (`uploadAssistantFile`, multipart), and so is adding one to the store (`saveAssistantFileAsAsset`) |
+| `POST /api/agent/skills/mcp`, `GET /api/agent/skills/catalog/:audience` (skills) | The agents' recipes: instructions from the repo, not store data, read through an MCP tool and the prompt's catalogue. Each load is checked and recorded by commerce (`/internal/assistant-skill-uses`); which recipe led to a change is GraphQL (`storeActivity.recipes`) |
 
 The assistants can't reach these, so anything an assistant should be able to do must also exist as a GraphQL operation. The api service (NestJS) holds only plumbing: hand-off codes, chat threads and usage counters (Prisma, schema `app`).
 
@@ -102,6 +103,7 @@ The assistants can't reach these, so anything an assistant should be able to do 
 | 2026-10-13 | Domain plugins layered as entities, services, api and dashboard, with exported services | Planned, Increment 2 |
 | 2026-10-13 | Assistants use the same GraphQL through an MCP; assistant-specific GraphQL operations allowed | Planned, Increment 2 |
 | 2026-10-13 | SSE for all live updates; WebSockets only when truly necessary | Shopper and dashboard streams implemented (2026-10-14) |
+| 2026-10-15 | The assistants' recipes come from a separate skills service over MCP, outside GraphQL, because they're instructions for the agents rather than store data; commerce records every use, and the activity log shows it through GraphQL | Implemented |
 
 ### Superseded
 

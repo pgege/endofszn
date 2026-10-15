@@ -49,6 +49,7 @@ mcp_clients:
           - merchant___validate
           - merchant___run_query
           - merchant___run_mutation
+          - skills___load_skill
     transport_options:
       terminate_on_close: false
       timeout: { read: 150 }
@@ -58,6 +59,7 @@ mcp_clients:
       merchant___search_schema: Searching the API
       merchant___describe_types: Reading API types
       merchant___validate: Checking a query
+      skills___load_skill: Reading a recipe
 
 attachments:
   default: reference
@@ -109,6 +111,8 @@ agents:
         list or table for several items.
 
       ${ASSISTANT_GUIDE:-}
+
+      ${SKILLS_CATALOG:-}
     mcp: [merchant]
     tool_labels:
       fetch_attachment: Opening an attached file

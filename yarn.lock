@@ -3521,6 +3521,26 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@endofszn/skills@workspace:apps/skills":
+  version: 0.0.0-use.local
+  resolution: "@endofszn/skills@workspace:apps/skills"
+  dependencies:
+    "@endofszn/service-kit": "workspace:*"
+    "@modelcontextprotocol/sdk": "npm:1.32.1"
+    "@nestjs/cli": "npm:12.0.8"
+    "@nestjs/common": "npm:12.1.2"
+    "@nestjs/core": "npm:12.1.2"
+    "@nestjs/platform-express": "npm:12.1.2"
+    "@nestjs/schematics": "npm:12.0.7"
+    "@types/express": "npm:5.0.6"
+    "@types/node": "npm:24.19.2"
+    reflect-metadata: "npm:0.2.2"
+    rxjs: "npm:7.8.1"
+    typescript: "npm:6.0.3"
+    zod: "npm:4.6.7"
+  languageName: unknown
+  linkType: soft
+
 "@endofszn/source@workspace:.":
   version: 0.0.0-use.local
   resolution: "@endofszn/source@workspace:."

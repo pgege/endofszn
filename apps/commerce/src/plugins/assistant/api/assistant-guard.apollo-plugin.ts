@@ -15,6 +15,7 @@ export interface AssistantRequestInfo {
     conversation: string;
     approvalId?: ID;
     runId?: string;
+    turnId?: string;
     toolCallId?: string;
 }
 
@@ -56,6 +57,7 @@ export class AssistantGuardPlugin implements ApolloServerPlugin {
                     userId: assistant.userId,
                     conversation: assistant.conversation,
                     runId: req.header('x-endofszn-run-id')?.slice(0, 100),
+                    turnId: req.header('x-endofszn-turn-id')?.slice(0, 100),
                     toolCallId: req.header('x-endofszn-tool-call-id')?.slice(0, 100),
                 };
                 if (operation?.operation === 'mutation') {

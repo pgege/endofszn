@@ -18,17 +18,29 @@ import { AssistantFilesController } from './api/assistant-files.controller';
 import { AssistantGuardPlugin } from './api/assistant-guard.apollo-plugin';
 import { InternalApprovalsController } from './api/internal-approvals.controller';
 import { InternalAssistantSessionsController } from './api/internal-assistant-sessions.controller';
+import { InternalSkillUsesController } from './api/internal-skill-uses.controller';
 import { AssistantApproval } from './entities/assistant-approval.entity';
 import { AssistantFile } from './entities/assistant-file.entity';
 import { AssistantSession } from './entities/assistant-session.entity';
+import { AssistantSkillUse } from './entities/assistant-skill-use.entity';
 import { AssistantMcpController } from './mcp/assistant-mcp.controller';
 import { AssistantMcpService } from './mcp/assistant-mcp.service';
 import { AssistantSchemaService } from './mcp/assistant-schema.service';
 import { AssistantApprovalService } from './services/assistant-approval.service';
 import { ASSISTANT_FILES_ROUTE, AssistantFileService } from './services/assistant-file.service';
 import { AssistantSessionService } from './services/assistant-session.service';
+import { AssistantSkillUseService } from './services/assistant-skill-use.service';
 
 const assistantGuard = new AssistantGuardPlugin();
+
+const removeOldSkillUses = new ScheduledTask({
+    id: 'endofszn-remove-old-skill-uses',
+    description: 'Removes records of recipes the assistants loaded, after a year like the activity log',
+    schedule: cron => cron.everyDayAt(3, 45),
+    async execute({ injector }) {
+        return { removed: await injector.get(AssistantSkillUseService).removeExpired() };
+    },
+});
 
 const endExpiredAssistantSessions = new ScheduledTask({
     id: 'endofszn-end-expired-assistant-sessions',
@@ -41,14 +53,27 @@ const endExpiredAssistantSessions = new ScheduledTask({
 
 @VendurePlugin({
     imports: [PluginCommonModule],
-    entities: [AssistantSession, AssistantApproval, AssistantFile],
-    providers: [AssistantSessionService, AssistantSchemaService, AssistantApprovalService, AssistantFileService, AssistantMcpService],
-    exports: [AssistantSessionService, AssistantSchemaService, AssistantApprovalService, AssistantFileService],
-    controllers: [InternalAssistantSessionsController, InternalApprovalsController, AssistantMcpController, AssistantFilesController],
+    entities: [AssistantSession, AssistantApproval, AssistantFile, AssistantSkillUse],
+    providers: [
+        AssistantSessionService,
+        AssistantSchemaService,
+        AssistantApprovalService,
+        AssistantFileService,
+        AssistantSkillUseService,
+        AssistantMcpService,
+    ],
+    exports: [AssistantSessionService, AssistantSchemaService, AssistantApprovalService, AssistantFileService, AssistantSkillUseService],
+    controllers: [
+        InternalAssistantSessionsController,
+        InternalApprovalsController,
+        InternalSkillUsesController,
+        AssistantMcpController,
+        AssistantFilesController,
+    ],
     adminApiExtensions: { schema: assistantAdminApiExtensions, resolvers: [AssistantAdminResolver, AssistantFileResolver] },
     configuration: config => {
         config.apiOptions.apolloServerPlugins.push(assistantGuard);
-        config.schedulerOptions.tasks.push(endExpiredAssistantSessions);
+        config.schedulerOptions.tasks.push(endExpiredAssistantSessions, removeOldSkillUses);
         const { cookieOptions } = config.authOptions;
         if (cookieOptions && typeof cookieOptions.name === 'object') {
             config.apiOptions.middleware.push({

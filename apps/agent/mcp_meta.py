@@ -10,11 +10,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from kaboo_workflows import get_forwarded_props
+from kaboo_workflows import get_forwarded_props, get_run_id, get_turn_id
 
 ASSISTANT_SESSION_META = "endofszn/assistantSession"
+RUN_META = "endofszn/runId"
+TURN_META = "endofszn/turnId"
 
 
 def assistant_session(tool_use: Any) -> dict[str, str] | None:
+    meta: dict[str, str] = {}
     token = get_forwarded_props().get("assistantSession")
-    return {ASSISTANT_SESSION_META: token} if isinstance(token, str) and token else None
+    if isinstance(token, str) and token:
+        meta[ASSISTANT_SESSION_META] = token
+    for key, value in ((RUN_META, get_run_id()), (TURN_META, get_turn_id())):
+        if value:
+            meta[key] = value
+    return meta or None

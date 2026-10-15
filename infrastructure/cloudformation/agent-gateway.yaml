@@ -220,6 +220,31 @@ Resources:
           - x-assistant-session
           - x-endofszn-run-id
 
+  SkillsTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Properties:
+      GatewayIdentifier: !GetAtt Gateway.GatewayIdentifier
+      Name: skills
+      Description: Recipes for getting things done in EndofSzn, from the skills service, for both agents
+      TargetConfiguration:
+        Mcp:
+          McpServer:
+            Endpoint: !Sub
+              - ${SiteUrl}/api/agent/skills/mcp
+              - SiteUrl:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+      CredentialProviderConfigurations:
+        - CredentialProviderType: API_KEY
+          CredentialProvider:
+            ApiKeyCredentialProvider:
+              ProviderArn: !GetAtt ApiKeyProvider.CredentialProviderArn
+              CredentialParameterName: x-gateway-key
+              CredentialLocation: HEADER
+      MetadataConfiguration:
+        AllowedRequestHeaders:
+          - x-assistant-session
+          - x-endofszn-run-id
+
 Outputs:
   GatewayUrl:
     Description: MCP endpoint for the agent's GATEWAY_URL

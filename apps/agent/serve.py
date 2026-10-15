@@ -194,20 +194,20 @@ def wait_for_gateway(timeout: float = 120.0) -> None:
             time.sleep(0.5)
 
 
-def load_guide(timeout: float = 120.0) -> None:
-    """Put commerce's guide for this agent in ASSISTANT_GUIDE, which the config's prompt includes."""
-    url = os.environ.get("ASSISTANT_GUIDE_URL")
-    if not url or os.environ.get("ASSISTANT_GUIDE"):
+def load_prompt_part(url_name: str, env_name: str, timeout: float = 120.0) -> None:
+    """Put the text at the URL in url_name in env_name, which the config's prompt includes."""
+    url = os.environ.get(url_name)
+    if not url or os.environ.get(env_name):
         return
     deadline = time.monotonic() + timeout
     while True:
         try:
             with urllib.request.urlopen(url, timeout=5) as response:
-                os.environ["ASSISTANT_GUIDE"] = response.read().decode("utf-8")
+                os.environ[env_name] = response.read().decode("utf-8")
                 return
         except OSError as error:
             if time.monotonic() >= deadline:
-                raise SystemExit(f"could not load the assistant guide from {url}: {error}") from error
+                raise SystemExit(f"could not load {env_name} from {url}: {error}") from error
             time.sleep(1)
 
 
@@ -217,7 +217,8 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8101")))
     parser.add_argument("--config", type=Path, default=CONFIG)
     args = parser.parse_args()
-    load_guide()
+    load_prompt_part("ASSISTANT_GUIDE_URL", "ASSISTANT_GUIDE")
+    load_prompt_part("SKILLS_CATALOG_URL", "SKILLS_CATALOG")
     wait_for_gateway()
     uvicorn.run(create_app(args.config), host=args.host, port=args.port)
 

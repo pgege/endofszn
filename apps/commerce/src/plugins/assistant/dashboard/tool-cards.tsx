@@ -25,6 +25,8 @@ const STEP_LABELS: Record<string, string> = {
 
 const TOOLS = Object.keys(STEP_LABELS);
 
+const RECIPE_TOOL = 'skills___load_skill';
+
 const SHOWN = 8;
 
 type Item = { id: string; [field: string]: unknown };
@@ -235,6 +237,41 @@ function ChatToolCard({ tool, toolCallId, input, result, done }: { tool: string;
     );
 }
 
+function recipeOf(input: unknown, result: unknown): { title: string; description?: string } {
+    const name = (input as { name?: unknown } | null)?.name;
+    const fallback = { title: typeof name === 'string' ? name : 'a recipe' };
+    try {
+        const body = typeof result === 'string' ? JSON.parse(result) : result;
+        const skill = (body as { skill?: { title?: unknown; description?: unknown } } | null)?.skill;
+        return typeof skill?.title === 'string'
+            ? { title: skill.title, description: typeof skill.description === 'string' ? skill.description : undefined }
+            : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
+function RecipeStep({ toolCallId, input, result, done }: { toolCallId?: string; input: unknown; result: unknown; done: boolean }) {
+    const { groups } = useActivity();
+    const fromActivity = findTool(groups, toolCallId);
+    const raw = fromActivity?.toolResult ?? (typeof result === 'string' ? result : undefined);
+    const recipe = recipeOf(input, result);
+    return (
+        <div className="kaboo-inline-tool">
+            <ToolRow
+                tool={{
+                    toolUseId: toolCallId ?? RECIPE_TOOL,
+                    toolName: RECIPE_TOOL,
+                    toolLabel: fromActivity?.toolLabel || 'Reading a recipe',
+                    toolInput: recipe.title,
+                    toolResult: recipe.description ?? raw,
+                    status: fromActivity?.status ?? (done ? 'success' : 'running'),
+                }}
+            />
+        </div>
+    );
+}
+
 const anyParameters = z.record(z.string(), z.unknown());
 
 function useMerchantToolCard(name: string) {
@@ -253,6 +290,16 @@ function useMerchantToolCard(name: string) {
 export function MerchantToolCards() {
     useMerchantToolCard('merchant___run_query');
     useMerchantToolCard('merchant___run_mutation');
+    useRenderTool(
+        {
+            name: RECIPE_TOOL,
+            parameters: anyParameters,
+            render: ({ status, parameters, result, toolCallId }) => (
+                <RecipeStep toolCallId={toolCallId} input={parameters} result={result} done={status === 'complete'} />
+            ),
+        },
+        [],
+    );
     return null;
 }
 

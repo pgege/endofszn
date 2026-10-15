@@ -1,5 +1,5 @@
 import { useRenderTool } from '@copilotkit/react-core/v2'
-import type { ToolRendererProps, ToolRenderers } from '@pgege/kaboo-react'
+import { type StreamGroup, type ToolCall, type ToolRendererProps, type ToolRenderers, ToolRow, useActivity } from '@pgege/kaboo-react'
 import { Loader2, ShoppingBag } from 'lucide-react'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
@@ -143,6 +143,52 @@ function ToolCard({ input, result, done }: { input: unknown; result: unknown; do
   return <CartResult cart={data?.[field] as Cart | null | undefined} />
 }
 
+const RECIPE_TOOL = 'skills___load_skill'
+
+function findTool(groups: Record<string, StreamGroup>, toolCallId: string | undefined): ToolCall | undefined {
+  if (!toolCallId) return undefined
+  for (const group of Object.values(groups)) {
+    const match = group.tools.find(tool => tool.toolUseId === toolCallId)
+    if (match) return match
+  }
+  return undefined
+}
+
+function recipeOf(input: unknown, result: unknown): { title: string; description?: string } {
+  const name = (input as { name?: unknown } | null)?.name
+  const fallback = { title: typeof name === 'string' ? name : 'a recipe' }
+  try {
+    const body = typeof result === 'string' ? JSON.parse(result) : result
+    const skill = (body as { skill?: { title?: unknown; description?: unknown } } | null)?.skill
+    return typeof skill?.title === 'string'
+      ? { title: skill.title, description: typeof skill.description === 'string' ? skill.description : undefined }
+      : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function RecipeStep({ toolCallId, input, result, done }: { toolCallId?: string; input: unknown; result: unknown; done: boolean }) {
+  const { groups } = useActivity()
+  const fromActivity = findTool(groups, toolCallId)
+  const raw = fromActivity?.toolResult ?? (typeof result === 'string' ? result : undefined)
+  const recipe = recipeOf(input, result)
+  return (
+    <div className="kaboo-inline-tool">
+      <ToolRow
+        tool={{
+          toolUseId: toolCallId ?? RECIPE_TOOL,
+          toolName: RECIPE_TOOL,
+          toolLabel: fromActivity?.toolLabel || 'Reading a recipe',
+          toolInput: recipe.title,
+          toolResult: recipe.description ?? raw,
+          status: fromActivity?.status ?? (done ? 'success' : 'running'),
+        }}
+      />
+    </div>
+  )
+}
+
 const anyParameters = z.record(z.string(), z.unknown())
 
 function useShopperToolCard(name: string) {
@@ -159,6 +205,16 @@ function useShopperToolCard(name: string) {
 export function ShopperToolCards() {
   useShopperToolCard('shopper___run_query')
   useShopperToolCard('shopper___run_mutation')
+  useRenderTool(
+    {
+      name: RECIPE_TOOL,
+      parameters: anyParameters,
+      render: ({ status, parameters, result, toolCallId }) => (
+        <RecipeStep toolCallId={toolCallId} input={parameters} result={result} done={status === 'complete'} />
+      ),
+    },
+    [],
+  )
   return null
 }
 

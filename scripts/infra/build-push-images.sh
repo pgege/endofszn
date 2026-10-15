@@ -7,13 +7,13 @@ init_env "${1:-dev}"
 if [ $# -gt 0 ]; then
   SERVICES=("$@")
 else
-  SERVICES=(api commerce agent)
+  SERVICES=(api commerce skills agent)
 fi
 for service in "${SERVICES[@]}"; do
   case "$service" in
-    api | commerce | agent) ;;
+    api | commerce | skills | agent) ;;
     *)
-      echo "unknown service '$service'; expected api, commerce or agent" >&2
+      echo "unknown service '$service'; expected api, commerce, skills or agent" >&2
       exit 1
       ;;
   esac
@@ -45,6 +45,7 @@ for service in "${SERVICES[@]}"; do
   case "$service" in
     api) build api api-service linux/amd64 apps/api/Dockerfile . ;;
     commerce) build commerce commerce-service linux/amd64 apps/commerce/Dockerfile . ;;
+    skills) build skills skills-service linux/amd64 apps/skills/Dockerfile . ;;
     agent) build agent agentcore linux/arm64 apps/agent/Dockerfile apps/agent ;;
   esac
 done

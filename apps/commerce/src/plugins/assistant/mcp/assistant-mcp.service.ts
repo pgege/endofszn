@@ -17,10 +17,18 @@ import { capResponse, RUN_TIMEOUT_MS } from './limits';
 export type Audience = 'merchant' | 'shopper';
 
 const ASSISTANT_SESSION_META = 'endofszn/assistantSession';
+const RUN_META = 'endofszn/runId';
+const TURN_META = 'endofszn/turnId';
 
 interface Caller {
     token: string;
     assistant: AssistantSession;
+}
+
+interface Trace {
+    runId?: string;
+    turnId?: string;
+    toolCallId?: string;
 }
 
 interface Run {
@@ -47,9 +55,17 @@ function text(value: string, isError = false): CallToolResult {
     return { content: [{ type: 'text', text: value }], ...(isError ? { isError: true } : {}) };
 }
 
-function toolCallIdOf(meta?: Record<string, unknown>): string | undefined {
-    const id = meta?.toolCallId;
+function metaId(meta: Record<string, unknown> | undefined, key: string): string | undefined {
+    const id = meta?.[key];
     return typeof id === 'string' && id ? id.slice(0, 100) : undefined;
+}
+
+function traceOf(req: Request, meta?: Record<string, unknown>): Trace {
+    return {
+        runId: metaId(meta, RUN_META) ?? req.header('x-endofszn-run-id')?.slice(0, 100),
+        turnId: metaId(meta, TURN_META),
+        toolCallId: metaId(meta, 'toolCallId'),
+    };
 }
 
 function sameSecret(presented: string, expected: string): boolean {
@@ -98,7 +114,6 @@ export class AssistantMcpService {
             },
         );
         const caller = (meta?: Record<string, unknown>) => this.caller(req, api, meta);
-        const runId = req.header('x-endofszn-run-id')?.slice(0, 100);
 
         server.registerResource(
             `${audience}-guide`,
@@ -168,7 +183,7 @@ export class AssistantMcpService {
                 inputSchema: runInput,
                 annotations: { readOnlyHint: true, openWorldHint: false },
             },
-            async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'query', runId, toolCallIdOf(extra._meta)),
+            async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'query', traceOf(req, extra._meta)),
         );
 
         server.registerTool(
@@ -188,7 +203,7 @@ export class AssistantMcpService {
                 },
                 annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
             },
-            async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'mutation', runId, toolCallIdOf(extra._meta)),
+            async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'mutation', traceOf(req, extra._meta)),
         );
 
         return server;
@@ -218,8 +233,7 @@ export class AssistantMcpService {
         api: AssistantApi,
         run: Run,
         kind: 'query' | 'mutation',
-        runId?: string,
-        toolCallId?: string,
+        { runId, turnId, toolCallId }: Trace,
     ): Promise<CallToolResult> {
         if (typeof caller === 'string') {
             return text(caller, true);
@@ -244,6 +258,7 @@ export class AssistantMcpService {
                     authorization: `Bearer ${caller.token}`,
                     'vendure-token': store.token,
                     ...(runId ? { 'x-endofszn-run-id': runId } : {}),
+                    ...(turnId ? { 'x-endofszn-turn-id': turnId } : {}),
                     ...(toolCallId ? { 'x-endofszn-tool-call-id': toolCallId } : {}),
                 },
                 body: JSON.stringify({ query: run.document, variables: run.variables ?? {} }),
