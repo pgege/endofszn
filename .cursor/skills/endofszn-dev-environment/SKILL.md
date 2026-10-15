@@ -31,7 +31,8 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
   - `nx run commerce:verify-tenancy` (45 checks).
   - `nx run commerce:verify-stores` (store details: name, address and redirects, currency, tax, region).
   - `nx run commerce:verify-team` (invitations, joining, roles, the last-owner guard).
-  - `nx run commerce:verify-assistant` (assistant sessions: the exchange, reuse, one API, expiry, sign-out). Emails land in `apps/commerce/static/email/test-emails/` (and `http://localhost:3101/mailbox`).
+  - `nx run commerce:verify-assistant` (assistant sessions: the exchange, reuse, one API, expiry, sign-out).
+  - `nx run commerce:verify-merchant-tools` (the GraphQL MCP endpoints with the SDK's client: tools, annotations, guides, limits, the deny-list, permissions). Emails land in `apps/commerce/static/email/test-emails/` (and `http://localhost:3101/mailbox`).
   - `nx run commerce:verify-tools` (16 checks).
   - `yarn bench`.
   - `nx run service-kit:test` (verifier unit tests).

@@ -32,14 +32,15 @@ Implemented in the `assistant` plugin (`AssistantSessionService`), and used by t
 
 ## GraphQL MCP (the only assistant tools)
 
-Endpoints are in commerce: `/api/agent/mcp/merchant` (Admin API) and `/api/agent/mcp/shopper` (Shop API). They're streamable HTTP, stateless, and sit behind the gateway key.
+Endpoints are in commerce (`apps/commerce/src/plugins/assistant/mcp/`): `/api/agent/mcp/merchant` (Admin API) and `/api/agent/mcp/shopper` (Shop API). They're streamable HTTP with the MCP TypeScript SDK, stateless (a server per request, JSON responses), and sit behind the gateway key when `GATEWAY_API_KEY` is set. Listing tools and reading guides needs no session; calling a tool needs an assistant session for that API.
 
-- **Fixed tools:** `search_schema`, `describe_types`, `validate`, `run_query` (refuses mutations), `run_mutation` (answers a change nobody approved with a `kaboo_approval` request and runs nothing).
+- **Fixed tools:** `search_schema`, `describe_types`, `validate`, `run_query` (refuses mutations), `run_mutation` (answers a change nobody approved with a `kaboo_approval` request and runs nothing). Only the merchant tools take `store` (a store code); the shopper's store is fixed.
 - **Annotations:** the read tools are `readOnlyHint: true`, `run_mutation` is `destructiveHint: true`. They describe the tools; commerce decides approvals for every mutation, whichever tool sends it.
-- **Schema changes need no tool, agent or gateway change.**
-- **Running a call:** commerce forwards it to its own `/admin-api` or `/shop-api` with the assistant session and the store's channel token. Vendure applies auth, permissions, tenancy and transactions.
-- **Documentation:** the schema descriptions, plus guides (`endofszn://guides/merchant`, `endofszn://guides/shopper`) as MCP resources and in each agent's cached prompt.
-- **Guardrails:** depth 10, `take` up to 100, 64 KB responses, 10-second timeouts, and a deny-list of irreversible platform mutations (deleting channels, roles, sellers, administrators).
+- **Schema changes need no tool, agent or gateway change:** `AssistantSchemaService` reads each API's schema by introspecting commerce itself, once per process (so per deploy).
+- **Running a call:** commerce checks the operation, then forwards it to its own `/admin-api` or `/shop-api` with the assistant session, the store's channel token and `x-endofszn-run-id`. Vendure applies auth, permissions, tenancy and transactions. A refusal that carries `extensions.code: APPROVAL_REQUIRED` becomes the `kaboo_approval` reply (in `structuredContent` and the text), which kaboo-workflows' `ToolApprovalHook` turns into the approval card.
+- **Documentation:** the schema descriptions, plus guides (`guides.ts`, served as `endofszn://guides/merchant` and `endofszn://guides/shopper`) with example operations; the same text goes in each agent's cached prompt.
+- **Guardrails** (`limits.ts`): depth 10, `take` up to 100 (literal or in variables), 64 KB responses (cut with a note), 10-second timeouts, one operation per document, no subscriptions, and a deny-list: deleting channels, roles, sellers and administrators, plus sign-in, sign-out, password and email changes. The Apollo guard also refuses deny-listed mutations made directly with an assistant session.
+- **Checks:** `nx run commerce:verify-merchant-tools`.
 - **Gateway:**
   - AWS: MCP server targets with `MetadataConfiguration.AllowedRequestHeaders: [x-assistant-session, x-endofszn-run-id]`. At most 10 headers, and `Authorization` can't be allow-listed. AgentCore Gateway relays the MCP tools' annotations.
   - Locally: lcgw MCP targets with `auth: { type: passthrough }`, so the assistant session arrives in `Authorization`. lcgw is local only and isn't changed; its vendored wheel relays no annotations, and nothing needs them, since the agents have no gate.
@@ -93,7 +94,7 @@ Kaboo's rule for tools that enforce their own approvals applies: **whoever enfor
 |---|---|---|
 | 2026-10-13 | Shopper assistant through gateway OpenAPI tools with the shopper session | Implemented; being replaced |
 | 2026-10-13 | Assistant sessions as the on-behalf-of credential | Implemented 2026-10-14; the 15 minutes are enforced by commerce, because Vendure extends sessions in use |
-| 2026-10-13 | GraphQL MCP as the only assistant tools; approvals enforced in Vendure | Planned, Increment 2 |
+| 2026-10-13 | GraphQL MCP as the only assistant tools; approvals enforced in Vendure | MCP implemented 2026-10-14; approvals planned |
 | 2026-10-13 | Rovo-style panel; layout in the settings store | Planned, Increment 2 |
 | 2026-10-13 | Approvals on Kaboo's pattern: options once / chat / deny with reason / approve all; onDecision registers before the run; Vendure-backed GrantStore; single-use by session + hash or a 12-hour chat approval; no approval header | Superseded 2026-10-14 (below) |
 | 2026-10-13 | Questions multiple choice only; no deadline on questions or changes; a message sent while something waits skips it | Planned, Increment 2 (libraries: kaboo-workflows 0.28, kaboo-runtime 0.7, kaboo-react 0.11) |

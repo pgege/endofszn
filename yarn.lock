@@ -3450,6 +3450,7 @@ __metadata:
     "@aws-sdk/credential-providers": "npm:3.1150.0"
     "@aws-sdk/lib-storage": "npm:3.1150.0"
     "@endofszn/service-kit": "workspace:*"
+    "@modelcontextprotocol/sdk": "npm:1.32.1"
     "@nestjs/common": "npm:12.1.2"
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/graphql": "npm:14.0.3"
@@ -5457,7 +5458,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@modelcontextprotocol/sdk@npm:^1.0.0, @modelcontextprotocol/sdk@npm:^1.15.0, @modelcontextprotocol/sdk@npm:^1.18.2, @modelcontextprotocol/sdk@npm:^1.29.0":
+"@modelcontextprotocol/sdk@npm:1.32.1, @modelcontextprotocol/sdk@npm:^1.0.0, @modelcontextprotocol/sdk@npm:^1.15.0, @modelcontextprotocol/sdk@npm:^1.18.2, @modelcontextprotocol/sdk@npm:^1.29.0":
   version: 1.32.1
   resolution: "@modelcontextprotocol/sdk@npm:1.32.1"
   dependencies:

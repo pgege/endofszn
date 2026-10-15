@@ -145,6 +145,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-merchant-tools": {
+      "command": "node ./scripts/verify-merchant-tools.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "emit-openapi": {
       "command": "yarn ts-node ./src/emit-openapi.ts",
       "options": {

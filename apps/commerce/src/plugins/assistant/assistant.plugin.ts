@@ -3,6 +3,9 @@ import { EventBus, Logger, LogoutEvent, PluginCommonModule, ScheduledTask, Sessi
 import { AssistantGuardPlugin } from './api/assistant-guard.apollo-plugin';
 import { InternalAssistantSessionsController } from './api/internal-assistant-sessions.controller';
 import { AssistantSession } from './entities/assistant-session.entity';
+import { AssistantMcpController } from './mcp/assistant-mcp.controller';
+import { AssistantMcpService } from './mcp/assistant-mcp.service';
+import { AssistantSchemaService } from './mcp/assistant-schema.service';
 import { AssistantSessionService } from './services/assistant-session.service';
 
 const assistantGuard = new AssistantGuardPlugin();
@@ -19,9 +22,9 @@ const endExpiredAssistantSessions = new ScheduledTask({
 @VendurePlugin({
     imports: [PluginCommonModule],
     entities: [AssistantSession],
-    providers: [AssistantSessionService],
-    exports: [AssistantSessionService],
-    controllers: [InternalAssistantSessionsController],
+    providers: [AssistantSessionService, AssistantSchemaService, AssistantMcpService],
+    exports: [AssistantSessionService, AssistantSchemaService],
+    controllers: [InternalAssistantSessionsController, AssistantMcpController],
     configuration: config => {
         config.apiOptions.apolloServerPlugins.push(assistantGuard);
         config.schedulerOptions.tasks.push(endExpiredAssistantSessions);
