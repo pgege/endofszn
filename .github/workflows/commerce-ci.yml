@@ -1,0 +1,57 @@
+name: Commerce CI
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - prod
+    paths:
+      - 'apps/commerce/**'
+      - 'libs/service-kit/**'
+      - '.yarn/patches/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/commerce-ci.yml'
+
+concurrency:
+  group: ci-commerce-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - name: Install dependencies (fails if the dashboard patch no longer applies)
+        run: yarn install --immutable
+
+      - name: Build service-kit
+        run: yarn workspace @endofszn/service-kit build
+
+      - name: Type check the server
+        run: yarn workspace @endofszn/commerce typecheck
+
+      - name: Type check the dashboard extensions
+        working-directory: apps/commerce
+        run: |
+          errors="$(npx tsc --noEmit -p tsconfig.dashboard.json --skipLibCheck --target ES2022 | grep -v node_modules | grep 'error TS' || true)"
+          if [ -n "$errors" ]; then echo "$errors"; exit 1; fi
+
+      - name: Build the server and the dashboard
+        working-directory: apps/commerce
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: yarn build && yarn build:dashboard
+
+      - name: Build Docker image
+        run: docker build -t endofszn-commerce-test -f apps/commerce/Dockerfile .

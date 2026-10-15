@@ -34,12 +34,32 @@ Parameters:
       - PriceClass_200
       - PriceClass_All
 
+  AlarmEmail:
+    Type: String
+    Default: ''
+    Description: Optional address subscribed to the platform's alarm topic (it must confirm the subscription)
+
 Conditions:
   HasCustomDomain: !And
     - !Not [!Equals [!Ref DomainName, '']]
     - !Not [!Equals [!Ref CertificateArn, '']]
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, '']]
 
 Resources:
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub endofszn-alarms-${Environment}
+      DisplayName: !Sub EndofSzn ${Environment} alarms
+
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
   ApplicationLoadBalancer:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
     Properties:
@@ -402,6 +422,18 @@ Outputs:
     Value: !Ref ApplicationLoadBalancer
     Export:
       Name: !Sub endofszn-${Environment}-alb-arn
+
+  AlbFullName:
+    Description: The ALB's metric dimension, for the services' 5xx alarms
+    Value: !GetAtt ApplicationLoadBalancer.LoadBalancerFullName
+    Export:
+      Name: !Sub endofszn-${Environment}-alb-full-name
+
+  AlarmTopicArn:
+    Description: SNS topic every alarm notifies
+    Value: !Ref AlarmTopic
+    Export:
+      Name: !Sub endofszn-${Environment}-alarm-topic-arn
 
   AlbListenerArn:
     Description: Listener the api and commerce stacks attach their path rules to (HTTPS with a custom domain, HTTP without)

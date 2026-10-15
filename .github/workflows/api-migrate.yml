@@ -47,7 +47,7 @@ jobs:
           cache: 'yarn'
 
       - name: Install dependencies
-        run: yarn install
+        run: yarn install --immutable
 
       - name: Run migrations
         run: yarn db:migrate:prod

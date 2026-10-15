@@ -146,6 +146,55 @@ Resources:
         - Key: deregistration_delay.timeout_seconds
           Value: '30'
 
+  ServerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-api-${Environment}-5xx
+      AlarmDescription: The api answered 10 or more requests with a 5xx in 5 minutes
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - Name: LoadBalancer
+          Value:
+            Fn::ImportValue: !Sub endofszn-${Environment}-alb-full-name
+        - Name: TargetGroup
+          Value: !GetAtt TargetGroup.TargetGroupFullName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  AgentRunFailuresMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '{ $.event = "agent.run.failed" }'
+      MetricTransformations:
+        - MetricNamespace: !Sub EndofSzn/${Environment}
+          MetricName: AgentRunFailures
+          MetricValue: '1'
+          DefaultValue: 0
+
+  AgentRunFailuresAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-api-${Environment}-agent-run-failures
+      AlarmDescription: Three or more assistant runs failed in 5 minutes (agent errors or the agent unreachable)
+      Namespace: !Sub EndofSzn/${Environment}
+      MetricName: AgentRunFailures
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
   ListenerRule:
     Type: AWS::ElasticLoadBalancingV2::ListenerRule
     Properties:

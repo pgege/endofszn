@@ -15,6 +15,7 @@ import { BullMQJobQueuePlugin } from '@vendure/job-queue-plugin/package/bullmq';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { EmailTemplateLoader } from './email';
+import { JsonLogger, requestLog } from './logging';
 import { ActivityPlugin } from './plugins/activity/activity.plugin';
 import { AssistantPlugin } from './plugins/assistant/assistant.plugin';
 import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
@@ -44,7 +45,9 @@ export const config: VendureConfig = {
                 : (process.env.CORS_ORIGINS?.split(',').map(o => o.trim()).filter(Boolean) ?? []),
             credentials: true,
         },
+        middleware: IS_DEV ? [] : [{ route: '/', handler: requestLog, beforeListen: true }],
     },
+    ...(IS_DEV ? {} : { logger: new JsonLogger() }),
     authOptions: {
         tokenMethod: ['cookie', 'bearer'],
         requireVerification: false,

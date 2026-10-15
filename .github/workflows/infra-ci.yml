@@ -1,0 +1,30 @@
+name: Infrastructure CI
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - prod
+    paths:
+      - 'infrastructure/**'
+      - 'scripts/infra/**'
+      - '.github/workflows/infra-ci.yml'
+
+concurrency:
+  group: ci-infra-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Lint CloudFormation templates
+        run: pipx run cfn-lint --regions us-east-1 -- infrastructure/cloudformation/*.yaml
+
+      - name: Check the deploy scripts
+        run: for script in scripts/infra/*.sh; do bash -n "$script"; done

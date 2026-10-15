@@ -132,7 +132,8 @@ run_stack() {
       # TODO: a custom domain is a manual step outside CloudFormation: request a us-east-1 ACM
       # certificate (aws acm request-certificate), add its DNS validation record, point the domain
       # at the DistributionDomainName output, then rerun with DOMAIN_NAME and CERTIFICATE_ARN set.
-      deploy edge ${DOMAIN_NAME:+"DomainName=$DOMAIN_NAME"} ${CERTIFICATE_ARN:+"CertificateArn=$CERTIFICATE_ARN"}
+      deploy edge ${DOMAIN_NAME:+"DomainName=$DOMAIN_NAME"} ${CERTIFICATE_ARN:+"CertificateArn=$CERTIFICATE_ARN"} \
+        ${ALARM_EMAIL:+"AlarmEmail=$ALARM_EMAIL"}
       ;;
     commerce-service)
       domain="$(platform_domain)"

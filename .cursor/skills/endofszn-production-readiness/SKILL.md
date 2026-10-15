@@ -24,14 +24,18 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
   - Stored in Secrets Manager, never printed in output or logs.
   - Locally they come from the `endofszn-local` secret through `yarn setup:local`.
   - Service keys are rotated.
-- **Observability:** structured JSON logs with request ID, person, actor and store. CloudWatch alarms for 5xx rates and failed agent runs.
+- **Observability:**
+  - Structured JSON logs on AWS, one object per line (`time`, `level`, `service`, `requestId`, `context`, `message`): commerce (`src/logging.ts`, `APP_ENV=prod`: Vendure's logger plus one access line per request with method, path, status, duration, store, person, actor `person`/`assistant`/`shopper` and the agent run ID) and the api (`src/logging.ts`, `NODE_ENV=production`: Nest's logger plus access lines with the verified owner and store). Both honour and return `x-request-id`. Locally the logs stay plain text.
+  - Agent run failures (a `RUN_ERROR` event or a broken stream) log `event: agent.run.failed` from the api's `MonitoredAgent`.
+  - CloudWatch alarms to the `endofszn-alarms-<env>` topic (edge stack, optional `AlarmEmail`): 10 or more 5xx in 5 minutes per service (ALB target metrics), and 3 or more failed agent runs in 5 minutes (a metric filter on the api's logs).
 - **Migrations:**
   - Commerce: Vendure migrations. The dev server applies them on restart; on AWS the deploy runs them.
   - api: Prisma migrations in schema `app`, applied with `prisma migrate deploy`. The kaboo tables live in `public`, so never run `migrate dev` against it.
 - **CI:**
-  - `yarn install --immutable` fails if the `@vendure/dashboard` patch stops applying after an upgrade.
-  - Images build with `yarn aws:images`.
-  - `yarn aws:validate` reports 0 errors.
+  - Every workflow installs with `yarn install --immutable`, which fails if the `@vendure/dashboard` patch stops applying after an upgrade.
+  - `commerce-ci.yml`: the server and dashboard type checks, `yarn build` (Vendure's build is stricter than the plain type check) and the dashboard build, then the image; `api-ci.yml` and `web-ci.yml` likewise for theirs.
+  - `infra-ci.yml`: `cfn-lint` on every template and `bash -n` on the deploy scripts. `yarn aws:validate` (which also calls `validate-template`) reports 0 errors before finishing.
+  - Images for AWS build with `yarn aws:images`.
 
 ## Known gaps and decisions
 

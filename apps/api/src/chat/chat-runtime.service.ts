@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { HttpAgent, type RunAgentInput } from '@ag-ui/client';
+import { EventType, HttpAgent, type RunAgentInput, type RunErrorEvent } from '@ag-ui/client';
 import {
   CopilotRuntime,
   type AgentRunner,
@@ -18,7 +18,9 @@ import {
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ServerResponse } from 'node:http';
 import { Pool } from 'pg';
+import { tap } from 'rxjs';
 import { type AssistantActor, CommerceClient } from '../commerce/commerce.client';
+import { logLine, requestFields } from '../logging';
 import { type AgentTarget, agentFetchFor, agentInvocationsUrl } from './agent-endpoint';
 import { AssistantUsageService } from './assistant-usage.service';
 import { GatewayTokenService } from './gateway-token.service';
@@ -49,6 +51,30 @@ type Handler = (req: unknown, res: unknown, next: (error?: unknown) => void) => 
 export function threadOwner(threadId: string): string | null {
   const [scope, id] = threadId.split(':');
   return scope && id ? `${scope}:${id}` : null;
+}
+
+function logAgentFailure(agentId: string | undefined, input: RunAgentInput, reason: string): void {
+  logLine('error', {
+    context: 'agent',
+    event: 'agent.run.failed',
+    agent: agentId,
+    threadId: input.threadId,
+    runId: input.runId,
+    message: `Agent run failed: ${reason}`,
+  });
+}
+
+class MonitoredAgent extends HttpAgent {
+  override run(input: RunAgentInput) {
+    return super.run(input).pipe(
+      tap({
+        next: event => {
+          if (event.type === EventType.RUN_ERROR) logAgentFailure(this.agentId, input, (event as RunErrorEvent).message);
+        },
+        error: (error: unknown) => logAgentFailure(this.agentId, input, error instanceof Error ? error.message : String(error)),
+      }),
+    );
+  }
 }
 
 function limit(name: string, fallback: number): number {
@@ -123,7 +149,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
   }
 
   private agent(audience: Audience): HttpAgent {
-    const agent = new HttpAgent({ url: agentInvocationsUrl(audience.target), fetch: agentFetchFor(audience.target) });
+    const agent = new MonitoredAgent({ url: agentInvocationsUrl(audience.target), fetch: agentFetchFor(audience.target) });
     agent.agentId = audience.agentId;
     return agent;
   }
@@ -200,6 +226,8 @@ export class ChatRuntimeService implements OnModuleDestroy {
         if (!caller) throw jsonError(401, 'Your session has expired. Sign in again');
         const store = this.callers.getStore();
         if (store) store.caller = caller;
+        const log = requestFields();
+        if (log) Object.assign(log, { person: caller.owner, store: caller.store });
         const headers = new Headers(request.headers);
         headers.set(OWNER_HEADER, caller.owner);
         return new Request(request, { headers });
