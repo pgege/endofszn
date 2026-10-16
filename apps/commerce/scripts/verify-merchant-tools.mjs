@@ -80,6 +80,11 @@ check(
     'deny-listed platform mutations are refused',
     /not available to the assistant/.test((await call(tools1, 'run_mutation', { document: 'mutation { deleteChannel(id: "2") { result } }' })).text),
 );
+check(
+    'the person signs up with Stripe themselves: payment setup is refused to the assistant',
+    /not available to the assistant/.test((await call(tools1, 'run_mutation', { document: 'mutation { startStorePayments { status } }' })).text) &&
+        /not available to the assistant/.test((await call(tools1, 'run_mutation', { document: 'mutation { createStripeAccountSession { clientSecret } }' })).text),
+);
 const directDenied = await fetch(`${base}/admin-api`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${merchantToken}`, 'vendure-token': north.token },

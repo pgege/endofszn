@@ -9,8 +9,6 @@ import {
     ID,
     idsAreEqual,
     isGraphQlErrorResult,
-    Order,
-    OrderService,
     ProductVariantPrice,
     RequestContext,
     SellerService,
@@ -21,10 +19,10 @@ import {
 import { PlatformContextService } from '../../tenancy/services/platform-context.service';
 import { StoreChanges, StoreEvent } from '../store.events';
 import { FormerAddress, StoreDomainService, storefrontUrlFor } from './store-domain.service';
+import { StoreTaxService } from './store-tax.service';
 
 export const STORE_CURRENCIES = [CurrencyCode.USD, CurrencyCode.CAD, CurrencyCode.GBP, CurrencyCode.EUR, CurrencyCode.AUD];
 const MAX_NAME_LENGTH = 60;
-const CART_STATES = ['AddingItems', 'ArrangingPayment'];
 
 export interface StoreProfile {
     id: ID;
@@ -64,9 +62,9 @@ export class StoreProfileService {
         private connection: TransactionalConnection,
         private channelService: ChannelService,
         private sellerService: SellerService,
-        private orderService: OrderService,
         private platform: PlatformContextService,
         private domains: StoreDomainService,
+        private tax: StoreTaxService,
         private eventBus: EventBus,
     ) {}
 
@@ -110,10 +108,14 @@ export class StoreProfileService {
                 changed.pricesIncludeTax = { before: before.pricesIncludeTax, after: pricesIncludeTax };
             }
             if (!idsAreEqual(regionId, before.sellingRegion.id)) {
-                const region = await this.connection.getEntityOrThrow(tx, Zone, regionId);
-                update.defaultTaxZoneId = region.id;
+                const choice = (await this.tax.regions(tx)).find(candidate => idsAreEqual(candidate.zoneId, regionId));
+                const region = choice ? await this.connection.getRepository(tx, Zone).findOne({ where: { id: choice.zoneId }, relations: { members: true } }) : null;
+                if (!choice || !region) {
+                    throw new UserInputError('Choose a country, US state or Canadian province');
+                }
                 update.defaultShippingZoneId = region.id;
-                changed.sellingRegion = { before: before.sellingRegion.name, after: region.name };
+                update.defaultTaxZoneId = (await this.tax.homeTaxZone(tx, channel.id, region)).id;
+                changed.sellingRegion = { before: before.sellingRegion.name, after: choice.name };
             }
             if (Object.keys(update).length > 1) {
                 const updated = await this.channelService.update(tx, update);
@@ -121,7 +123,7 @@ export class StoreProfileService {
                     throw new UserInputError(updated.message);
                 }
                 if (changed.currencyCode || changed.pricesIncludeTax || changed.sellingRegion) {
-                    await this.repriceCarts(tx.copy(updated));
+                    await this.tax.repriceCarts(tx.copy(updated));
                 }
             }
             return changed;
@@ -159,7 +161,7 @@ export class StoreProfileService {
             currencyCode: channel.defaultCurrencyCode,
             currencyCodes: STORE_CURRENCIES,
             pricesIncludeTax: channel.pricesIncludeTax,
-            sellingRegion: channel.defaultTaxZone,
+            sellingRegion: channel.defaultShippingZone,
         };
     }
 
@@ -174,22 +176,5 @@ export class StoreProfileService {
              )`,
             [channelId, from, to],
         );
-    }
-
-    private async repriceCarts(ctx: RequestContext): Promise<void> {
-        const carts: Array<{ id: ID }> = await this.connection
-            .getRepository(ctx, Order)
-            .createQueryBuilder('order')
-            .select('order.id', 'id')
-            .innerJoin('order.channels', 'channel', 'channel.id = :channelId', { channelId: ctx.channelId })
-            .where('order.active = :active', { active: true })
-            .andWhere('order.state IN (:...states)', { states: CART_STATES })
-            .getRawMany();
-        for (const { id } of carts) {
-            const order = await this.orderService.findOne(ctx, id);
-            if (order) {
-                await this.orderService.applyPriceAdjustments(ctx, order, order.lines);
-            }
-        }
     }
 }

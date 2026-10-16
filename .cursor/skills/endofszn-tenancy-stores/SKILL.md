@@ -1,6 +1,6 @@
 ---
 name: endofszn-tenancy-stores
-description: EndofSzn multi-tenant store model - one Vendure channel per store, several stores per account, owner/staff/base roles, store-scoped data, store detail rules (address, currency), team invitations and isolation checks. Use when working on stores, channels, roles, permissions, provisioning, store settings, team management, platform admins or tenant isolation.
+description: EndofSzn multi-tenant store model - one Vendure channel per store, several stores per account, owner/staff/base roles, store-scoped data, store detail rules (address, currency, selling region), card payments through each store's Stripe Connect account and platform fees, per-store tax rates, team invitations and isolation checks. Use when working on stores, channels, roles, permissions, provisioning, store settings, payments, Stripe, checkout, tax, team management, platform admins or tenant isolation.
 ---
 
 # Stores, roles and tenancy
@@ -25,6 +25,7 @@ description: EndofSzn multi-tenant store model - one Vendure channel per store, 
   - Store roles don't include their permissions. Vendure's `@Allow` also admits them through `ReadCustomer` and `ReadCatalog`, so the tenancy interceptor refuses their root queries and mutations to anyone below SuperAdmin.
 - **Role permissions are code:** `tenant-permissions.ts` defines the owner, staff and base permissions. Server startup aligns every store's owner and staff roles to them, so a change there reaches existing stores.
 - **Channel listing:** the Admin API's `channels` and `channel` aren't filtered per user in Vendure. The tenancy interceptor narrows `channels` to the caller's stores and answers `channel` with null for other stores, for anyone below SuperAdmin. Merchants keep `ReadChannel` so the store picker works.
+- **Tax:** tax categories and rates are global in Vendure. The interceptor narrows `taxCategories`, `taxCategory`, `taxRates` and `taxRate` to the store's own category for anyone below SuperAdmin (the dashboard's price field reads `taxRates`, so they're filtered, not refused), refuses Vendure's tax category and rate mutations, and gives `createProductVariants` / `updateProductVariants` the store's category when none or a shared one is named, refusing another store's.
 - **Platform settings in the dashboard:** the channels, countries, zones, tax categories and tax rates pages need SuperAdmin.
 - **Applying role changes:** changing who holds a role doesn't clear Vendure's 5-minute session cache. Refresh the member's cached sessions after any team change.
 - **Checks:** `apps/commerce/scripts/verify-tenancy.mjs` (`nx run commerce:verify-tenancy`) must keep passing. Add a case for every new isolation rule.
@@ -39,7 +40,7 @@ Admin API `storeProfile` and `updateStoreProfile` (`StoreProfileService`, `@Allo
 | Store address (subdomain) | `StoreDomain` rows (`StoreDomainService`): unique hostname, one primary per store, lookups cached for 60 seconds in Vendure's Redis cache and cleared after a change. The old address redirects for 90 days (the storefront lookup returns `redirectTo`), then any store can claim it. 3 to 40 lowercase letters, numbers and hyphens, not reserved. Starts as the code, not tied to it |
 | Currency | USD, CAD, GBP, EUR or AUD. Changing it copies prices into the new currency with the same amounts (old prices kept, so changing back restores them), switches the default and available currencies, and re-prices carts in progress, all in one transaction; the store's search index is rebuilt after commit. Placed orders keep theirs. Insights totals only count orders in the current currency (dashboard patch) |
 | Name | The channel's `storefrontName` and the seller's name |
-| Prices include tax, selling region | The region is the default tax and shipping zone. Both re-price carts in progress |
+| Prices include tax, selling region | The region is a country, US state or Canadian province (`taxRegions`), stored as the default shipping zone. The default tax zone is that region, or its country when the state or province has no rate of its own, kept in step on every region or rate change, so listings and prices that include tax match checkout. Both re-price carts in progress and rebuild search |
 
 - **Run as the platform:** the changes run in one transaction as the platform, because `ChannelService.update` requires `UpdateChannel`, which store roles don't hold. Vendure's `@Allow(ManageStore)` has already checked the caller.
 - **Events:** a `StoreEvent` (`updated`, with before and after values) after commit.
@@ -49,15 +50,42 @@ Admin API `storeProfile` and `updateStoreProfile` (`StoreProfileService`, `@Allo
 
 `StoreProvisioningService` (`apps/commerce/src/plugins/stores/services/store-provisioning.service.ts`) creates:
 
-- the seller, channel, warehouse and default shipping and test-card methods, created in the default channel and assigned to the store;
+- the seller, channel, warehouse, default shipping methods and the card method (`<code>-card`), created in the default channel and assigned to the store, plus the test card (`<code>-card-test`) in local development only;
+- the store's "Standard rate" tax category (no rates);
 - the owner and staff roles, with the caller as owner;
 - the store's address (a `StoreDomain` row), from `STOREFRONT_URL_TEMPLATE`.
 
-- **Admin API `createStore(input: { name, locale })`:** for any signed-in administrator (`@Allow(Authenticated)`), with `MAX_STORES_PER_ACCOUNT` (default 10) owned stores per account. The locale picks the currency and selling region.
+- **Admin API `createStore(input: { name, locale })`:** for any signed-in administrator (`@Allow(Authenticated)`), with `MAX_STORES_PER_ACCOUNT` (default 10) owned stores per account. The locale picks the currency and the selling region, its country.
 - **All-or-nothing:** one transaction, run as the platform (superadmin), because Vendure's `RoleService` only lets a user grant permissions they already hold.
 - **Code collisions:** a code is free only if no channel, address or `<code>-admin` / `<code>-staff` role has it, and the transaction is retried on a unique violation. Role codes are unique in the database (`IDX_role_code`, declared on Vendure's `Role` in `tenancy.plugin.ts`), because store roles are found by code.
 - **Checks:** `nx run commerce:verify-stores` includes a failure injected while the roles are created (a temporary trigger): no channel, seller, warehouse or address is left behind.
 - **Sessions:** a `StoreEvent` after commit refreshes the owner's cached sessions, so the new store's permissions apply on their next request.
+
+## Payments
+
+The `payments` plugin. Every store takes cards through its own Stripe Connect account, set up inside EndofSzn.
+
+- **Accounts:** one `StorePaymentAccount` per store (unique Stripe account ID, card payments and payouts status, requirements due, last sync). Accounts v2 with `dashboard: 'none'`, `losses_collector: 'stripe'` and `fees_collector: 'stripe'` (Stripe's Managed Risk), direct charges, API `2026-09-30.endive`, `stripe` 23. Status (`NOT_STARTED`, `IN_REVIEW`, `ACTION_NEEDED`, `LIVE`, `REJECTED`) is synced from Stripe's thin account events and on read when older than 60 seconds.
+- **Settings > Payments (`/payments`, owners):** `storePayments`, "Set up payments" (`startStorePayments`), then Stripe's embedded components (Connect.js, loaded lazily, themed from the dashboard's colours) on a short-lived account session (`createStripeAccountSession`, kept in memory): onboarding, notification banner, balance, payouts, payments (refunds off, disputes on), account management and documents. Without Stripe keys the page says card payments aren't available yet.
+- **The card method:** `stripe-card` handler and `stripe-account-ready` checker (eligible once card payments are active). Startup adds it to stores missing it and turns the test card off outside local development.
+- **Checkout:** `createStripePaymentIntent` (Shop API): one PaymentIntent per order on the store's account, cards only, the fee as `application_fee_amount`, updated when the total changes; null when the store can't take cards. `addPaymentToOrder` with `metadata.paymentIntentId`: the handler fetches the PaymentIntent and checks it's the order's own, its order code, amount and currency, and locks the order row so the storefront and the webhook can't both add it.
+- **Checkout is EndofSzn's own page** (`/checkout`, its own layout with the store's name, no assistant chat). Future store designs and agent-built sites link to it and only brand it.
+- **Webhooks:** `connect-webhook` (payments the shopper never came back for, refund updates, dispute notes on the order, account updates) and `events` (thin v2 account events). Signatures checked, event IDs de-duplicated (`StripeEvent`, kept 30 days), and the verified PaymentIntent passed to the handler in memory, never through metadata. Outside AWS, with no webhook secret set, a fixed local secret applies, so checks can sign events.
+- **Platform fee (`PlatformFee`):** off by default. Platform admins set a default (basis points plus a fixed amount in minor units, up to 30% and 10000) and each store's mode (`DEFAULT`, `OFF`, `CUSTOM`) on the Platform fees page (`/platform-fees`, SuperAdmin). Merchants see theirs read-only. Changes apply to new payments; refunds return the share (`refund_application_fee`).
+- **Refunds** only from the order (`refundOrder`), so they're in its history, the activity log and assistant approvals.
+- **Events:** `StorePaymentsEvent` (started, live, action-needed, rejected) and `PlatformFeeEvent` (per store), in the activity log.
+- **Checks:** `nx run commerce:verify-payments`, without keys: permissions, fees, eligibility, signatures, de-duplication, a locally signed payment settling an order once, a refund update and a dispute note.
+
+## Tax
+
+Each store sets its own rates in Vendure's tax tables, so order totals, listing prices and search agree.
+
+- **Regions:** a zone for every country, and for the US states and DC (51) and Canada's provinces and territories (13), which are Vendure provinces with their own zones. `StoreTaxService.alignRegions` creates them at startup and in the seed, and skips what exists. The continent zones stay for old data but can't be a selling region.
+- **Per store:** a "Standard rate" tax category (`StoreTaxCategory` maps store to category). Startup creates missing ones, moves each store's variants onto its category, and moves stores still on a continent to their currency's country (USD, CAD, GBP, AUD; EUR stores choose).
+- **Rates:** `storeTax`, `taxRegions`, `setStoreTaxRate(regionCode, percentage)` and `removeStoreTaxRate(regionCode)` (ManageStore), codes such as `US`, `US-NY`, `CA-ON`, 0 to 50% with three decimals (Vendure's `TaxRate.value` widened to `numeric(6,3)`: a metadata change in `stores.plugin.ts` and a migration). Changes run as the platform in one transaction under a lock on the channel row, re-price carts (each with its own context copy, because Vendure caches the tax zone per request context) and rebuild search once Vendure's 30-second rate cache has expired in the worker. `StoreTaxEvent` goes in the activity log.
+- **Which rate applies** (`StoreTaxZoneStrategy`): with a shipping address, the state or province the store has a rate for, otherwise the country, at 0% when the store has no rate there; without an address, the store's default tax zone. Shipping isn't taxed.
+- **Settings > Tax (`/tax`, owners);** the Shop API's `availableProvinces(countryCode)` fills the checkout's required state or province for the US and Canada.
+- **Checks:** `nx run commerce:verify-tax`, plus cases in `verify-tenancy` and `verify-stores`.
 
 ## Team
 
@@ -78,6 +106,14 @@ The `team` plugin: Admin API `storeTeam`, `inviteStoreMember`, `revokeStoreInvit
 - **Platform admins provisioning stores:** the platform is self-serve.
 - **Read-only currency and store address:** they're constraints merchants shouldn't have; solved with price copying and `StoreDomain`.
 - **Removing `ReadChannel` from merchants:** breaks the store names in the picker for merchants with several stores; superseded by filtering.
+- **Our own payment sign-up forms, as Shopify does:** EndofSzn would carry merchants' losses, pay Stripe's fees (so a store with no platform fee would cost us), keep every country's verification rules current and hold sensitive personal data. Stripe's embedded components inside EndofSzn instead.
+- **Refunds in Stripe's payments list:** a refund there would skip the order's history, the activity log and assistant approvals.
+- **Shared tax rates for all stores:** every merchant owes different taxes; per-store rates in Vendure's own tables keep totals, listings and search consistent.
+
+## Superseded
+
+- **The selling region as both the default tax and shipping zone, chosen from Vendure's zones (the continents)** (2026-10-14). Replaced (2026-10-16): tax is set per country, US state and Canadian province, a continent can't carry a state's rate, and a province without its own rate must fall back to its country's for listings to match checkout. The region is now the shipping zone, and the tax zone follows the store's rates.
+- **The test card on every store** (2026-10-13). Replaced (2026-10-16) by the Stripe card method; the test card stays in local development, so checks run without keys.
 
 ## Decision log
 
@@ -89,3 +125,5 @@ The `team` plugin: Admin API `storeTeam`, `inviteStoreMember`, `revokeStoreInvit
 | 2026-10-13 | Remove `CustomerGroup` and `Tag` from merchants; filter channel listing | Implemented; store roles aligned at startup |
 | 2026-10-13 | `StoreDomain` table; currency change copies prices | Implemented 2026-10-14, replacing the `storefrontDomains` custom field (migrated) |
 | 2026-10-14 | Team: `StoreInvitation`, accepted at sign-in by verified email, last-owner guard under a store lock | Implemented |
+| 2026-10-16 | Payments: a Stripe Connect account per store (Accounts v2, Managed Risk, direct charges) set up in Settings > Payments with Stripe's embedded components; a platform fee per store set by platform admins; refunds only from the order; checkout is EndofSzn's own page | Implemented and checked without keys; Stripe sign-up and real payments wait for keys |
+| 2026-10-16 | Tax: per-store category and rates per country, US state and Canadian province; the state or province rate wins, then the country's, else none; the selling region is the shipping zone and the tax zone follows the rates | Implemented |

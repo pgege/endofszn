@@ -147,6 +147,18 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-payments": {
+      "command": "node ./scripts/verify-payments.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
+    "verify-tax": {
+      "command": "node ./scripts/verify-tax.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "verify-assistant": {
       "command": "node ./scripts/verify-assistant.mjs",
       "options": {

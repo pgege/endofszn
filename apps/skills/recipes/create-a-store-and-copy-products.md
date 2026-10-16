@@ -13,7 +13,7 @@ mutation NewStore {
 }
 ```
 
-- The person owns it, with a warehouse, standard and express shipping and a test card payment method. An account owns up to 10 stores.
+- The person owns it, with a warehouse and standard and express shipping. It takes card payments once the owner sets them up in Settings > Payments (see take-card-payments), and charges no tax until they add rates (see set-tax-rates). An account owns up to 10 stores.
 - Work in it by passing its `code` as `store` to run_query and run_mutation. Your context still names the store selected in the dashboard, so say which store each step runs in.
 
 ## Copy products into another of the person's stores

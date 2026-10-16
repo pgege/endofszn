@@ -1,5 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
@@ -8,20 +10,47 @@ import { paths } from '@/config/paths'
 import { variantLabel } from '@/features/cart/api'
 import { assetUrl } from '@/features/catalog/api'
 import { ProductImage } from '@/features/catalog/components/product-card'
-import { orderStateLabel, useOrder } from '@/features/orders/api'
+import { useRecordPayment } from '@/features/checkout/api'
+import { orderStatusLabel, useOrder } from '@/features/orders/api'
 import { formatMoney } from '@/lib/shop-api'
 import { formatDate } from '@/utils/format'
 
+function useStripeReturn() {
+  const [params, setParams] = useSearchParams()
+  const record = useRecordPayment()
+  const handled = useRef(false)
+  const paymentIntentId = params.get('payment_intent')
+  const method = params.get('pay')
+
+  useEffect(() => {
+    if (!paymentIntentId || !method || handled.current) return
+    handled.current = true
+    const failed = params.get('redirect_status') === 'failed'
+    setParams({}, { replace: true })
+    if (failed) {
+      toast.error('The payment didn’t go through. Try again from checkout.')
+      return
+    }
+    record.mutate({ method, paymentIntentId }, { onError: error => toast.error(error.message) })
+  }, [paymentIntentId, method, params, setParams, record])
+
+  return record.isPending || (!!paymentIntentId && !!method)
+}
+
 export default function OrderPage() {
   const { code = '' } = useParams()
-  const { data: order, isLoading, error } = useOrder(code)
+  const confirming = useStripeReturn()
+  const { data: order, isLoading, error } = useOrder(code, { enabled: !confirming })
+  const unpaid = order?.state === 'AddingItems' || order?.state === 'ArrangingPayment'
 
   return (
     <div className="space-y-6">
       <Link to={paths.app.orders.getHref()} className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
         <ArrowLeft className="size-4" /> All orders
       </Link>
-      {isLoading ? (
+      {confirming ? (
+        <p className="text-muted-foreground">Confirming your payment…</p>
+      ) : isLoading ? (
         <Skeleton className="h-64 w-full" />
       ) : error ? (
         <p className="text-destructive text-sm">{error.message}</p>
@@ -32,9 +61,20 @@ export default function OrderPage() {
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-bold">Order {order.code}</h1>
-              <Badge variant="secondary">{orderStateLabel(order.state)}</Badge>
+              <Badge variant="secondary">{orderStatusLabel(order)}</Badge>
             </div>
             {order.orderPlacedAt && <p className="text-muted-foreground text-sm">Placed {formatDate(order.orderPlacedAt)}</p>}
+            {order.state === 'PaymentAuthorized' && (
+              <p className="text-muted-foreground text-sm">Your bank is still confirming the payment. This page updates when it’s done.</p>
+            )}
+            {unpaid && (
+              <p className="text-sm">
+                This order isn’t paid yet.{' '}
+                <Link to={paths.app.checkout.getHref()} className="text-primary underline">
+                  Go to checkout
+                </Link>
+              </p>
+            )}
             <ul className="divide-y rounded-md border">
               {order.lines.map(line => (
                 <li key={line.id} className="flex items-center gap-4 p-3">

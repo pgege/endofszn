@@ -4,7 +4,7 @@ export interface MerchantSeed {
     code: string;
     name: string;
     currency: CurrencyCode;
-    zone: string;
+    country: string;
     productsCsv: string;
     collections: Array<{ name: string; facetValues: string[] }>;
     admin: { emailAddress: string; firstName: string; lastName: string };
@@ -15,7 +15,7 @@ export const MERCHANTS: MerchantSeed[] = [
         code: 'northside',
         name: 'Northside Streetwear',
         currency: CurrencyCode.USD,
-        zone: 'Americas',
+        country: 'US',
         productsCsv: 'northside-streetwear.csv',
         collections: [
             { name: 'Tees', facetValues: ['Tees'] },
@@ -29,7 +29,7 @@ export const MERCHANTS: MerchantSeed[] = [
         code: 'summit',
         name: 'Summit Outfitters',
         currency: CurrencyCode.CAD,
-        zone: 'Americas',
+        country: 'CA',
         productsCsv: 'summit-outfitters.csv',
         collections: [
             { name: 'Jackets', facetValues: ['Jackets'] },

@@ -54,6 +54,14 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         scopes: ['once'],
     },
     {
+        kind: 'tax',
+        label: 'tax rate changes',
+        api: 'admin',
+        mutations: ['setStoreTaxRate', 'removeStoreTaxRate'],
+        per: 'store',
+        scopes: ['once', 'thread'],
+    },
+    {
         kind: 'cart',
         label: 'cart changes',
         api: 'shop',

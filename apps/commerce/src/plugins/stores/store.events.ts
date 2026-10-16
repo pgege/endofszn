@@ -15,3 +15,16 @@ export class StoreEvent extends VendureEvent {
         super();
     }
 }
+
+export class StoreTaxEvent extends VendureEvent {
+    constructor(
+        public ctx: RequestContext,
+        public store: Channel,
+        public region: { code: string; name: string },
+        public before: number | null,
+        public after: number | null,
+        public actorUserId: ID | undefined,
+    ) {
+        super();
+    }
+}

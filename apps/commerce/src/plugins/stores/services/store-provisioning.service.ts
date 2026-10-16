@@ -28,10 +28,10 @@ import {
     TransactionalConnection,
     User,
     UserInputError,
-    ZoneService,
 } from '@vendure/core';
 import { randomBytes } from 'node:crypto';
 import { In } from 'typeorm';
+import { cardPaymentMethod } from '../../payments/payment-codes';
 import { OIDC_STRATEGY_NAME } from '../../tenancy/oidc-identity';
 import { PlatformContextService } from '../../tenancy/services/platform-context.service';
 import { TenantRolesService } from '../../tenancy/services/tenant-roles.service';
@@ -39,6 +39,7 @@ import { ownerRoleCode, staffRoleCode } from '../../tenancy/tenant-permissions';
 import { StoreEvent } from '../store.events';
 import { addressProblem, StoreDomainService, storefrontUrlFor } from './store-domain.service';
 import { validStoreName } from './store-profile.service';
+import { StoreTaxService } from './store-tax.service';
 
 export interface CreateStoreInput {
     name: string;
@@ -64,7 +65,7 @@ export interface SeedStoreInput {
     storeName: string;
     code?: string;
     currencyCode?: CurrencyCode;
-    zone?: string;
+    country?: string;
     admin: StoreAdministrator;
 }
 
@@ -74,22 +75,30 @@ interface ProvisionInput {
     locale?: string;
     code?: string;
     currencyCode?: CurrencyCode;
-    zone?: string;
+    country?: string;
 }
 
 const SHIPPING_METHODS = [
     { name: 'Standard Shipping', price: 800 },
     { name: 'Express Shipping', price: 1800 },
 ];
-const PAYMENT_METHODS = [
-    { name: 'Card (test)', handler: { code: dummyPaymentHandler.code, arguments: [{ name: 'automaticSettle', value: 'true' }] } },
-];
+const IS_DEV = process.env.APP_ENV !== 'prod';
 
-const REGIONS: Record<string, { currencyCode: CurrencyCode; zone: string }> = {
-    US: { currencyCode: CurrencyCode.USD, zone: 'Americas' },
-    CA: { currencyCode: CurrencyCode.CAD, zone: 'Americas' },
-    GB: { currencyCode: CurrencyCode.GBP, zone: 'Europe' },
-    AU: { currencyCode: CurrencyCode.AUD, zone: 'Oceania' },
+function paymentMethodsFor(code: string) {
+    const testCard = {
+        code: `${code}-${normalizeString('Card (test)', '-')}`,
+        enabled: true,
+        handler: { code: dummyPaymentHandler.code, arguments: [{ name: 'automaticSettle', value: 'true' }] },
+        translations: [{ languageCode: LanguageCode.en, name: 'Card (test)', description: '' }],
+    };
+    return [cardPaymentMethod(code), ...(IS_DEV ? [testCard] : [])];
+}
+
+const CURRENCIES: Record<string, CurrencyCode> = {
+    US: CurrencyCode.USD,
+    CA: CurrencyCode.CAD,
+    GB: CurrencyCode.GBP,
+    AU: CurrencyCode.AUD,
 };
 const EURO_REGIONS = new Set('AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' '));
 const CODE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -100,20 +109,20 @@ export function maxStoresPerAccount(): number {
     return Number.isInteger(value) && value > 0 ? value : 10;
 }
 
-export function storeSetupForLocale(locale?: string): { currencyCode: CurrencyCode; zone: string } {
+export function storeSetupForLocale(locale?: string): { currencyCode: CurrencyCode; country: string } {
     let region: string | undefined;
     try {
         region = locale ? new Intl.Locale(locale).maximize().region : undefined;
     } catch {
         region = undefined;
     }
-    if (region && REGIONS[region]) {
-        return REGIONS[region];
+    if (region && CURRENCIES[region]) {
+        return { currencyCode: CURRENCIES[region], country: region };
     }
     if (region && EURO_REGIONS.has(region)) {
-        return { currencyCode: CurrencyCode.EUR, zone: 'Europe' };
+        return { currencyCode: CurrencyCode.EUR, country: region };
     }
-    return REGIONS.US;
+    return { currencyCode: CurrencyCode.USD, country: 'US' };
 }
 
 function slugify(name: string): string {
@@ -142,7 +151,7 @@ export class StoreProvisioningService {
         private platform: PlatformContextService,
         private channelService: ChannelService,
         private sellerService: SellerService,
-        private zoneService: ZoneService,
+        private tax: StoreTaxService,
         private stockLocationService: StockLocationService,
         private shippingMethodService: ShippingMethodService,
         private paymentMethodService: PaymentMethodService,
@@ -179,7 +188,7 @@ export class StoreProvisioningService {
                 ownerUserId: owner.id,
                 code: input.code,
                 currencyCode: input.currencyCode,
-                zone: input.zone,
+                country: input.country,
             });
         });
         const channel = await this.channelService.findOne(ctx, created.id);
@@ -210,10 +219,10 @@ export class StoreProvisioningService {
     private async provision(ctx: RequestContext, input: ProvisionInput): Promise<CreatedStore> {
         const setup = storeSetupForLocale(input.locale);
         const currencyCode = input.currencyCode ?? setup.currencyCode;
-        const zoneName = input.zone ?? setup.zone;
-        const zone = (await this.zoneService.findAll(ctx)).items.find(z => z.name === zoneName);
+        const country = input.country ?? setup.country;
+        const zone = await this.tax.countryZone(ctx, country);
         if (!zone) {
-            throw new Error(`Zone ${zoneName} does not exist`);
+            throw new Error(`There is no zone for ${country}`);
         }
         const code = input.code ?? (await this.availableCode(ctx, input.name));
         const storefrontUrl = storefrontUrlFor(code);
@@ -234,6 +243,7 @@ export class StoreProvisioningService {
         if (isGraphQlErrorResult(channel)) {
             throw new Error(`Could not create the store ${code}: ${channel.message}`);
         }
+        await this.tax.createStoreCategory(ctx, channel);
         await this.domains.add(ctx, channel.id, code);
         const warehouse = await this.stockLocationService.create(ctx, { name: `${input.name} warehouse`, description: '' });
         await this.channelService.assignToChannels(ctx, StockLocation, warehouse.id, [channel.id]);
@@ -254,13 +264,8 @@ export class StoreProvisioningService {
             });
             await this.channelService.assignToChannels(ctx, ShippingMethod, shipping.id, [channel.id]);
         }
-        for (const method of PAYMENT_METHODS) {
-            const payment = await this.paymentMethodService.create(ctx, {
-                code: `${code}-${normalizeString(method.name, '-')}`,
-                enabled: true,
-                handler: method.handler,
-                translations: [{ languageCode: LanguageCode.en, name: method.name, description: '' }],
-            });
+        for (const method of paymentMethodsFor(code)) {
+            const payment = await this.paymentMethodService.create(ctx, method);
             await this.channelService.assignToChannels(ctx, PaymentMethod, payment.id, [channel.id]);
         }
         const roles = await this.tenantRoles.createStoreRoles(ctx, channel, input.name);

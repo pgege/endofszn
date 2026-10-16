@@ -1,7 +1,8 @@
 import { defineDashboardExtension } from '@vendure/dashboard';
-import { StoreIcon } from 'lucide-react';
+import { ReceiptIcon, StoreIcon } from 'lucide-react';
 import { NameYourStore, StoreGate } from './name-your-store';
 import { StoreSettingsPage } from './store-settings';
+import { StoreTaxPage } from './store-tax';
 
 defineDashboardExtension({
     routes: [
@@ -16,6 +17,19 @@ defineDashboardExtension({
                 url: '/store',
                 icon: StoreIcon,
                 order: 0,
+                requiresPermission: ['ManageStore'],
+            },
+        },
+        {
+            path: '/tax',
+            component: () => <StoreTaxPage />,
+            navMenuItem: {
+                sectionId: 'settings',
+                id: 'store-tax',
+                title: 'Tax',
+                url: '/tax',
+                icon: ReceiptIcon,
+                order: 3,
                 requiresPermission: ['ManageStore'],
             },
         },

@@ -66,10 +66,18 @@ Parameters:
     Default: ''
     Description: From address for store emails, for example "EndofSzn <noreply@example.com>"
 
+  StripeSecretArn:
+    Type: String
+    Default: ''
+    Description: >-
+      ARN of the endofszn-<env>-stripe secret, with STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY,
+      STRIPE_CONNECT_WEBHOOK_SECRET and STRIPE_EVENTS_WEBHOOK_SECRET. Empty leaves card payments off.
+
 Conditions:
   HasSes: !And
     - !Not [!Equals [!Ref SesSourceArn, '']]
     - !Not [!Equals [!Ref SesFromAddress, '']]
+  HasStripe: !Not [!Equals [!Ref StripeSecretArn, '']]
 
 Resources:
   Repository:
@@ -186,6 +194,7 @@ Resources:
                   - !Ref GatewayApiKeySecret
                   - !Ref InternalKeySecret
                   - Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+                  - !If [HasStripe, !Ref StripeSecretArn, !Ref AWS::NoValue]
 
   TaskRole:
     Type: AWS::IAM::Role
@@ -483,6 +492,26 @@ Resources:
                 - '${Arn}:OIDC_SHOPPER_LOGOUT_URL::'
                 - Arn:
                     Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
+            - !If
+              - HasStripe
+              - Name: STRIPE_SECRET_KEY
+                ValueFrom: !Sub '${StripeSecretArn}:STRIPE_SECRET_KEY::'
+              - !Ref AWS::NoValue
+            - !If
+              - HasStripe
+              - Name: STRIPE_PUBLISHABLE_KEY
+                ValueFrom: !Sub '${StripeSecretArn}:STRIPE_PUBLISHABLE_KEY::'
+              - !Ref AWS::NoValue
+            - !If
+              - HasStripe
+              - Name: STRIPE_CONNECT_WEBHOOK_SECRET
+                ValueFrom: !Sub '${StripeSecretArn}:STRIPE_CONNECT_WEBHOOK_SECRET::'
+              - !Ref AWS::NoValue
+            - !If
+              - HasStripe
+              - Name: STRIPE_EVENTS_WEBHOOK_SECRET
+                ValueFrom: !Sub '${StripeSecretArn}:STRIPE_EVENTS_WEBHOOK_SECRET::'
+              - !Ref AWS::NoValue
           LogConfiguration:
             LogDriver: awslogs
             Options:

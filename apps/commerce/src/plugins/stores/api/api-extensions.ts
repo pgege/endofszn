@@ -89,9 +89,73 @@ export const storesAdminApiExtensions = gql`
         """
         pricesIncludeTax: Boolean!
         """
-        The region the store sells to. It is the default zone for tax and shipping; the zones query lists the regions.
+        The country, US state or Canadian province the store sells from (the taxRegions query lists them). It is the
+        default shipping zone, and its tax rate applies in listings and before a shopper gives an address.
         """
         sellingRegion: Zone!
+    }
+
+    """
+    Whether a tax region is a whole country or a US state or Canadian province.
+    """
+    enum TaxRegionKind {
+        COUNTRY
+        STATE_OR_PROVINCE
+    }
+
+    """
+    A country, US state or Canadian province, for tax rates and a store's selling region.
+    """
+    type TaxRegion {
+        """
+        A country code such as GB, or a country and state or province such as US-NY or CA-ON.
+        """
+        code: String!
+        """
+        The region's name, such as New York, United States.
+        """
+        name: String!
+        kind: TaxRegionKind!
+        countryCode: String!
+        """
+        The region's zone, for UpdateStoreProfileInput.sellingRegionId.
+        """
+        zoneId: ID!
+    }
+
+    """
+    One of the store's tax rates.
+    """
+    type StoreTaxRate {
+        region: TaxRegion!
+        """
+        The rate, such as 8.875 for 8.875%.
+        """
+        percentage: Float!
+    }
+
+    """
+    The selected store's tax. At checkout the shopper's state or province rate applies when the store has one, otherwise
+    their country's; where the store has no rate, there is no tax. Shipping isn't taxed.
+    """
+    type StoreTax {
+        """
+        The store's selling region, set in Store settings. Null until the owner chooses a country, US state or Canadian province.
+        """
+        homeRegion: TaxRegion
+        """
+        The rate listings show and carts use before a shopper gives an address: the selling region's, or its country's
+        when the state or province has none.
+        """
+        homeRate: Float!
+        """
+        Whether the store's prices include tax (Store settings).
+        """
+        pricesIncludeTax: Boolean!
+        """
+        The store's rates, by region name. A new store has none.
+        """
+        rates: [StoreTaxRate!]!
     }
 
     """
@@ -117,7 +181,8 @@ export const storesAdminApiExtensions = gql`
         """
         pricesIncludeTax: Boolean
         """
-        The ID of the zone the store sells to (see the zones query). Carts in progress are re-priced.
+        The zone of the country, US state or Canadian province the store sells from (TaxRegion.zoneId). Carts in
+        progress are re-priced.
         """
         sellingRegionId: ID
     }
@@ -128,13 +193,22 @@ export const storesAdminApiExtensions = gql`
         Needs the ManageStore permission, which the store's owners hold.
         """
         storeProfile: StoreProfile!
+        """
+        The selected store's tax: its selling region and its rates. Needs the ManageStore permission.
+        """
+        storeTax: StoreTax!
+        """
+        Every country, US state and Canadian province a store can sell from or set a tax rate for, by name.
+        """
+        taxRegions: [TaxRegion!]!
     }
 
     extend type Mutation {
         """
         Creates a store owned by the signed-in administrator: its channel, warehouse, standard and express shipping,
-        a test card payment method, and owner and staff roles, with the caller as owner. Everything is created or
-        nothing is. An account can own a limited number of stores (MAX_STORES_PER_ACCOUNT, 10 by default).
+        a card payment method (usable once payments are set up), a tax category with no rates yet, and owner and staff
+        roles, with the caller as owner. Everything is created or nothing is. An account can own a limited number of
+        stores (MAX_STORES_PER_ACCOUNT, 10 by default).
         """
         createStore(input: CreateStoreInput!): CreatedStore!
         """
@@ -142,5 +216,36 @@ export const storesAdminApiExtensions = gql`
         Needs the ManageStore permission, which the store's owners hold.
         """
         updateStoreProfile(input: UpdateStoreProfileInput!): StoreProfile!
+        """
+        Sets the selected store's tax rate for a region (a TaxRegion code such as US-NY, CA-ON or GB), 0 to 50%,
+        up to three decimals. Carts in progress are re-priced and listings update. Needs the ManageStore permission.
+        """
+        setStoreTaxRate(regionCode: String!, percentage: Float!): StoreTax!
+        """
+        Removes the selected store's tax rate for a region. Shoppers there then pay their country's rate, or no tax.
+        Needs the ManageStore permission.
+        """
+        removeStoreTaxRate(regionCode: String!): StoreTax!
+    }
+`;
+
+export const storesShopApiExtensions = gql`
+    """
+    A state or province, for an address.
+    """
+    type AvailableProvince {
+        """
+        The code to save as the address's province, such as NY or ON.
+        """
+        code: String!
+        name: String!
+    }
+
+    extend type Query {
+        """
+        The states or provinces an address in this country needs: the US states and DC, and Canada's provinces and
+        territories. Empty for other countries.
+        """
+        availableProvinces(countryCode: String!): [AvailableProvince!]!
     }
 `;

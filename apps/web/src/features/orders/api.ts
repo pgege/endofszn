@@ -39,16 +39,20 @@ export function useOrders() {
   })
 }
 
-export function useOrder(code: string) {
+export function useOrder(code: string, options: { enabled?: boolean } = {}) {
   const { shop } = useStore()
   return useQuery({
     queryKey: orderKeys.detail(code),
     queryFn: async () => (await shop<{ orderByCode: Order | null }>(ORDER_BY_CODE, { code })).orderByCode,
+    enabled: options.enabled ?? true,
+    refetchInterval: query => (query.state.data?.state === 'PaymentAuthorized' ? 5000 : false),
   })
 }
 
 const STATE_LABELS: Record<string, string> = {
-  PaymentAuthorized: 'Payment authorized',
+  AddingItems: 'Not placed yet',
+  ArrangingPayment: 'Awaiting payment',
+  PaymentAuthorized: 'Payment processing',
   PaymentSettled: 'Paid',
   PartiallyShipped: 'Partially shipped',
   Shipped: 'Shipped',
@@ -59,4 +63,10 @@ const STATE_LABELS: Record<string, string> = {
 
 export function orderStateLabel(state: string) {
   return STATE_LABELS[state] ?? state.replace(/([a-z])([A-Z])/g, '$1 $2')
+}
+
+export function orderStatusLabel(order: Pick<Order, 'state' | 'payments'>) {
+  const unpaid = order.state === 'AddingItems' || order.state === 'ArrangingPayment'
+  const last = order.payments?.[order.payments.length - 1]
+  return unpaid && last?.state === 'Declined' ? 'Payment declined' : orderStateLabel(order.state)
 }

@@ -5,6 +5,7 @@ import { createBrowserRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { paths } from '@/config/paths'
 import { AuthGuard } from '@/lib/auth'
 import { AppLayout } from '@/components/layouts/app-layout'
+import { CheckoutLayout } from '@/features/checkout/components/checkout-layout'
 
 const convert = (queryClient: QueryClient) => (m: any) => {
   const { clientLoader, clientAction, default: Component, ...rest } = m
@@ -37,10 +38,6 @@ export const createAppRouter = (queryClient: QueryClient) =>
           ),
           children: [
             {
-              path: paths.app.checkout.path,
-              lazy: () => import('./routes/app/checkout').then(convert(queryClient)),
-            },
-            {
               path: paths.app.orders.path,
               lazy: () => import('./routes/app/orders').then(convert(queryClient)),
             },
@@ -49,6 +46,19 @@ export const createAppRouter = (queryClient: QueryClient) =>
               lazy: () => import('./routes/app/order').then(convert(queryClient)),
             },
           ],
+        },
+      ],
+    },
+    {
+      element: (
+        <AuthGuard>
+          <CheckoutLayout />
+        </AuthGuard>
+      ),
+      children: [
+        {
+          path: paths.app.checkout.path,
+          lazy: () => import('./routes/app/checkout').then(convert(queryClient)),
         },
       ],
     },

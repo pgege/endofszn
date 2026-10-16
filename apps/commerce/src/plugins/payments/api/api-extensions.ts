@@ -1,0 +1,241 @@
+import gql from 'graphql-tag';
+
+export const paymentsAdminApiExtensions = gql`
+    """
+    Where the selected store is with taking card payments through its Stripe account.
+    """
+    enum StorePaymentsStatus {
+        """
+        Payments haven't been set up yet. An owner starts in Settings > Payments.
+        """
+        NOT_STARTED
+        """
+        Stripe is checking the details the owner gave.
+        """
+        IN_REVIEW
+        """
+        Stripe needs more details before the store can take card payments or receive payouts. The owner gives them in
+        Settings > Payments.
+        """
+        ACTION_NEEDED
+        """
+        The store takes card payments and receives payouts.
+        """
+        LIVE
+        """
+        Stripe turned the account down. The store can't take card payments.
+        """
+        REJECTED
+    }
+
+    """
+    A platform fee: EndofSzn's share of each card payment, taken by Stripe when the payment is made.
+    """
+    type PlatformFeeTerms {
+        """
+        Whether a fee is taken.
+        """
+        enabled: Boolean!
+        """
+        The percentage, in basis points (250 is 2.5%).
+        """
+        percentBps: Int!
+        """
+        A fixed amount per payment, in the store currency's smallest unit (cents).
+        """
+        fixedMinor: Int!
+    }
+
+    """
+    The selected store's card payments.
+    """
+    type StorePayments {
+        """
+        Whether card payments are available on EndofSzn at all. Without it, stores can't set up payments yet.
+        """
+        configured: Boolean!
+        """
+        Where the store is with setting up payments.
+        """
+        status: StorePaymentsStatus!
+        """
+        Whether shoppers can pay by card.
+        """
+        canTakeCards: Boolean!
+        """
+        Whether Stripe pays the store's balance out to its bank account.
+        """
+        canReceivePayouts: Boolean!
+        """
+        How many details Stripe is waiting for.
+        """
+        requirementsDue: Int!
+        """
+        The platform fee on the store's card payments. Only platform admins can change it.
+        """
+        platformFee: PlatformFeeTerms!
+        """
+        EndofSzn's Stripe publishable key, for loading Stripe's components.
+        """
+        publishableKey: String
+    }
+
+    """
+    A short-lived session for Stripe's embedded components in Settings > Payments.
+    """
+    type StripeAccountSession {
+        """
+        The session's client secret. Only for loading Stripe's components in the dashboard; never store it.
+        """
+        clientSecret: String!
+        """
+        When the session stops working.
+        """
+        expiresAt: DateTime!
+    }
+
+    """
+    How a store's platform fee is set.
+    """
+    enum StorePlatformFeeMode {
+        """
+        The store follows the platform's default fee.
+        """
+        DEFAULT
+        """
+        The store pays no fee.
+        """
+        OFF
+        """
+        The store has its own fee.
+        """
+        CUSTOM
+    }
+
+    """
+    A store's platform fee setting.
+    """
+    type StorePlatformFee {
+        storeId: ID!
+        storeName: String!
+        currencyCode: CurrencyCode!
+        mode: StorePlatformFeeMode!
+        """
+        The store's own percentage in basis points, when mode is CUSTOM.
+        """
+        percentBps: Int!
+        """
+        The store's own fixed amount in its currency's smallest unit, when mode is CUSTOM.
+        """
+        fixedMinor: Int!
+        """
+        The fee new payments get.
+        """
+        effective: PlatformFeeTerms!
+    }
+
+    """
+    The platform's default fee and every store's setting.
+    """
+    type PlatformFees {
+        default: PlatformFeeTerms!
+        stores: [StorePlatformFee!]!
+    }
+
+    input PlatformFeeTermsInput {
+        enabled: Boolean!
+        """
+        0 to 3000 basis points (0 to 30%).
+        """
+        percentBps: Int!
+        """
+        0 to 10000 in the store currency's smallest unit.
+        """
+        fixedMinor: Int!
+    }
+
+    input SetStorePlatformFeeInput {
+        storeId: ID!
+        mode: StorePlatformFeeMode!
+        """
+        Needed when mode is CUSTOM. 0 to 3000 basis points.
+        """
+        percentBps: Int
+        """
+        Used when mode is CUSTOM. 0 to 10000 in the store currency's smallest unit.
+        """
+        fixedMinor: Int
+    }
+
+    extend type Query {
+        """
+        The selected store's card payments: whether it can take cards and receive payouts, and its platform fee.
+        refresh asks Stripe for the latest status. Needs the ManageStore permission, which the store's owners hold.
+        """
+        storePayments(refresh: Boolean): StorePayments!
+        """
+        The platform's default fee and every store's setting. Platform admins only.
+        """
+        platformFees: PlatformFees!
+    }
+
+    extend type Mutation {
+        """
+        Creates the selected store's Stripe account, if it has none, so an owner can sign up in Settings > Payments.
+        Needs the ManageStore permission. People do this themselves in the dashboard.
+        """
+        startStorePayments: StorePayments!
+        """
+        Creates a short-lived session for Stripe's components in Settings > Payments. Needs the ManageStore permission.
+        """
+        createStripeAccountSession: StripeAccountSession!
+        """
+        Sets the platform's default fee, which applies to new payments of every store that follows the default.
+        Platform admins only.
+        """
+        updatePlatformFeeDefault(input: PlatformFeeTermsInput!): PlatformFees!
+        """
+        Sets a store to follow the default fee, pay no fee, or pay its own fee. Applies to new payments.
+        Platform admins only.
+        """
+        setStorePlatformFee(input: SetStorePlatformFeeInput!): PlatformFees!
+    }
+`;
+
+export const paymentsShopApiExtensions = gql`
+    """
+    What the storefront needs to show Stripe's card form for the active order.
+    """
+    type StripePaymentIntent {
+        """
+        The card payment's ID, passed to addPaymentToOrder as metadata.paymentIntentId once Stripe confirms the card.
+        """
+        paymentIntentId: String!
+        """
+        The card payment's client secret, for Stripe.js in the shopper's browser only.
+        """
+        clientSecret: String!
+        """
+        The store's Stripe account, which Stripe.js loads with (the stripeAccount option).
+        """
+        stripeAccountId: String!
+        """
+        EndofSzn's Stripe publishable key.
+        """
+        publishableKey: String!
+        """
+        The payment method code to pass to addPaymentToOrder.
+        """
+        paymentMethodCode: String!
+    }
+
+    extend type Mutation {
+        """
+        Prepares a card payment for the active order, which must be in ArrangingPayment. It returns the same payment
+        while the order is unchanged and updates its amount when the total changes. Once Stripe confirms the card, call
+        addPaymentToOrder with paymentMethodCode and metadata { paymentIntentId }. Null when the store can't take card
+        payments yet; then only the other eligible payment methods, if any, can be used.
+        """
+        createStripePaymentIntent: StripePaymentIntent
+    }
+`;

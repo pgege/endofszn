@@ -20,9 +20,11 @@ query CheckoutOptions {
 ```
 
 - Prices are in minor units in the store's currency; say them in major units.
-- Tax and shipping are added at checkout, so the cart's subtotal is before shipping.
+- Tax and shipping are added at checkout, so the cart's subtotal is before shipping. Tax depends on the shipping address: in the US and Canada, the state or province they choose.
 - Without an address, say the costs show at checkout once they've entered one.
+- Shoppers pay by card on the checkout page. A store that hasn't finished setting up card payments can't take payment yet.
 
 ## When something's wrong
 - Out of stock at checkout: see sizes-colours-and-stock for alternatives.
-- A payment that fails: the shopper should try again or another card; you can't see or retry payments.
+- A payment that fails: the shopper should try again or another card; you can't see or retry payments. Their bank may ask them to confirm the payment in a pop-up.
+- An order showing "Payment processing": the bank is still confirming it; the order page updates when it's done.

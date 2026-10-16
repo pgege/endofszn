@@ -3474,6 +3474,8 @@ __metadata:
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/graphql": "npm:14.0.3"
     "@pgege/kaboo-react": "npm:0.11.1"
+    "@stripe/connect-js": "npm:3.4.6"
+    "@stripe/react-connect-js": "npm:3.4.4"
     "@types/cookie-session": "npm:2.0.49"
     "@types/node": "npm:24.19.2"
     "@vendure/asset-server-plugin": "npm:3.8.0"
@@ -3493,6 +3495,7 @@ __metadata:
     react-rnd: "npm:10.5.3"
     rollup-plugin-license: "npm:3.7.1"
     rxjs: "npm:7.8.2"
+    stripe: "npm:23.0.0"
     ts-node: "npm:10.9.2"
     typeorm: "npm:0.3.31"
     typescript: "npm:5.8.2"
@@ -3590,6 +3593,8 @@ __metadata:
     "@storybook/addon-links": "npm:10.6.1"
     "@storybook/addon-themes": "npm:10.6.1"
     "@storybook/react-vite": "npm:10.6.1"
+    "@stripe/react-stripe-js": "npm:7.0.0"
+    "@stripe/stripe-js": "npm:10.1.0"
     "@tailwindcss/vite": "npm:4.3.3"
     "@tanstack/react-query": "npm:5.104.2"
     "@types/node": "npm:24.19.2"
@@ -9096,6 +9101,44 @@ __metadata:
     typescript:
       optional: true
   checksum: 10c0/50d8e92320e1a6130b53aed8fbaf9378d6a3a1d1483ceb74f52dd6c775596111040978640e740b246c40b5499597a7e70bbd1b2a4c64946856cc8c4559df1f75
+  languageName: node
+  linkType: hard
+
+"@stripe/connect-js@npm:3.4.6":
+  version: 3.4.6
+  resolution: "@stripe/connect-js@npm:3.4.6"
+  checksum: 10c0/457ae533a450f3e26dfc3f175f365e6f255532e62983912e904febf2d50bd61e59ac5b6a0b91e854b772ade2e2127b58e88617ab5d88b609255e46e0f95a2668
+  languageName: node
+  linkType: hard
+
+"@stripe/react-connect-js@npm:3.4.4":
+  version: 3.4.4
+  resolution: "@stripe/react-connect-js@npm:3.4.4"
+  peerDependencies:
+    "@stripe/connect-js": ">=3.4.6"
+    react: ">=16.8.0"
+    react-dom: ">=16.8.0"
+  checksum: 10c0/a9c34775f815a448e2ce6b87698b38c0493cc4b436e5d815d303bc363394a0511c8d089686d89eb7a2b0bdc8c6e60d107cee09b46a579a4d156fda1bdef6707d
+  languageName: node
+  linkType: hard
+
+"@stripe/react-stripe-js@npm:7.0.0":
+  version: 7.0.0
+  resolution: "@stripe/react-stripe-js@npm:7.0.0"
+  dependencies:
+    prop-types: "npm:^15.7.2"
+  peerDependencies:
+    "@stripe/stripe-js": ">=10.0.0 <11.0.0"
+    react: ">=16.8.0 <20.0.0"
+    react-dom: ">=16.8.0 <20.0.0"
+  checksum: 10c0/e361a602533778179dcc8473c74d16a046e8c30b33a96614fe011ac68915b0675290595689acf4bac95c3e6f56eacb339ec20d1e58e3f1609676b05d7ea6dd2b
+  languageName: node
+  linkType: hard
+
+"@stripe/stripe-js@npm:10.1.0":
+  version: 10.1.0
+  resolution: "@stripe/stripe-js@npm:10.1.0"
+  checksum: 10c0/30af2ddacc9da2b8419dec0391a442cf18eb6580a743541784cf8f0b51701e51cd481099a93d768d51f4fec1086b0d94fb3af14e9bf613748d230b812ec74b2b
   languageName: node
   linkType: hard
 
@@ -21727,7 +21770,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"prop-types@npm:^15.0.0, prop-types@npm:^15.6.2, prop-types@npm:^15.8.1":
+"prop-types@npm:^15.0.0, prop-types@npm:^15.6.2, prop-types@npm:^15.7.2, prop-types@npm:^15.8.1":
   version: 15.8.1
   resolution: "prop-types@npm:15.8.1"
   dependencies:
@@ -24132,6 +24175,18 @@ __metadata:
   version: 5.0.3
   resolution: "strip-json-comments@npm:5.0.3"
   checksum: 10c0/daaf20b29f69fb51112698f4a9a662490dbb78d5baf6127c75a0a83c2ac6c078a8c0f74b389ad5e0519d6fc359c4a57cb9971b1ae201aef62ce45a13247791e0
+  languageName: node
+  linkType: hard
+
+"stripe@npm:23.0.0":
+  version: 23.0.0
+  resolution: "stripe@npm:23.0.0"
+  peerDependencies:
+    "@types/node": ">=20"
+  peerDependenciesMeta:
+    "@types/node":
+      optional: true
+  checksum: 10c0/08f30d511ade3161067f70d7802fe9d9a39df05fdef68d699be9842cd352503183bf07ff06113c033bcdac47fb8af1fbbeff80b34202701f7258fc23490e7822
   languageName: node
   linkType: hard
 

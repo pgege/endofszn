@@ -38,8 +38,9 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
 - **Schema:** put `"""descriptions"""` on every type, field and argument, because the assistants learn the API from them.
 - **Migrations:** Vendure migrations in `apps/commerce/src/migrations/`.
 - **Domains:**
-  - `tenancy`: sign-in strategies, store isolation.
-  - `stores`: provisioning, store profile, `StoreDomain`.
+  - `tenancy`: sign-in strategies, store isolation, the store-to-tax-category mapping (`StoreTaxCategory`).
+  - `stores`: provisioning, store profile, `StoreDomain`, store tax (`StoreTaxService`, `StoreTaxZoneStrategy`).
+  - `payments`: Stripe Connect accounts (`StorePaymentAccount`), platform fees, the `stripe-card` payment handler and readiness checker, card payments at checkout, Stripe's webhooks.
   - `team`: members, invitations.
   - `activity`: the audit log.
   - `assistant`: assistant sessions, approvals, files attached in chats, the record of recipes the assistants loaded, the GraphQL MCP.
@@ -81,7 +82,8 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
 |---|---|
 | `/api/auth/*` and the accounts hub (api, web) | Runs before a Vendure session exists, with browser redirects |
 | `/api/copilotkit*` (api), `/api/commerce/events` (commerce) | Streaming |
-| Webhooks from payment and shipping providers (future) | Providers call plain HTTP; thin controllers over the plugin's services |
+| `POST /api/commerce/payments/stripe/connect-webhook` and `/events` (commerce) | Stripe calls plain HTTP and signs the exact bytes, so a raw-body middleware (`apiOptions.middleware`, `beforeListen`) runs on `/api/commerce/payments/stripe` only. A thin controller over `StripeWebhookService`. Setting up payments, account sessions for Stripe's components, fees, card payments and refunds are all GraphQL |
+| Webhooks from shipping providers (future) | Providers call plain HTTP; thin controllers over the plugin's services |
 | `/internal/*`, health, `/media`, the MCP endpoint | Machine-to-machine and infrastructure |
 | `GET /api/commerce/assistant-files/:id` (commerce) | Raw bytes of a file attached to an assistant chat, for the chat's thumbnails (admin cookie) and the agent's fetch (assistant session). Attaching is GraphQL (`uploadAssistantFile`, multipart), and so is adding one to the store (`saveAssistantFileAsAsset`) |
 | `POST /api/agent/skills/mcp`, `GET /api/agent/skills/catalog/:audience` (skills) | The agents' recipes: instructions from the repo, not store data, read through an MCP tool and the prompt's catalogue. Each load is checked and recorded by commerce (`/internal/assistant-skill-uses`); which recipe led to a change is GraphQL (`storeActivity.recipes`) |
@@ -104,6 +106,7 @@ The assistants can't reach these, so anything an assistant should be able to do 
 | 2026-10-13 | Assistants use the same GraphQL through an MCP; assistant-specific GraphQL operations allowed | Planned, Increment 2 |
 | 2026-10-13 | SSE for all live updates; WebSockets only when truly necessary | Shopper and dashboard streams implemented (2026-10-14) |
 | 2026-10-15 | The assistants' recipes come from a separate skills service over MCP, outside GraphQL, because they're instructions for the agents rather than store data; commerce records every use, and the activity log shows it through GraphQL | Implemented |
+| 2026-10-16 | A `payments` plugin for Stripe Connect; Stripe's webhooks are the only routes outside GraphQL, with the raw body on their path only | Implemented (no keys yet) |
 
 ### Superseded
 

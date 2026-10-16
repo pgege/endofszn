@@ -135,7 +135,7 @@ check("Northside admin sees its customer but not Summit's", adminCustomers.lengt
 check('Northside admin is refused in the Summit channel', forbidden((await adminQuery(summit, '{ products(options: { take: 1 }) { totalItems } }')).body));
 check('Northside admin is refused in the default channel', forbidden((await adminQuery(undefined, '{ products(options: { take: 1 }) { totalItems } }')).body));
 
-const channelList = (bearer, token) => gql('admin-api', '{ channels(options: { take: 100 }) { items { id code } totalItems } }', { token, bearer });
+const channelList = (bearer, token) => gql('admin-api', '{ channels(options: { take: 100, sort: { id: ASC } }) { items { id code } totalItems } }', { token, bearer });
 const platformChannels = (await channelList(platform.token)).body.data?.channels;
 const summitId = platformChannels?.items?.find(c => c.code === 'summit')?.id;
 check('a platform admin lists every store', (platformChannels?.items?.length ?? 0) >= 3 && !!summitId, `${platformChannels?.totalItems} channels`);
@@ -155,6 +155,18 @@ check(
 );
 check('customer groups are refused to store admins', forbidden((await adminQuery(north, '{ customerGroups { totalItems } }')).body));
 check('tags are refused to store admins', forbidden((await adminQuery(north, '{ tags { totalItems } }')).body));
+const northCategories = (await adminQuery(north, '{ taxCategories { items { id name } } }')).body.data?.taxCategories?.items ?? [];
+const allCategories = (await gql('admin-api', '{ taxCategories(options: { take: 500 }) { items { id } } }', { bearer: platform.token })).body.data?.taxCategories?.items ?? [];
+const foreignCategory = allCategories.find(category => category.id !== northCategories[0]?.id);
+check("a store admin sees only their store's tax category", northCategories.length === 1 && northCategories[0].name === 'Standard rate', JSON.stringify(northCategories));
+check("another store's tax category is not visible by ID", (await adminQuery(north, `{ taxCategory(id: "${foreignCategory?.id}") { id } }`)).body.data?.taxCategory === null);
+const northRates = (await adminQuery(north, '{ taxRates(options: { take: 500 }) { items { category { id } } } }')).body.data?.taxRates?.items ?? [];
+check("a store admin sees only their store's tax rates", northRates.every(rate => rate.category.id === northCategories[0]?.id), `${northRates.length} rates`);
+check(
+    "Vendure's tax rate and category mutations are refused to store admins",
+    forbidden((await adminQuery(north, `mutation { deleteTaxCategory(id: "${foreignCategory?.id}") { result } }`)).body) &&
+        forbidden((await adminQuery(north, 'mutation { createTaxCategory(input: { name: "Mine" }) { id } }')).body),
+);
 check(
     "store details can't be changed in another merchant's store",
     forbidden((await adminQuery(summit, 'mutation { updateStoreProfile(input: { name: "Taken over" }) { name } }')).body),

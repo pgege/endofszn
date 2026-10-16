@@ -49,5 +49,8 @@ mutation Refund($input: RefundOrderInput!) {
 with `{ "input": { "paymentId": "31", "amount": 6800, "reason": "Damaged in transit" } }`.
 
 - `amount` is in minor units, at most what's left on that payment after earlier refunds.
+- A card payment's refund goes back to the shopper's card through Stripe. It can show `Pending` until Stripe finishes it, usually within seconds, and the shopper sees it in 5 to 10 days. A `Failed` refund gave nothing back: say why from the order's history.
+- The refund also returns EndofSzn's share of its fee. Stripe keeps its processing fee.
+- Refunds only happen here, from the order, so they're in the order's history and the activity log.
 - An order that was never paid can't be refunded: cancel it instead.
 - Shipped items can be refunded but not cancelled.

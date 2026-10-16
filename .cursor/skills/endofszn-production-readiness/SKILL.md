@@ -21,10 +21,12 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
   - Append-only: a trigger refuses updates, and deletes younger than 365 days; a daily task removes older rows. No foreign key to the channel, so the log outlives a store.
   - Settings > Activity (`/activity`) and `storeActivity` for owners (`ManageStore`). Checks: `nx run commerce:verify-activity`.
   - A new kind of change needs its event in `RECORDED_EVENTS` and a line in `entriesOf`. Media library changes (`AssetEvent`) are recorded since 2026-10-15, so a picture the assistant adds to the store shows who did it and who approved.
+  - Payments and tax (2026-10-16): `StorePaymentsEvent`, `PlatformFeeEvent` (per store, with before and after) and `StoreTaxEvent` (per region, before and after). Order notes record their text, which is how disputes show; until then every order history entry, state changes included, was logged as "Added a note to order" with no order code.
 - **Secrets:**
   - Stored in Secrets Manager, never printed in output or logs.
   - Locally they come from the `endofszn-local` secret through `yarn setup:local`.
   - Service keys are rotated.
+  - Stripe's keys (`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_EVENTS_WEBHOOK_SECRET`) live in an `endofszn-<env>-stripe` secret the user creates; `deploy.sh` passes its ARN to `commerce-service` (`StripeSecretArn`), and only the server reads them. Without it card payments stay off.
 - **Observability:**
   - Structured JSON logs on AWS, one object per line (`time`, `level`, `service`, `requestId`, `context`, `message`): commerce (`src/logging.ts`, `APP_ENV=prod`: Vendure's logger plus one access line per request with method, path, status, duration, store, person, actor `person`/`assistant`/`shopper` and the agent run ID) and the api (`src/logging.ts`, `NODE_ENV=production`: Nest's logger plus access lines with the verified owner and store), and the skills service (the same logger as the api, plus `event: skill.loaded` per recipe served). All honour and return `x-request-id`. Locally the logs stay plain text.
   - Agent run failures (a `RUN_ERROR` event or a broken stream) log `event: agent.run.failed` from the api's `MonitoredAgent`.
@@ -58,6 +60,11 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 | The gateway specs bucket is unused since the MCP targets replaced the OpenAPI one | Kept with `DeletionPolicy: Retain`; empty and remove it after the next `agent-gateway` deploy |
 | API-key outbound auth on AgentCore MCP server targets is unproven | Confirm on the first `agent-gateway` deploy; otherwise give commerce the gateway's OAuth or IAM identity instead |
 | The skills service (2026-10-15) | Templates only: the `skills-service` stack (ECR, logs, a Fargate service behind the ALB's `/api/agent/skills/*` rule at priority 5, ahead of commerce's `/api/agent/*`), port 3103 open to the ALB's security group only, a 5xx alarm, `COMMERCE_URL` over Cloud Map with the internal key, and the gateway key on its MCP route. The WAF's `/api/agent/` rule covers it |
+| Card payments have no Stripe keys yet (2026-10-16) | Code and templates done, checked without keys. The user's steps: a Stripe sandbox, Connect with Accounts v2 and the platform profile, Radar (Managed Risk requires it), the two webhook endpoints, then the keys in the `endofszn-<env>-stripe` secret (locally the `endofszn-local` one, with `stripe listen` forwarding). Then sign up in Settings > Payments with Stripe's test values and pay with `4242 4242 4242 4242` and the 3D Secure card `4000 0025 0000 3155` |
+| Stripe webhooks without a signing secret | On AWS (`APP_ENV=prod`) they're refused with 503, so Stripe retries. Elsewhere a fixed local secret applies, so checks can sign events; it never applies on AWS |
+| Tax rate changes reach other tasks within 30 seconds | Vendure caches active rates per process for 30 seconds (`taxRateCacheTtl`), so another task can price a cart with the old rate for that long; search is rebuilt after that window. Acceptable for rare rate changes |
+| No Content-Security-Policy on the checkout | Next iteration: allow only EndofSzn's and Stripe's script, frame and connect hosts on `/checkout` (PCI script controls). The checkout already has its own layout without the assistant chat |
+| Apple Pay, Google Pay and Link | Out of scope: each storefront domain must be registered on every store's account |
 | Whether AgentCore Gateway relays each MCP call's `_meta` is unconfirmed | Without it the agents' turn ID doesn't reach the skills service or commerce on AWS, the run ID is used instead, and a change made after an approval isn't linked to its recipe. Confirm on the first `agent-gateway` deploy; otherwise send the turn ID as an allowed header, like the run ID |
 
 ## AWS policy
@@ -72,3 +79,4 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 |---|---|---|
 | 2026-10-13 | Production audit folded into Increment 2 (browser storage, HTTPS origin, WAF, SES, MFA, audit log, CI) | Audit log implemented 2026-10-14; the rest planned |
 | 2026-10-15 | The skills service is its own ECS service behind the same ALB, reaching commerce over Cloud Map; recipe loads are recorded in commerce and kept a year like the activity log | Templates only |
+| 2026-10-16 | Stripe Connect with Managed Risk (Stripe carries losses and charges its fees to the merchant), keys in a user-created secret passed by ARN, webhooks verified and de-duplicated | Templates only; no keys yet |

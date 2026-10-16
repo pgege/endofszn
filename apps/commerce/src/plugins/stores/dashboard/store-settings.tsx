@@ -13,6 +13,7 @@ import {
     Button,
     Input,
     Label,
+    MultiSelect,
     Page,
     PageActionBar,
     PageActionBarRight,
@@ -49,11 +50,9 @@ const storeProfileDocument = graphql(`
                 name
             }
         }
-        zones(options: { take: 100, sort: { name: ASC } }) {
-            items {
-                id
-                name
-            }
+        taxRegions {
+            name
+            zoneId
         }
     }
 `);
@@ -128,11 +127,17 @@ export function StoreSettingsPage() {
 
     const original = draftOf(profile);
     const changed = (Object.keys(draft) as Array<keyof Draft>).filter(key => draft[key] !== original[key]);
+    const regionItems = data.taxRegions.map(region => ({ value: String(region.zoneId), label: region.name }));
+    if (!regionItems.some(item => item.value === original.sellingRegionId)) {
+        regionItems.unshift({ value: original.sellingRegionId, label: `${profile.sellingRegion.name} (choose a country)` });
+    }
     const warnings = [
         draft.address !== original.address &&
             `Your storefront moves to ${urlFor(profile, draft.address)}. ${profile.storefrontUrl} sends shoppers there for 90 days, then any store can claim it.`,
         draft.currencyCode !== original.currencyCode &&
             `Prices are copied into ${draft.currencyCode} with the same amounts, so review them. Your ${original.currencyCode} prices are kept, so switching back restores them. Carts in progress are re-priced; placed orders keep their currency.`,
+        draft.sellingRegionId !== original.sellingRegionId &&
+            "Listings and carts in progress switch to the new region's tax rate. Placed orders keep theirs.",
     ].filter((warning): warning is string => !!warning);
 
     const save = async () => {
@@ -223,20 +228,18 @@ export function StoreSettingsPage() {
                             />
                         </div>
                         <div className="flex flex-col gap-2">
-                            <Label htmlFor="store-region">Selling region</Label>
-                            <Select value={draft.sellingRegionId} onValueChange={value => set('sellingRegionId', value)}>
-                                <SelectTrigger id="store-region">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {data.zones.items.map(zone => (
-                                        <SelectItem key={zone.id} value={String(zone.id)}>
-                                            {zone.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <p className="text-sm text-muted-foreground">Taxes and shipping start from this region.</p>
+                            <Label>Selling region</Label>
+                            <MultiSelect
+                                multiple={false}
+                                value={draft.sellingRegionId}
+                                onChange={value => value && set('sellingRegionId', value)}
+                                items={regionItems}
+                                placeholder="Choose a country, US state or Canadian province"
+                                searchPlaceholder="No region matches"
+                            />
+                            <p className="text-sm text-muted-foreground">
+                                Where you sell from. Listings show this region's tax rate (set rates in Settings &gt; Tax), and shipping starts here.
+                            </p>
                         </div>
                     </div>
                 </PageBlock>

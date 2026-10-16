@@ -12,6 +12,7 @@ Read the matching decision skill in `.cursor/skills/` before changing one of the
 - **Tenancy** (`endofszn-tenancy-stores`):
   - Everything merchants touch is scoped to a store (a Vendure channel). Vendure's global entities, such as customer groups and tags, are not exposed to merchants.
   - An account can have many stores, with owners and staff; the platform is self-serve.
+  - Each store takes cards through its own Stripe Connect account, set up in Settings > Payments with Stripe's embedded components, and sets its own tax rates per country, US state and Canadian province. Refunds happen only from the order, platform fees are set by platform admins, and checkout is EndofSzn's own page that store designs link to.
 - **Assistants** (`endofszn-assistants`):
   - They act on behalf of the person through short-lived Vendure assistant sessions, using only the GraphQL MCP tools.
   - In the dashboard the merchant assistant is one Rovo-style panel, the assistant plugin's dashboard extension; on storefronts the shopper assistant is the web app's chat.

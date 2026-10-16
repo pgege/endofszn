@@ -19,6 +19,7 @@ import { JsonLogger, requestLog } from './logging';
 import { ActivityPlugin } from './plugins/activity/activity.plugin';
 import { AssistantPlugin } from './plugins/assistant/assistant.plugin';
 import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
+import { PaymentsPlugin } from './plugins/payments/payments.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
 import { storeInvitationEmailHandler } from './plugins/team/email/store-invitation.handler';
 import { TeamPlugin } from './plugins/team/team.plugin';
@@ -125,6 +126,7 @@ export const config: VendureConfig = {
         }),
         TenancyPlugin,
         StoresPlugin,
+        PaymentsPlugin,
         TeamPlugin,
         AssistantPlugin,
         ActivityPlugin,

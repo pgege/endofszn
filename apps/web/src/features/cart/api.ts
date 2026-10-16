@@ -51,6 +51,7 @@ export type Order = {
   lines: OrderLine[]
   shippingAddress: Address | null
   shippingLines: Array<{ shippingMethod: { id: string; name: string } }>
+  payments: Array<{ id: string; state: string }> | null
 }
 
 export const ORDER_FIELDS = `
@@ -75,6 +76,7 @@ export const ORDER_FIELDS = `
   }
   shippingAddress { fullName streetLine1 streetLine2 city province postalCode countryCode phoneNumber }
   shippingLines { shippingMethod { id name } }
+  payments { id state }
 `
 
 export const ORDER_RESULT = `__typename ... on Order { ${ORDER_FIELDS} } ... on ErrorResult { errorCode message }`

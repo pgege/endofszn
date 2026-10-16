@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { HistoryEntryType } from '@vendure/common/lib/generated-types';
 import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
 import {
     Administrator,
@@ -35,7 +36,8 @@ import { AssistantRequest } from '../../assistant/api/assistant-guard.apollo-plu
 import { AssistantApprovalEvent } from '../../assistant/assistant.events';
 import { AssistantApproval } from '../../assistant/entities/assistant-approval.entity';
 import { recipeTitlesByTurn } from '../../assistant/services/assistant-skill-use.service';
-import { StoreEvent } from '../../stores/store.events';
+import { FeeTerms, PlatformFeeEvent, StorePaymentsEvent } from '../../payments/payments.events';
+import { StoreEvent, StoreTaxEvent } from '../../stores/store.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../../team/team.events';
 import { ActivitySource, StoreAuditEvent } from '../entities/store-audit-event.entity';
 import { takePreviousPrice } from '../previous-prices.subscriber';
@@ -65,7 +67,17 @@ export const RECORDED_EVENTS = [
     StoreMemberEvent,
     StoreInvitationEvent,
     AssistantApprovalEvent,
+    StorePaymentsEvent,
+    PlatformFeeEvent,
+    StoreTaxEvent,
 ];
+
+const PAYMENTS_SUMMARIES: Record<StorePaymentsEvent['type'], string> = {
+    started: 'Started setting up card payments',
+    live: 'Card payments are live',
+    'action-needed': 'Stripe needs more details before the store can take card payments',
+    rejected: "Stripe turned down the store's payments account",
+};
 
 interface Entry {
     channelId?: ID;
@@ -99,6 +111,8 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 const nameOf = (entity: { translations?: Array<{ name?: string }>; name?: string; code?: string; id?: ID } | undefined) =>
     entity?.translations?.[0]?.name || entity?.name || entity?.code || (entity?.id != null ? `#${String(entity.id)}` : '');
 const money = (amount: number | null | undefined) => (amount == null ? '?' : (amount / 100).toFixed(2));
+const feeText = (fee: FeeTerms) =>
+    fee.enabled ? `${fee.percentBps / 100}%${fee.fixedMinor ? ` + ${money(fee.fixedMinor)}` : ''}` : 'no fee';
 
 @Injectable()
 export class StoreActivityService {
@@ -285,6 +299,52 @@ export class StoreActivityService {
                       : `${event.invitation.emailAddress} accepted the invitation`;
             return [{ channelId: event.store.id, actorUserId: event.actorUserId, action: event.type, entity: 'StoreInvitation', entityId: event.invitation.id, summary }];
         }
+        if (event instanceof StoreTaxEvent) {
+            const { region, before, after } = event;
+            const summary =
+                after == null
+                    ? `Removed the tax rate for ${region.name} (${before}%)`
+                    : before == null
+                      ? `Set the tax rate for ${region.name} to ${after}%`
+                      : `Changed the tax rate for ${region.name}: ${before}% → ${after}%`;
+            return [
+                {
+                    channelId: event.store.id,
+                    actorUserId: event.actorUserId,
+                    action: after == null ? 'deleted' : before == null ? 'created' : 'updated',
+                    entity: 'TaxRate',
+                    entityId: event.store.id,
+                    summary,
+                    changes: { [region.code]: { before, after } },
+                },
+            ];
+        }
+        if (event instanceof StorePaymentsEvent) {
+            return [
+                {
+                    channelId: event.store.id,
+                    actorUserId: event.actorUserId,
+                    action: event.type,
+                    entity: 'StorePayments',
+                    entityId: event.store.id,
+                    summary: PAYMENTS_SUMMARIES[event.type],
+                },
+            ];
+        }
+        if (event instanceof PlatformFeeEvent) {
+            if (!event.store) return [];
+            return [
+                {
+                    channelId: event.store.id,
+                    actorUserId: event.actorUserId,
+                    action: 'updated',
+                    entity: 'PlatformFee',
+                    entityId: event.store.id,
+                    summary: `Platform fee: ${feeText(event.before)} → ${feeText(event.after)}`,
+                    changes: { platformFee: { before: event.before, after: event.after } },
+                },
+            ];
+        }
         if (event instanceof AssistantApprovalEvent) {
             const approval = event.approval;
             const summary =
@@ -396,9 +456,11 @@ export class StoreActivityService {
             return [{ action: event.type, entity: 'Fulfillment', entityId: event.entity.id, summary: `${capitalize(event.type)} a fulfilment (${event.entity.method || 'manual'})` }];
         }
         if (event instanceof HistoryEntryEvent) {
-            if (event.historyType !== 'order' || event.type !== 'created') return [];
-            const orderId = (event.input as { orderId?: ID } | undefined)?.orderId;
-            return [{ action: 'noted', entity: 'Order', entityId: orderId ?? null, summary: `Added a note to order ${await this.orderCode(orderId)}` }];
+            const input = event.input as { type?: string; data?: { note?: string } } | undefined;
+            if (event.historyType !== 'order' || event.type !== 'created' || input?.type !== HistoryEntryType.ORDER_NOTE) return [];
+            const orderId = (event.entity as { order?: { id: ID } }).order?.id;
+            const note = input.data?.note ? `: ${input.data.note}` : '';
+            return [{ action: 'noted', entity: 'Order', entityId: orderId ?? null, summary: `Added a note to order ${await this.orderCode(orderId)}${note}` }];
         }
         const simple: Array<[new (...args: never[]) => VendureEvent, string]> = [
             [ProductEvent, 'product'],

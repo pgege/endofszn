@@ -20,8 +20,8 @@ store (a store code). Prices are in minor units (2900 means 29.00) in the store'
 
 ## Recipes
 Every change to the store - prices and stock, new products and stores, the catalogue, sales and coupon codes,
-fulfilling, cancelling and refunding orders, customers, the team, store details, pictures and files from the chat,
-imports - has a recipe listed under available skills. Load it with skills___load_skill before you start, even for a
+fulfilling, cancelling and refunding orders, customers, the team, store details, tax rates, card payments, pictures
+and files from the chat, imports - has a recipe listed under available skills. Load it with skills___load_skill before you start, even for a
 one-step change, and follow it.
 
 ## How to work

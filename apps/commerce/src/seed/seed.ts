@@ -17,6 +17,7 @@ import { importProductsFromCsv, populateCollections, populateInitialData } from 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { StoreProvisioningService } from '../plugins/stores/services/store-provisioning.service';
+import { StoreTaxService } from '../plugins/stores/services/store-tax.service';
 import { config } from '../vendure-config';
 import { MERCHANTS } from './merchants';
 
@@ -31,6 +32,7 @@ async function main() {
     const countryService = app.get(CountryService);
     const searchService = app.get(SearchService);
     const provisioning = app.get(StoreProvisioningService);
+    const storeTax = app.get(StoreTaxService);
     const superadminIdentifier = app.get(ConfigService).authOptions.superadminCredentials?.identifier ?? 'superadmin';
 
     const adminContext = async (channel?: Channel) => {
@@ -49,6 +51,7 @@ async function main() {
         Logger.info('Seeding countries, zones and tax rates', LOG);
         await populateInitialData(app, { ...referenceData, shippingMethods: [], paymentMethods: [], collections: [] });
     }
+    await storeTax.alignRegions();
 
     const channels = (await channelService.findAll(ctx)).items;
     for (const merchant of MERCHANTS) {
@@ -60,7 +63,7 @@ async function main() {
             storeName: merchant.name,
             code: merchant.code,
             currencyCode: merchant.currency,
-            zone: merchant.zone,
+            country: merchant.country,
             admin: merchant.admin,
         });
 
@@ -90,6 +93,7 @@ async function main() {
         await searchService.reindex(await adminContext(channel));
         Logger.info(`Seeded ${merchant.name}: ${progress.imported} products, admin ${merchant.admin.emailAddress}`, LOG);
     }
+    await storeTax.alignStores();
 
     await app.close();
 }

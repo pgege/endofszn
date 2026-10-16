@@ -3,6 +3,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { LanguageCode, PluginCommonModule, ProcessContext, Role, VendurePlugin } from '@vendure/core';
 import { Index } from 'typeorm';
 import { AdminSessionController } from './admin-session.controller';
+import { StoreTaxCategory } from './entities/store-tax-category.entity';
 import { OidcAdminAuthenticationStrategy } from './oidc-admin.strategy';
 import { OidcShopAuthenticationStrategy } from './oidc-shop.strategy';
 import { ShopperSessionModule } from './shopper-session';
@@ -24,6 +25,7 @@ Index('IDX_role_code', ['code'], { unique: true })(Role);
  */
 @VendurePlugin({
     imports: [PluginCommonModule, ShopperSessionModule],
+    entities: [StoreTaxCategory],
     providers: [
         PlatformContextService,
         TenantRolesService,

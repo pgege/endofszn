@@ -32,6 +32,9 @@ export const DENIED_MUTATIONS = new Set([
     'requestUpdateCustomerEmailAddress',
     'updateCustomerEmailAddress',
     'updateActiveAdministrator',
+    'startStorePayments',
+    'createStripeAccountSession',
+    'createStripePaymentIntent',
 ]);
 
 export function rootFields(operation: OperationDefinitionNode, fragments: Map<string, FragmentDefinitionNode>): string[] {

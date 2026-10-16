@@ -54,7 +54,7 @@ check(
     profile?.name === `Mira Goods ${stamp}` && profile?.address === mira.store?.code && profile?.currencyCode === 'USD',
     `${profile?.address} ${profile?.currencyCode} ${profile?.sellingRegion?.name}`,
 );
-check('the store sells in the Americas by default', profile?.sellingRegion?.name === 'Americas');
+check('the store sells from the United States by default', profile?.sellingRegion?.name === 'United States of America');
 
 const renamed = (await update(mira, { name: `Mira & Co ${stamp}` })).data?.updateStoreProfile;
 check('the owner renames the store', renamed?.name === `Mira & Co ${stamp}`);
@@ -133,9 +133,9 @@ const taxed = (await update(mira, { pricesIncludeTax: true })).data?.updateStore
 check('the owner makes prices include tax', taxed?.pricesIncludeTax === true);
 check('the cart is re-priced with tax included', (await cart())?.lines?.[0]?.unitPriceWithTax === 3300, String((await cart())?.lines?.[0]?.unitPriceWithTax));
 
-const europe = (await mira.as('{ zones(options: { filter: { name: { eq: "Europe" } } }) { items { id } } }')).data?.zones?.items?.[0];
-const moved2 = (await update(mira, { sellingRegionId: europe?.id })).data?.updateStoreProfile;
-check('the owner changes the selling region', moved2?.sellingRegion?.name === 'Europe');
+const ontario = (await mira.as('{ taxRegions { code zoneId } }')).data?.taxRegions?.find(region => region.code === 'CA-ON');
+const moved2 = (await update(mira, { sellingRegionId: ontario?.zoneId })).data?.updateStoreProfile;
+check('the owner changes the selling region to a province', moved2?.sellingRegion?.name === 'Ontario, Canada');
 
 const several = await update(mira, { name: `Never ${stamp}`, address: 'admin' });
 const after = (await mira.as(`{ storeProfile { name } }`)).data?.storeProfile;

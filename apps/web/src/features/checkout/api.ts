@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cartKeys, Order, ORDER_RESULT } from '@/features/cart/api'
 import { orderKeys } from '@/features/orders/api'
-import { unwrap } from '@/lib/shop-api'
+import { ShopApiError, unwrap } from '@/lib/shop-api'
 import { useStore } from '@/lib/store'
 
 export type ShippingMethod = { id: string; name: string; price: number }
 export type Country = { code: string; name: string }
+export type Province = { code: string; name: string }
 
 export type AddressInput = {
   fullName: string
@@ -18,13 +19,28 @@ export type AddressInput = {
   phoneNumber?: string
 }
 
+export type StripePaymentIntent = {
+  paymentIntentId: string
+  clientSecret: string
+  stripeAccountId: string
+  publishableKey: string
+  paymentMethodCode: string
+}
+
+export type PreparedPayment = {
+  order: Order
+  card: StripePaymentIntent | null
+  fallback: { code: string; name: string } | null
+}
+
 const CHECKOUT_OPTIONS = `
   query CheckoutOptions {
     eligibleShippingMethods { id name price }
-    eligiblePaymentMethods { code name isEligible }
     availableCountries { code name }
   }
 `
+
+const PROVINCES = `query Provinces($countryCode: String!) { availableProvinces(countryCode: $countryCode) { code name } }`
 
 const SET_ADDRESS = `
   mutation SetAddress($input: CreateAddressInput!) {
@@ -38,15 +54,19 @@ const SET_SHIPPING = `
   }
 `
 
-const TO_PAYMENT = `
-  mutation ToPayment {
-    transitionOrderToState(state: "ArrangingPayment") {
-      __typename
-      ... on Order { id }
-      ... on OrderStateTransitionError { errorCode message transitionError }
-    }
+const TRANSITION = `
+  mutation Transition($state: String!) {
+    transitionOrderToState(state: $state) { ${ORDER_RESULT} }
   }
 `
+
+const PREPARE_PAYMENT = `
+  mutation PreparePayment {
+    createStripePaymentIntent { paymentIntentId clientSecret stripeAccountId publishableKey paymentMethodCode }
+  }
+`
+
+const PAYMENT_METHODS = `query PaymentMethods { eligiblePaymentMethods { code name isEligible } }`
 
 const ADD_PAYMENT = `
   mutation AddPayment($input: PaymentInput!) {
@@ -54,16 +74,23 @@ const ADD_PAYMENT = `
   }
 `
 
+const ALREADY_PAID = new Set(['NO_ACTIVE_ORDER_ERROR', 'ORDER_PAYMENT_STATE_ERROR'])
+
 export function useCheckoutOptions() {
   const { shop } = useStore()
   return useQuery({
     queryKey: [...cartKeys.all, 'checkout-options'],
-    queryFn: () =>
-      shop<{
-        eligibleShippingMethods: ShippingMethod[]
-        eligiblePaymentMethods: Array<{ code: string; name: string; isEligible: boolean }>
-        availableCountries: Country[]
-      }>(CHECKOUT_OPTIONS),
+    queryFn: () => shop<{ eligibleShippingMethods: ShippingMethod[]; availableCountries: Country[] }>(CHECKOUT_OPTIONS),
+  })
+}
+
+export function useProvinces(countryCode: string) {
+  const { shop } = useStore()
+  return useQuery({
+    queryKey: ['provinces', countryCode],
+    queryFn: async () => (await shop<{ availableProvinces: Province[] }>(PROVINCES, { countryCode })).availableProvinces,
+    staleTime: Infinity,
+    enabled: !!countryCode,
   })
 }
 
@@ -77,18 +104,48 @@ export function useSetShippingMethod() {
   })
 }
 
-export function usePlaceOrder() {
+export function useBackToDetails() {
   const { shop } = useStore()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { address: AddressInput; shippingMethodId: string; paymentMethodCode: string }) => {
+    mutationFn: async () => unwrap((await shop<{ transitionOrderToState: Order }>(TRANSITION, { state: 'AddingItems' })).transitionOrderToState),
+    onSuccess: order => queryClient.setQueryData(cartKeys.active(), order),
+  })
+}
+
+export function useContinueToPayment() {
+  const { shop } = useStore()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { address: AddressInput; shippingMethodId: string }): Promise<PreparedPayment> => {
       unwrap((await shop<{ setOrderShippingAddress: Order }>(SET_ADDRESS, { input: input.address })).setOrderShippingAddress)
       unwrap((await shop<{ setOrderShippingMethod: Order }>(SET_SHIPPING, { ids: [input.shippingMethodId] })).setOrderShippingMethod)
-      unwrap((await shop<{ transitionOrderToState: { __typename: string } }>(TO_PAYMENT)).transitionOrderToState)
-      return unwrap(
-        (await shop<{ addPaymentToOrder: Order }>(ADD_PAYMENT, { input: { method: input.paymentMethodCode, metadata: {} } }))
-          .addPaymentToOrder,
+      const order = unwrap(
+        (await shop<{ transitionOrderToState: Order }>(TRANSITION, { state: 'ArrangingPayment' })).transitionOrderToState,
       )
+      const card = (await shop<{ createStripePaymentIntent: StripePaymentIntent | null }>(PREPARE_PAYMENT)).createStripePaymentIntent
+      const methods = card ? [] : (await shop<{ eligiblePaymentMethods: Array<{ code: string; name: string; isEligible: boolean }> }>(PAYMENT_METHODS)).eligiblePaymentMethods
+      const fallback = methods.find(method => method.isEligible) ?? null
+      return { order, card, fallback: fallback && { code: fallback.code, name: fallback.name } }
+    },
+    onSuccess: prepared => queryClient.setQueryData(cartKeys.active(), prepared.order),
+  })
+}
+
+export function useRecordPayment() {
+  const { shop } = useStore()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { method: string; paymentIntentId?: string }) => {
+      const metadata = input.paymentIntentId ? { paymentIntentId: input.paymentIntentId } : {}
+      try {
+        return unwrap((await shop<{ addPaymentToOrder: Order }>(ADD_PAYMENT, { input: { method: input.method, metadata } })).addPaymentToOrder)
+      } catch (error) {
+        if (input.paymentIntentId && error instanceof ShopApiError && ALREADY_PAID.has(error.code ?? '')) {
+          return null
+        }
+        throw error
+      }
     },
     onSuccess: () => {
       queryClient.setQueryData(cartKeys.active(), null)

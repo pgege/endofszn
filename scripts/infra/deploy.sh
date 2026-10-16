@@ -100,6 +100,16 @@ ses_params() {
   fi
 }
 
+stripe_params() {
+  local name="${STRIPE_SECRET_NAME:-endofszn-$ENV-stripe}" arn
+  arn="$(aws secretsmanager describe-secret --region "$REGION" --secret-id "$name" --query ARN --output text 2>/dev/null || true)"
+  if [ -n "$arn" ] && [ "$arn" != None ]; then
+    printf '%s\n' "StripeSecretArn=$arn"
+  else
+    echo "    no $name secret (STRIPE_SECRET_NAME); card payments stay off" >&2
+  fi
+}
+
 require_bedrock_export() {
   local value
   value="$(aws cloudformation list-exports --region "$REGION" \
@@ -137,13 +147,14 @@ run_stack() {
       ;;
     commerce-service)
       domain="$(platform_domain)"
-      local ses=()
+      local ses=() stripe=()
       while IFS= read -r line; do [ -n "$line" ] && ses+=("$line"); done < <(ses_params)
+      while IFS= read -r line; do [ -n "$line" ] && stripe+=("$line"); done < <(stripe_params)
       ensure_image commerce-service commerce "$domain" ServerDesiredCount=0 WorkerDesiredCount=0
       deploy commerce-service "ImageTag=$IMAGE_TAG" "$domain" \
         "ServerDesiredCount=${COMMERCE_SERVER_DESIRED_COUNT:-1}" \
         "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}" \
-        ${ses[@]+"${ses[@]}"}
+        ${ses[@]+"${ses[@]}"} ${stripe[@]+"${stripe[@]}"}
       ;;
     skills-service)
       ensure_image skills-service skills DesiredCount=0
