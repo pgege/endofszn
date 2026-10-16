@@ -27,6 +27,7 @@
     "aws:destroy": "./scripts/infra/destroy.sh",
     "aws:images": "./scripts/infra/build-push-images.sh",
     "aws:web": "./scripts/infra/deploy-web.sh",
+    "stripe:listen": "./scripts/stripe-listen.sh",
     "bench": "node --env-file-if-exists=.env scripts/bench.mjs",
     "test-issuer": "node scripts/test-issuer.mjs",
     "link-admin": "node apps/commerce/scripts/link-admin.mjs"

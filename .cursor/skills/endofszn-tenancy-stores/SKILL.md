@@ -75,6 +75,7 @@ The `payments` plugin. Every store takes cards through its own Stripe Connect ac
 - **Refunds** only from the order (`refundOrder`), so they're in its history, the activity log and assistant approvals.
 - **Events:** `StorePaymentsEvent` (started, live, action-needed, rejected) and `PlatformFeeEvent` (per store), in the activity log.
 - **Checks:** `nx run commerce:verify-payments`, without keys: permissions, fees, eligibility, signatures, de-duplication, a locally signed payment settling an order once, a refund update and a dispute note.
+- **Setting up Stripe** (sandbox, Connect, keys, event destinations, site links, going live): `docs/stripe-setup.md`.
 
 ## Tax
 
