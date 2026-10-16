@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 import strands.models.bedrock as bedrock_models
 import uvicorn
 from ag_ui.core import (
+    RunAgentInput,
     RunFinishedEvent,
     TextMessageContentEvent,
     TextMessageEndEvent,
@@ -29,6 +30,7 @@ from ag_ui.encoder import EventEncoder
 from ag_ui_strands import utils as agui_utils
 
 from auth import verify_run_token
+from kaboo_workflows.adapters import agui as kaboo_agui
 from kaboo_workflows.adapters import create_agui_app
 from kaboo_workflows.tools import fetch_reference_bytes
 
@@ -156,6 +158,22 @@ def _fetch_url_bytes(url: str, policy: object = None, budget: object = None) -> 
     return fetch_reference_bytes(url)
 
 
+_parse_references = kaboo_agui._parse_references
+
+
+def _chat_references(input_data: RunAgentInput) -> list:
+    references = _parse_references(input_data)
+    known = {reference.id for reference in references}
+    for message in input_data.messages or []:
+        if getattr(message, "role", None) != "user":
+            continue
+        for reference in kaboo_agui._parse_attachment_parts(message):
+            if reference.id not in known:
+                known.add(reference.id)
+                references.append(reference)
+    return references
+
+
 def create_app(config: Path = CONFIG):
     runs = _RunCounter()
     app = create_agui_app(
@@ -167,6 +185,7 @@ def create_app(config: Path = CONFIG):
         response_budget=_RESPONSE_BUDGET * 3 // 4,
     )
     agui_utils._fetch_url_bytes = _fetch_url_bytes
+    kaboo_agui._parse_references = _chat_references
 
     @app.get("/ping")
     def ping():

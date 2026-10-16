@@ -42,38 +42,6 @@ const APPROVAL_SCOPES: ApprovalScope[] = ['once', 'thread'];
 const FILE_TYPES = 'image/png,image/jpeg,image/gif,image/webp,.pdf,.csv,.txt,.md,.doc,.docx,.xls,.xlsx';
 const MAX_FILE_BYTES = 4_500_000;
 
-interface ChatFile {
-    kind: 'attachment';
-    id: string;
-    name: string;
-    meta: { url: string; mimeType?: string };
-}
-
-function chatFiles(messages: ReadonlyArray<{ role: string; content?: unknown }>): ChatFile[] {
-    const files = new Map<string, ChatFile>();
-    for (const message of messages) {
-        if (message.role !== 'user' || !Array.isArray(message.content)) continue;
-        for (const part of message.content as Array<{ source?: { type?: string; value?: string; mimeType?: string }; metadata?: Record<string, unknown> }>) {
-            const id = part.metadata?.kaboo_id;
-            if (typeof id !== 'string' || part.source?.type !== 'url' || !part.source.value) continue;
-            files.set(id, { kind: 'attachment', id, name: String(part.metadata?.kaboo_name ?? id), meta: { url: part.source.value, mimeType: part.source.mimeType } });
-        }
-    }
-    return [...files.values()];
-}
-
-function ChatFilesSync() {
-    const { agent } = useAgent({ agentId: 'merchant', updates: [UseAgentUpdate.OnMessagesChanged, UseAgentUpdate.OnStateChanged] });
-    const files = chatFiles(agent.messages);
-    const key = JSON.stringify(files);
-    useEffect(() => {
-        const state = (agent.state ?? {}) as Record<string, unknown>;
-        if (JSON.stringify(state.kaboo_references ?? []) === key) return;
-        agent.setState({ ...state, kaboo_references: files });
-    });
-    return null;
-}
-
 function useFileUploads(conversation: string): AttachmentsConfig {
     return useMemo(
         () => ({
@@ -157,7 +125,6 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
                     pathname={pathname}
                     page={page}
                 />
-                <ChatFilesSync />
                 <CopilotChat
                     key={threadId}
                     messageView={KabooMessageView}
