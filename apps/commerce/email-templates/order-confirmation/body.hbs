@@ -1,0 +1,80 @@
+<mjml>
+    <mj-head>
+        <mj-title>Your {{ storeName }} order {{ order.code }}</mj-title>
+        <mj-attributes>
+            <mj-all font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" />
+            <mj-text font-size="14px" line-height="21px" color="#3f3f46" />
+        </mj-attributes>
+    </mj-head>
+    <mj-body background-color="#f4f4f5">
+        <mj-section padding="24px 0 8px">
+            <mj-column>
+                <mj-text font-size="16px" font-weight="700" color="#18181b">{{ storeName }}</mj-text>
+            </mj-column>
+        </mj-section>
+        <mj-section background-color="#ffffff" border-radius="8px 8px 0 0" padding="32px 24px 8px">
+            <mj-column>
+                <mj-text font-size="20px" font-weight="600" color="#18181b">Thanks for your order</mj-text>
+                <mj-text font-size="15px" line-height="22px">
+                    {{#if order.customer.firstName}}Hi {{ order.customer.firstName }}, w{{else}}W{{/if}}e've received order
+                    <strong>{{ order.code }}</strong> and will email you when it ships.
+                </mj-text>
+                <mj-button href="{{{ statusUrl }}}" background-color="{{ brandColor }}" color="#ffffff" border-radius="6px" align="left">
+                    View your order
+                </mj-button>
+            </mj-column>
+        </mj-section>
+        <mj-section background-color="#ffffff" padding="8px 24px">
+            <mj-column>
+                <mj-table cellpadding="0" cellspacing="0" color="#3f3f46" font-size="14px" line-height="20px">
+                    {{#each order.lines }}
+                    <tr>
+                        <td width="60" style="padding: 8px 0;">
+                            {{#if featuredAsset}}<img src="{{ featuredAsset.preview }}?w=96&h=96" width="48" height="48" alt="" style="border-radius: 6px; display: block;" />{{/if}}
+                        </td>
+                        <td style="padding: 8px 0;">
+                            <span style="color: #18181b; font-weight: 500;">{{ productVariant.name }}</span><br />
+                            <span style="color: #71717a;">Qty {{ quantity }}</span>
+                        </td>
+                        <td align="right" style="padding: 8px 0; white-space: nowrap;">{{ formatMoney discountedLinePriceWithTax ../order.currencyCode 'en' }}</td>
+                    </tr>
+                    {{/each}}
+                </mj-table>
+                <mj-divider border-width="1px" border-color="#e4e4e7" padding="8px 0" />
+                <mj-table cellpadding="0" cellspacing="0" color="#3f3f46" font-size="14px" line-height="24px">
+                    <tr><td>Subtotal</td><td align="right">{{ formatMoney order.subTotal order.currencyCode 'en' }}</td></tr>
+                    {{#each order.discounts }}
+                    <tr><td>{{ description }}</td><td align="right">{{ formatMoney amount ../order.currencyCode 'en' }}</td></tr>
+                    {{/each}}
+                    {{#each shippingLines }}
+                    <tr><td>Shipping ({{ shippingMethod.name }})</td><td align="right">{{ formatMoney price ../order.currencyCode 'en' }}</td></tr>
+                    {{/each}}
+                    <tr><td>Tax</td><td align="right">{{ formatMoney taxTotal order.currencyCode 'en' }}</td></tr>
+                    <tr style="color: #18181b; font-weight: 600;"><td>Total</td><td align="right">{{ formatMoney order.totalWithTax order.currencyCode 'en' }}</td></tr>
+                </mj-table>
+            </mj-column>
+        </mj-section>
+        <mj-section background-color="#ffffff" border-radius="0 0 8px 8px" padding="8px 24px 32px">
+            <mj-column>
+                {{#if order.shippingAddress.streetLine1}}
+                <mj-text color="#18181b" font-weight="600" padding-bottom="4px">Shipping to</mj-text>
+                <mj-text padding-top="0">
+                    {{ order.shippingAddress.fullName }}<br />
+                    {{ order.shippingAddress.streetLine1 }}<br />
+                    {{#if order.shippingAddress.streetLine2}}{{ order.shippingAddress.streetLine2 }}<br />{{/if}}
+                    {{ order.shippingAddress.city }}{{#if order.shippingAddress.province}}, {{ order.shippingAddress.province }}{{/if}} {{ order.shippingAddress.postalCode }}<br />
+                    {{ order.shippingAddress.country }}
+                </mj-text>
+                {{/if}}
+            </mj-column>
+        </mj-section>
+        <mj-section padding="16px 24px">
+            <mj-column>
+                <mj-text font-size="12px" color="#71717a">
+                    You're receiving this because you placed an order with {{ storeName }}. The link above works for 30 days; after that, use
+                    "Find my order" on the store with your order number and this email address.
+                </mj-text>
+            </mj-column>
+        </mj-section>
+    </mj-body>
+</mjml>

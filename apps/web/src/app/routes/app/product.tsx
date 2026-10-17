@@ -10,7 +10,6 @@ import { useAddToCart } from '@/features/cart/api'
 import { useCartDrawer } from '@/features/cart/components/cart-drawer'
 import { assetUrl, Product, useProduct } from '@/features/catalog/api'
 import { ProductImage } from '@/features/catalog/components/product-card'
-import { useAuth, useSignIn } from '@/lib/auth'
 import { formatMoney } from '@/lib/shop-api'
 import { cn } from '@/lib/utils'
 
@@ -19,8 +18,6 @@ function plainText(html: string) {
 }
 
 function ProductDetail({ product }: { product: Product }) {
-  const { isAuthenticated } = useAuth()
-  const signIn = useSignIn()
   const addToCart = useAddToCart()
   const { setOpen } = useCartDrawer()
   const [selected, setSelected] = useState<Record<string, string>>(() =>
@@ -40,10 +37,6 @@ function ProductDetail({ product }: { product: Product }) {
     )
 
   const onAdd = () => {
-    if (!isAuthenticated) {
-      signIn()
-      return
-    }
     if (!variant) return
     addToCart.mutate(
       { productVariantId: variant.id, quantity: 1 },
@@ -91,7 +84,7 @@ function ProductDetail({ product }: { product: Product }) {
 
         <div className="flex items-center gap-3">
           <Button size="lg" onClick={onAdd} disabled={!variant || soldOut || addToCart.isPending}>
-            {soldOut ? 'Sold out' : addToCart.isPending ? 'Adding…' : isAuthenticated ? 'Add to cart' : 'Sign in to buy'}
+            {soldOut ? 'Sold out' : addToCart.isPending ? 'Adding…' : 'Add to cart'}
           </Button>
           {variant && variant.stockLevel === 'LOW_STOCK' && <Badge variant="secondary">Low stock</Badge>}
         </div>

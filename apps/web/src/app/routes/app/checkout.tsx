@@ -22,13 +22,15 @@ import {
   useProvinces,
   useRecordPayment,
   useSetShippingMethod,
+  splitName,
 } from '@/features/checkout/api'
 import { CardPayment } from '@/features/checkout/components/card-payment'
-import { useAuth } from '@/lib/auth'
+import { useAuth, useSignIn } from '@/lib/auth'
 import { formatMoney } from '@/lib/shop-api'
 import { useStore } from '@/lib/store'
 
 const checkoutSchema = z.object({
+  emailAddress: z.string().optional(),
   fullName: z.string().min(1, 'Name is required'),
   streetLine1: z.string().min(1, 'Address is required'),
   streetLine2: z.string().optional(),
@@ -79,9 +81,11 @@ export default function CheckoutPage() {
   const [prepared, setPrepared] = useState<PreparedPayment>()
   const loaded = useRef(false)
 
+  const signIn = useSignIn()
   const form = useForm<CheckoutForm>({
     resolver: zodResolver(checkoutSchema),
     defaultValues: {
+      emailAddress: '',
       fullName: user ? `${user.firstName} ${user.lastName}`.trim() : '',
       streetLine1: '',
       streetLine2: '',
@@ -141,17 +145,22 @@ export default function CheckoutPage() {
   }
 
   const placed = (code: string) => {
-    toast.success(`Order ${code} placed`)
-    navigate(paths.app.order.getHref(code), { replace: true })
+    navigate(paths.app.order.getHref(code, { placed: true }), { replace: true })
   }
 
   const onSubmit = (values: CheckoutForm) => {
+    const emailAddress = values.emailAddress?.trim() ?? ''
+    if (!user && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress)) {
+      form.setError('emailAddress', { message: 'Enter an email address like name@example.com' })
+      return
+    }
     if (provinces.data?.length && !values.province) {
       form.setError('province', { message: `Choose a ${(PROVINCE_LABELS[values.countryCode] ?? 'state or province').toLowerCase()}` })
       return
     }
-    const { shippingMethodId: methodId, ...address } = values
-    continueToPayment.mutate({ address, shippingMethodId: methodId }, { onSuccess: setPrepared, onError: error => toast.error(error.message) })
+    const { shippingMethodId: methodId, emailAddress: _email, ...address } = values
+    const guest = user ? undefined : { emailAddress, ...splitName(values.fullName), phoneNumber: values.phoneNumber || undefined }
+    continueToPayment.mutate({ address, shippingMethodId: methodId, guest }, { onSuccess: setPrepared, onError: error => toast.error(error.message) })
   }
 
   const edit = () =>
@@ -169,6 +178,36 @@ export default function CheckoutPage() {
         <h1 className="text-2xl font-bold">Checkout</h1>
         {!prepared ? (
           <>
+            <section className="space-y-3">
+              <div className="flex items-baseline justify-between gap-4">
+                <h2 className="font-semibold">Contact</h2>
+                {!user && (
+                  <button type="button" className="text-primary text-sm underline" onClick={() => signIn()}>
+                    Sign in
+                  </button>
+                )}
+              </div>
+              {user ? (
+                <p className="text-muted-foreground text-sm">Signed in as {user.emailAddress}</p>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="emailAddress">Email</Label>
+                  <Input
+                    id="emailAddress"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    {...form.register('emailAddress')}
+                  />
+                  {form.formState.errors.emailAddress && (
+                    <p className="text-destructive text-sm">{form.formState.errors.emailAddress.message}</p>
+                  )}
+                </div>
+              )}
+            </section>
+
             <section className="space-y-4">
               <h2 className="font-semibold">Shipping address</h2>
               <div className="grid gap-4 sm:grid-cols-2">

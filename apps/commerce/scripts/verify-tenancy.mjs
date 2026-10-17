@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
@@ -26,6 +27,7 @@ async function gql(api, query, { token, bearer } = {}) {
 
 const forbidden = body => body.errors?.some(e => e.extensions?.code === 'FORBIDDEN') ?? false;
 const typename = (body, field) => body.data?.[field]?.__typename;
+const psql = sql => execFileSync('psql', [process.env.COMMERCE_DATABASE_URL, '-qAtc', sql], { encoding: 'utf8' }).trim();
 const lookup = query => fetch(`${base}/api/commerce/storefront?${query}`);
 
 const north = await (await lookup('store=northside')).json();
@@ -86,13 +88,25 @@ check('an expired token is refused', expired.result?.authenticationError === 'Th
 
 const anyVariant = (await gql('shop-api', '{ search(input: { take: 1, inStock: true }) { items { productVariantId } } }', { token: north.token })).body.data
     ?.search?.items?.[0]?.productVariantId;
-const guestCart = await gql('shop-api', `mutation { addItemToOrder(productVariantId: "${anyVariant}", quantity: 1) { __typename } }`, { token: north.token });
-const guest = await gql(
-    'shop-api',
-    `mutation { setCustomerForOrder(input: { emailAddress: "guest-${email}", firstName: "G", lastName: "Uest" }) { __typename ... on ErrorResult { errorCode } } }`,
-    { token: north.token, bearer: guestCart.authToken },
+const guestCheckout = async guestEmail => {
+    const cart = await gql('shop-api', `mutation { addItemToOrder(productVariantId: "${anyVariant}", quantity: 1) { __typename } }`, { token: north.token });
+    return gql(
+        'shop-api',
+        `mutation { setCustomerForOrder(input: { emailAddress: "${guestEmail}", firstName: "G", lastName: "Uest" }) { __typename ... on Order { customer { id } } ... on ErrorResult { errorCode } } }`,
+        { token: north.token, bearer: cart.authToken },
+    );
+};
+const guest = await guestCheckout(`guest-${email}`);
+check('a guest checks out on a guest record', typename(guest.body, 'setCustomerForOrder') === 'Order', guest.body.data?.setCustomerForOrder?.errorCode);
+check(
+    "the guest record isn't in any other store",
+    psql(
+        `SELECT string_agg(ch.code, ',') FROM customer c JOIN customer_channels_channel cc ON cc."customerId" = c.id JOIN channel ch ON ch.id = cc."channelId" WHERE c."emailAddress" = 'guest-${email}' AND ch.code <> '__default_channel__'`,
+    ) === 'northside',
 );
-check('guest checkout is refused', guest.body.data?.setCustomerForOrder?.errorCode === 'GUEST_CHECKOUT_ERROR', guest.body.data?.setCustomerForOrder?.errorCode);
+const guestWithAccountEmail = await guestCheckout(email);
+const guestRecord = guestWithAccountEmail.body.data?.setCustomerForOrder?.customer?.id;
+check("a guest using a shopper's email doesn't get their account", !!guestRecord && guestRecord !== northMe?.id && guestRecord !== summitMe?.id, `${guestRecord}`);
 
 const shopperAtAdmin = await signInWithTestIssuer({ api: 'admin-api', email: 'admin@northside.test', clientId: 'endofszn-test-shopper' });
 check('a shopper token is refused by the Admin API', shopperAtAdmin.result?.__typename === 'InvalidCredentialsError');
@@ -131,7 +145,11 @@ const adminQuery = (store, query) => gql('admin-api', query, { token: store?.tok
 const adminProducts = (await adminQuery(north, '{ products(options: { take: 100 }) { items { slug } } }')).body.data?.products?.items ?? [];
 check('Northside admin sees only Northside products', adminProducts.length === 5, `${adminProducts.length} products`);
 const adminCustomers = (await adminQuery(north, `{ customers(options: { filter: { emailAddress: { eq: "${email}" } } }) { items { id } } }`)).body.data?.customers?.items ?? [];
-check("Northside admin sees its customer but not Summit's", adminCustomers.length === 1 && adminCustomers[0].id === northMe?.id);
+check(
+    "Northside admin sees its account and guest records but not Summit's",
+    adminCustomers.length === 2 && adminCustomers.some(c => c.id === northMe?.id) && adminCustomers.some(c => c.id === guestRecord) && !adminCustomers.some(c => c.id === summitMe?.id),
+    adminCustomers.map(c => c.id).join(','),
+);
 check('Northside admin is refused in the Summit channel', forbidden((await adminQuery(summit, '{ products(options: { take: 1 }) { totalItems } }')).body));
 check('Northside admin is refused in the default channel', forbidden((await adminQuery(undefined, '{ products(options: { take: 1 }) { totalItems } }')).body));
 

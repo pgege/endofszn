@@ -181,7 +181,7 @@ Resources:
     Type: AWS::WAFv2::WebACL
     Properties:
       Name: !Sub endofszn-edge-${Environment}
-      Description: Per-client rate limits in front of sign-in, the assistants and the Admin API
+      Description: Per-client rate limits in front of sign-in, the assistants, the Admin API and the Shop API
       Scope: CLOUDFRONT
       DefaultAction:
         Allow: {}
@@ -292,6 +292,30 @@ Resources:
             SampledRequestsEnabled: true
             CloudWatchMetricsEnabled: true
             MetricName: !Sub endofszn-${Environment}-admin-api-rate
+        - Name: shop-api
+          Priority: 4
+          Action:
+            Block:
+              CustomResponse:
+                ResponseCode: 429
+          Statement:
+            RateBasedStatement:
+              Limit: 3000
+              EvaluationWindowSec: 300
+              AggregateKeyType: IP
+              ScopeDownStatement:
+                ByteMatchStatement:
+                  FieldToMatch:
+                    UriPath: {}
+                  PositionalConstraint: STARTS_WITH
+                  SearchString: /shop-api
+                  TextTransformations:
+                    - Priority: 0
+                      Type: NONE
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: !Sub endofszn-${Environment}-shop-api-rate
 
   Distribution:
     Type: AWS::CloudFront::Distribution

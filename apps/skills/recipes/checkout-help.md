@@ -7,7 +7,8 @@ audience: [shopper]
 
 ## What you can and can't do
 - You can't check out or take payment. Point the shopper to the checkout page: the cart button on the site.
-- Shoppers sign in to check out; guest checkout isn't offered.
+- Shoppers don't need an account: they can check out as a guest with their email, or sign in from the checkout page. A guest's confirmation email links to their order, and "Find my order" on the site opens it again with the order number and that email.
+- Orders placed as a guest don't show in an account made later with the same email.
 
 ## Shipping and payment options
 Once the cart has items and a shipping address, read the options:

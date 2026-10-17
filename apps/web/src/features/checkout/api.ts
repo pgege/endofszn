@@ -54,6 +54,19 @@ const SET_SHIPPING = `
   }
 `
 
+const SET_CUSTOMER = `
+  mutation SetCustomer($input: CreateCustomerInput!) {
+    setCustomerForOrder(input: $input) { ${ORDER_RESULT} }
+  }
+`
+
+export type GuestDetails = { emailAddress: string; firstName: string; lastName: string; phoneNumber?: string }
+
+export function splitName(fullName: string) {
+  const [firstName = '', ...rest] = fullName.trim().split(/\s+/)
+  return { firstName, lastName: rest.join(' ') }
+}
+
 const TRANSITION = `
   mutation Transition($state: String!) {
     transitionOrderToState(state: $state) { ${ORDER_RESULT} }
@@ -117,9 +130,12 @@ export function useContinueToPayment() {
   const { shop } = useStore()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { address: AddressInput; shippingMethodId: string }): Promise<PreparedPayment> => {
+    mutationFn: async (input: { address: AddressInput; shippingMethodId: string; guest?: GuestDetails }): Promise<PreparedPayment> => {
       unwrap((await shop<{ setOrderShippingAddress: Order }>(SET_ADDRESS, { input: input.address })).setOrderShippingAddress)
       unwrap((await shop<{ setOrderShippingMethod: Order }>(SET_SHIPPING, { ids: [input.shippingMethodId] })).setOrderShippingMethod)
+      if (input.guest) {
+        unwrap((await shop<{ setCustomerForOrder: Order }>(SET_CUSTOMER, { input: input.guest })).setCustomerForOrder)
+      }
       const order = unwrap(
         (await shop<{ transitionOrderToState: Order }>(TRANSITION, { state: 'ArrangingPayment' })).transitionOrderToState,
       )

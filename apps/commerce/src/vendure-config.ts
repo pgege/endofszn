@@ -9,7 +9,7 @@ import {
     VendureConfig,
 } from '@vendure/core';
 import { DashboardPlugin } from '@vendure/dashboard/plugin';
-import { EmailPlugin, orderConfirmationHandler } from '@vendure/email-plugin';
+import { EmailPlugin } from '@vendure/email-plugin';
 import { GraphiqlPlugin } from '@vendure/graphiql-plugin';
 import { BullMQJobQueuePlugin } from '@vendure/job-queue-plugin/package/bullmq';
 import { randomBytes } from 'node:crypto';
@@ -19,6 +19,8 @@ import { JsonLogger, requestLog } from './logging';
 import { ActivityPlugin } from './plugins/activity/activity.plugin';
 import { AssistantPlugin } from './plugins/assistant/assistant.plugin';
 import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
+import { CheckoutPlugin } from './plugins/checkout/checkout.plugin';
+import { orderConfirmationEmailHandler } from './plugins/checkout/email/order-confirmation.handler';
 import { PaymentsPlugin } from './plugins/payments/payments.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
 import { storeInvitationEmailHandler } from './plugins/team/email/store-invitation.handler';
@@ -113,7 +115,7 @@ export const config: VendureConfig = {
                         },
                     }
                   : { transport: { type: 'none' as const } }),
-            handlers: [orderConfirmationHandler, storeInvitationEmailHandler],
+            handlers: [orderConfirmationEmailHandler, storeInvitationEmailHandler],
             templateLoader: new EmailTemplateLoader(),
             globalTemplateVars: {
                 fromAddress: emailFrom ?? '"EndofSzn" <noreply@geeg.dev>',
@@ -127,6 +129,7 @@ export const config: VendureConfig = {
         TenancyPlugin,
         StoresPlugin,
         PaymentsPlugin,
+        CheckoutPlugin,
         TeamPlugin,
         AssistantPlugin,
         ActivityPlugin,

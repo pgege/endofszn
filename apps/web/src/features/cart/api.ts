@@ -52,6 +52,7 @@ export type Order = {
   shippingAddress: Address | null
   shippingLines: Array<{ shippingMethod: { id: string; name: string } }>
   payments: Array<{ id: string; state: string }> | null
+  customer: { emailAddress: string } | null
 }
 
 export const ORDER_FIELDS = `
@@ -77,6 +78,7 @@ export const ORDER_FIELDS = `
   shippingAddress { fullName streetLine1 streetLine2 city province postalCode countryCode phoneNumber }
   shippingLines { shippingMethod { id name } }
   payments { id state }
+  customer { emailAddress }
 `
 
 export const ORDER_RESULT = `__typename ... on Order { ${ORDER_FIELDS} } ... on ErrorResult { errorCode message }`
@@ -108,11 +110,11 @@ export const cartKeys = {
 
 export function useCart() {
   const { shop } = useStore()
-  const { isAuthenticated } = useAuth()
+  const { isLoading } = useAuth()
   return useQuery({
     queryKey: cartKeys.active(),
     queryFn: async () => (await shop<{ activeOrder: Order | null }>(ACTIVE_ORDER)).activeOrder,
-    enabled: isAuthenticated,
+    enabled: !isLoading,
     staleTime: 0,
   })
 }

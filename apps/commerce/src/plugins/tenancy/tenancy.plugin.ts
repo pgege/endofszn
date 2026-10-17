@@ -13,7 +13,7 @@ import { TenantSessionsService } from './services/tenant-sessions.service';
 import { ShopperSessionController } from './shopper-session.controller';
 import { manageStorePermission } from './tenant-permissions';
 import { TenantScopeInterceptor } from './tenant-scope.interceptor';
-import { NoCrossTenantAssignmentStrategy, SignedInCheckoutOnlyStrategy } from './tenant-strategies';
+import { NoCrossTenantAssignmentStrategy, StoreGuestCheckoutStrategy } from './tenant-strategies';
 
 Index('IDX_role_code', ['code'], { unique: true })(Role);
 
@@ -39,8 +39,14 @@ Index('IDX_role_code', ['code'], { unique: true })(Role);
         config.authOptions.shopAuthenticationStrategy = [new OidcShopAuthenticationStrategy()];
         config.authOptions.adminAuthenticationStrategy = [new OidcAdminAuthenticationStrategy()];
         config.authOptions.customerChannelAssignmentStrategy = new NoCrossTenantAssignmentStrategy();
-        config.orderOptions.guestCheckoutStrategy = new SignedInCheckoutOnlyStrategy();
+        config.orderOptions.guestCheckoutStrategy = new StoreGuestCheckoutStrategy();
         config.authOptions.customPermissions.push(manageStorePermission);
+        config.customFields.Customer.push({
+            name: 'guestCheckout',
+            type: 'boolean',
+            defaultValue: false,
+            internal: true,
+        });
         config.customFields.Channel.push({
             name: 'storefrontName',
             type: 'string',

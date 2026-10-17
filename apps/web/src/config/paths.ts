@@ -22,9 +22,19 @@ export const paths = {
       path: '/orders',
       getHref: () => '/orders',
     },
+    findOrder: {
+      path: '/orders/find',
+      getHref: () => '/orders/find',
+    },
     order: {
       path: '/orders/:code',
-      getHref: (code: string) => `/orders/${encodeURIComponent(code)}`,
+      getHref: (code: string, options: { token?: string; placed?: boolean } = {}) => {
+        const params = new URLSearchParams()
+        if (options.token) params.set('token', options.token)
+        if (options.placed) params.set('placed', '1')
+        const query = params.toString()
+        return `/orders/${encodeURIComponent(code)}${query ? `?${query}` : ''}`
+      },
     },
   },
 } as const

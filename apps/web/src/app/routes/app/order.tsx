@@ -12,8 +12,11 @@ import { assetUrl } from '@/features/catalog/api'
 import { ProductImage } from '@/features/catalog/components/product-card'
 import { useRecordPayment } from '@/features/checkout/api'
 import { orderStatusLabel, useOrder } from '@/features/orders/api'
+import { useAuth } from '@/lib/auth'
 import { formatMoney } from '@/lib/shop-api'
 import { formatDate } from '@/utils/format'
+
+const STRIPE_RETURN_PARAMS = ['payment_intent', 'payment_intent_client_secret', 'redirect_status', 'pay']
 
 function useStripeReturn() {
   const [params, setParams] = useSearchParams()
@@ -26,11 +29,15 @@ function useStripeReturn() {
     if (!paymentIntentId || !method || handled.current) return
     handled.current = true
     const failed = params.get('redirect_status') === 'failed'
-    setParams({}, { replace: true })
+    const next = new URLSearchParams(params)
+    STRIPE_RETURN_PARAMS.forEach(name => next.delete(name))
     if (failed) {
+      setParams(next, { replace: true })
       toast.error('The payment didn’t go through. Try again from checkout.')
       return
     }
+    next.set('placed', '1')
+    setParams(next, { replace: true })
     record.mutate({ method, paymentIntentId }, { onError: error => toast.error(error.message) })
   }, [paymentIntentId, method, params, setParams, record])
 
@@ -39,26 +46,53 @@ function useStripeReturn() {
 
 export default function OrderPage() {
   const { code = '' } = useParams()
+  const [params] = useSearchParams()
+  const { isAuthenticated } = useAuth()
   const confirming = useStripeReturn()
-  const { data: order, isLoading, error } = useOrder(code, { enabled: !confirming })
+  const token = params.get('token')
+  const placed = params.get('placed') === '1'
+  const { data: order, isLoading, error } = useOrder(code, { enabled: !confirming, token })
   const unpaid = order?.state === 'AddingItems' || order?.state === 'ArrangingPayment'
 
   return (
     <div className="space-y-6">
-      <Link to={paths.app.orders.getHref()} className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
-        <ArrowLeft className="size-4" /> All orders
-      </Link>
+      {isAuthenticated ? (
+        <Link to={paths.app.orders.getHref()} className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
+          <ArrowLeft className="size-4" /> All orders
+        </Link>
+      ) : (
+        <Link to={paths.app.root.getHref()} className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
+          <ArrowLeft className="size-4" /> Continue shopping
+        </Link>
+      )}
       {confirming ? (
         <p className="text-muted-foreground">Confirming your payment…</p>
       ) : isLoading ? (
         <Skeleton className="h-64 w-full" />
-      ) : error ? (
-        <p className="text-destructive text-sm">{error.message}</p>
-      ) : !order ? (
-        <p className="text-muted-foreground">We couldn’t find that order.</p>
+      ) : error || !order ? (
+        <div className="space-y-2">
+          <p className="text-muted-foreground">We couldn’t find that order.</p>
+          {!isAuthenticated && (
+            <p className="text-sm">
+              <Link to={paths.app.findOrder.getHref()} className="text-primary underline">
+                Find it with your order number and email
+              </Link>
+            </p>
+          )}
+        </div>
       ) : (
         <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
           <div className="space-y-4">
+            {placed && !unpaid && (
+              <div className="space-y-1 rounded-lg border p-4">
+                <p className="text-lg font-semibold">Thank you for your order</p>
+                <p className="text-muted-foreground text-sm">
+                  {order.customer?.emailAddress
+                    ? `We’ve emailed a confirmation to ${order.customer.emailAddress}, with a link to this page.`
+                    : 'We’ve emailed you a confirmation with a link to this page.'}
+                </p>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-bold">Order {order.code}</h1>
               <Badge variant="secondary">{orderStatusLabel(order)}</Badge>

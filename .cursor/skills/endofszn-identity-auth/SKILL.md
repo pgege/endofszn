@@ -13,6 +13,7 @@ description: EndofSzn identity and sign-in decisions - Cognito over OIDC only, t
 - **Strategies** live in `apps/commerce/src/plugins/tenancy/`:
   - `OidcAdminAuthenticationStrategy`: external ID `<issuer>#<sub>`. Relinks by verified email. The `platform-admins` group maps to SuperAdmin, re-checked at every sign-in. Anyone else signs in with the base merchant role (`merchant`: `Authenticated` on the default channel only), created at their first sign-in if they have no administrator yet, so a person with no store can create one with `createStore`.
   - `OidcShopAuthenticationStrategy`: per-store users with external ID `<store>:<issuer>#<sub>` and identifier `<store>:<email>`. A customer is created on the first sign-in at each store.
+  - Shopper accounts are optional (2026-10-17): guests check out on a guest record with no login, and signing up never takes over a guest record (skill `endofszn-tenancy-stores`).
 - **Verifier** (`libs/service-kit/src/oidc.ts`):
   - Issuer matched exactly (never trim slashes; Auth0 issuers end with `/`).
   - JWKS cached; audience checked; `email_verified` required; `token_use` checked when present.

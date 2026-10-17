@@ -41,6 +41,7 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
   - `tenancy`: sign-in strategies, store isolation, the store-to-tax-category mapping (`StoreTaxCategory`).
   - `stores`: provisioning, store profile, `StoreDomain`, store tax (`StoreTaxService`, `StoreTaxZoneStrategy`).
   - `payments`: Stripe Connect accounts (`StorePaymentAccount`), platform fees, the `stripe-card` payment handler and readiness checker, card payments at checkout, Stripe's webhooks.
+  - `checkout`: the platform-owned parts of buying: order status links and "Find my order", the order confirmation email, shop limits, and cleanup of abandoned carts and guest records.
   - `team`: members, invitations.
   - `activity`: the audit log.
   - `assistant`: assistant sessions, approvals, files attached in chats, the record of recipes the assistants loaded, the GraphQL MCP.

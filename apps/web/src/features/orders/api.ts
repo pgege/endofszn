@@ -1,6 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Order, ORDER_FIELDS } from '@/features/cart/api'
 import { useStore } from '@/lib/store'
+
+export type OrderStatusLink = { code: string; token: string; expiresAt: string }
 
 export type OrderSummary = {
   id: string
@@ -24,6 +26,14 @@ const MY_ORDERS = `
 
 const ORDER_BY_CODE = `query OrderByCode($code: String!) { orderByCode(code: $code) { ${ORDER_FIELDS} } }`
 
+const ORDER_STATUS = `query OrderStatus($code: String!, $token: String!) { orderStatus(code: $code, token: $token) { ${ORDER_FIELDS} } }`
+
+const ORDER_STATUS_LINK = `
+  query OrderStatusLink($code: String!, $emailAddress: String!) {
+    orderStatusLink(code: $code, emailAddress: $emailAddress) { code token expiresAt }
+  }
+`
+
 export const orderKeys = {
   all: ['orders'] as const,
   list: () => [...orderKeys.all, 'list'] as const,
@@ -39,13 +49,26 @@ export function useOrders() {
   })
 }
 
-export function useOrder(code: string, options: { enabled?: boolean } = {}) {
+export function useOrder(code: string, options: { enabled?: boolean; token?: string | null } = {}) {
   const { shop } = useStore()
+  const token = options.token ?? undefined
   return useQuery({
-    queryKey: orderKeys.detail(code),
-    queryFn: async () => (await shop<{ orderByCode: Order | null }>(ORDER_BY_CODE, { code })).orderByCode,
+    queryKey: [...orderKeys.detail(code), token ?? null],
+    queryFn: async () =>
+      token
+        ? (await shop<{ orderStatus: Order | null }>(ORDER_STATUS, { code, token })).orderStatus
+        : (await shop<{ orderByCode: Order | null }>(ORDER_BY_CODE, { code })).orderByCode,
     enabled: options.enabled ?? true,
+    retry: false,
     refetchInterval: query => (query.state.data?.state === 'PaymentAuthorized' ? 5000 : false),
+  })
+}
+
+export function useFindOrder() {
+  const { shop } = useStore()
+  return useMutation({
+    mutationFn: async (input: { code: string; emailAddress: string }) =>
+      (await shop<{ orderStatusLink: OrderStatusLink | null }>(ORDER_STATUS_LINK, input)).orderStatusLink,
   })
 }
 

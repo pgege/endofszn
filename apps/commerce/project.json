@@ -159,6 +159,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-guest-checkout": {
+      "command": "node ./scripts/verify-guest-checkout.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "verify-assistant": {
       "command": "node ./scripts/verify-assistant.mjs",
       "options": {

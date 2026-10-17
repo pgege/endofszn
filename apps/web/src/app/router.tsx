@@ -31,6 +31,14 @@ export const createAppRouter = (queryClient: QueryClient) =>
           lazy: () => import('./routes/app/product').then(convert(queryClient)),
         },
         {
+          path: paths.app.findOrder.path,
+          lazy: () => import('./routes/app/find-order').then(convert(queryClient)),
+        },
+        {
+          path: paths.app.order.path,
+          lazy: () => import('./routes/app/order').then(convert(queryClient)),
+        },
+        {
           element: (
             <AuthGuard>
               <Outlet />
@@ -41,20 +49,12 @@ export const createAppRouter = (queryClient: QueryClient) =>
               path: paths.app.orders.path,
               lazy: () => import('./routes/app/orders').then(convert(queryClient)),
             },
-            {
-              path: paths.app.order.path,
-              lazy: () => import('./routes/app/order').then(convert(queryClient)),
-            },
           ],
         },
       ],
     },
     {
-      element: (
-        <AuthGuard>
-          <CheckoutLayout />
-        </AuthGuard>
-      ),
+      element: <CheckoutLayout />,
       children: [
         {
           path: paths.app.checkout.path,

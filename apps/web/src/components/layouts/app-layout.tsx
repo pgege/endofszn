@@ -122,16 +122,14 @@ function AppHeader() {
               <NavLink to={paths.app.root.getHref()} end className={navClass}>
                 Shop
               </NavLink>
-              {isAuthenticated && (
-                <NavLink to={paths.app.orders.getHref()} className={navClass}>
-                  Orders
-                </NavLink>
-              )}
+              <NavLink to={isAuthenticated ? paths.app.orders.getHref() : paths.app.findOrder.getHref()} className={navClass}>
+                {isAuthenticated ? 'Orders' : 'Find my order'}
+              </NavLink>
             </nav>
           </div>
           <div className="flex items-center gap-1">
             <StoreSwitcher />
-            {isAuthenticated && <CartButton />}
+            <CartButton />
             <AccountMenu />
           </div>
         </div>
