@@ -1,11 +1,15 @@
 import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Ctx, ID, RequestContext, Transaction } from '@vendure/core';
 import { manageStorePermission } from '../../tenancy/tenant-permissions';
+import { BrandKitService } from '../services/brand-kit.service';
 import { StoreDesignService, UpdateDesignDraftInput } from '../services/store-design.service';
 
 @Resolver()
 export class DesignAdminResolver {
-    constructor(private designs: StoreDesignService) {}
+    constructor(
+        private designs: StoreDesignService,
+        private brandKits: BrandKitService,
+    ) {}
 
     @Query()
     @Allow(manageStorePermission.Permission)
@@ -21,6 +25,12 @@ export class DesignAdminResolver {
 
     @Query()
     @Allow(manageStorePermission.Permission)
+    storeDesignRevision(@Ctx() ctx: RequestContext, @Args() args: { id: ID }) {
+        return this.designs.revision(ctx, args.id);
+    }
+
+    @Query()
+    @Allow(manageStorePermission.Permission)
     designSections() {
         return this.designs.library();
     }
@@ -29,6 +39,26 @@ export class DesignAdminResolver {
     @Allow(manageStorePermission.Permission)
     compareStoreDesignRevisions(@Ctx() ctx: RequestContext, @Args() args: { fromRevisionId: ID; toRevisionId: ID }) {
         return this.designs.compare(ctx, args.fromRevisionId, args.toRevisionId);
+    }
+
+    @Query()
+    @Allow(manageStorePermission.Permission)
+    storeDesignDraftChanges(@Ctx() ctx: RequestContext, @Args() args: { document: unknown }) {
+        return this.designs.draftChanges(ctx, args.document);
+    }
+
+    @Query()
+    @Allow(manageStorePermission.Permission)
+    async brandKitFromWebsite(@Ctx() ctx: RequestContext, @Args() args: { url: string }) {
+        const { suggestedFonts, ...kit } = await this.brandKits.fromWebsite(ctx, args.url);
+        return { ...kit, suggestedHeadingFont: suggestedFonts.heading, suggestedBodyFont: suggestedFonts.body };
+    }
+
+    @Mutation()
+    @Transaction()
+    @Allow(manageStorePermission.Permission)
+    importDesignImage(@Ctx() ctx: RequestContext, @Args() args: { url: string; name?: string | null }) {
+        return this.brandKits.importImage(ctx, args.url, args.name);
     }
 
     @Mutation()

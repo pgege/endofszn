@@ -20,6 +20,8 @@ export type DesignAsset = { id: string; name: string; preview: string; width: nu
 type StorefrontDesign = { revisionId: string; number: number; preview: boolean; document: unknown; assets: DesignAsset[] }
 
 const PREVIEW_TOKEN = new URLSearchParams(window.location.search).get('preview')
+export const FRAMED = window.parent !== window
+export const SELECT_MODE = !!PREVIEW_TOKEN && new URLSearchParams(window.location.search).get('select') === '1' && FRAMED
 
 const STOREFRONT_DESIGN = `
   query StorefrontDesign($previewToken: String) {

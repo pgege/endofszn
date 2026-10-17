@@ -206,11 +206,41 @@ check(
 check('cancelling', summaries.includes('Cancelled the schedule for design revision 4'));
 check('and reverting', summaries.some(summary => summary.startsWith('Reverted the storefront to design revision 2: Home page: Hero “Autumn edit” (heading)')));
 
+const one = (await asOwner('query($id: ID!) { storeDesignRevision(id: $id) { number document } }', { id: third.draft.id })).body.data?.storeDesignRevision;
+check('one revision can be read with its design', one?.number === 3 && one.document.templates.home.sections[0].settings.heading === 'Winter sale');
+const CHECK = 'query($document: JSON!) { storeDesignDraftChanges(document: $document) { changes problems } }';
+const preview = (await asOwner(CHECK, { document: design([hero('Summer'), featured]) })).body.data?.storeDesignDraftChanges;
+check('a document can be checked against the draft before saving', preview?.changes?.join() === 'Home page: Hero “Summer” (heading)' && preview.problems.length === 0, preview?.changes?.join(' | '));
+const invalid = (await asOwner(CHECK, { document: design([{ id: 'x', type: 'carousel', settings: {} }]) })).body.data?.storeDesignDraftChanges;
+check('and a bad one says why, without saving', /section type from the library/.test(invalid?.problems?.[0] ?? '') && invalid.changes.length === 0);
+const status = (await asOwner('{ storeDesign { publishedAt published { number } } }')).body.data?.storeDesign;
+check('the design says when the live revision went live', !!status?.publishedAt && status.published.number === 2);
+
+const BRAND = 'query($url: String!) { brandKitFromWebsite(url: $url) { name colors logo } }';
+for (const [label, url, pattern] of [
+    ['localhost', 'http://localhost/', /isn't a public website/],
+    ['a loopback address', 'http://127.0.0.1/', /isn't a public website/],
+    ['the cloud metadata address', 'http://169.254.169.254/latest/meta-data/', /isn't a public website/],
+    ['a private address', 'http://10.0.0.8/', /isn't a public website/],
+    ['an IPv6 loopback', 'http://[::1]/', /isn't a public website/],
+    ['a public name that points at this machine', 'http://127.0.0.1.nip.io/', /isn't a public website|couldn't be reached/],
+    ['another protocol', 'ftp://example.com/', /Only http and https/],
+    ['an unusual port', 'https://example.com:8443/', /standard port/],
+    ['an address with a password', 'https://user:secret@example.com/', /standard port/],
+]) {
+    check(`reading a brand from ${label} is refused`, pattern.test(errorOf((await asOwner(BRAND, { url })).body)), errorOf((await asOwner(BRAND, { url })).body));
+}
+check(
+    'importing a picture from a private address is refused',
+    /isn't a public website/.test(errorOf((await asOwner('mutation($url: String!) { importDesignImage(url: $url) { id } }', { url: 'http://192.168.1.10/logo.png' })).body)),
+);
+
 await asOwner('mutation($input: InviteStoreMemberInput!) { inviteStoreMember(input: $input) { id } }', { input: { emailAddress: `design-staff-${stamp}@example.com`, role: 'STAFF' } });
 const staff = await signInWithTestIssuer({ api: 'admin-api', email: `design-staff-${stamp}@example.com`, givenName: 'Sam' });
 const asStaff = (query, variables) => gql('admin-api', query, { token: store.token, bearer: staff.token, variables });
 check("staff can't read the design", forbidden((await asStaff(`{ ${DESIGN} }`)).body));
 check("staff can't publish", forbidden((await asStaff(PUBLISH)).body));
+check("staff can't read a brand kit", forbidden((await asStaff(BRAND, { url: 'https://example.com/' })).body));
 const untouched = (await asOwner(`{ ${DESIGN} }`, undefined, other)).body.data?.storeDesign;
 check("another store's design is untouched", untouched?.draft === null && untouched.published === null);
 

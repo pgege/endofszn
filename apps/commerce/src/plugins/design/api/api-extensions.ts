@@ -33,6 +33,8 @@ export const designAdminApiExtensions = gql`
         draft: StoreDesignRevision
         "The revision shoppers see, or null while the store uses EndofSzn's default storefront."
         published: StoreDesignRevision
+        "When the live revision was published or reverted to."
+        publishedAt: DateTime
         "The revision that goes live at scheduledAt."
         scheduled: StoreDesignRevision
         scheduledAt: DateTime
@@ -66,6 +68,36 @@ export const designAdminApiExtensions = gql`
         revision: StoreDesignRevision!
     }
 
+    "Colours, fonts, a logo and pictures read from a website, to start a store's brand kit."
+    type BrandKit {
+        "The address that was read, after any redirects."
+        url: String!
+        name: String
+        description: String
+        "Brand colours, most used first, as hex."
+        colors: [String!]!
+        "The greys, whites and blacks the site uses, most used first."
+        neutrals: [String!]!
+        "Font families the site uses, most used first."
+        fonts: [String!]!
+        "The closest heading font the storefront ships, for the heading font token."
+        suggestedHeadingFont: String!
+        "The closest body font the storefront ships, for the body font token."
+        suggestedBodyFont: String!
+        "A logo picture, if one was found. Import it with importDesignImage before using it."
+        logo: String
+        "Pictures from the site, such as its share image. Import one with importDesignImage before using it."
+        images: [String!]!
+    }
+
+    "What saving a design document as the draft would change, before it's saved."
+    type DesignDraftCheck {
+        "The changes from the current draft, in words."
+        changes: [String!]!
+        "Why the document would be refused, if it would."
+        problems: [String!]!
+    }
+
     input UpdateStoreDesignDraftInput {
         "The whole design document, as read from storeDesign.document, with your changes."
         document: JSON!
@@ -80,10 +112,16 @@ export const designAdminApiExtensions = gql`
         storeDesign: StoreDesign!
         "Saved revisions of the store's design, newest first (20 unless take is given, up to 100)."
         storeDesignRevisions(take: Int): [StoreDesignRevision!]!
+        "One saved revision of the store's design."
+        storeDesignRevision(id: ID!): StoreDesignRevision!
         "The section library: each section's settings and the design document's schema."
         designSections: DesignLibrary!
         "What changed between two revisions, in words, for before and after views."
         compareStoreDesignRevisions(fromRevisionId: ID!, toRevisionId: ID!): [String!]!
+        "Checks a design document against the current draft without saving it: what would change, or why it would be refused."
+        storeDesignDraftChanges(document: JSON!): DesignDraftCheck!
+        "Reads a public website's colours, fonts, logo and pictures, to start a brand kit. Nothing is saved."
+        brandKitFromWebsite(url: String!): BrandKit!
     }
 
     extend type Mutation {
@@ -97,6 +135,8 @@ export const designAdminApiExtensions = gql`
         scheduleStoreDesign(at: DateTime, revisionId: ID): StoreDesign!
         "Puts an earlier revision live again. The draft stays as it is."
         revertStoreDesign(revisionId: ID!): StoreDesign!
+        "Adds a PNG, JPEG, WebP or GIF picture from a public web address to the store's media library, such as the logo from brandKitFromWebsite."
+        importDesignImage(url: String!, name: String): Asset!
     }
 `;
 

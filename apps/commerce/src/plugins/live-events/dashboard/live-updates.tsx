@@ -13,6 +13,7 @@ interface Actor {
 
 interface LiveEvent {
     actor?: Actor;
+    change?: string;
     changes?: string[];
     order_code?: string;
     to?: string;
@@ -24,6 +25,15 @@ const AFFECTS: Record<string, RegExp> = {
     'customer.updated': /customer/i,
     'store.updated': /storeProfile|channel|activeChannel/i,
     'team.updated': /storeTeam|administrator/i,
+    'design.updated': /storeDesign|designPreview|designChanges|assistantDesign/i,
+};
+
+const DESIGN_CHANGES: Record<string, string> = {
+    draft: 'Design draft saved',
+    published: 'Design published',
+    scheduled: 'Design scheduled',
+    unscheduled: 'Design schedule cancelled',
+    reverted: 'Design reverted',
 };
 
 function describe(type: string, event: LiveEvent): string {
@@ -35,6 +45,7 @@ function describe(type: string, event: LiveEvent): string {
     if (type === 'order.updated') return `Order #${event.order_code ?? ''} is now ${event.to ?? 'updated'}`;
     if (type === 'customer.updated') return 'A customer was updated';
     if (type === 'store.updated') return 'Store details updated';
+    if (type === 'design.updated') return DESIGN_CHANGES[event.change ?? ''] ?? 'Design updated';
     return 'Team updated';
 }
 

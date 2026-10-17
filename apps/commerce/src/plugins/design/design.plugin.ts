@@ -4,6 +4,7 @@ import { DesignAdminResolver } from './api/design-admin.resolver';
 import { DesignShopResolver } from './api/design-shop.resolver';
 import { StoreDesign } from './entities/store-design.entity';
 import { StoreDesignRevision } from './entities/store-design-revision.entity';
+import { BrandKitService } from './services/brand-kit.service';
 import { StoreDesignService } from './services/store-design.service';
 
 const publishScheduledDesigns = new ScheduledTask({
@@ -23,14 +24,15 @@ const publishScheduledDesigns = new ScheduledTask({
 @VendurePlugin({
     imports: [PluginCommonModule],
     entities: [StoreDesign, StoreDesignRevision],
-    providers: [StoreDesignService],
-    exports: [StoreDesignService],
+    providers: [StoreDesignService, BrandKitService],
+    exports: [StoreDesignService, BrandKitService],
     adminApiExtensions: { schema: designAdminApiExtensions, resolvers: [DesignAdminResolver] },
     shopApiExtensions: { schema: designShopApiExtensions, resolvers: [DesignShopResolver] },
     configuration: config => {
         config.schedulerOptions.tasks.push(publishScheduledDesigns);
         return config;
     },
+    dashboard: './dashboard/index.tsx',
     compatibility: '^3.8.0',
 })
 export class DesignPlugin {}

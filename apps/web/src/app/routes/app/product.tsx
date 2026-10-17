@@ -130,7 +130,7 @@ export default function ProductPage() {
           <ProductDetail key={product.id} product={product} />
           {design.templates.product.sections.length > 0 && (
             <div className="pt-10">
-              <DesignSections sections={design.templates.product.sections} />
+              <DesignSections sections={design.templates.product.sections} area="product" />
             </div>
           )}
         </>

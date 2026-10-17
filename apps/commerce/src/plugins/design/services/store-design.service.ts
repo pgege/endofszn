@@ -40,6 +40,7 @@ export interface StoreDesignView {
     document: DesignDocument;
     draft: StoreDesignRevision | null;
     published: StoreDesignRevision | null;
+    publishedAt: Date | null;
     scheduled: StoreDesignRevision | null;
     scheduledAt: Date | null;
 }
@@ -83,7 +84,14 @@ export class StoreDesignService {
         const [draft, published, scheduled] = await Promise.all(
             [design?.draftRevisionId, design?.publishedRevisionId, design?.scheduledRevisionId].map(id => (id ? this.revisionOf(ctx, channel.id, id) : null)),
         );
-        return { document: draft?.document ?? DEFAULT_DESIGN, draft, published, scheduled, scheduledAt: design?.scheduledAt ?? null };
+        return {
+            document: draft?.document ?? DEFAULT_DESIGN,
+            draft,
+            published,
+            publishedAt: design?.publishedAt ?? null,
+            scheduled,
+            scheduledAt: design?.scheduledAt ?? null,
+        };
     }
 
     async revisions(ctx: RequestContext, take = 20): Promise<StoreDesignRevision[]> {
@@ -95,10 +103,30 @@ export class StoreDesignService {
         });
     }
 
+    revision(ctx: RequestContext, id: ID): Promise<StoreDesignRevision> {
+        return this.revisionOf(ctx, storeChannelOf(ctx).id, id);
+    }
+
     async compare(ctx: RequestContext, fromRevisionId: ID, toRevisionId: ID): Promise<string[]> {
         const channel = storeChannelOf(ctx);
         const [from, to] = await Promise.all([this.revisionOf(ctx, channel.id, fromRevisionId), this.revisionOf(ctx, channel.id, toRevisionId)]);
         return designChanges(from.document, to.document);
+    }
+
+    async draftChanges(ctx: RequestContext, document: unknown): Promise<{ changes: string[]; problems: string[] }> {
+        const channel = storeChannelOf(ctx);
+        const parsed = parseDesign(document);
+        if (!parsed.design) {
+            return { changes: [], problems: parsed.errors };
+        }
+        try {
+            await this.checkRefs(ctx, parsed.design);
+        } catch (error) {
+            return { changes: [], problems: [(error as Error).message] };
+        }
+        const design = await this.connection.getRepository(ctx, StoreDesign).findOne({ where: { channelId: channel.id } });
+        const base = design?.draftRevisionId ? await this.revisionOf(ctx, channel.id, design.draftRevisionId) : null;
+        return { changes: designChanges(base?.document ?? DEFAULT_DESIGN, parsed.design), problems: [] };
     }
 
     async updateDraft(ctx: RequestContext, input: UpdateDesignDraftInput): Promise<StoreDesignView> {

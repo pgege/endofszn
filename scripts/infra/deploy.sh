@@ -143,7 +143,7 @@ run_stack() {
       # certificate (aws acm request-certificate), add its DNS validation record, point the domain
       # at the DistributionDomainName output, then rerun with DOMAIN_NAME and CERTIFICATE_ARN set.
       deploy edge ${DOMAIN_NAME:+"DomainName=$DOMAIN_NAME"} ${CERTIFICATE_ARN:+"CertificateArn=$CERTIFICATE_ARN"} \
-        ${ALARM_EMAIL:+"AlarmEmail=$ALARM_EMAIL"}
+        ${ALARM_EMAIL:+"AlarmEmail=$ALARM_EMAIL"} ${PLATFORM_DOMAIN:+"PlatformDomain=$PLATFORM_DOMAIN"}
       ;;
     commerce-service)
       domain="$(platform_domain)"

@@ -39,13 +39,50 @@ Parameters:
     Default: ''
     Description: Optional address subscribed to the platform's alarm topic (it must confirm the subscription)
 
+  PlatformDomain:
+    Type: String
+    Default: ''
+    AllowedPattern: '^([a-z0-9]([a-z0-9.-]*[a-z0-9])?)?$'
+    Description: >-
+      Optional platform domain, such as endofszn.com, so the dashboard on admin.<domain> can show storefront
+      previews in a frame; without it, pages can only be framed by their own origin
+
 Conditions:
   HasCustomDomain: !And
     - !Not [!Equals [!Ref DomainName, '']]
     - !Not [!Equals [!Ref CertificateArn, '']]
   HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, '']]
+  HasPlatformDomain: !Not [!Equals [!Ref PlatformDomain, '']]
 
 Resources:
+  WebResponseHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub endofszn-web-${Environment}
+        Comment: CloudFront's managed security headers, with frame-ancestors instead of X-Frame-Options so the dashboard can preview storefronts
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: !If
+              - HasPlatformDomain
+              - !Sub "frame-ancestors 'self' https://admin.${PlatformDomain}"
+              - "frame-ancestors 'self'"
+            Override: true
+          ContentTypeOptions:
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: strict-origin-when-cross-origin
+            Override: true
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: false
+            Preload: false
+            Override: true
+          XSSProtection:
+            Protection: true
+            ModeBlock: true
+            Override: true
+
   AlarmTopic:
     Type: AWS::SNS::Topic
     Properties:
@@ -368,7 +405,7 @@ Resources:
           CachedMethods: [GET, HEAD]
           Compress: true
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
-          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          ResponseHeadersPolicyId: !Ref WebResponseHeadersPolicy
           FunctionAssociations:
             - EventType: viewer-request
               FunctionARN: !GetAtt SpaRewriteFunction.FunctionARN

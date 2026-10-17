@@ -1,7 +1,9 @@
+import type { DesignDocument } from '@endofszn/storefront-design';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@vendure/dashboard';
+import { describeSelection, selectionOf } from '../../design/dashboard/selection';
 import type { PageContext } from './assistant-chat';
-import { pageEntityDocument } from './operations';
+import { designDraftDocument, pageEntityDocument } from './operations';
 
 type PageKind = 'product' | 'productVariant' | 'order' | 'customer';
 
@@ -22,6 +24,7 @@ function matchPage(pathname: string | undefined) {
 
 export function usePageContext(pathname: string | undefined, enabled: boolean): PageContext | null {
     const match = matchPage(pathname);
+    const selection = selectionOf(pathname);
     const { data } = useQuery({
         queryKey: ['endofszn', 'assistantPage', match?.kind, match?.id],
         enabled: enabled && !!match,
@@ -35,6 +38,16 @@ export function usePageContext(pathname: string | undefined, enabled: boolean): 
             }),
         staleTime: 60_000,
     });
+    const design = useQuery({
+        queryKey: ['endofszn', 'assistantDesign'],
+        enabled: enabled && !!selection,
+        queryFn: () => api.query(designDraftDocument),
+        staleTime: 10_000,
+    });
+    if (selection) {
+        const name = describeSelection(design.data?.storeDesign.document as DesignDocument | undefined, selection.area, selection.sectionId);
+        return name ? { kind: 'designSection', id: `${selection.area}/${selection.sectionId}`, name, label: 'Section' } : null;
+    }
     if (!match || !data) return null;
     const customer = data.customer ? `${data.customer.firstName} ${data.customer.lastName}`.trim() : undefined;
     const name = data.product?.name ?? data.productVariant?.name ?? (data.order ? `#${data.order.code}` : undefined) ?? customer;

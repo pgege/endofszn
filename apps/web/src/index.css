@@ -129,4 +129,15 @@
   h3 {
     font-family: var(--font-heading, inherit);
   }
+  html[data-design-select] :is([data-section-id], [data-design-part]) {
+    cursor: pointer;
+  }
+  html[data-design-select] :is([data-section-id], [data-design-part]):hover {
+    outline: 2px dashed var(--primary);
+    outline-offset: 4px;
+  }
+  html[data-design-select] [data-design-selected] {
+    outline: 2px solid var(--primary);
+    outline-offset: 4px;
+  }
 }

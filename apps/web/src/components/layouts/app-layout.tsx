@@ -15,8 +15,9 @@ import { paths } from '@/config/paths'
 import { cartKeys } from '@/features/cart/api'
 import { CartButton, CartDrawerProvider } from '@/features/cart/components/cart-drawer'
 import { assetUrl, catalogKeys } from '@/features/catalog/api'
-import { useDesign } from '@/features/design/api'
+import { FRAMED, SELECT_MODE, useDesign } from '@/features/design/api'
 import { DesignLink } from '@/features/design/components/design-link'
+import { DesignSelection } from '@/features/design/components/design-selection'
 import { orderKeys } from '@/features/orders/api'
 import { useLiveEvents } from '@/hooks/use-live-events'
 import { useSignOut } from '@/lib/api/auth'
@@ -108,7 +109,7 @@ function AccountMenu() {
 function PreviewBanner() {
   const { preview, number } = useDesign()
   const { pathname } = useLocation()
-  if (!preview) return null
+  if (!preview || FRAMED) return null
   return (
     <div role="status" className="bg-foreground text-background text-sm">
       <div className="container mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
@@ -126,7 +127,7 @@ function Announcement() {
   const announcement = design.header.announcement
   if (!announcement) return null
   return (
-    <div className="bg-primary text-primary-foreground px-4 py-2 text-center text-sm font-medium">
+    <div data-design-part="announcement" className="bg-primary text-primary-foreground px-4 py-2 text-center text-sm font-medium">
       {announcement.link ? (
         <DesignLink href={announcement.link} className="underline-offset-4 hover:underline">
           {announcement.text}
@@ -160,7 +161,7 @@ function AppHeader() {
     cn('text-sm transition-colors hover:text-foreground', isActive ? 'text-foreground font-medium' : 'text-muted-foreground')
 
   return (
-    <header className="bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-40 border-b backdrop-blur">
+    <header data-design-part="header" className="bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-40 border-b backdrop-blur">
       <div className="container mx-auto px-4">
         <div className="flex h-16 items-center justify-between gap-4">
           <div className="flex items-center gap-6">
@@ -204,7 +205,7 @@ function AppFooter() {
   const { text, links } = design.footer
   if (!text && !links.length) return null
   return (
-    <footer className="border-t">
+    <footer data-design-part="footer" className="border-t">
       <div className="container mx-auto flex flex-col gap-6 px-4 py-10 sm:flex-row sm:justify-between">
         <div className="max-w-sm space-y-2">
           <p className="font-semibold">{store.name}</p>
@@ -233,6 +234,7 @@ export function AppLayout() {
   return (
     <CartDrawerProvider>
       <LiveUpdates />
+      <DesignSelection />
       <div className="min-h-screen flex flex-col">
         <PreviewBanner />
         <Announcement />
@@ -242,7 +244,7 @@ export function AppLayout() {
         </main>
         <AppFooter />
       </div>
-      {isAuthenticated && (
+      {isAuthenticated && !SELECT_MODE && (
         <Suspense fallback={null}>
           <ShopperChat />
         </Suspense>

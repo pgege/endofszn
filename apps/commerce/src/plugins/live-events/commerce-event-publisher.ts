@@ -21,6 +21,7 @@ import {
     TransactionalConnection,
 } from '@vendure/core';
 import { In } from 'typeorm';
+import { StoreDesignEvent } from '../design/design.events';
 import { StoreEvent } from '../stores/store.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../team/team.events';
 
@@ -87,6 +88,9 @@ export class CommerceEventPublisher implements OnApplicationBootstrap {
             this.toTeam(event.ctx, event.store.code, 'store.updated', { changes: Object.keys(event.changes) }),
         );
         this.eventBus.ofType(StoreMemberEvent).subscribe(event => this.toTeam(event.ctx, event.store.code, 'team.updated', { change: event.type }));
+        this.eventBus
+            .ofType(StoreDesignEvent)
+            .subscribe(event => this.toTeam(event.ctx, event.store.code, 'design.updated', { change: event.action, revision: event.revision.number }));
         this.eventBus
             .ofType(StoreInvitationEvent)
             .subscribe(event => this.toTeam(event.ctx, event.store.code, 'team.updated', { change: `invitation-${event.type}` }));

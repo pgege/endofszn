@@ -22,7 +22,7 @@ export default function ContentPage() {
   return (
     <div className="space-y-10">
       <h1 className="mx-auto max-w-2xl text-3xl font-bold tracking-tight text-balance">{page.title}</h1>
-      <DesignSections sections={page.sections} />
+      <DesignSections sections={page.sections} area={`page:${page.slug}`} />
     </div>
   )
 }

@@ -21,7 +21,7 @@ const RENDERERS: { [T in SectionType]: ComponentType<SectionProps<T>> } = {
 
 const TITLE_SECTIONS = new Set<SectionType>(['hero', 'catalog'])
 
-export function DesignSections({ sections, titled = false }: { sections: Section[]; titled?: boolean }) {
+export function DesignSections({ sections, area, titled = false }: { sections: Section[]; area: string; titled?: boolean }) {
   const { store } = useStore()
   const titleIndex = titled && sections[0] && TITLE_SECTIONS.has(sections[0].type) ? 0 : -1
 
@@ -31,7 +31,7 @@ export function DesignSections({ sections, titled = false }: { sections: Section
       {sections.map((section, index) => {
         const Render = RENDERERS[section.type] as ComponentType<SectionProps<SectionType>>
         return (
-          <section key={section.id} data-section-id={section.id} data-section-type={section.type}>
+          <section key={section.id} data-section-id={section.id} data-section-type={section.type} data-design-area={area}>
             <Render section={section} title={index === titleIndex} />
           </section>
         )
