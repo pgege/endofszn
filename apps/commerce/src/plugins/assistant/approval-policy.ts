@@ -81,7 +81,7 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         kind: 'design-publish',
         label: 'publishing the storefront design',
         api: 'admin',
-        mutations: ['publishStoreDesign', 'scheduleStoreDesign', 'revertStoreDesign'],
+        mutations: ['publishStoreDesign', 'scheduleStoreDesign', 'revertStoreDesign', 'startStoreDesignExperiment', 'stopStoreDesignExperiment'],
         per: 'store',
         scopes: ['once'],
     },

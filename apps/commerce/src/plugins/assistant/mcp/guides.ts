@@ -15,13 +15,14 @@ store (a store code). Prices are in minor units (2900 means 29.00) in the store'
 - Recent orders: \`query { orders(options: { sort: { orderPlacedAt: DESC }, take: 10 }) { totalItems items { id code state orderPlacedAt totalWithTax currencyCode customer { firstName lastName emailAddress } } } }\`
 - One order: \`query { order(id: "42") { code state lines { id quantity linePriceWithTax productVariant { name sku } } payments { id state amount } fulfillments { id state } } }\`
 - Customers: \`query { customers(options: { filter: { emailAddress: { contains: "mira" } }, take: 20 }) { items { id firstName lastName emailAddress } } }\`
+- How the storefront does, from its own analytics (only visitors who allowed it where consent is needed): \`query { storefrontFunnel(days: 30) { visitors conversionRate steps { label visitors fromPrevious } } storefrontWebVitals(days: 30) { metric device p75 samples rating } }\`
 - Store details and the team are for owners only: storeProfile and storeTeam.
 - Files the person attaches in this chat are listed under Referenced items, each with its id.
 
 ## Recipes
 Every change to the store - prices and stock, new products and stores, the catalogue, sales and coupon codes,
 fulfilling, cancelling and refunding orders, customers, the team, store details, tax rates, card payments, pictures
-and files from the chat, imports, the storefront's design, checkout and cart - has a recipe listed under available skills. Load it with
+and files from the chat, imports, the storefront's design and design tests, checkout and cart - has a recipe listed under available skills. Load it with
 skills___load_skill before you start, even for a one-step change, and follow it. Load it again for each new request that changes something,
 even if you read it earlier in the chat, so the change records the recipe it followed.
 

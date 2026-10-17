@@ -17,6 +17,7 @@ import path from 'node:path';
 import { EmailTemplateLoader } from './email';
 import { JsonLogger, requestLog } from './logging';
 import { ActivityPlugin } from './plugins/activity/activity.plugin';
+import { AnalyticsPlugin } from './plugins/analytics/analytics.plugin';
 import { AssistantPlugin } from './plugins/assistant/assistant.plugin';
 import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
 import { CheckoutPlugin } from './plugins/checkout/checkout.plugin';
@@ -133,6 +134,7 @@ export const config: VendureConfig = {
         TenancyPlugin,
         StoresPlugin,
         PaymentsPlugin,
+        AnalyticsPlugin,
         DesignPlugin,
         CheckoutPlugin,
         TeamPlugin,

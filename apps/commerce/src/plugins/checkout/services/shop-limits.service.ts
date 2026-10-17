@@ -13,6 +13,7 @@ export const SHOP_LIMITS: Record<string, number> = {
     createStripePaymentIntent: 20,
     addPaymentToOrder: 20,
     orderStatusLink: 10,
+    recordStorefrontEvents: 200,
 };
 
 @Injectable()

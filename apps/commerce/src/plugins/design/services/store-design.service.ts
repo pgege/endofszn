@@ -31,7 +31,9 @@ import { StoreDomain } from '../../stores/entities/store-domain.entity';
 import { addressOf, storefrontUrlFor } from '../../stores/services/store-domain.service';
 import { StoreDesignAction, StoreDesignEvent } from '../design.events';
 import { StoreDesign } from '../entities/store-design.entity';
+import { StoreDesignExperiment } from '../entities/store-design-experiment.entity';
 import { DesignRevisionSource, StoreDesignRevision } from '../entities/store-design-revision.entity';
+import { VISITOR_ID, variantOf } from './experiment-maths';
 
 const ASSISTANT_STRATEGY = 'endofszn-assistant';
 const PREVIEW_DAYS = 7;
@@ -51,6 +53,7 @@ export interface StorefrontDesignView {
     preview: boolean;
     document: DesignDocument;
     assets: Asset[];
+    experiment: { id: ID; variant: 'a' | 'b' } | null;
 }
 
 export interface UpdateDesignDraftInput {
@@ -172,6 +175,7 @@ export class StoreDesignService {
     async publish(ctx: RequestContext, revisionId?: ID | null, bySchedule = false): Promise<StoreDesignView> {
         const channel = storeChannelOf(ctx);
         const design = await this.lockedDesign(ctx, channel);
+        await this.refuseDuringTest(ctx, channel.id);
         const id = revisionId ?? design.draftRevisionId;
         if (!id) {
             throw new UserInputError('There is no draft to publish yet');
@@ -209,6 +213,7 @@ export class StoreDesignService {
             await this.publishEvent(ctx, channel, 'unscheduled', cancelled, [], {});
             return this.forStore(ctx);
         }
+        await this.refuseDuringTest(ctx, channel.id);
         if (at.getTime() < Date.now() + 60_000) {
             throw new UserInputError('Choose a time at least a minute from now, or publish now');
         }
@@ -234,6 +239,7 @@ export class StoreDesignService {
     async revert(ctx: RequestContext, revisionId: ID): Promise<StoreDesignView> {
         const channel = storeChannelOf(ctx);
         const design = await this.lockedDesign(ctx, channel);
+        await this.refuseDuringTest(ctx, channel.id);
         if (!design.publishedRevisionId) {
             throw new UserInputError('Nothing has been published yet');
         }
@@ -263,24 +269,29 @@ export class StoreDesignService {
         return { url: `${base}/?preview=${encodeURIComponent(token)}`, token, expiresAt: new Date(expires * 1000), revision };
     }
 
-    async storefrontDesign(ctx: RequestContext, previewToken?: string | null): Promise<StorefrontDesignView | null> {
+    async storefrontDesign(ctx: RequestContext, previewToken?: string | null, visitorId?: string | null): Promise<StorefrontDesignView | null> {
         const previewId = previewToken ? this.verifyPreview(ctx.channelId, previewToken) : undefined;
         const previewed = previewId
             ? await this.connection.getRepository(ctx, StoreDesignRevision).findOne({ where: { id: previewId, channelId: ctx.channelId } })
             : null;
         let revision = previewed;
+        let experiment: StorefrontDesignView['experiment'] = null;
         if (!revision) {
             const design = await this.connection.getRepository(ctx, StoreDesign).findOne({ where: { channelId: ctx.channelId } });
-            revision = design?.publishedRevisionId
-                ? await this.connection.getRepository(ctx, StoreDesignRevision).findOne({ where: { id: design.publishedRevisionId, channelId: ctx.channelId } })
-                : null;
+            const running =
+                visitorId && VISITOR_ID.test(visitorId)
+                    ? await this.connection.getRepository(ctx, StoreDesignExperiment).findOne({ where: { channelId: ctx.channelId, status: 'running' } })
+                    : null;
+            experiment = running && visitorId ? { id: running.id, variant: variantOf(running.id, visitorId) } : null;
+            const shownId = experiment?.variant === 'b' && running ? running.variantRevisionId : design?.publishedRevisionId;
+            revision = shownId ? await this.connection.getRepository(ctx, StoreDesignRevision).findOne({ where: { id: shownId, channelId: ctx.channelId } }) : null;
         }
         if (!revision) {
             return null;
         }
         const assetIds = designRefs(revision.document).asset;
         const assets = assetIds.length ? (await this.assets.findAll(ctx, { filter: { id: { in: assetIds } }, take: 100 })).items : [];
-        return { revisionId: revision.id, number: revision.number, preview: !!previewed, document: revision.document, assets };
+        return { revisionId: revision.id, number: revision.number, preview: !!previewed, document: revision.document, assets, experiment };
     }
 
     async publishedPrimaryColor(ctx: RequestContext): Promise<string | null> {
@@ -321,6 +332,12 @@ export class StoreDesignService {
             .setLock('pessimistic_write')
             .where('design.channelId = :channelId', { channelId: channel.id })
             .getOneOrFail();
+    }
+
+    private async refuseDuringTest(ctx: RequestContext, channelId: ID): Promise<void> {
+        if (await this.connection.getRepository(ctx, StoreDesignExperiment).exists({ where: { channelId, status: 'running' } })) {
+            throw new UserInputError('A design test is running. Stop it first, keeping the live design or publishing the tested one');
+        }
     }
 
     private async revisionOf(ctx: RequestContext, channelId: ID, id: ID): Promise<StoreDesignRevision> {

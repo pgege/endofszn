@@ -34,6 +34,8 @@ const DESIGN_CHANGES: Record<string, string> = {
     scheduled: 'Design scheduled',
     unscheduled: 'Design schedule cancelled',
     reverted: 'Design reverted',
+    'test-started': 'Design test started',
+    'test-stopped': 'Design test stopped',
 };
 
 function describe(type: string, event: LiveEvent): string {

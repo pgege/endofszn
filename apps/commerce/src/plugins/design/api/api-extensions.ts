@@ -130,6 +130,47 @@ export const designAdminApiExtensions = gql`
         problems: [String!]!
     }
 
+    "One version in a design test, with the visitors it was shown to and how many of them ordered."
+    type DesignExperimentArm {
+        revision: StoreDesignRevision!
+        visitors: Int!
+        orders: Int!
+        conversionRate: Float
+    }
+
+    "A test of a design revision against the live one: each visitor who allows analytics sees one of the two, always the same."
+    type StoreDesignExperiment {
+        id: ID!
+        "running or stopped."
+        status: String!
+        startedAt: DateTime!
+        stoppedAt: DateTime
+        "When stopped: variant if the tested revision was published, control if the live one stayed."
+        outcome: String
+        "Visitors each version needs before the result means anything."
+        visitorsNeeded: Int!
+        "The live revision when the test started."
+        control: DesignExperimentArm!
+        "The revision being tested."
+        variant: DesignExperimentArm!
+        "collecting (not enough visitors yet), variant-better, control-better or no-clear-difference, at 95% confidence."
+        verdict: String!
+        "The variant's conversion rate relative to the control's: 0.1 is 10% better."
+        lift: Float
+    }
+
+    "Whether the store has the traffic for a design test: enough visitors to tell a 20% change in orders apart within 8 weeks."
+    type DesignExperimentReadiness {
+        canStart: Boolean!
+        weeklyVisitors: Int!
+        "Orders per visitor over the last 4 weeks."
+        conversionRate: Float
+        visitorsNeeded: Int
+        weeksNeeded: Int
+        "Why, in words."
+        reason: String!
+    }
+
     input UpdateStoreDesignDraftInput {
         "The whole design document, as read from storeDesign.document, with your changes."
         document: JSON!
@@ -156,6 +197,10 @@ export const designAdminApiExtensions = gql`
         brandKitFromWebsite(url: String!): BrandKit!
         "The latest checks of the live storefront, newest first (5 unless take is given, up to 20). They run weekly and on request."
         storeDesignReviews(take: Int): [StoreDesignReview!]!
+        "The running design test, or the last one, with its results so far."
+        storeDesignExperiment: StoreDesignExperiment
+        "Whether the store has the traffic for a design test, and why."
+        designExperimentReadiness: DesignExperimentReadiness!
     }
 
     extend type Mutation {
@@ -173,6 +218,10 @@ export const designAdminApiExtensions = gql`
         importDesignImage(url: String!, name: String): Asset!
         "Runs the fixed checks on the live storefront now and saves them. Takes up to a few minutes."
         runStoreDesignReview: StoreDesignReview!
+        "Starts testing a revision against the live design, refused unless designExperimentReadiness allows it. Publishing waits until the test stops."
+        startStoreDesignExperiment(revisionId: ID!): StoreDesignExperiment!
+        "Stops the running test, publishing the tested revision or keeping the live one."
+        stopStoreDesignExperiment(publishVariant: Boolean!): StoreDesign!
     }
 `;
 
@@ -187,10 +236,18 @@ export const designShopApiExtensions = gql`
         document: JSON!
         "The images the design uses, for its asset references."
         assets: [Asset!]!
+        "The design test this visitor is in, to send with their storefront events."
+        experiment: StorefrontExperiment
+    }
+
+    type StorefrontExperiment {
+        id: ID!
+        "a for the live design, b for the tested one."
+        variant: String!
     }
 
     extend type Query {
-        "The live design, or the revision a preview link points at. Null while the store uses EndofSzn's default storefront."
-        storefrontDesign(previewToken: String): StorefrontDesign
+        "The live design, or the revision a preview link points at. With a visitorId during a design test, that visitor's version. Null while the store uses EndofSzn's default storefront."
+        storefrontDesign(previewToken: String, visitorId: String): StorefrontDesign
     }
 `;

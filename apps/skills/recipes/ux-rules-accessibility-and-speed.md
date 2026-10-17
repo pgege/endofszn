@@ -17,6 +17,7 @@ audience: [ui-expert]
 - **PERF-1. LCP over 2.5 s on a phone** is `major`; over 4 s, a `blocker`. The usual cause in a design is a large hero image; suggest a smaller or simpler image, or moving it below a text hero.
 - **PERF-2. CLS over 0.1** is `major`: something moves as the page loads. Name what moved if the screenshots show it.
 - **PERF-3. Total Blocking Time over 200 ms** is `minor` for a design review: it's usually code, not design. Mention it without a design suggestion.
+- **PERF-4. Real visits outrank the lab.** With 50 or more samples, `storefrontWebVitals` decides PERF-1 and PERF-2 (its 75th percentile against the same budgets), and INP over 200 ms on phones is `major`. Say the figures come from real shoppers.
 - When `conditions` says the run was unthrottled local development, give speed findings `low` confidence.
 
 ## Links

@@ -2,6 +2,7 @@ import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Ctx, ID, RequestContext, Transaction } from '@vendure/core';
 import { manageStorePermission } from '../../tenancy/tenant-permissions';
 import { BrandKitService } from '../services/brand-kit.service';
+import { DesignExperimentService } from '../services/design-experiment.service';
 import { DesignReviewService } from '../services/design-review.service';
 import { StoreDesignService, UpdateDesignDraftInput } from '../services/store-design.service';
 
@@ -11,7 +12,34 @@ export class DesignAdminResolver {
         private designs: StoreDesignService,
         private brandKits: BrandKitService,
         private reviews: DesignReviewService,
+        private experiments: DesignExperimentService,
     ) {}
+
+    @Query()
+    @Allow(manageStorePermission.Permission)
+    storeDesignExperiment(@Ctx() ctx: RequestContext) {
+        return this.experiments.current(ctx);
+    }
+
+    @Query()
+    @Allow(manageStorePermission.Permission)
+    designExperimentReadiness(@Ctx() ctx: RequestContext) {
+        return this.experiments.readiness(ctx);
+    }
+
+    @Mutation()
+    @Transaction()
+    @Allow(manageStorePermission.Permission)
+    startStoreDesignExperiment(@Ctx() ctx: RequestContext, @Args() args: { revisionId: ID }) {
+        return this.experiments.start(ctx, args.revisionId);
+    }
+
+    @Mutation()
+    @Transaction()
+    @Allow(manageStorePermission.Permission)
+    stopStoreDesignExperiment(@Ctx() ctx: RequestContext, @Args() args: { publishVariant: boolean }) {
+        return this.experiments.stop(ctx, args.publishVariant);
+    }
 
     @Query()
     @Allow(manageStorePermission.Permission)

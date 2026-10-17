@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { paths } from '@/config/paths'
+import { useTrack } from '@/features/analytics/analytics-provider'
 import { useAddToCart } from '@/features/cart/api'
 import { useCartDrawer } from '@/features/cart/components/cart-drawer'
 import { assetUrl, Product, useProduct } from '@/features/catalog/api'
@@ -106,6 +107,7 @@ export default function ProductPage() {
   const { slug = '' } = useParams()
   const { data: product, isLoading, error } = useProduct(slug)
   const { design } = useDesign()
+  useTrack('product_view', !!product, product?.id, product?.id)
 
   return (
     <div className="space-y-6">

@@ -13,7 +13,7 @@ export class StoreDesignReviewEvent extends VendureEvent {
     }
 }
 
-export type StoreDesignAction = 'draft' | 'published' | 'scheduled' | 'unscheduled' | 'reverted';
+export type StoreDesignAction = 'draft' | 'published' | 'scheduled' | 'unscheduled' | 'reverted' | 'test-started' | 'test-stopped';
 
 export class StoreDesignEvent extends VendureEvent {
     constructor(
@@ -23,7 +23,7 @@ export class StoreDesignEvent extends VendureEvent {
         public revision: { id: ID; number: number },
         public changes: string[],
         public actorUserId: ID | undefined,
-        public details: { previousNumber?: number | null; scheduledAt?: Date | null; bySchedule?: boolean } = {},
+        public details: { previousNumber?: number | null; scheduledAt?: Date | null; bySchedule?: boolean; outcome?: string } = {},
     ) {
         super();
     }

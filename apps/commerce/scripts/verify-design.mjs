@@ -243,10 +243,14 @@ for (let attempt = 0; attempt < 120 && !weeklyReview; attempt++) {
     weeklyReview = (await asOwner(REVIEWS)).body.data?.storeDesignReviews?.find(entry => entry.source === 'weekly');
 }
 check('it checks each live storefront', !!weeklyReview && weeklyReview.revisionNumber === 2, weeklyReview?.summary);
-const brief = readdirSync(mailbox)
-    .filter(name => name.includes(`design-owner-${stamp}`))
-    .map(name => JSON.parse(readFileSync(join(mailbox, name), 'utf8')))
-    .find(mail => mail.subject?.startsWith('Your weekly storefront check'));
+let brief;
+for (let attempt = 0; attempt < 60 && !brief; attempt++) {
+    brief = readdirSync(mailbox)
+        .filter(name => name.includes(`design-owner-${stamp}`))
+        .map(name => JSON.parse(readFileSync(join(mailbox, name), 'utf8')))
+        .find(mail => mail.subject?.startsWith('Your weekly storefront check'));
+    if (!brief) await wait(1000);
+}
 check('and emails the owners a brief', brief?.subject?.includes('Design Co') && brief.body.includes('/dashboard/design'), brief?.subject);
 const reviewEntries = (await asOwner('{ storeActivity(options: { take: 5, entity: "StoreDesignReview" }) { items { summary source } } }')).body.data?.storeActivity?.items ?? [];
 check(

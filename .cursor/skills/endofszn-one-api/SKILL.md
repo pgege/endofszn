@@ -42,7 +42,8 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
   - `stores`: provisioning, store profile, `StoreDomain`, store tax (`StoreTaxService`, `StoreTaxZoneStrategy`).
   - `payments`: Stripe Connect accounts (`StorePaymentAccount`), platform fees, the `stripe-card` payment handler and readiness checker, card payments at checkout, Stripe's webhooks.
   - `checkout`: the platform-owned parts of buying: order status links and "Find my order", the order confirmation email, shop limits, and cleanup of abandoned carts and guest records.
-  - `design`: store designs as data (`StoreDesign`, `StoreDesignRevision`), validated against the shared section library in `libs/storefront-design`, which the storefront's renderer uses too.
+  - `design`: store designs as data (`StoreDesign`, `StoreDesignRevision`), validated against the shared section library in `libs/storefront-design`, which the storefront's renderer uses too, plus storefront checks and design tests (`StoreDesignExperiment`).
+  - `analytics`: first-party storefront events (`StorefrontEvent`). The storefront sends them with the Shop API's `recordStorefrontEvents`, through `fetch` with `keepalive` so a batch survives the page closing. No beacon route outside GraphQL. The Admin API reads aggregates (`storefrontFunnel`, `storefrontWebVitals`); the design plugin uses the exported `StorefrontAnalyticsService` for test traffic.
   - `team`: members, invitations.
   - `activity`: the audit log.
   - `assistant`: assistant sessions, approvals, files attached in chats, the record of recipes the assistants loaded, the GraphQL MCP.
@@ -111,6 +112,7 @@ The assistants can't reach these, so anything an assistant should be able to do 
 | 2026-10-15 | The assistants' recipes come from a separate skills service over MCP, outside GraphQL, because they're instructions for the agents rather than store data; commerce records every use, and the activity log shows it through GraphQL | Implemented |
 | 2026-10-16 | A `payments` plugin for Stripe Connect; Stripe's webhooks are the only routes outside GraphQL, with the raw body on their path only | Implemented (no keys yet) |
 | 2026-10-17 | Storefront checks run in a separate review service (Playwright), reached over MCP by the UI expert and over an internal route by commerce; the results live in commerce and are GraphQL | Implemented |
+| 2026-10-17 | Storefront analytics events go through a Shop API mutation sent with keepalive, not a beacon route, so the one-API rule holds | Implemented |
 
 ### Superseded
 

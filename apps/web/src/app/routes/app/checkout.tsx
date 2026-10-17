@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Skeleton } from '@/components/ui/skeleton'
 import { paths } from '@/config/paths'
+import { useTrack } from '@/features/analytics/analytics-provider'
 import { useCart } from '@/features/cart/api'
 import { useStorefrontCheckout } from '@/features/checkout/api'
 import { PlainCheckout, StripeCheckout } from '@/features/checkout/components/checkout-form'
@@ -24,6 +25,7 @@ export default function CheckoutPage() {
   const { user, isLoading } = useAuth()
   const cart = useCart()
   const config = useStorefrontCheckout()
+  useTrack('checkout_started', !!cart.data?.lines.length, cart.data?.code)
 
   if (isLoading || cart.isLoading || config.isLoading) {
     return <CheckoutSkeleton />

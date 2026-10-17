@@ -80,6 +80,36 @@ const designDocument = graphql(`
                 suggestion
             }
         }
+        storeDesignExperiment {
+            id
+            status
+            startedAt
+            stoppedAt
+            outcome
+            visitorsNeeded
+            verdict
+            lift
+            control {
+                revision {
+                    number
+                }
+                visitors
+                orders
+                conversionRate
+            }
+            variant {
+                revision {
+                    number
+                }
+                visitors
+                orders
+                conversionRate
+            }
+        }
+        designExperimentReadiness {
+            canStart
+            reason
+        }
         products(options: { take: 1 }) {
             items {
                 slug
@@ -150,6 +180,43 @@ const checkDocument = graphql(`
         }
     }
 `);
+
+const startTestDocument = graphql(`
+    mutation EndofsznStartDesignTest($revisionId: ID!) {
+        startStoreDesignExperiment(revisionId: $revisionId) {
+            id
+        }
+    }
+`);
+
+const stopTestDocument = graphql(`
+    mutation EndofsznStopDesignTest($publishVariant: Boolean!) {
+        stopStoreDesignExperiment(publishVariant: $publishVariant) {
+            published {
+                number
+            }
+        }
+    }
+`);
+
+type DesignTest = NonNullable<ResultOf<typeof designDocument>['storeDesignExperiment']>;
+
+const share = (value: number | null) => (value == null ? '–' : `${(value * 100).toFixed(1)}%`);
+
+function verdictOf(test: DesignTest): string {
+    const tested = test.variant.revision.number;
+    const lift = Math.round(Math.abs(test.lift ?? 0) * 100);
+    switch (test.verdict) {
+        case 'variant-better':
+            return `Revision ${tested} is ahead: ${lift}% more orders per visitor, with 95% confidence.`;
+        case 'control-better':
+            return `The live design is ahead: revision ${tested} has ${lift}% fewer orders per visitor, with 95% confidence.`;
+        case 'no-clear-difference':
+            return `No clear difference after ${test.control.visitors + test.variant.visitors} visitors, so either version is fine.`;
+        default:
+            return `Collecting: each version needs about ${test.visitorsNeeded} visitors before the result means anything (${test.control.visitors} and ${test.variant.visitors} so far).`;
+    }
+}
 
 const SEVERITY_BADGES = { blocker: 'destructive', major: 'warning', minor: 'outline' } as const;
 const SEVERITY_LABELS: Record<string, string> = { blocker: 'Blocking', major: 'Important', minor: 'Minor' };
@@ -342,6 +409,9 @@ export function DesignPage({ splat }: { splat?: string }) {
         );
     const draftRevision = data.storeDesignRevisions.find(revision => revision.id === design.draft?.id);
     const latestReview = data.storeDesignReviews[0];
+    const test = data.storeDesignExperiment;
+    const testing = test?.status === 'running';
+    const readiness = data.designExperimentReadiness;
 
     return (
         <Page pageId="endofszn-design">
@@ -354,10 +424,10 @@ export function DesignPage({ splat }: { splat?: string }) {
                     </Button>
                     {unpublished && draftRevision && (
                         <>
-                            <Button variant="outline" disabled={busy} onClick={() => setScheduling(true)}>
+                            <Button variant="outline" disabled={busy || testing} onClick={() => setScheduling(true)}>
                                 Schedule…
                             </Button>
-                            <Button disabled={busy} onClick={() => setConfirmation({ kind: 'publish', revision: draftRevision })}>
+                            <Button disabled={busy || testing} onClick={() => setConfirmation({ kind: 'publish', revision: draftRevision })}>
                                 Publish
                             </Button>
                         </>
@@ -520,6 +590,88 @@ export function DesignPage({ splat }: { splat?: string }) {
                             </Button>
                         )}
                     </div>
+                </PageBlock>
+
+                <PageBlock column="side" blockId="design-test" title="Design test">
+                    {test && testing ? (
+                        <div className="space-y-3 text-sm">
+                            <p>
+                                Testing revision {test.variant.revision.number} against the live revision {test.control.revision.number} since {when(test.startedAt)}.
+                                Each visitor who allows analytics always sees the same one.
+                            </p>
+                            <table className="w-full text-xs tabular-nums">
+                                <thead className="text-left text-muted-foreground">
+                                    <tr>
+                                        <th className="pb-1 font-normal">Version</th>
+                                        <th className="pb-1 font-normal">Visitors</th>
+                                        <th className="pb-1 font-normal">Orders</th>
+                                        <th className="pb-1 font-normal">Rate</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {[
+                                        { label: `Live (${test.control.revision.number})`, arm: test.control },
+                                        { label: `Revision ${test.variant.revision.number}`, arm: test.variant },
+                                    ].map(({ label, arm }) => (
+                                        <tr key={label} className="border-t">
+                                            <td className="py-1">{label}</td>
+                                            <td className="py-1">{arm.visitors.toLocaleString()}</td>
+                                            <td className="py-1">{arm.orders.toLocaleString()}</td>
+                                            <td className="py-1">{share(arm.conversionRate)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            <p>{verdictOf(test)}</p>
+                            <div className="flex flex-wrap gap-2">
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() =>
+                                        run(() => api.mutate(stopTestDocument, { publishVariant: false }), 'The test has stopped and the live design stays', "The test couldn't be stopped")
+                                    }
+                                >
+                                    Keep the live design
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    disabled={busy}
+                                    onClick={() =>
+                                        run(
+                                            () => api.mutate(stopTestDocument, { publishVariant: true }),
+                                            `Revision ${test.variant.revision.number} is live`,
+                                            "The test couldn't be stopped",
+                                        )
+                                    }
+                                >
+                                    Publish revision {test.variant.revision.number}
+                                </Button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="space-y-3 text-sm">
+                            {test?.stoppedAt && (
+                                <p className="text-muted-foreground">
+                                    The test of revision {test.variant.revision.number} stopped on {when(test.stoppedAt)}:{' '}
+                                    {test.outcome === 'variant' ? `revision ${test.variant.revision.number} went live` : 'the live design stayed'}.
+                                </p>
+                            )}
+                            <p className={readiness.canStart ? undefined : 'text-muted-foreground'}>{readiness.reason}</p>
+                            {readiness.canStart && unpublished && draftRevision && design.published && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() =>
+                                        run(() => api.mutate(startTestDocument, { revisionId: draftRevision.id }), 'The test has started', "The test couldn't start")
+                                    }
+                                >
+                                    Test the draft against the live design
+                                </Button>
+                            )}
+                        </div>
+                    )}
                 </PageBlock>
 
                 {selection && (

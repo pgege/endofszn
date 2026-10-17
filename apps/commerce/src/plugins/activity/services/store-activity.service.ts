@@ -361,6 +361,8 @@ export class StoreActivityService {
                 scheduled: `Scheduled design revision ${number} to go live ${event.details.scheduledAt?.toISOString().replace('T', ' ').slice(0, 16)} UTC${changed}`,
                 unscheduled: `Cancelled the schedule for design revision ${number}`,
                 reverted: `Reverted the storefront to design revision ${number}${changed}`,
+                'test-started': `Started testing design revision ${number} against the live revision ${event.details.previousNumber}`,
+                'test-stopped': `Stopped testing design revision ${number}: ${event.details.outcome ?? 'the live design stays'}`,
             };
             return [
                 {

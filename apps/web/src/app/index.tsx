@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { PageSpinner } from '@/components/page-status'
+import { AnalyticsProvider } from '@/features/analytics/analytics-provider'
 import { DesignTheme } from '@/features/design/components/design-theme'
 import { useAuthConfig } from '@/lib/accounts'
 import { AuthSetup } from '@/lib/auth'
@@ -30,10 +31,12 @@ function HostApp() {
   }
   return (
     <StoreProvider>
-      <DesignTheme />
-      <AuthSetup>
-        <AppRouter />
-      </AuthSetup>
+      <AnalyticsProvider>
+        <DesignTheme />
+        <AuthSetup>
+          <AppRouter />
+        </AuthSetup>
+      </AnalyticsProvider>
     </StoreProvider>
   )
 }

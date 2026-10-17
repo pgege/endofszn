@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { track } from '@/features/analytics/tracker'
 import { cartKeys, Order, ORDER_FIELDS, ORDER_RESULT } from '@/features/cart/api'
 import { orderKeys } from '@/features/orders/api'
 import { ShopApiError, unwrap } from '@/lib/shop-api'
@@ -280,6 +281,7 @@ export function usePlaceOrder() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ order, address, shippingMethodId, guest, extras, card }: PlaceOrderInput) => {
+      track('payment_submitted')
       const transition = async (state: string) =>
         unwrap((await shop<{ transitionOrderToState: Order }>(TRANSITION, { state })).transitionOrderToState)
       if (order.state === 'ArrangingPayment') {

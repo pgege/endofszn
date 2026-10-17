@@ -13,6 +13,7 @@ import {
 import { Logo } from '@/components/logo'
 import { paths } from '@/config/paths'
 import { cartKeys } from '@/features/cart/api'
+import { PrivacyChoicesButton, usePageViews } from '@/features/analytics/analytics-provider'
 import { CartButton, CartDrawerProvider } from '@/features/cart/components/cart-drawer'
 import { assetUrl, catalogKeys } from '@/features/catalog/api'
 import { FRAMED, SELECT_MODE, useDesign } from '@/features/design/api'
@@ -211,27 +212,31 @@ function AppFooter() {
   const { store } = useStore()
   const { design } = useDesign()
   const { text, links } = design.footer
-  if (!text && !links.length) return null
   return (
-    <footer data-design-part="footer" className="border-t">
-      <div className="container mx-auto flex flex-col gap-6 px-4 py-10 sm:flex-row sm:justify-between">
-        <div className="max-w-sm space-y-2">
-          <p className="font-semibold">{store.name}</p>
-          {text && <p className="text-muted-foreground text-sm text-pretty">{text}</p>}
+    <footer className="border-t">
+      {(text || links.length > 0) && (
+        <div data-design-part="footer" className="container mx-auto flex flex-col gap-6 px-4 pt-10 sm:flex-row sm:justify-between">
+          <div className="max-w-sm space-y-2">
+            <p className="font-semibold">{store.name}</p>
+            {text && <p className="text-muted-foreground text-sm text-pretty">{text}</p>}
+          </div>
+          {links.length > 0 && (
+            <nav aria-label="Footer">
+              <ul className="grid grid-cols-2 gap-x-10 gap-y-2 text-sm">
+                {links.map(item => (
+                  <li key={`${item.label}-${item.link}`}>
+                    <DesignLink href={item.link} className="text-muted-foreground hover:text-foreground transition-colors">
+                      {item.label}
+                    </DesignLink>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
         </div>
-        {links.length > 0 && (
-          <nav aria-label="Footer">
-            <ul className="grid grid-cols-2 gap-x-10 gap-y-2 text-sm">
-              {links.map(item => (
-                <li key={`${item.label}-${item.link}`}>
-                  <DesignLink href={item.link} className="text-muted-foreground hover:text-foreground transition-colors">
-                    {item.label}
-                  </DesignLink>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
+      )}
+      <div className="container mx-auto px-4 py-4">
+        <PrivacyChoicesButton />
       </div>
     </footer>
   )
@@ -239,6 +244,8 @@ function AppFooter() {
 
 export function AppLayout() {
   const { isAuthenticated } = useAuth()
+  const { ready } = useDesign()
+  usePageViews(ready)
   return (
     <CartDrawerProvider>
       <LiveUpdates />

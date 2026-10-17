@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { track } from '@/features/analytics/tracker'
 import { unwrap } from '@/lib/shop-api'
 import { useStore } from '@/lib/store'
 import { useAuth } from '@/lib/auth'
@@ -126,12 +127,15 @@ export function useCart() {
   })
 }
 
-function useCartMutation<V extends Record<string, unknown>>(document: string, field: string) {
+function useCartMutation<V extends Record<string, unknown>>(document: string, field: string, after?: () => void) {
   const { shop } = useStore()
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (variables: V) => unwrap((await shop<Record<string, Order>>(document, variables))[field]),
-    onSuccess: order => queryClient.setQueryData(cartKeys.active(), order),
+    onSuccess: order => {
+      queryClient.setQueryData(cartKeys.active(), order)
+      after?.()
+    },
   })
 }
 
@@ -182,7 +186,7 @@ export function useStorefrontCart() {
 }
 
 export function useAddToCart() {
-  return useCartMutation<{ productVariantId: string; quantity: number }>(ADD_ITEM, 'addItemToOrder')
+  return useCartMutation<{ productVariantId: string; quantity: number }>(ADD_ITEM, 'addItemToOrder', () => track('add_to_cart'))
 }
 
 export function useAdjustCartLine() {

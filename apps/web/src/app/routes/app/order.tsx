@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { paths } from '@/config/paths'
+import { useTrack } from '@/features/analytics/analytics-provider'
 import { variantLabel } from '@/features/cart/api'
 import { assetUrl } from '@/features/catalog/api'
 import { ProductImage } from '@/features/catalog/components/product-card'
@@ -54,6 +55,7 @@ export default function OrderPage() {
   const { data: order, isLoading, error } = useOrder(code, { enabled: !confirming, token })
   const settings = useStorefrontCheckout().data?.settings
   const unpaid = order?.state === 'AddingItems' || order?.state === 'ArrangingPayment'
+  useTrack('order_placed', placed && !!order && !unpaid, order?.code)
 
   return (
     <div className="space-y-6">
