@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
+const mailbox = join(dirname(fileURLToPath(import.meta.url)), '../static/email/test-emails');
 const stamp = Date.now();
 let failures = 0;
 
@@ -216,6 +220,41 @@ check('and a bad one says why, without saving', /section type from the library/.
 const status = (await asOwner('{ storeDesign { publishedAt published { number } } }')).body.data?.storeDesign;
 check('the design says when the live revision went live', !!status?.publishedAt && status.published.number === 2);
 
+const REVIEWS = '{ storeDesignReviews(take: 5) { id revisionNumber url summary source findings { issue evidence severity confidence suggestion } } }';
+check('a store has no storefront checks until one runs', (await asOwner(REVIEWS, undefined, other)).body.data?.storeDesignReviews?.length === 0);
+const checked = (await asOwner('mutation { runStoreDesignReview { id revisionNumber url summary source findings { evidence severity suggestion } } }')).body;
+const review = checked.data?.runStoreDesignReview;
+check(
+    'the owner checks the live storefront',
+    review?.source === 'on-demand' && review.revisionNumber === 2 && review.url.endsWith('/') && /to fix/.test(review.summary),
+    errorOf(checked) || review?.summary,
+);
+check(
+    'each finding is a fixed check with a severity and a suggestion',
+    review?.findings?.length <= 8 && review.findings.every(finding => finding.evidence === 'check' && ['blocker', 'major', 'minor'].includes(finding.severity) && finding.suggestion),
+);
+check('the newest check is listed first', (await asOwner(REVIEWS)).body.data?.storeDesignReviews?.[0]?.id === review?.id);
+
+const weekly = await gql('admin-api', 'mutation { runScheduledTask(id: "endofszn-weekly-design-brief") { success } }', { bearer: platform.token });
+check('the weekly brief task runs', weekly.body.data?.runScheduledTask?.success === true, errorOf(weekly.body));
+let weeklyReview;
+for (let attempt = 0; attempt < 120 && !weeklyReview; attempt++) {
+    await wait(2000);
+    weeklyReview = (await asOwner(REVIEWS)).body.data?.storeDesignReviews?.find(entry => entry.source === 'weekly');
+}
+check('it checks each live storefront', !!weeklyReview && weeklyReview.revisionNumber === 2, weeklyReview?.summary);
+const brief = readdirSync(mailbox)
+    .filter(name => name.includes(`design-owner-${stamp}`))
+    .map(name => JSON.parse(readFileSync(join(mailbox, name), 'utf8')))
+    .find(mail => mail.subject?.startsWith('Your weekly storefront check'));
+check('and emails the owners a brief', brief?.subject?.includes('Design Co') && brief.body.includes('/dashboard/design'), brief?.subject);
+const reviewEntries = (await asOwner('{ storeActivity(options: { take: 5, entity: "StoreDesignReview" }) { items { summary source } } }')).body.data?.storeActivity?.items ?? [];
+check(
+    'both checks are in the activity log',
+    reviewEntries.some(entry => entry.summary.startsWith('Checked the storefront: ')) && reviewEntries.some(entry => entry.summary.startsWith('Ran the weekly storefront check: ')),
+    reviewEntries.map(entry => entry.summary).join(' | '),
+);
+
 const BRAND = 'query($url: String!) { brandKitFromWebsite(url: $url) { name colors logo } }';
 for (const [label, url, pattern] of [
     ['localhost', 'http://localhost/', /isn't a public website/],
@@ -241,6 +280,7 @@ const asStaff = (query, variables) => gql('admin-api', query, { token: store.tok
 check("staff can't read the design", forbidden((await asStaff(`{ ${DESIGN} }`)).body));
 check("staff can't publish", forbidden((await asStaff(PUBLISH)).body));
 check("staff can't read a brand kit", forbidden((await asStaff(BRAND, { url: 'https://example.com/' })).body));
+check("staff can't run the storefront checks", forbidden((await asStaff('mutation { runStoreDesignReview { id } }')).body));
 const untouched = (await asOwner(`{ ${DESIGN} }`, undefined, other)).body.data?.storeDesign;
 check("another store's design is untouched", untouched?.draft === null && untouched.published === null);
 

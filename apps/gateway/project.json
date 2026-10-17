@@ -15,7 +15,7 @@
       }
     },
     "serve": {
-      "command": "until curl -sf -o /dev/null http://localhost:3101/api/commerce/health && curl -sf -o /dev/null http://localhost:3103/api/agent/skills/health; do sleep 1; done; uv run lcgw serve -c config.yaml",
+      "command": "until curl -sf -o /dev/null http://localhost:3101/api/commerce/health && curl -sf -o /dev/null http://localhost:3103/api/agent/skills/health && curl -sf -o /dev/null http://localhost:3104/api/agent/review/health; do sleep 1; done; uv run lcgw serve -c config.yaml",
       "options": {
         "cwd": "apps/gateway"
       },

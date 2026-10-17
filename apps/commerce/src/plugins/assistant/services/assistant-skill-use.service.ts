@@ -8,7 +8,14 @@ import { AssistantSessionService } from './assistant-session.service';
 
 const RETENTION_DAYS = 365;
 
-export type SkillAudience = 'merchant' | 'shopper';
+export type SkillAudience = 'merchant' | 'shopper' | 'ui-expert';
+
+export const SKILL_AUDIENCES: readonly SkillAudience[] = ['merchant', 'shopper', 'ui-expert'];
+
+const ACTOR_AUDIENCES: Record<AssistantActor, SkillAudience[]> = {
+    'merchant-assistant': ['merchant', 'ui-expert'],
+    'shopper-assistant': ['shopper'],
+};
 
 export interface SkillUseInput {
     session: string;
@@ -17,10 +24,6 @@ export interface SkillUseInput {
     audiences: SkillAudience[];
     turnId?: string;
     runId?: string;
-}
-
-export function audienceOf(actor: AssistantActor): SkillAudience {
-    return actor === 'merchant-assistant' ? 'merchant' : 'shopper';
 }
 
 export async function recipeTitlesByTurn(connection: TransactionalConnection, keys: string[]): Promise<Map<string, string[]>> {
@@ -59,7 +62,7 @@ export class AssistantSkillUseService {
         if (assistant === 'expired') {
             throw new UnauthorizedException('The assistant session has expired. Ask the person to send their message again.');
         }
-        if (!input.audiences.includes(audienceOf(assistant.actor))) {
+        if (!input.audiences.some(audience => ACTOR_AUDIENCES[assistant.actor]?.includes(audience))) {
             throw new ForbiddenException(`"${input.title}" is a recipe for the ${input.audiences.join(' and ')} assistant.`);
         }
         const use = await this.connection.rawConnection.getRepository(AssistantSkillUse).save(

@@ -1,0 +1,47 @@
+name: Review CI
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - prod
+    paths:
+      - 'apps/review/**'
+      - 'libs/service-kit/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/review-ci.yml'
+
+concurrency:
+  group: ci-review-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Build service-kit
+        run: npx nx run service-kit:build
+
+      - name: Type check
+        run: npx nx run review:typecheck
+
+      - name: Build
+        run: npx nx run review:build
+
+      - name: Build Docker image
+        run: docker build -t endofszn-review-test -f apps/review/Dockerfile .

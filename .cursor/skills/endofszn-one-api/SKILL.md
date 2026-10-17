@@ -89,6 +89,7 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
 | `/internal/*`, health, `/media`, the MCP endpoint | Machine-to-machine and infrastructure |
 | `GET /api/commerce/assistant-files/:id` (commerce) | Raw bytes of a file attached to an assistant chat, for the chat's thumbnails (admin cookie) and the agent's fetch (assistant session). Attaching is GraphQL (`uploadAssistantFile`, multipart), and so is adding one to the store (`saveAssistantFileAsAsset`) |
 | `POST /api/agent/skills/mcp`, `GET /api/agent/skills/catalog/:audience` (skills) | The agents' recipes: instructions from the repo, not store data, read through an MCP tool and the prompt's catalogue. Each load is checked and recorded by commerce (`/internal/assistant-skill-uses`); which recipe led to a change is GraphQL (`storeActivity.recipes`) |
+| `POST /api/agent/review/mcp`, `POST /internal/review/audit` (review) | A headless browser that opens storefront pages: the UI expert's read-only tools, and commerce's internal call for the fixed checks. It holds no store data; running the checks and reading their results are GraphQL (`runStoreDesignReview`, `storeDesignReviews`) |
 
 The assistants can't reach these, so anything an assistant should be able to do must also exist as a GraphQL operation. The api service (NestJS) holds only plumbing: hand-off codes, chat threads and usage counters (Prisma, schema `app`).
 
@@ -109,6 +110,7 @@ The assistants can't reach these, so anything an assistant should be able to do 
 | 2026-10-13 | SSE for all live updates; WebSockets only when truly necessary | Shopper and dashboard streams implemented (2026-10-14) |
 | 2026-10-15 | The assistants' recipes come from a separate skills service over MCP, outside GraphQL, because they're instructions for the agents rather than store data; commerce records every use, and the activity log shows it through GraphQL | Implemented |
 | 2026-10-16 | A `payments` plugin for Stripe Connect; Stripe's webhooks are the only routes outside GraphQL, with the raw body on their path only | Implemented (no keys yet) |
+| 2026-10-17 | Storefront checks run in a separate review service (Playwright), reached over MCP by the UI expert and over an internal route by commerce; the results live in commerce and are GraphQL | Implemented |
 
 ### Superseded
 

@@ -1,0 +1,47 @@
+{
+  "name": "review",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/review/src",
+  "targets": {
+    "serve": {
+      "command": "yarn nest start --watch",
+      "options": {
+        "cwd": "apps/review"
+      },
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "build": {
+      "command": "yarn nest build",
+      "options": {
+        "cwd": "apps/review"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ]
+    },
+    "start": {
+      "command": "node dist/main",
+      "options": {
+        "cwd": "apps/review"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "typecheck": {
+      "command": "yarn tsc --noEmit",
+      "options": {
+        "cwd": "apps/review"
+      }
+    },
+    "verify": {
+      "command": "node ./scripts/verify-review.mjs",
+      "options": {
+        "cwd": "apps/review"
+      }
+    }
+  }
+}

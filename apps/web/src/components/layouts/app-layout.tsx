@@ -48,7 +48,7 @@ function StoreSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-1">
+        <Button variant="ghost" size="sm" className="gap-1" aria-label="Switch store">
           <Store className="size-4" />
           <span className="hidden sm:inline">Switch store</span>
           <ChevronDown className="size-3.5" />
@@ -158,7 +158,28 @@ function AppHeader() {
   const { isAuthenticated } = useAuth()
   const { design } = useDesign()
   const navClass = ({ isActive }: { isActive: boolean }) =>
-    cn('text-sm transition-colors hover:text-foreground', isActive ? 'text-foreground font-medium' : 'text-muted-foreground')
+    cn('py-1 text-sm transition-colors hover:text-foreground', isActive ? 'text-foreground font-medium' : 'text-muted-foreground')
+  const links = (
+    <>
+      <NavLink to={paths.app.shop.getHref()} className={navClass}>
+        Shop
+      </NavLink>
+      {design.header.links.map(item =>
+        item.link.startsWith('/') ? (
+          <NavLink key={`${item.label}-${item.link}`} to={item.link} className={navClass}>
+            {item.label}
+          </NavLink>
+        ) : (
+          <DesignLink key={`${item.label}-${item.link}`} href={item.link} className="text-muted-foreground hover:text-foreground py-1 text-sm transition-colors">
+            {item.label}
+          </DesignLink>
+        ),
+      )}
+      <NavLink to={isAuthenticated ? paths.app.orders.getHref() : paths.app.findOrder.getHref()} className={navClass}>
+        {isAuthenticated ? 'Orders' : 'Find my order'}
+      </NavLink>
+    </>
+  )
 
   return (
     <header data-design-part="header" className="bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-40 border-b backdrop-blur">
@@ -169,23 +190,7 @@ function AppHeader() {
               <StoreMark />
             </Link>
             <nav aria-label="Main" className="hidden items-center gap-4 sm:flex">
-              <NavLink to={paths.app.shop.getHref()} className={navClass}>
-                Shop
-              </NavLink>
-              {design.header.links.map(item =>
-                item.link.startsWith('/') ? (
-                  <NavLink key={`${item.label}-${item.link}`} to={item.link} className={navClass}>
-                    {item.label}
-                  </NavLink>
-                ) : (
-                  <DesignLink key={`${item.label}-${item.link}`} href={item.link} className="text-muted-foreground hover:text-foreground text-sm transition-colors">
-                    {item.label}
-                  </DesignLink>
-                ),
-              )}
-              <NavLink to={isAuthenticated ? paths.app.orders.getHref() : paths.app.findOrder.getHref()} className={navClass}>
-                {isAuthenticated ? 'Orders' : 'Find my order'}
-              </NavLink>
+              {links}
             </nav>
           </div>
           <div className="flex items-center gap-1">
@@ -194,6 +199,9 @@ function AppHeader() {
             <AccountMenu />
           </div>
         </div>
+        <nav aria-label="Main" className="-mt-2 flex gap-5 overflow-x-auto pb-2 whitespace-nowrap sm:hidden">
+          {links}
+        </nav>
       </div>
     </header>
   )

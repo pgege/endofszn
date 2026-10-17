@@ -90,6 +90,38 @@ export const designAdminApiExtensions = gql`
         images: [String!]!
     }
 
+    "One finding from a storefront review, in the same shape as the UI expert's."
+    type DesignFinding {
+        issue: String!
+        "Where on the storefront, such as 'Home page: Hero' or 'On phones'."
+        where: String
+        "The design section it's about, when it's about one."
+        sectionId: String
+        "check, rule, analytics, benchmark or simulation, strongest first."
+        evidence: String!
+        "The check, rule or data it rests on, such as 'axe color-contrast'."
+        source: String!
+        "blocker, major or minor."
+        severity: String!
+        "high, medium or low."
+        confidence: String!
+        suggestion: String!
+    }
+
+    "The fixed checks of the live storefront: accessibility, lab speed and links, as findings."
+    type StoreDesignReview {
+        id: ID!
+        createdAt: DateTime!
+        "The page that was checked."
+        url: String!
+        "The live revision at the time, or null for EndofSzn's default storefront."
+        revisionNumber: Int
+        summary: String!
+        findings: [DesignFinding!]!
+        "weekly or on-demand."
+        source: String!
+    }
+
     "What saving a design document as the draft would change, before it's saved."
     type DesignDraftCheck {
         "The changes from the current draft, in words."
@@ -122,6 +154,8 @@ export const designAdminApiExtensions = gql`
         storeDesignDraftChanges(document: JSON!): DesignDraftCheck!
         "Reads a public website's colours, fonts, logo and pictures, to start a brand kit. Nothing is saved."
         brandKitFromWebsite(url: String!): BrandKit!
+        "The latest checks of the live storefront, newest first (5 unless take is given, up to 20). They run weekly and on request."
+        storeDesignReviews(take: Int): [StoreDesignReview!]!
     }
 
     extend type Mutation {
@@ -137,6 +171,8 @@ export const designAdminApiExtensions = gql`
         revertStoreDesign(revisionId: ID!): StoreDesign!
         "Adds a PNG, JPEG, WebP or GIF picture from a public web address to the store's media library, such as the logo from brandKitFromWebsite."
         importDesignImage(url: String!, name: String): Asset!
+        "Runs the fixed checks on the live storefront now and saves them. Takes up to a few minutes."
+        runStoreDesignReview: StoreDesignReview!
     }
 `;
 

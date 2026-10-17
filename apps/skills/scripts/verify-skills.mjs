@@ -57,15 +57,17 @@ const recipes = readdirSync('recipes')
 const catalogue = async audience => (await fetch(`${skills}/api/agent/skills/catalog/${audience}`)).text();
 const merchantCatalogue = await catalogue('merchant');
 const shopperCatalogue = await catalogue('shopper');
+const uiExpertCatalogue = await catalogue('ui-expert');
 check('the merchant catalogue lists every merchant recipe and no other', recipes.every(r => r.audience.includes('merchant') === merchantCatalogue.includes(`**${r.name}**`)));
 check('the shopper catalogue lists every shopper recipe and no other', recipes.every(r => r.audience.includes('shopper') === shopperCatalogue.includes(`**${r.name}**`)));
+check('the UI expert catalogue lists its rulebook and no other recipe', recipes.every(r => r.audience.includes('ui-expert') === uiExpertCatalogue.includes(`**${r.name}**`)) && /\*\*ui-review-method\*\*/.test(uiExpertCatalogue));
 check('the catalogue tells the agent to load a recipe before starting', /Before starting any task/.test(merchantCatalogue) && /skills___load_skill/.test(merchantCatalogue));
 
 const validators = { merchant: await connect(`${commerce}/api/agent/mcp/merchant`), shopper: await connect(`${commerce}/api/agent/mcp/shopper`) };
 const invalid = [];
 let blocks = 0;
 for (const recipe of recipes) {
-    const api = recipe.audience.includes('merchant') ? 'merchant' : 'shopper';
+    const api = recipe.audience.includes('shopper') && recipe.audience.length === 1 ? 'shopper' : 'merchant';
     for (const block of recipe.blocks) {
         blocks++;
         const result = await validators[api].callTool({ name: 'validate', arguments: { document: block } });

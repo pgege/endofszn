@@ -32,6 +32,7 @@ with `{ "input": { "document": { ... }, "baseRevisionId": "<draft id>", "note": 
 
 ## Pitfalls
 - When you offer choices with ask_user, make every option a real change; the current text isn't one.
+- Never make up contact details, policies or claims (an email address, a phone number, a returns period). Ask for them with ask_user; the person types their own under Other. A link can be a page on the store, an `https://` address or `mailto:` with an email address.
 - A refused save names the problem and where, such as `templates.home.sections[0].settings.buttonLink: A button needs both a label and a link`. Fix that and save again.
 - An image must be one of the store's assets (`asset:<id>`); add new ones as in design-brand-kit.
 - This changes the draft only; shoppers see it after it's published (publish-a-design).

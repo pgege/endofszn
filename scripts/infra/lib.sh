@@ -1,4 +1,4 @@
-STACKS=(bedrock identity network database edge commerce-service skills-service agent-gateway agentcore api-service)
+STACKS=(bedrock identity network database edge commerce-service skills-service review-service agent-gateway agentcore api-service)
 REGION="${AWS_REGION:-us-east-1}"
 INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$INFRA_DIR/../.." && pwd)"

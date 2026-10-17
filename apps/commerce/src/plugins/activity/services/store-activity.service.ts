@@ -38,7 +38,7 @@ import { AssistantApproval } from '../../assistant/entities/assistant-approval.e
 import { recipeTitlesByTurn } from '../../assistant/services/assistant-skill-use.service';
 import { FeeTerms, PlatformFeeEvent, StorePaymentsEvent } from '../../payments/payments.events';
 import { STOREFRONT_SETTING_LABELS, StorefrontSettingsEvent } from '../../checkout/checkout.events';
-import { StoreDesignEvent } from '../../design/design.events';
+import { StoreDesignEvent, StoreDesignReviewEvent } from '../../design/design.events';
 import { StoreEvent, StoreTaxEvent } from '../../stores/store.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../../team/team.events';
 import { ActivitySource, StoreAuditEvent } from '../entities/store-audit-event.entity';
@@ -74,9 +74,10 @@ export const RECORDED_EVENTS = [
     StoreTaxEvent,
     StorefrontSettingsEvent,
     StoreDesignEvent,
+    StoreDesignReviewEvent,
 ];
 
-export const SCHEDULED_TASK_EVENTS = [StoreDesignEvent];
+export const SCHEDULED_TASK_EVENTS = [StoreDesignEvent, StoreDesignReviewEvent];
 
 const PAYMENTS_SUMMARIES: Record<StorePaymentsEvent['type'], string> = {
     started: 'Started setting up card payments',
@@ -336,6 +337,18 @@ export class StoreActivityService {
                     entityId: event.store.id,
                     summary: `Changed the ${event.area} settings: ${fields.join(', ')}`,
                     changes: event.changes,
+                },
+            ];
+        }
+        if (event instanceof StoreDesignReviewEvent) {
+            const { review } = event;
+            return [
+                {
+                    channelId: event.store.id,
+                    action: review.source === 'weekly' ? 'reviewed-weekly' : 'reviewed',
+                    entity: 'StoreDesignReview',
+                    entityId: review.id,
+                    summary: `${review.source === 'weekly' ? 'Ran the weekly storefront check' : 'Checked the storefront'}: ${review.summary}`,
                 },
             ];
         }

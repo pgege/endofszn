@@ -22,6 +22,7 @@ import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
 import { CheckoutPlugin } from './plugins/checkout/checkout.plugin';
 import { orderConfirmationEmailHandler } from './plugins/checkout/email/order-confirmation.handler';
 import { DesignPlugin } from './plugins/design/design.plugin';
+import { designBriefEmailHandler } from './plugins/design/email/design-brief.handler';
 import { PaymentsPlugin } from './plugins/payments/payments.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
 import { storeInvitationEmailHandler } from './plugins/team/email/store-invitation.handler';
@@ -99,7 +100,7 @@ export const config: VendureConfig = {
         DefaultSchedulerPlugin.init(),
         BullMQJobQueuePlugin.init({
             connection: { ...redisConnection, maxRetriesPerRequest: null },
-            setRetries: queueName => (queueName === 'apply-collection-filters' ? 4 : 0),
+            setRetries: queueName => ({ 'apply-collection-filters': 4, 'weekly-design-review': 2 })[queueName] ?? 0,
             setBackoff: () => ({ type: 'exponential', delay: 5000 }),
         }),
         RedisCachePlugin.init({
@@ -118,7 +119,7 @@ export const config: VendureConfig = {
                         },
                     }
                   : { transport: { type: 'none' as const } }),
-            handlers: [orderConfirmationEmailHandler, storeInvitationEmailHandler],
+            handlers: [orderConfirmationEmailHandler, storeInvitationEmailHandler, designBriefEmailHandler],
             templateLoader: new EmailTemplateLoader(),
             globalTemplateVars: {
                 fromAddress: emailFrom ?? '"EndofSzn" <noreply@geeg.dev>',

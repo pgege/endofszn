@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Headers, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
 import { matchesInternalKey } from '../internal-key';
-import { AssistantSkillUseService, SkillAudience } from '../services/assistant-skill-use.service';
+import { AssistantSkillUseService, SKILL_AUDIENCES, SkillAudience } from '../services/assistant-skill-use.service';
 
 interface SkillUseBody {
     session?: unknown;
@@ -12,7 +12,7 @@ interface SkillUseBody {
 }
 
 const text = (value: unknown, max: number) => (typeof value === 'string' && value && value.length <= max ? value : undefined);
-const isAudience = (value: unknown): value is SkillAudience => value === 'merchant' || value === 'shopper';
+const isAudience = (value: unknown): value is SkillAudience => SKILL_AUDIENCES.includes(value as SkillAudience);
 
 @Controller('internal/assistant-skill-uses')
 export class InternalSkillUsesController {

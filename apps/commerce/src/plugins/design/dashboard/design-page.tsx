@@ -68,6 +68,18 @@ const designDocument = graphql(`
         storeProfile {
             storefrontUrl
         }
+        storeDesignReviews(take: 1) {
+            id
+            createdAt
+            summary
+            source
+            findings {
+                issue
+                where
+                severity
+                suggestion
+            }
+        }
         products(options: { take: 1 }) {
             items {
                 slug
@@ -129,6 +141,18 @@ const scheduleDocument = graphql(`
         }
     }
 `);
+
+const checkDocument = graphql(`
+    mutation EndofsznCheckStorefront {
+        runStoreDesignReview {
+            id
+            summary
+        }
+    }
+`);
+
+const SEVERITY_BADGES = { blocker: 'destructive', major: 'warning', minor: 'outline' } as const;
+const SEVERITY_LABELS: Record<string, string> = { blocker: 'Blocking', major: 'Important', minor: 'Minor' };
 
 const revertDocument = graphql(`
     mutation EndofsznRevertDesign($revisionId: ID!) {
@@ -317,6 +341,7 @@ export function DesignPage({ splat }: { splat?: string }) {
             'The draft could not be scheduled',
         );
     const draftRevision = data.storeDesignRevisions.find(revision => revision.id === design.draft?.id);
+    const latestReview = data.storeDesignReviews[0];
 
     return (
         <Page pageId="endofszn-design">
@@ -453,6 +478,48 @@ export function DesignPage({ splat }: { splat?: string }) {
                             </ul>
                         </div>
                     )}
+                </PageBlock>
+
+                <PageBlock column="side" blockId="design-checks" title="Storefront checks">
+                    {latestReview ? (
+                        <div className="space-y-3 text-sm">
+                            <p className="text-muted-foreground">
+                                {latestReview.source === 'weekly' ? 'Weekly check' : 'Checked'} on {when(latestReview.createdAt)}
+                            </p>
+                            <p>{latestReview.summary}</p>
+                            {latestReview.findings.length > 0 && (
+                                <ul className="space-y-2">
+                                    {latestReview.findings.slice(0, 5).map((finding, index) => (
+                                        <li key={`${finding.issue}-${index}`} className="space-y-1">
+                                            <div className="flex items-start gap-2">
+                                                <Badge variant={SEVERITY_BADGES[finding.severity as keyof typeof SEVERITY_BADGES] ?? 'outline'}>{SEVERITY_LABELS[finding.severity] ?? finding.severity}</Badge>
+                                                <span>{finding.issue}</span>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">{finding.suggestion}</p>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    ) : (
+                        <p className="text-sm text-muted-foreground">Every week EndofSzn checks your live storefront for accessibility, speed and broken links, and emails the owners what to fix.</p>
+                    )}
+                    <div className="mt-3 flex flex-wrap gap-2">
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => run(() => api.mutate(checkDocument, {}), 'The storefront has been checked', "The storefront couldn't be checked")}
+                        >
+                            {busy ? 'Checking…' : 'Check now'}
+                        </Button>
+                        {!!latestReview?.findings.length && (
+                            <Button size="sm" variant="ghost" onClick={openAssistant}>
+                                <SparklesIcon />
+                                Fix with the assistant
+                            </Button>
+                        )}
+                    </div>
                 </PageBlock>
 
                 {selection && (

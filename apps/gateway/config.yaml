@@ -25,3 +25,8 @@ targets:
     url: http://localhost:3103/api/agent/skills/mcp
     auth: { type: passthrough }
     timeout_sec: 30
+  - type: mcp
+    name: review
+    url: http://localhost:3104/api/agent/review/mcp
+    auth: { type: passthrough }
+    timeout_sec: 120

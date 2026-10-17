@@ -10,6 +10,16 @@ test('the default design is valid and shows the catalog', () => {
     assert.equal(design.templates.home.sections[0].type, 'catalog');
 });
 
+test('links go to a store page, an https address or an email address', () => {
+    const withFooterLink = link => ({ ...DEFAULT_DESIGN, footer: { ...DEFAULT_DESIGN.footer, links: [{ label: 'Contact', link }] } });
+    for (const link of ['/pages/contact', 'https://instagram.com/store', 'mailto:hello@example.com']) {
+        assert.deepEqual(parseDesign(withFooterLink(link)).errors, [], link);
+    }
+    for (const link of ['javascript:alert(1)', '//evil.example', 'http://example.com', 'mailto:hello@example.com?bcc=x@example.com', 'mailto:nobody']) {
+        assert.match(parseDesign(withFooterLink(link)).errors[0] ?? '', /mailto: with an email address/, link);
+    }
+});
+
 test('unknown sections, unknown keys and bad values are named', () => {
     assert.match(parseDesign(withHome([{ id: 'x', type: 'carousel', settings: {} }])).errors[0], /templates\.home\.sections\[0\].*section type from the library/);
     assert.match(parseDesign(withHome([{ id: 'hero', type: 'hero', settings: { heading: 'Hi', buttonUrl: '/x' } }])).errors[0], /buttonUrl/);

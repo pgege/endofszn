@@ -73,7 +73,7 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         kind: 'design',
         label: 'design draft changes',
         api: 'admin',
-        mutations: ['updateStoreDesignDraft', 'createDesignPreviewLink', 'importDesignImage'],
+        mutations: ['updateStoreDesignDraft', 'createDesignPreviewLink', 'importDesignImage', 'runStoreDesignReview'],
         per: 'store',
         scopes: ['once', 'thread'],
     },

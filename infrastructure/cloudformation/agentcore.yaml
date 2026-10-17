@@ -101,6 +101,12 @@ Resources:
                   - aws-marketplace:ViewSubscriptions
                   - aws-marketplace:Subscribe
                 Resource: '*'
+              - Sid: InvokeUiExpert
+                Effect: Allow
+                Action: bedrock-agentcore:InvokeAgentRuntime
+                Resource:
+                  - !Sub arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/endofszn_ui_expert_${Environment}-*
+                  - !Sub arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/endofszn_ui_expert_${Environment}-*/runtime-endpoint/*
 
   Runtime:
     Type: AWS::BedrockAgentCore::Runtime
@@ -162,6 +168,37 @@ Resources:
               Fn::ImportValue: !Sub endofszn-${Environment}-site-url
         SITE_URL:
           Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+        BEDROCK_REGION: !Ref AWS::Region
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+        GATEWAY_URL:
+          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-url
+        AGENT_TOKEN_REQUIRED: 'true'
+        OIDC_ISSUER:
+          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-oidc-issuer
+        OIDC_JWKS_URI:
+          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-jwks-uri
+        UI_EXPERT_RUNTIME_ARN: !GetAtt UiExpertRuntime.AgentRuntimeArn
+
+  UiExpertRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Condition: HasImage
+    Properties:
+      AgentRuntimeName: !Sub endofszn_ui_expert_${Environment}
+      Description: EndofSzn UI expert - read-only storefront reviews, invoked by the merchant agent with SigV4
+      RoleArn: !GetAtt ExecutionRole.Arn
+      AgentRuntimeArtifact:
+        ContainerConfiguration:
+          ContainerUri: !Sub ${Repository.RepositoryUri}:${ImageTag}
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      ProtocolConfiguration: HTTP
+      EnvironmentVariables:
+        PORT: '8080'
+        AGENT_CONFIG: ui-expert.yaml
+        SKILLS_CATALOG_URL: !Sub
+          - ${SiteUrl}/api/agent/skills/catalog/ui-expert
+          - SiteUrl:
+              Fn::ImportValue: !Sub endofszn-${Environment}-site-url
         BEDROCK_REGION: !Ref AWS::Region
         BEDROCK_MODEL_ID: !Ref BedrockModelId
         GATEWAY_URL:

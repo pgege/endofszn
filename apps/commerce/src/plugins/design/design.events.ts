@@ -1,4 +1,17 @@
 import { Channel, ID, RequestContext, VendureEvent } from '@vendure/core';
+import type { StoreDesignReview } from './entities/store-design-review.entity';
+
+export class StoreDesignReviewEvent extends VendureEvent {
+    constructor(
+        public ctx: RequestContext,
+        public store: Channel,
+        public review: StoreDesignReview,
+        public recipients: string[],
+        public storeName: string,
+    ) {
+        super();
+    }
+}
 
 export type StoreDesignAction = 'draft' | 'published' | 'scheduled' | 'unscheduled' | 'reverted';
 

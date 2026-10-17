@@ -52,7 +52,7 @@ query Revision($id: ID!) {
 }
 ```
 
-Then refine it with the person (edit-a-design-section), and show before and after: the Design page's "Before and after" view puts what shoppers see now beside the draft, and `compareStoreDesignRevisions(fromRevisionId, toRevisionId)` lists the changes in words.
+Then refine it with the person (edit-a-design-section), and show before and after: the Design page's "Before and after" view puts what shoppers see now beside the draft, and `compareStoreDesignRevisions(fromRevisionId, toRevisionId)` lists the changes in words. Before offering to publish, get the UI expert's review of the draft (review-the-storefront).
 
 ## Pitfalls
 - Send the whole document on every save, starting from the latest `storeDesign.document`; a save on an older draft is refused so nothing is lost. Read again and redo the change.

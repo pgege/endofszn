@@ -2,6 +2,7 @@ import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Ctx, ID, RequestContext, Transaction } from '@vendure/core';
 import { manageStorePermission } from '../../tenancy/tenant-permissions';
 import { BrandKitService } from '../services/brand-kit.service';
+import { DesignReviewService } from '../services/design-review.service';
 import { StoreDesignService, UpdateDesignDraftInput } from '../services/store-design.service';
 
 @Resolver()
@@ -9,6 +10,7 @@ export class DesignAdminResolver {
     constructor(
         private designs: StoreDesignService,
         private brandKits: BrandKitService,
+        private reviews: DesignReviewService,
     ) {}
 
     @Query()
@@ -39,6 +41,18 @@ export class DesignAdminResolver {
     @Allow(manageStorePermission.Permission)
     compareStoreDesignRevisions(@Ctx() ctx: RequestContext, @Args() args: { fromRevisionId: ID; toRevisionId: ID }) {
         return this.designs.compare(ctx, args.fromRevisionId, args.toRevisionId);
+    }
+
+    @Query()
+    @Allow(manageStorePermission.Permission)
+    storeDesignReviews(@Ctx() ctx: RequestContext, @Args() args: { take?: number | null }) {
+        return this.reviews.latest(ctx, args.take ?? 5);
+    }
+
+    @Mutation()
+    @Allow(manageStorePermission.Permission)
+    runStoreDesignReview(@Ctx() ctx: RequestContext) {
+        return this.reviews.run(ctx, 'on-demand');
     }
 
     @Query()

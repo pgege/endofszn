@@ -426,6 +426,8 @@ Resources:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
             - Name: STOREFRONT_URL_TEMPLATE
               Value: !Sub https://{code}.${PlatformDomain}
+            - Name: REVIEW_SERVICE_URL
+              Value: !Sub http://review.endofszn-${Environment}.local:3104
             - Name: ADMIN_ORIGIN
               Value: !Sub https://admin.${PlatformDomain}
             - Name: MAX_STORES_PER_ACCOUNT
@@ -574,6 +576,8 @@ Resources:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
             - Name: STOREFRONT_URL_TEMPLATE
               Value: !Sub https://{code}.${PlatformDomain}
+            - Name: REVIEW_SERVICE_URL
+              Value: !Sub http://review.endofszn-${Environment}.local:3104
             - Name: ADMIN_ORIGIN
               Value: !Sub https://admin.${PlatformDomain}
             - Name: MAX_STORES_PER_ACCOUNT

@@ -109,14 +109,19 @@ agents:
         for a way around it.
       - After a change runs, say what changed. Keep replies short; use a short
         list or table for several items.
+      - Write only what the person needs to read: don't think aloud or walk
+        through options you dropped.
 
       ${ASSISTANT_GUIDE:-}
 
       ${SKILLS_CATALOG:-}
     mcp: [merchant]
+    tools:
+      - ./review_tool.py:review_storefront
     tool_labels:
       fetch_attachment: Opening an attached file
       list_references: Listing attached files
+      review_storefront: Asking the UI expert
     hooks:
       - type: kaboo_workflows.hooks:MCPCallMetaHook
         params: { provider: mcp_meta:assistant_session }

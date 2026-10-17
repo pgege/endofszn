@@ -13,8 +13,11 @@ export const link = z
     .string()
     .trim()
     .max(500)
-    .refine(value => /^\/(?!\/)/.test(value) || /^https:\/\/\S+$/.test(value), 'Use a page on the store starting with /, or a full https:// address')
-    .describe('A page on the store starting with /, such as /pages/about, or a full https:// address');
+    .refine(
+        value => /^\/(?!\/)/.test(value) || /^https:\/\/\S+$/.test(value) || /^mailto:[^\s@/?#]+@[^\s@/?#]+\.[a-z]{2,}$/i.test(value),
+        'Use a page on the store starting with /, a full https:// address, or mailto: with an email address',
+    )
+    .describe('A page on the store starting with /, such as /pages/about, a full https:// address, or mailto:<email address>');
 
 const text = (max: number) => z.string().trim().max(max);
 const required = (max: number) => text(max).min(1);

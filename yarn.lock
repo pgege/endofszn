@@ -1011,6 +1011,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@axe-core/playwright@npm:4.14.0":
+  version: 4.14.0
+  resolution: "@axe-core/playwright@npm:4.14.0"
+  dependencies:
+    axe-core: "npm:~4.14.0"
+  peerDependencies:
+    playwright-core: ">= 1.0.0"
+  checksum: 10c0/a42bca2305bbb80a374be9ff6642cac7b45f5f0aef1be9170ae42617c3423501ab1a33c8581641a71554a0c6a69f6ca512a5cc6e320ed197339a9ac4edfa713c
+  languageName: node
+  linkType: hard
+
 "@babel/code-frame@npm:^7.0.0, @babel/code-frame@npm:^7.28.6":
   version: 7.28.6
   resolution: "@babel/code-frame@npm:7.28.6"
@@ -3501,6 +3512,28 @@ __metadata:
     typeorm: "npm:0.3.31"
     typescript: "npm:5.8.2"
     vite: "npm:7.3.7"
+    zod: "npm:4.6.7"
+  languageName: unknown
+  linkType: soft
+
+"@endofszn/review@workspace:apps/review":
+  version: 0.0.0-use.local
+  resolution: "@endofszn/review@workspace:apps/review"
+  dependencies:
+    "@axe-core/playwright": "npm:4.14.0"
+    "@endofszn/service-kit": "workspace:*"
+    "@modelcontextprotocol/sdk": "npm:1.32.1"
+    "@nestjs/cli": "npm:12.0.8"
+    "@nestjs/common": "npm:12.1.2"
+    "@nestjs/core": "npm:12.1.2"
+    "@nestjs/platform-express": "npm:12.1.2"
+    "@nestjs/schematics": "npm:12.0.7"
+    "@types/express": "npm:5.0.6"
+    "@types/node": "npm:24.19.2"
+    playwright-core: "npm:1.61.1"
+    reflect-metadata: "npm:0.2.2"
+    rxjs: "npm:7.8.1"
+    typescript: "npm:6.0.3"
     zod: "npm:4.6.7"
   languageName: unknown
   linkType: soft
@@ -12175,6 +12208,13 @@ __metadata:
   version: 1.1.2
   resolution: "aws-ssl-profiles@npm:1.1.2"
   checksum: 10c0/e5f59a4146fe3b88ad2a84f814886c788557b80b744c8cbcb1cbf8cf5ba19cc006a7a12e88819adc614ecda9233993f8f1d1f3b612cbc2f297196df9e8f4f66e
+  languageName: node
+  linkType: hard
+
+"axe-core@npm:~4.14.0":
+  version: 4.14.0
+  resolution: "axe-core@npm:4.14.0"
+  checksum: 10c0/8aaa0bf748e0dcf202e8f837951a37b28b4b62d639bed58c07a6890bf035ed6a11ede9f4006db9ca8041db821dc80476c27cff08fd70afa9195ee58fb995a958
   languageName: node
   linkType: hard
 
@@ -21248,6 +21288,15 @@ __metadata:
     exsolve: "npm:^1.0.7"
     pathe: "npm:^2.0.3"
   checksum: 10c0/d2bbddc5b81bd4741e1529c08ef4c5f1542bbdcf63498b73b8e1d84cff71806d1b8b1577800549bb569cb7aa20056257677b979bff48c97967cba7e64f72ae12
+  languageName: node
+  linkType: hard
+
+"playwright-core@npm:1.61.1":
+  version: 1.61.1
+  resolution: "playwright-core@npm:1.61.1"
+  bin:
+    playwright-core: cli.js
+  checksum: 10c0/c28896ba82a602182e240ed4f9c467fb0dd9cb57d510f8aba9f25183fe1cde3a0105725a29baffa4157fe885bbb11e228032a2aad0424111584fde45303f07bd
   languageName: node
   linkType: hard
 

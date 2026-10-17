@@ -13,7 +13,7 @@ export default function ContentPage() {
   }
   if (!page) {
     return (
-      <div className="py-16 text-center">
+      <div data-not-found className="py-16 text-center">
         <h1 className="text-2xl font-semibold">This page doesn’t exist</h1>
         <p className="text-muted-foreground mt-2">It may have moved. Try the shop instead.</p>
       </div>

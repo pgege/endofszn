@@ -124,7 +124,9 @@ export default function ProductPage() {
       ) : error ? (
         <p className="text-destructive text-sm">{error.message}</p>
       ) : !product ? (
-        <p className="text-muted-foreground">This product isn’t available.</p>
+        <p data-not-found className="text-muted-foreground">
+          This product isn’t available.
+        </p>
       ) : (
         <>
           <ProductDetail key={product.id} product={product} />
