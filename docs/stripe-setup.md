@@ -51,6 +51,7 @@ A sandbox is an isolated test copy of your account. Nothing in it moves real mon
 1. In the account picker, choose **Switch to sandbox > Create sandbox**.
 2. Name it **EndofSzn local** and choose **Copy your account**, so it's a Connect platform with the settings from step 1.
 3. Open the sandbox, then its **Connect** page from the left menu. It should show your connected accounts (none yet). If it offers **Get started with Connect** instead, the sandbox was made before step 1: create a new one the same way. You can delete the old one under **Switch to sandbox > Manage sandboxes**.
+4. A sandbox copies the branding only when it's created. If Stripe's form in EndofSzn names your company (for example "Geeg Ltd sandbox uses Stripe…") instead of EndofSzn, set the [Connect branding](https://dashboard.stripe.com/settings/connect/stripe-dashboard/branding) again while in the sandbox.
 
 A Stripe account can have up to five sandboxes. Create one per AWS environment you test against (for example **EndofSzn dev**), the same way, so their test data stays apart.
 

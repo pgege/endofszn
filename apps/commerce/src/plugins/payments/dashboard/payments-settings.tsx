@@ -1,10 +1,17 @@
 import { graphql, ResultOf } from '@/gql';
+import {
+    ConnectAccountManagement,
+    ConnectAccountOnboarding,
+    ConnectDocuments,
+    ConnectNotificationBanner,
+    ConnectPayments,
+    ConnectPayouts,
+} from '@stripe/react-connect-js';
 import { useQuery } from '@tanstack/react-query';
 import { api, Badge, Button, Label, Page, PageBlock, PageLayout, PageTitle, RadioGroup, RadioGroupItem, toast, useChannel } from '@vendure/dashboard';
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { feeText } from './fee-text';
-
-const StripeComponents = lazy(() => import('./stripe-components'));
+import { StripeProvider } from './stripe-provider';
 
 const storePaymentsDocument = graphql(`
     query EndofsznStorePayments($refresh: Boolean) {
@@ -59,6 +66,7 @@ export function PaymentsSettingsPage() {
     const [starting, setStarting] = useState(false);
     const [onboarding, setOnboarding] = useState(false);
     const [businessType, setBusinessType] = useState<BusinessType>();
+    const [notices, setNotices] = useState(0);
 
     if (error) {
         return (
@@ -102,17 +110,37 @@ export function PaymentsSettingsPage() {
     const status = STATUS[payments.status];
     const showOnboarding = onboarding || (payments.status !== 'LIVE' && payments.status !== 'REJECTED' && payments.requirementsDue > 0);
 
-    return (
-        <Page pageId="endofszn-payments">
-            <PageTitle>Payments</PageTitle>
-            <PageLayout>
-                {!payments.configured ? (
+    const fees = (
+        <PageBlock column="side" blockId="payments-fee" title="Fees">
+            <p className="text-sm text-muted-foreground">
+                {payments.platformFee.enabled
+                    ? `EndofSzn's fee is ${feeText(payments.platformFee, currency)} of each card payment, and a refund returns its share. `
+                    : 'EndofSzn takes no fee on your card payments. '}
+                Stripe's processing fees also come out of each payment.
+            </p>
+        </PageBlock>
+    );
+
+    if (!payments.configured) {
+        return (
+            <Page pageId="endofszn-payments">
+                <PageTitle>Payments</PageTitle>
+                <PageLayout>
                     <PageBlock column="main" blockId="payments-unconfigured">
                         <p className="text-sm text-muted-foreground">
                             Card payments aren't available on EndofSzn yet. Shoppers can't pay by card until they are.
                         </p>
                     </PageBlock>
-                ) : payments.status === 'NOT_STARTED' ? (
+                </PageLayout>
+            </Page>
+        );
+    }
+
+    if (payments.status === 'NOT_STARTED') {
+        return (
+            <Page pageId="endofszn-payments">
+                <PageTitle>Payments</PageTitle>
+                <PageLayout>
                     <PageBlock column="main" blockId="payments-start" title="Take card payments">
                         <div className="flex max-w-xl flex-col items-start gap-5">
                             <p className="text-sm text-muted-foreground">
@@ -139,39 +167,78 @@ export function PaymentsSettingsPage() {
                             </Button>
                         </div>
                     </PageBlock>
-                ) : (
-                    <>
-                        <PageBlock column="main" blockId="payments-status" title="Status">
-                            <div className="flex flex-col gap-2">
-                                <div>
-                                    <Badge variant={status.variant}>{status.label}</Badge>
-                                </div>
-                                <p className="text-sm text-muted-foreground">{status.text}</p>
-                                {payments.status === 'LIVE' && !payments.canReceivePayouts && (
-                                    <p className="text-sm text-muted-foreground">
-                                        Add your bank account under Payouts below so Stripe can pay you. Until then, your sales wait in your Stripe balance.
-                                    </p>
-                                )}
-                            </div>
-                        </PageBlock>
-                        <PageBlock column="main" blockId="payments-fee" title="Fees">
-                            <p className="text-sm text-muted-foreground">
-                                {payments.platformFee.enabled
-                                    ? `EndofSzn's fee is ${feeText(payments.platformFee, currency)} of each card payment. `
-                                    : 'EndofSzn takes no fee on your card payments. '}
-                                Stripe's processing fees also come out of each payment. A refund returns EndofSzn's share of it.
-                            </p>
-                        </PageBlock>
-                        {payments.publishableKey && (
-                            <PageBlock column="main" blockId="payments-stripe" title={showOnboarding ? 'Set up payments' : undefined}>
-                                <Suspense fallback={<p className="text-sm text-muted-foreground">Loading Stripe…</p>}>
-                                    <StripeComponents publishableKey={payments.publishableKey} onboarding={showOnboarding} onExit={finishedOnboarding} />
-                                </Suspense>
-                            </PageBlock>
-                        )}
-                    </>
+                    {fees}
+                </PageLayout>
+            </Page>
+        );
+    }
+
+    const statusBlock = (
+        <PageBlock column="side" blockId="payments-status" title="Status">
+            <div className="flex flex-col items-start gap-2">
+                <Badge variant={status.variant}>{status.label}</Badge>
+                <p className="text-sm text-muted-foreground">{status.text}</p>
+                {payments.status === 'LIVE' && !payments.canReceivePayouts && (
+                    <p className="text-sm text-muted-foreground">
+                        Add your bank account under Payouts so Stripe can pay you. Until then, your sales wait in your Stripe balance.
+                    </p>
                 )}
-            </PageLayout>
+            </div>
+        </PageBlock>
+    );
+
+    if (!payments.publishableKey) {
+        return (
+            <Page pageId="endofszn-payments">
+                <PageTitle>Payments</PageTitle>
+                <PageLayout>
+                    {statusBlock}
+                    {fees}
+                </PageLayout>
+            </Page>
+        );
+    }
+
+    return (
+        <Page pageId="endofszn-payments">
+            <PageTitle>Payments</PageTitle>
+            <StripeProvider key={activeChannel?.id} publishableKey={payments.publishableKey}>
+                <PageLayout>
+                    {statusBlock}
+                    {fees}
+                    {showOnboarding ? (
+                        <PageBlock column="main" blockId="payments-onboarding">
+                            <ConnectAccountOnboarding
+                                onExit={finishedOnboarding}
+                                collectionOptions={{ fields: 'currently_due', requirements: { exclude: ['external_account'] } }}
+                            />
+                        </PageBlock>
+                    ) : (
+                        <>
+                            <PageBlock column="main" blockId="payments-notices" layout="bare" className={notices ? undefined : 'hidden'}>
+                                <ConnectNotificationBanner onNotificationsChange={({ total }) => setNotices(total)} />
+                            </PageBlock>
+                            <PageBlock column="main" blockId="payments-payouts" title="Payouts">
+                                <ConnectPayouts />
+                            </PageBlock>
+                            <PageBlock
+                                column="main"
+                                blockId="payments-card-payments"
+                                title="Card payments"
+                                description="Refunds happen from the order, so they show in its history and the activity log."
+                            >
+                                <ConnectPayments />
+                            </PageBlock>
+                            <PageBlock column="main" blockId="payments-account" title="Business and bank details">
+                                <ConnectAccountManagement />
+                            </PageBlock>
+                            <PageBlock column="main" blockId="payments-documents" title="Documents">
+                                <ConnectDocuments />
+                            </PageBlock>
+                        </>
+                    )}
+                </PageLayout>
+            </StripeProvider>
         </Page>
     );
 }
