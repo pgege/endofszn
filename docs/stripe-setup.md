@@ -1,6 +1,6 @@
 # Setting up Stripe for EndofSzn
 
-This guide connects a Stripe account to EndofSzn so stores can take card payments. Follow it once per environment: first a sandbox for local development, then one per AWS environment, then live mode before launch. It takes about 30 minutes the first time.
+This guide connects a Stripe account to EndofSzn so stores can take card payments. You set up Connect once in your main Stripe account, then create a sandbox for each environment that copies it: one for local development and one per AWS environment. Live mode comes last, before launch. It takes about 30 minutes the first time.
 
 ## How EndofSzn uses Stripe
 
@@ -22,32 +22,46 @@ This guide connects a Stripe account to EndofSzn so stores can take card payment
 
 Without the keys, everything still works locally with the test card, and Settings > Payments says card payments aren't available yet.
 
-## 1. Create a sandbox
+## Finding things in Stripe's Dashboard
 
-A sandbox is an isolated test copy of your Stripe account. Nothing in it moves real money.
+- **Check which account you're in** before each step: the account picker (top left) shows your business name for your main account, and a sandbox has a "Sandbox" banner across the top.
+- **Links in this guide** go to Stripe's page for each setting. If one opens in the wrong account, switch with the account picker and find the page through the menu or the search box.
+- **In a narrow window** Stripe hides its left menu behind **☰**, next to the account name. The **Search** box at the top finds settings pages by name, such as "Platform profile".
 
-1. In the [Stripe Dashboard](https://dashboard.stripe.com), open the account picker (top left) and choose **Switch to sandbox > Create sandbox**.
-2. Name it **EndofSzn local** and choose **Create an account from scratch**.
-3. Open the sandbox. A banner at the top shows you're in it. Do every step below inside the sandbox.
+## 1. Set up Connect in your main account
 
-A Stripe account can have up to five sandboxes. Create another one for each AWS environment you test against (for example **EndofSzn dev**), so their test data stays apart.
+Do this in your main account, not in a sandbox. A sandbox copies your account's Connect settings once, when it's created, so a sandbox made from scratch, or made before this step, isn't a Connect platform.
 
-## 2. Set up Connect in the sandbox
+1. Select your main account in the account picker.
+2. Open [Connect](https://dashboard.stripe.com/connect) (in the left menu, or search for "Connect") and click **Get started with Connect**.
+3. Choose **Complete your platform profile** and click **Start**. Stripe asks about your business and how you'll use Connect, then shows a summary. The answers that match EndofSzn:
+   - **Your users** are businesses selling to their own customers (EndofSzn is software for online stores), not a marketplace selling on their behalf.
+   - **Payments** go directly to your users' accounts (direct charges).
+   - **Losses** from your users' negative balances are Stripe's responsibility, and Stripe collects its fees from your users.
+   - **Your users** get no Stripe Dashboard: you embed Stripe's components, onboarding included, in your own site.
 
-Stripe won't create stores' accounts until the platform is set up. Labels in Stripe's Dashboard change from time to time; search the Dashboard for the page name if a path below doesn't match.
+   If a question doesn't fit these, take a screenshot and ask before answering: some answers can't be changed later. The [platform profile](https://dashboard.stripe.com/connect/settings/profile) page shows your answers afterwards.
+4. Skip **Add business details to activate your account** for now. That activates live payments, and it's only needed for going live.
+5. Set the [Connect branding](https://dashboard.stripe.com/settings/connect/stripe-dashboard/branding): the name **EndofSzn**, an icon and a brand colour. Stripe shows them in onboarding and in its emails to stores, and new sandboxes copy them.
 
-1. **Register the platform.** Open **Connect** (search the Dashboard for "Connect") and click **Get started**. When Stripe asks how you'll use Connect, choose the answers that match EndofSzn:
-   - you're a **platform** (software) whose users are **businesses selling to their own customers**, not a marketplace;
-   - **Stripe** is responsible for losses (negative balances), and **Stripe** collects its fees from your users;
-   - your users get **no Stripe Dashboard**: you embed Stripe's components in your own site, including onboarding.
-2. **Complete the platform profile.** Go to **Settings > Connect > Platform profile** and answer every question. Stripe uses it to approve the platform and the loss-liability setup.
-3. **Add your branding.** Go to **Settings > Connect > Branding** (or **Settings > Branding**) and set the business name **EndofSzn**, an icon and a brand colour. Stripe shows them in onboarding and in the emails it sends stores.
-4. **Turn on Radar for stores' payments.** Managed Risk requires Radar on every payment a store takes. Go to **Radar > Risk controls > Platform payment controls** and choose **Only my platform controls fraud prevention rules and settings**.
-5. **Site links** (Settings > Connect > Site links) tell Stripe which page of your site hosts each embedded component, so its emails to stores can link there. They're required before live mode and optional in a sandbox, and they should be your public https address, so fill them in when you have an AWS environment (step 6).
+## 2. Create a sandbox that copies it
 
-## 3. Get the API keys
+A sandbox is an isolated test copy of your account. Nothing in it moves real money.
 
-In the sandbox, go to **Developers > API keys**. You need the **Publishable key** (`pk_test_…`) and the **Secret key** (`sk_test_…`, click **Reveal**). Treat the secret key like a password: never commit it, paste it into chat or put it in a ticket.
+1. In the account picker, choose **Switch to sandbox > Create sandbox**.
+2. Name it **EndofSzn local** and choose **Copy your account**, so it's a Connect platform with the settings from step 1.
+3. Open the sandbox, then its **Connect** page from the left menu. It should show your connected accounts (none yet). If it offers **Get started with Connect** instead, the sandbox was made before step 1: create a new one the same way. You can delete the old one under **Switch to sandbox > Manage sandboxes**.
+
+A Stripe account can have up to five sandboxes. Create one per AWS environment you test against (for example **EndofSzn dev**), the same way, so their test data stays apart.
+
+Two settings can wait:
+
+- **Radar** (fraud screening) is already on for every payment, stores' payments included. Managed Risk requires that, and nothing needs changing. The [Radar settings](https://dashboard.stripe.com/settings/radar) page has a **Platform controls for direct charges** option for applying your own rules to stores' payments; it only appears on a Connect platform, and its default is fine.
+- **Site links** ([Connect settings > Site links](https://dashboard.stripe.com/settings/connect/site-links)) tell Stripe which page of your site hosts each embedded component, so its emails to stores can link there. They're required before live mode and optional in a sandbox, and they need your public address, so fill them in with an AWS environment (step 6).
+
+## 3. Get the sandbox's API keys
+
+In the sandbox, open **Developers** (bottom left), then **API keys**. You need the **Publishable key** (`pk_test_…`) and the **Secret key** (`sk_test_…`, click **Reveal**). Treat the secret key like a password: never commit it, paste it into chat or put it in a ticket.
 
 ## 4. Local development
 
@@ -120,13 +134,13 @@ After paying, the order page says **Paid**.
 
 - **Refund:** in the dashboard, open the order and refund it. The refund is **Settled** when Stripe completes it: usually at once in a sandbox, otherwise when Stripe's `refund.updated` event arrives. It also appears in Settings > Payments > Card payments.
 - **Dispute:** pay with `4000 0000 0000 0259`. The order gets a note ("The shopper's bank opened a dispute…"), and the store answers it in Settings > Payments > Card payments.
-- **Platform fee:** as a platform admin, open **Settings > Platform fees**, give the store a fee, and pay again. EndofSzn's share appears in the sandbox under **Connect > Collected fees**.
+- **Platform fee:** as a platform admin, open **Settings > Platform fees**, give the store a fee, and pay again. EndofSzn's share appears on the sandbox's [collected fees](https://dashboard.stripe.com/connect/application_fees) page.
 - **Activity log:** Settings > Activity shows the payment setup, the store going live, fee changes and the dispute note.
 - **Checks:** `npx nx run commerce:verify-payments` still passes with keys; it signs its test events with your CLI secret.
 
 ## 6. An AWS environment (dev, staging or prod)
 
-Do this when the environment's stacks exist; deploying any stack needs the platform owner's approval. Use a sandbox for dev and staging and live mode for prod, and repeat steps 2 and 3 in whichever you use.
+Do this when the environment's stacks exist; deploying any stack needs the platform owner's approval. Use its own sandbox for dev and staging (steps 2 and 3) and live mode for prod.
 
 1. **Find the site address** (replace `dev` with the environment):
 
@@ -135,7 +149,7 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
      --query "Exports[?Name=='endofszn-dev-site-url'].Value" --output text
    ```
 
-2. **Create two event destinations** in Stripe: **Workbench > Webhooks > Create an event destination**.
+2. **Create two event destinations** in Stripe: open [Webhooks](https://dashboard.stripe.com/webhooks) (in Workbench, under **Developers**) and click **Create an event destination**.
 
    | | Stores | Store accounts |
    |---|---|---|
@@ -149,7 +163,7 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
 
    Copy each destination's **signing secret** (`whsec_…`) from its page. Stripe's v2 account events come from "Your account" even though they're about stores, which is why the two destinations differ.
 
-3. **Fill in the site links** (Settings > Connect > Site links). Every component is on one page, so use `https://admin.<platform domain>/dashboard/payments` for the notification banner, account management, payments, payouts, balances and documents.
+3. **Fill in the [site links](https://dashboard.stripe.com/settings/connect/site-links).** Every component is on one page, so use `https://admin.<platform domain>/dashboard/payments` for the notification banner, account management, payments, payouts, balances and documents. Click **Validate** next to each to check it opens.
 
 4. **Store the four values** in an `endofszn-<env>-stripe` secret. This asks for each value without showing it:
 
@@ -173,7 +187,7 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
 ## 7. Going live
 
 1. **Activate the Stripe account** in live mode with EndofSzn's real business, bank and identity details.
-2. **Set up the platform in live mode.** Live mode and sandboxes don't share settings, so repeat step 2 in live mode, site links included (they're required before live account sessions).
+2. **Finish the platform in live mode.** Connect is already set up there (step 1), but sandboxes never copy settings back, so fill in the live [site links](https://dashboard.stripe.com/settings/connect/site-links) (required before live account sessions) and anything else you changed only in a sandbox.
 3. **Create live keys, the two live event destinations and `endofszn-prod-stripe`** (step 6), then deploy.
 4. **Test once with a real card** and refund it.
 
@@ -184,7 +198,8 @@ Not covered yet: Apple Pay, Google Pay and Link (each store's web address must b
 | What you see | Likely cause |
 |---|---|
 | Settings > Payments says card payments aren't available | Commerce has no keys: check `.env.local` (or the AWS secret), then restart or redeploy |
-| "Set up payments" fails with a message about Connect, the platform or losses | Connect isn't registered or the platform profile isn't finished in that sandbox or mode (step 2) |
+| A menu item or setting in this guide seems missing | The left menu is collapsed (open **☰** next to the account name), the wrong account is selected, or the sandbox isn't a Connect platform: its Connect page shows **Get started** (step 2) |
+| "Set up payments" fails with a message about Connect, the platform or losses | The sandbox isn't a Connect platform or the platform profile isn't finished: redo step 1, then create a new sandbox that copies the account (step 2) |
 | The status stays In review or Action needed after onboarding | Account events aren't arriving: is `yarn stripe:listen` running, and is the CLI on the right sandbox (`stripe whoami`)? Reloading Settings > Payments also asks Stripe |
 | Commerce logs "The signature does not match" | The webhook secret doesn't match: locally run `stripe listen --print-secret` and update `.env.local`; on AWS copy the destination's signing secret again |
 | A payment succeeded in Stripe but the order isn't paid | The shopper didn't return to the order page and the payment event didn't arrive. Check the stores destination's deliveries, or that `yarn stripe:listen` was running |
