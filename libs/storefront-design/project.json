@@ -1,0 +1,33 @@
+{
+  "name": "storefront-design",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/storefront-design/src",
+  "targets": {
+    "build": {
+      "command": "yarn build",
+      "options": {
+        "cwd": "libs/storefront-design"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ],
+      "cache": true
+    },
+    "typecheck": {
+      "command": "yarn typecheck",
+      "options": {
+        "cwd": "libs/storefront-design"
+      }
+    },
+    "test": {
+      "command": "yarn test",
+      "options": {
+        "cwd": "libs/storefront-design"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    }
+  }
+}

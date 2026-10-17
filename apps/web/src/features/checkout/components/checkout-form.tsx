@@ -321,7 +321,7 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
   const defaultValues = prefill
     ? {
         name: prefill.fullName ?? '',
-        phone: prefill.phoneNumber ?? '',
+        ...(settings.phone === 'HIDDEN' ? {} : { phone: prefill.phoneNumber ?? '' }),
         address: {
           line1: prefill.streetLine1 ?? '',
           line2: prefill.streetLine2 ?? '',
@@ -334,7 +334,7 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
     : { name: user ? `${user.firstName} ${user.lastName}`.trim() : '', address: { country: config.country ?? countries[0] ?? 'US' } }
   const contacts = (saved.data ?? []).map(address => ({
     name: address.fullName,
-    phone: address.phoneNumber ?? undefined,
+    ...(settings.phone === 'REQUIRED' && address.phoneNumber ? { phone: address.phoneNumber } : {}),
     address: {
       line1: address.streetLine1,
       line2: address.streetLine2 ?? undefined,

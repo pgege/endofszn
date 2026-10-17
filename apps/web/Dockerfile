@@ -13,9 +13,11 @@ COPY apps/commerce/package.json ./apps/commerce/
 COPY apps/skills/package.json ./apps/skills/
 COPY apps/web/package.json ./apps/web/
 COPY libs/service-kit/package.json ./libs/service-kit/
+COPY libs/storefront-design/package.json ./libs/storefront-design/
 RUN yarn workspaces focus @endofszn/web
 
 COPY tsconfig.base.json ./
+COPY libs/storefront-design ./libs/storefront-design
 COPY apps/web ./apps/web
 RUN yarn workspace @endofszn/web build
 

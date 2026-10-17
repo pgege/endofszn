@@ -9,6 +9,7 @@ on:
     paths:
       - 'apps/commerce/**'
       - 'libs/service-kit/**'
+      - 'libs/storefront-design/**'
       - '.yarn/patches/**'
       - 'package.json'
       - 'yarn.lock'
@@ -37,6 +38,9 @@ jobs:
 
       - name: Build service-kit
         run: yarn workspace @endofszn/service-kit build
+
+      - name: Build and test the storefront design library
+        run: yarn workspace @endofszn/storefront-design build && yarn workspace @endofszn/storefront-design test
 
       - name: Type check the server
         run: yarn workspace @endofszn/commerce typecheck

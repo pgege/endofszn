@@ -38,6 +38,7 @@ import { AssistantApproval } from '../../assistant/entities/assistant-approval.e
 import { recipeTitlesByTurn } from '../../assistant/services/assistant-skill-use.service';
 import { FeeTerms, PlatformFeeEvent, StorePaymentsEvent } from '../../payments/payments.events';
 import { STOREFRONT_SETTING_LABELS, StorefrontSettingsEvent } from '../../checkout/checkout.events';
+import { StoreDesignEvent } from '../../design/design.events';
 import { StoreEvent, StoreTaxEvent } from '../../stores/store.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../../team/team.events';
 import { ActivitySource, StoreAuditEvent } from '../entities/store-audit-event.entity';
@@ -72,7 +73,10 @@ export const RECORDED_EVENTS = [
     PlatformFeeEvent,
     StoreTaxEvent,
     StorefrontSettingsEvent,
+    StoreDesignEvent,
 ];
+
+export const SCHEDULED_TASK_EVENTS = [StoreDesignEvent];
 
 const PAYMENTS_SUMMARIES: Record<StorePaymentsEvent['type'], string> = {
     started: 'Started setting up card payments',
@@ -332,6 +336,28 @@ export class StoreActivityService {
                     entityId: event.store.id,
                     summary: `Changed the ${event.area} settings: ${fields.join(', ')}`,
                     changes: event.changes,
+                },
+            ];
+        }
+        if (event instanceof StoreDesignEvent) {
+            const { number } = event.revision;
+            const changed = event.changes.length ? `: ${event.changes.join('; ')}` : '';
+            const summaries: Record<StoreDesignEvent['action'], string> = {
+                draft: `Saved design revision ${number}${changed}`,
+                published: `${event.details.bySchedule ? 'Published the scheduled' : 'Published'} design revision ${number}${changed}`,
+                scheduled: `Scheduled design revision ${number} to go live ${event.details.scheduledAt?.toISOString().replace('T', ' ').slice(0, 16)} UTC${changed}`,
+                unscheduled: `Cancelled the schedule for design revision ${number}`,
+                reverted: `Reverted the storefront to design revision ${number}${changed}`,
+            };
+            return [
+                {
+                    channelId: event.store.id,
+                    actorUserId: event.actorUserId,
+                    action: event.action,
+                    entity: 'StoreDesign',
+                    entityId: event.revision.id,
+                    summary: summaries[event.action],
+                    changes: event.details.previousNumber !== undefined ? { revision: { before: event.details.previousNumber, after: number } } : null,
                 },
             ];
         }

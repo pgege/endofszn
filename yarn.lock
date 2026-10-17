@@ -3469,6 +3469,7 @@ __metadata:
     "@aws-sdk/lib-storage": "npm:3.1150.0"
     "@copilotkit/react-core": "npm:1.78.0"
     "@endofszn/service-kit": "workspace:*"
+    "@endofszn/storefront-design": "workspace:*"
     "@modelcontextprotocol/sdk": "npm:1.32.1"
     "@nestjs/common": "npm:12.1.2"
     "@nestjs/core": "npm:12.1.2"
@@ -3556,11 +3557,24 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@endofszn/storefront-design@workspace:*, @endofszn/storefront-design@workspace:libs/storefront-design":
+  version: 0.0.0-use.local
+  resolution: "@endofszn/storefront-design@workspace:libs/storefront-design"
+  dependencies:
+    "@types/node": "npm:24.19.2"
+    typescript: "npm:6.0.3"
+    zod: "npm:4.6.7"
+  peerDependencies:
+    zod: ^4.1.0
+  languageName: unknown
+  linkType: soft
+
 "@endofszn/web@workspace:apps/web":
   version: 0.0.0-use.local
   resolution: "@endofszn/web@workspace:apps/web"
   dependencies:
     "@copilotkit/react-core": "npm:1.78.0"
+    "@endofszn/storefront-design": "workspace:*"
     "@hookform/resolvers": "npm:5.9.1"
     "@pgege/kaboo-react": "npm:0.11.1"
     "@radix-ui/react-accordion": "npm:1.3.1"

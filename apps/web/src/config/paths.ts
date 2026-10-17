@@ -10,6 +10,14 @@ export const paths = {
       path: '/',
       getHref: () => '/',
     },
+    shop: {
+      path: '/shop',
+      getHref: (collection?: string) => (collection ? `/shop?collection=${encodeURIComponent(collection)}` : '/shop'),
+    },
+    page: {
+      path: '/pages/:slug',
+      getHref: (slug: string) => `/pages/${encodeURIComponent(slug)}`,
+    },
     product: {
       path: '/products/:slug',
       getHref: (slug: string) => `/products/${encodeURIComponent(slug)}`,

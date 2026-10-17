@@ -21,6 +21,7 @@ import { AssistantPlugin } from './plugins/assistant/assistant.plugin';
 import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
 import { CheckoutPlugin } from './plugins/checkout/checkout.plugin';
 import { orderConfirmationEmailHandler } from './plugins/checkout/email/order-confirmation.handler';
+import { DesignPlugin } from './plugins/design/design.plugin';
 import { PaymentsPlugin } from './plugins/payments/payments.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
 import { storeInvitationEmailHandler } from './plugins/team/email/store-invitation.handler';
@@ -131,6 +132,7 @@ export const config: VendureConfig = {
         TenancyPlugin,
         StoresPlugin,
         PaymentsPlugin,
+        DesignPlugin,
         CheckoutPlugin,
         TeamPlugin,
         AssistantPlugin,

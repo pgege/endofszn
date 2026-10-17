@@ -13,12 +13,15 @@ COPY apps/commerce/package.json ./apps/commerce/
 COPY apps/skills/package.json ./apps/skills/
 COPY apps/web/package.json ./apps/web/
 COPY libs/service-kit/package.json ./libs/service-kit/
-RUN yarn workspaces focus @endofszn/commerce @endofszn/service-kit
+COPY libs/storefront-design/package.json ./libs/storefront-design/
+RUN yarn workspaces focus @endofszn/commerce @endofszn/service-kit @endofszn/storefront-design
 
 COPY tsconfig.base.json ./
 COPY libs/service-kit ./libs/service-kit
+COPY libs/storefront-design ./libs/storefront-design
 COPY apps/commerce ./apps/commerce
 RUN yarn workspace @endofszn/service-kit build \
+ && yarn workspace @endofszn/storefront-design build \
  && cd apps/commerce && yarn build && NODE_OPTIONS=--max-old-space-size=6144 yarn build:dashboard
 
 FROM node:24-alpine

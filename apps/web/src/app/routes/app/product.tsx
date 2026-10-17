@@ -10,6 +10,8 @@ import { useAddToCart } from '@/features/cart/api'
 import { useCartDrawer } from '@/features/cart/components/cart-drawer'
 import { assetUrl, Product, useProduct } from '@/features/catalog/api'
 import { ProductImage } from '@/features/catalog/components/product-card'
+import { useDesign } from '@/features/design/api'
+import { DesignSections } from '@/features/design/components/design-sections'
 import { formatMoney } from '@/lib/shop-api'
 import { cn } from '@/lib/utils'
 
@@ -103,10 +105,11 @@ function ProductDetail({ product }: { product: Product }) {
 export default function ProductPage() {
   const { slug = '' } = useParams()
   const { data: product, isLoading, error } = useProduct(slug)
+  const { design } = useDesign()
 
   return (
     <div className="space-y-6">
-      <Link to={paths.app.root.getHref()} className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
+      <Link to={paths.app.shop.getHref()} className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
         <ArrowLeft className="size-4" /> Back to the shop
       </Link>
       {isLoading ? (
@@ -123,7 +126,14 @@ export default function ProductPage() {
       ) : !product ? (
         <p className="text-muted-foreground">This product isn’t available.</p>
       ) : (
-        <ProductDetail key={product.id} product={product} />
+        <>
+          <ProductDetail key={product.id} product={product} />
+          {design.templates.product.sections.length > 0 && (
+            <div className="pt-10">
+              <DesignSections sections={design.templates.product.sections} />
+            </div>
+          )}
+        </>
       )}
     </div>
   )

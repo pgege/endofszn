@@ -19,7 +19,7 @@
                     {{#if order.customer.firstName}}Hi {{ order.customer.firstName }}, w{{else}}W{{/if}}e've received order
                     <strong>{{ order.code }}</strong> and will email you when it ships.
                 </mj-text>
-                <mj-button href="{{{ statusUrl }}}" background-color="{{ brandColor }}" color="#ffffff" border-radius="6px" align="left">
+                <mj-button href="{{{ statusUrl }}}" background-color="{{ brandColor }}" color="{{ brandTextColor }}" border-radius="6px" align="left">
                     View your order
                 </mj-button>
             </mj-column>

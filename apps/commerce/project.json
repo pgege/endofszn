@@ -171,6 +171,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-design": {
+      "command": "node ./scripts/verify-design.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "verify-assistant": {
       "command": "node ./scripts/verify-assistant.mjs",
       "options": {

@@ -38,24 +38,26 @@ export type Product = {
 
 export type Collection = { id: string; name: string; slug: string }
 
+export const PRODUCT_SUMMARY_FIELDS = `
+  productId
+  productName
+  slug
+  description
+  productAsset { preview }
+  price {
+    __typename
+    ... on PriceRange { min max }
+    ... on SinglePrice { value }
+  }
+  currencyCode
+  inStock
+`
+
 const SEARCH = `
   query Search($input: SearchInput!) {
     search(input: $input) {
       totalItems
-      items {
-        productId
-        productName
-        slug
-        description
-        productAsset { preview }
-        price {
-          __typename
-          ... on PriceRange { min max }
-          ... on SinglePrice { value }
-        }
-        currencyCode
-        inStock
-      }
+      items { ${PRODUCT_SUMMARY_FIELDS} }
     }
   }
 `
@@ -126,6 +128,14 @@ export function assetUrl(preview: string | null | undefined, preset: 'thumb' | '
   if (!preview) return null
   const path = preview.replace(/^https?:\/\/[^/]+/, '')
   return `${path}?preset=${preset}`
+}
+
+export function assetAt(preview: string, width: number) {
+  return `${preview.replace(/^https?:\/\/[^/]+/, '')}?w=${width}&format=webp`
+}
+
+export function assetSrcSet(preview: string, widths: number[]) {
+  return widths.map(width => `${assetAt(preview, width)} ${width}w`).join(', ')
 }
 
 export function lowestPrice(price: Price) {

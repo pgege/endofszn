@@ -70,6 +70,22 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         scopes: ['once', 'thread'],
     },
     {
+        kind: 'design',
+        label: 'design draft changes',
+        api: 'admin',
+        mutations: ['updateStoreDesignDraft', 'createDesignPreviewLink'],
+        per: 'store',
+        scopes: ['once', 'thread'],
+    },
+    {
+        kind: 'design-publish',
+        label: 'publishing the storefront design',
+        api: 'admin',
+        mutations: ['publishStoreDesign', 'scheduleStoreDesign', 'revertStoreDesign'],
+        per: 'store',
+        scopes: ['once'],
+    },
+    {
         kind: 'cart',
         label: 'cart changes',
         api: 'shop',
