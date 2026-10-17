@@ -18,6 +18,10 @@ export const paths = {
       path: '/checkout',
       getHref: () => '/checkout',
     },
+    cart: {
+      path: '/cart',
+      getHref: () => '/cart',
+    },
     orders: {
       path: '/orders',
       getHref: () => '/orders',

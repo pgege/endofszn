@@ -30,6 +30,7 @@ import {
     useChannel,
 } from '@vendure/dashboard';
 import { useEffect, useState } from 'react';
+import { errorMessage } from '../../tenancy/dashboard/error-message';
 
 const storeProfileDocument = graphql(`
     query EndofsznStoreProfile {
@@ -149,7 +150,7 @@ export function StoreSettingsPage() {
             await queryClient.invalidateQueries();
             toast.success('Store details saved');
         } catch (err) {
-            toast.error((err as Error).message || 'The store details could not be saved');
+            toast.error(errorMessage(err, 'The store details could not be saved'));
         } finally {
             setSaving(false);
         }

@@ -4,8 +4,12 @@ import { PaymentsPlugin } from '../payments/payments.plugin';
 import { checkoutAdminApiExtensions, checkoutShopApiExtensions } from './api/api-extensions';
 import { CheckoutAdminResolver } from './api/checkout-admin.resolver';
 import { CheckoutShopResolver } from './api/checkout-shop.resolver';
+import { StoreCartSettings } from './entities/store-cart-settings.entity';
 import { StoreCheckoutSettings } from './entities/store-checkout-settings.entity';
+import { CartAddOnsService } from './services/cart-add-ons.service';
 import { CheckoutCleanupService } from './services/checkout-cleanup.service';
+import { StoreCartSettingsService } from './services/store-cart-settings.service';
+import { StorefrontCartService } from './services/storefront-cart.service';
 import { OrderStatusService } from './services/order-status.service';
 import { ShopLimitsService } from './services/shop-limits.service';
 import { StoreCheckoutSettingsService } from './services/store-checkout-settings.service';
@@ -29,16 +33,19 @@ const removeAbandonedCheckouts = new ScheduledTask({
  */
 @VendurePlugin({
     imports: [PluginCommonModule, PaymentsPlugin],
-    entities: [StoreCheckoutSettings],
+    entities: [StoreCheckoutSettings, StoreCartSettings],
     providers: [
         OrderStatusService,
         CheckoutCleanupService,
         ShopLimitsService,
         StoreCheckoutSettingsService,
         StorefrontCheckoutService,
+        StoreCartSettingsService,
+        CartAddOnsService,
+        StorefrontCartService,
         { provide: APP_INTERCEPTOR, useClass: ShopLimitsInterceptor },
     ],
-    exports: [OrderStatusService, ShopLimitsService, StoreCheckoutSettingsService],
+    exports: [OrderStatusService, ShopLimitsService, StoreCheckoutSettingsService, StoreCartSettingsService],
     adminApiExtensions: { schema: checkoutAdminApiExtensions, resolvers: [CheckoutAdminResolver] },
     shopApiExtensions: { schema: checkoutShopApiExtensions, resolvers: [CheckoutShopResolver] },
     configuration: config => {

@@ -19,7 +19,7 @@ function plainText(html: string) {
 
 function ProductDetail({ product }: { product: Product }) {
   const addToCart = useAddToCart()
-  const { setOpen } = useCartDrawer()
+  const { added } = useCartDrawer()
   const [selected, setSelected] = useState<Record<string, string>>(() =>
     Object.fromEntries(product.variants[0]?.options.map(option => [option.groupId, option.id]) ?? []),
   )
@@ -41,7 +41,11 @@ function ProductDetail({ product }: { product: Product }) {
     addToCart.mutate(
       { productVariantId: variant.id, quantity: 1 },
       {
-        onSuccess: () => setOpen(true),
+        onSuccess: () =>
+          added({
+            name: product.name,
+            variant: variant.options.length ? variant.options.map(option => option.name).join(' / ') : '',
+          }),
         onError: error => toast.error(error.message),
       },
     )

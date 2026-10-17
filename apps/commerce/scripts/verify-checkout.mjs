@@ -164,5 +164,159 @@ check('the order is placed with the test card', paid?.state === 'PaymentSettled'
 const seen = (await asOwner(`{ orders(options: { filter: { code: { eq: "${code}" } } }) { items { couponCodes customFields { marketingOptIn shopperNote } } } }`)).body.data?.orders?.items?.[0];
 check('the merchant sees the discount code, the note and the marketing choice', seen?.couponCodes?.includes(coupon) && seen.customFields?.marketingOptIn === true && seen.customFields?.shopperNote === 'Leave it at the door', JSON.stringify(seen));
 
+const CART_FIELDS = 'mode onAdd freeShippingThresholds { currencyCode amount } addOnSource addOnCollectionId addOnProductIds addOnMax addOnLabel wallets discountCode orderNotes trustLine emptyCartLinks { label url }';
+const CART = `{ storeCartSettings { ${CART_FIELDS} } }`;
+const UPDATE_CART = `mutation($input: UpdateStoreCartSettingsInput!) { updateStoreCartSettings(input: $input) { ${CART_FIELDS} } }`;
+const cartDefaults = (await asOwner(CART)).body.data?.storeCartSettings;
+check(
+    'a new store starts with the default cart',
+    cartDefaults?.mode === 'BOTH' && cartDefaults.onAdd === 'OPEN_DRAWER' && cartDefaults.freeShippingThresholds.length === 0 && cartDefaults.addOnSource === 'NONE' && cartDefaults.addOnMax === 3,
+    JSON.stringify(cartDefaults),
+);
+
+const makeProduct = async (name, sizes) => {
+    const slug = `${name.toLowerCase().replace(/\s+/g, '-')}-${stamp}`;
+    const created = (
+        await asOwner('mutation($input: CreateProductInput!) { createProduct(input: $input) { id } }', {
+            input: { translations: [{ languageCode: 'en', name, slug, description: '' }] },
+        })
+    ).body.data?.createProduct;
+    let optionIds = [];
+    if (sizes.length > 1) {
+        const group = (
+            await asOwner('mutation($input: CreateProductOptionGroupInput!) { createProductOptionGroup(input: $input) { id options { id } } }', {
+                input: {
+                    code: `size-${slug}`,
+                    translations: [{ languageCode: 'en', name: 'Size' }],
+                    options: sizes.map(size => ({ code: size.toLowerCase(), translations: [{ languageCode: 'en', name: size }] })),
+                },
+            })
+        ).body.data?.createProductOptionGroup;
+        await asOwner('mutation($productId: ID!, $optionGroupId: ID!) { addOptionGroupToProduct(productId: $productId, optionGroupId: $optionGroupId) { id } }', {
+            productId: created?.id,
+            optionGroupId: group?.id,
+        });
+        optionIds = group?.options?.map(option => [option.id]) ?? [];
+    }
+    const made = (
+        await asOwner('mutation($input: [CreateProductVariantInput!]!) { createProductVariants(input: $input) { id } }', {
+            input: sizes.map((size, index) => ({
+                productId: created?.id,
+                sku: `${name.slice(0, 4).toUpperCase()}-${index}-${stamp}`,
+                price: 1000 + index * 100,
+                stockOnHand: 10,
+                ...(optionIds[index] ? { optionIds: optionIds[index] } : {}),
+                translations: [{ languageCode: 'en', name: `${name} ${size}` }],
+            })),
+        })
+    ).body.data?.createProductVariants;
+    return { id: created?.id, variants: made?.map(variant => variant.id) ?? [] };
+};
+const socks = await makeProduct('Wool Socks', ['One size']);
+const cap = await makeProduct('Trail Cap', ['S', 'M']);
+const collection = (
+    await asOwner('mutation($input: CreateCollectionInput!) { createCollection(input: $input) { id } }', {
+        input: {
+            translations: [{ languageCode: 'en', name: 'Add-ons', slug: `add-ons-${stamp}`, description: '' }],
+            filters: [
+                {
+                    code: 'product-id-filter',
+                    arguments: [
+                        { name: 'productIds', value: JSON.stringify([product?.id, socks.id, cap.id]) },
+                        { name: 'combineWithAnd', value: 'false' },
+                    ],
+                },
+            ],
+        },
+    })
+).body.data?.createCollection;
+let filled = false;
+let collected = 0;
+for (let attempt = 0; attempt < 120 && !filled; attempt++) {
+    collected = (await asOwner(`{ collection(id: "${collection?.id}") { productVariants { totalItems } } }`)).body.data?.collection?.productVariants?.totalItems ?? 0;
+    filled = collected >= 4;
+    if (!filled) await wait(500);
+}
+check('a collection of add-ons is ready', filled, `${collected} variants, ${cap.variants.length} cap sizes`);
+
+for (const [label, input, pattern] of [
+    ['collection add-ons without a collection', { addOnSource: 'COLLECTION' }, /Choose the collection/],
+    ['more than 3 add-ons', { addOnMax: 4 }, /1 to 3/],
+    ['a script link in the empty cart', { emptyCartLinks: [{ label: 'Bad', url: 'javascript:alert(1)' }] }, /page on the store/],
+    ['a negative free-shipping amount', { freeShippingThresholds: [{ currencyCode: 'USD', amount: -1 }] }, /0 or more/],
+]) {
+    check(`${label} is refused`, pattern.test(errorOf((await asOwner(UPDATE_CART, { input })).body)), errorOf((await asOwner(UPDATE_CART, { input })).body));
+}
+const otherProduct = (
+    await asOwner('mutation($input: CreateProductInput!) { createProduct(input: $input) { id } }', {
+        input: { translations: [{ languageCode: 'en', name: 'Elsewhere', slug: `elsewhere-${stamp}`, description: '' }] },
+    }, other)
+).body.data?.createProduct;
+check(
+    "another store's product can't be an add-on",
+    /isn't in this store/.test(errorOf((await asOwner(UPDATE_CART, { input: { addOnSource: 'CHOSEN', addOnProductIds: [otherProduct?.id] } })).body)),
+);
+check(
+    'chosen add-ons need at least one product',
+    /Choose the add-on products/.test(errorOf((await asOwner(UPDATE_CART, { input: { addOnSource: 'CHOSEN', addOnProductIds: [] } })).body)),
+);
+
+const cartUpdated = (
+    await asOwner(UPDATE_CART, {
+        input: {
+            freeShippingThresholds: [{ currencyCode: 'USD', amount: 10000 }],
+            addOnSource: 'COLLECTION',
+            addOnCollectionId: collection?.id,
+            addOnMax: 2,
+            trustLine: 'Free returns within 30 days',
+            emptyCartLinks: [{ label: 'New arrivals', url: '/collections/new' }],
+        },
+    })
+).body.data?.updateStoreCartSettings;
+check(
+    'the owner changes the cart',
+    cartUpdated?.addOnSource === 'COLLECTION' && String(cartUpdated.addOnCollectionId) === String(collection?.id) && cartUpdated.addOnMax === 2 &&
+        cartUpdated.freeShippingThresholds[0]?.amount === 10000 && cartUpdated.trustLine === 'Free returns within 30 days' && cartUpdated.emptyCartLinks[0]?.url === '/collections/new',
+    JSON.stringify(cartUpdated),
+);
+let cartLogged;
+for (let attempt = 0; attempt < 20 && !cartLogged; attempt++) {
+    const entries = (await asOwner('{ storeActivity(options: { take: 10, entity: "CartSettings" }) { items { summary } } }')).body.data?.storeActivity?.items ?? [];
+    cartLogged = entries.find(entry => entry.summary.startsWith('Changed the cart settings'));
+    if (!cartLogged) await wait(250);
+}
+check("cart changes are in the store's activity log", cartLogged?.summary === 'Changed the cart settings: free-shipping threshold, add-ons source, add-ons collection, number of add-ons, trust line, empty cart links', cartLogged?.summary);
+check("staff can't change the cart", forbidden((await asStaff(UPDATE_CART, { input: { mode: 'PAGE' } })).body));
+
+let cartSession;
+const shopCart = async (query, variables) => {
+    const result = await gql('shop-api', query, { token: store.token, bearer: cartSession, variables });
+    cartSession = result.authToken ?? cartSession;
+    return result.body;
+};
+const STOREFRONT_CART = '{ storefrontCart { settings { mode trustLine } freeShippingThreshold addOns { productId productVariantId name price } } }';
+await shopCart(`mutation { addItemToOrder(productVariantId: "${variant}", quantity: 1) { __typename } }`);
+const viewed = await shopCart(STOREFRONT_CART);
+const view = viewed.data?.storefrontCart;
+check('the cart gets the free-shipping threshold for its currency', view?.freeShippingThreshold === 10000 && view.settings.trustLine === 'Free returns within 30 days', errorOf(viewed) || JSON.stringify(view));
+const offered = view?.addOns ?? [];
+check(
+    "add-ons come from the collection, never what's in the cart, up to the maximum",
+    offered.length === 2 && !offered.some(addOn => String(addOn.productId) === String(product?.id)),
+    offered.map(addOn => addOn.name).join(', '),
+);
+const socksOffer = offered.find(addOn => String(addOn.productId) === String(socks.id));
+const capOffer = offered.find(addOn => String(addOn.productId) === String(cap.id));
+check('a single-variant add-on can be added in one tap', String(socksOffer?.productVariantId) === String(socks.variants[0]));
+check('one with options links to the product instead', !!capOffer && capOffer.productVariantId === null && capOffer.price === 1000);
+await shopCart(`mutation { addItemToOrder(productVariantId: "${socks.variants[0]}", quantity: 1) { __typename } }`);
+const afterAdding = (await shopCart(STOREFRONT_CART)).data?.storefrontCart?.addOns ?? [];
+check('an add-on leaves the list once it is in the cart', !afterAdding.some(addOn => String(addOn.productId) === String(socks.id)));
+await asOwner(UPDATE_CART, { input: { addOnSource: 'RELATED' } });
+const related = (await shopCart(STOREFRONT_CART)).data?.storefrontCart?.addOns ?? [];
+check("related add-ons come from the collections of what's in the cart", related.some(addOn => String(addOn.productId) === String(cap.id)), related.map(addOn => addOn.name).join(', '));
+const emptyView = (await gql('shop-api', STOREFRONT_CART, { token: store.token })).body.data?.storefrontCart;
+check('a shopper with no cart gets the settings and no related add-ons', emptyView?.settings?.mode === 'BOTH' && emptyView.addOns.length === 0);
+
 console.log(failures ? `${failures} checkout check(s) failed` : 'All checkout checks passed');
 process.exit(failures ? 1 : 0);

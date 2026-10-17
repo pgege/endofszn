@@ -68,8 +68,136 @@ const checkoutSettingsTypes = `
     }
 `;
 
+const cartSettingsTypes = `
+    """
+    What the store's cart button opens.
+    """
+    enum CartMode {
+        "A drawer that slides in over the page."
+        DRAWER
+        "The /cart page."
+        PAGE
+        "The drawer, with a link to the /cart page."
+        BOTH
+    }
+
+    """
+    What happens when a shopper adds something to the cart.
+    """
+    enum CartAddBehaviour {
+        "Open the cart drawer with an 'Added' confirmation."
+        OPEN_DRAWER
+        "Show a short notice with links to the cart and checkout."
+        NOTICE
+        "Only update the cart button's count."
+        NOTHING
+    }
+
+    """
+    Where the cart's suggested add-ons come from.
+    """
+    enum CartAddOnSource {
+        "No add-ons."
+        NONE
+        "Products from one collection, such as 'Add-ons'."
+        COLLECTION
+        "Other products from the collections of what's in the cart."
+        RELATED
+        "Up to three chosen products."
+        CHOSEN
+    }
+
+    """
+    A link shown in the empty cart.
+    """
+    type CartLink {
+        label: String!
+        "A page on the store starting with /, or a full https:// address."
+        url: String!
+    }
+
+    """
+    The order subtotal, in one currency, from which shipping is free. The cart shows how much more to spend.
+    """
+    type FreeShippingThreshold {
+        currencyCode: CurrencyCode!
+        "In minor units, such as cents."
+        amount: Money!
+    }
+
+    """
+    How the store's cart drawer and /cart page behave. EndofSzn owns the cart's layout and workings; store designs
+    place the cart button and choose these options.
+    """
+    type StoreCartSettings {
+        mode: CartMode!
+        onAdd: CartAddBehaviour!
+        "Free-shipping thresholds per currency; the cart uses the one for the cart's currency. Match the store's free-shipping promotion."
+        freeShippingThresholds: [FreeShippingThreshold!]!
+        addOnSource: CartAddOnSource!
+        "The collection add-ons come from, when addOnSource is COLLECTION."
+        addOnCollectionId: ID
+        "The products offered as add-ons, when addOnSource is CHOSEN."
+        addOnProductIds: [ID!]!
+        "How many add-ons the cart shows, 1 to 3. Fewer, relevant add-ons convert better than many."
+        addOnMax: Int!
+        "The heading above the add-ons, such as 'Pairs well with'."
+        addOnLabel: String!
+        "Whether Apple Pay, Google Pay and Link show under the cart's checkout button."
+        wallets: Boolean!
+        "Whether the cart has a discount code field (the checkout always offers one unless hidden there)."
+        discountCode: Boolean!
+        "Whether shoppers can add a note to the order from the cart."
+        orderNotes: Boolean!
+        "A short reassurance under the checkout button, such as 'Free returns within 30 days'."
+        trustLine: String
+        "Up to 4 links shown in the empty cart, after 'Continue shopping'."
+        emptyCartLinks: [CartLink!]!
+    }
+`;
+
 export const checkoutAdminApiExtensions = gql`
     ${checkoutSettingsTypes}
+    ${cartSettingsTypes}
+
+    input FreeShippingThresholdInput {
+        currencyCode: CurrencyCode!
+        "In minor units, 0 or more."
+        amount: Money!
+    }
+
+    input CartLinkInput {
+        "1 to 40 characters."
+        label: String!
+        "A page on the store starting with /, or a full https:// address."
+        url: String!
+    }
+
+    """
+    Changes to the store's cart settings. Leave out a field to keep it.
+    """
+    input UpdateStoreCartSettingsInput {
+        mode: CartMode
+        onAdd: CartAddBehaviour
+        "Replaces all the thresholds; an empty list turns the free-shipping bar off."
+        freeShippingThresholds: [FreeShippingThresholdInput!]
+        addOnSource: CartAddOnSource
+        "A collection in this store; null clears it."
+        addOnCollectionId: ID
+        "Up to 3 products in this store."
+        addOnProductIds: [ID!]
+        "1 to 3."
+        addOnMax: Int
+        "1 to 60 characters."
+        addOnLabel: String
+        wallets: Boolean
+        discountCode: Boolean
+        orderNotes: Boolean
+        "Up to 200 characters; an empty string removes it."
+        trustLine: String
+        "Replaces all the links; up to 4."
+        emptyCartLinks: [CartLinkInput!]
+    }
 
     """
     Changes to the store's checkout settings. Leave out a field to keep it; send an empty string to clear a link or
@@ -103,16 +231,47 @@ export const checkoutAdminApiExtensions = gql`
     extend type Query {
         "The checkout settings of the store in vendure-token. Owners only."
         storeCheckoutSettings: StoreCheckoutSettings!
+        "The cart settings of the store in vendure-token. Owners only."
+        storeCartSettings: StoreCartSettings!
     }
 
     extend type Mutation {
         "Changes the store's checkout settings. Owners only. The change is recorded in the store's activity log."
         updateStoreCheckoutSettings(input: UpdateStoreCheckoutSettingsInput!): StoreCheckoutSettings!
+        "Changes the store's cart settings. Owners only. The change is recorded in the store's activity log."
+        updateStoreCartSettings(input: UpdateStoreCartSettingsInput!): StoreCartSettings!
     }
 `;
 
 export const checkoutShopApiExtensions = gql`
     ${checkoutSettingsTypes}
+    ${cartSettingsTypes}
+
+    """
+    A product suggested in the cart.
+    """
+    type CartAddOn {
+        productId: ID!
+        "Set when the product has a single variant, so the cart can add it in one tap; otherwise link to the product."
+        productVariantId: ID
+        name: String!
+        slug: String!
+        featuredAsset: Asset
+        "The lowest price of its variants that are in stock."
+        price: Money!
+        currencyCode: CurrencyCode!
+    }
+
+    """
+    Everything the store's cart needs besides the cart itself.
+    """
+    type StorefrontCart {
+        settings: StoreCartSettings!
+        "The free-shipping threshold in the cart's currency, or null when there's none."
+        freeShippingThreshold: Money
+        "Suggested add-ons, never something already in the cart, up to the store's maximum."
+        addOns: [CartAddOn!]!
+    }
 
     """
     A link to one order that works without signing in, like the one in the order confirmation email.
@@ -167,6 +326,8 @@ export const checkoutShopApiExtensions = gql`
     extend type Query {
         "Everything the store's checkout page needs besides the cart: its settings and how it takes payment."
         storefrontCheckout: StorefrontCheckout!
+        "Everything the store's cart drawer and /cart page need besides the cart: settings, free shipping and add-ons."
+        storefrontCart: StorefrontCart!
         """
         An order placed in this store, found by its code and the token from its status link, so shoppers who checked
         out without an account can see it. Null when the token is wrong, expired, or made for another order or store.

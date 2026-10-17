@@ -1,25 +1,48 @@
-import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
-import { createContext, ReactNode, useContext, useState } from 'react'
+import { ShoppingBag } from 'lucide-react'
+import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { paths } from '@/config/paths'
-import { assetUrl } from '@/features/catalog/api'
-import { ProductImage } from '@/features/catalog/components/product-card'
-import { formatMoney } from '@/lib/shop-api'
-import { OrderLine, useAdjustCartLine, useCart, useRemoveCartLine, variantLabel } from '../api'
+import { useCart, useStorefrontCart } from '../api'
+import { AddedItem, AddedNotice, AddOns, CartActions, CartExtras, CartLines, CartTotals, EmptyCart, FreeShipping } from './cart-contents'
 
-const CartDrawerContext = createContext<{ open: boolean; setOpen: (open: boolean) => void } | null>(null)
+type CartDrawerValue = { open: boolean; setOpen: (open: boolean) => void; added: (item: AddedItem) => void }
+
+const CartDrawerContext = createContext<CartDrawerValue | null>(null)
 
 export function CartDrawerProvider({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(false)
+  const [lastAdded, setLastAdded] = useState<AddedItem>()
+  const storefront = useStorefrontCart()
+  const navigate = useNavigate()
+  const onAdd = storefront.data?.settings.onAdd ?? 'OPEN_DRAWER'
+  const pageOnly = storefront.data?.settings.mode === 'PAGE'
+  const setOpen = useCallback((next: boolean) => {
+    setOpenState(next)
+    if (!next) setLastAdded(undefined)
+  }, [])
+  const added = useCallback(
+    (item: AddedItem) => {
+      if (onAdd === 'OPEN_DRAWER' && !pageOnly) {
+        setLastAdded(item)
+        setOpenState(true)
+      } else if (onAdd !== 'NOTHING') {
+        toast.success(`Added ${item.name}`, {
+          description: item.variant || undefined,
+          action: { label: 'View cart', onClick: () => (pageOnly ? navigate(paths.app.cart.getHref()) : setOpenState(true)) },
+        })
+      }
+    },
+    [onAdd, pageOnly, navigate],
+  )
+  const value = useMemo(() => ({ open, setOpen, added }), [open, setOpen, added])
   return (
-    <CartDrawerContext.Provider value={{ open, setOpen }}>
+    <CartDrawerContext.Provider value={value}>
       {children}
-      <CartDrawer open={open} onOpenChange={setOpen} />
+      <CartDrawer open={open} onOpenChange={setOpen} lastAdded={lastAdded} />
     </CartDrawerContext.Provider>
   )
 }
@@ -35,124 +58,85 @@ export function useCartDrawer() {
 export function CartButton() {
   const { setOpen } = useCartDrawer()
   const { data: cart } = useCart()
+  const storefront = useStorefrontCart()
   const count = cart?.totalQuantity ?? 0
+  const label = count ? `Open cart, ${count} item${count === 1 ? '' : 's'}` : 'Open cart'
+  const badge = count > 0 && (
+    <span className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-medium">
+      {count}
+    </span>
+  )
+  if (storefront.data?.settings.mode === 'PAGE') {
+    return (
+      <Button variant="ghost" size="icon" className="relative" asChild>
+        <Link to={paths.app.cart.getHref()} aria-label={label}>
+          <ShoppingBag className="size-5" />
+          {badge}
+        </Link>
+      </Button>
+    )
+  }
   return (
-    <Button variant="ghost" size="icon" className="relative" onClick={() => setOpen(true)} aria-label="Open cart">
+    <Button variant="ghost" size="icon" className="relative" onClick={() => setOpen(true)} aria-label={label}>
       <ShoppingBag className="size-5" />
-      {count > 0 && (
-        <span className="bg-primary text-primary-foreground absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-medium">
-          {count}
-        </span>
-      )}
+      {badge}
     </Button>
   )
 }
 
-function CartLine({ line, currencyCode }: { line: OrderLine; currencyCode: string }) {
-  const adjust = useAdjustCartLine()
-  const remove = useRemoveCartLine()
-  const busy = adjust.isPending || remove.isPending
-  const onError = (error: Error) => toast.error(error.message)
-  const label = variantLabel(line)
-
-  return (
-    <li className="flex gap-3 py-3">
-      <ProductImage src={assetUrl(line.featuredAsset?.preview, 'thumb')} alt={line.productVariant.name} className="size-16 shrink-0" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <Link
-          to={paths.app.product.getHref(line.productVariant.product.slug)}
-          className="truncate text-sm font-medium hover:underline"
-        >
-          {line.productVariant.product.name}
-        </Link>
-        {label && <span className="text-muted-foreground text-xs">{label}</span>}
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={busy}
-            aria-label="Decrease quantity"
-            onClick={() =>
-              line.quantity > 1
-                ? adjust.mutate({ orderLineId: line.id, quantity: line.quantity - 1 }, { onError })
-                : remove.mutate({ orderLineId: line.id }, { onError })
-            }
-          >
-            <Minus className="size-3.5" />
-          </Button>
-          <span className="w-6 text-center text-sm tabular-nums">{line.quantity}</span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={busy}
-            aria-label="Increase quantity"
-            onClick={() => adjust.mutate({ orderLineId: line.id, quantity: line.quantity + 1 }, { onError })}
-          >
-            <Plus className="size-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="ml-auto"
-            disabled={busy}
-            aria-label="Remove item"
-            onClick={() => remove.mutate({ orderLineId: line.id }, { onError })}
-          >
-            <Trash2 className="size-3.5" />
-          </Button>
-        </div>
-      </div>
-      <span className="text-sm font-medium tabular-nums">{formatMoney(line.linePrice, currencyCode)}</span>
-    </li>
-  )
-}
-
-function CartDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function CartDrawer({ open, onOpenChange, lastAdded }: { open: boolean; onOpenChange: (open: boolean) => void; lastAdded?: AddedItem }) {
   const { data: cart } = useCart()
+  const storefront = useStorefrontCart()
   const navigate = useNavigate()
-  const lines = cart?.lines ?? []
+  const settings = storefront.data?.settings
+  const close = () => onOpenChange(false)
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="flex w-full flex-col sm:max-w-md">
-        <SheetHeader>
+      <SheetContent
+        className="flex w-full flex-col gap-0 outline-none sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          ;(event.currentTarget as HTMLElement).focus()
+        }}
+      >
+        <SheetHeader className="border-b">
           <SheetTitle>Your cart</SheetTitle>
           <SheetDescription>
             {cart?.totalQuantity ? `${cart.totalQuantity} item${cart.totalQuantity === 1 ? '' : 's'}` : 'Nothing here yet'}
           </SheetDescription>
         </SheetHeader>
-        {lines.length === 0 || !cart ? (
-          <Empty className="flex-1">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <ShoppingBag />
-              </EmptyMedia>
-              <EmptyTitle>Your cart is empty</EmptyTitle>
-              <EmptyDescription>Browse the store or ask the assistant to find something for you.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+        {!cart || cart.lines.length === 0 ? (
+          <EmptyCart settings={settings} onNavigate={close} />
         ) : (
           <>
-            <ul className="flex-1 divide-y overflow-y-auto px-4">
-              {lines.map(line => (
-                <CartLine key={line.id} line={line} currencyCode={cart.currencyCode} />
-              ))}
-            </ul>
-            <SheetFooter className="gap-3">
-              <Separator />
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Subtotal</span>
-                <span className="font-medium tabular-nums">{formatMoney(cart.subTotal, cart.currencyCode)}</span>
-              </div>
-              <p className="text-muted-foreground text-xs">Shipping and taxes are calculated at checkout.</p>
-              <Button
-                onClick={() => {
-                  onOpenChange(false)
-                  navigate(paths.app.checkout.getHref())
-                }}
-              >
-                Checkout
-              </Button>
+            <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+              {lastAdded && <AddedNotice item={lastAdded} />}
+              <FreeShipping order={cart} threshold={storefront.data?.freeShippingThreshold ?? null} />
+              <CartLines order={cart} onNavigate={close} />
+              {settings && <AddOns addOns={storefront.data?.addOns ?? []} label={settings.addOnLabel} onNavigate={close} />}
+              {settings && <CartExtras order={cart} settings={settings} />}
+            </div>
+            <SheetFooter className="gap-3 border-t">
+              <CartTotals order={cart} />
+              {settings && (
+                <CartActions
+                  order={cart}
+                  settings={settings}
+                  onCheckout={() => {
+                    close()
+                    navigate(paths.app.checkout.getHref())
+                  }}
+                />
+              )}
+              {settings?.mode === 'BOTH' && (
+                <>
+                  <Separator />
+                  <Link to={paths.app.cart.getHref()} onClick={close} className="text-primary text-center text-sm underline underline-offset-4">
+                    View cart
+                  </Link>
+                </>
+              )}
             </SheetFooter>
           </>
         )}

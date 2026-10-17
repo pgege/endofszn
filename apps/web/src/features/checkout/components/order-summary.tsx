@@ -69,7 +69,7 @@ function Row({ label, value, muted }: { label: string; value: string; muted?: bo
   )
 }
 
-function DiscountCode({ order, startOpen }: { order: Order; startOpen: boolean }) {
+export function DiscountCode({ order, startOpen }: { order: Order; startOpen: boolean }) {
   const id = useId()
   const [open, setOpen] = useState(startOpen)
   const [code, setCode] = useState('')

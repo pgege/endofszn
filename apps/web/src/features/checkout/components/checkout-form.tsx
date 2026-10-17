@@ -1,15 +1,7 @@
-import {
-  AddressElement,
-  Elements,
-  ExpressCheckoutElement,
-  LinkAuthenticationElement,
-  PaymentElement,
-  useElements,
-  useStripe,
-} from '@stripe/react-stripe-js'
-import { loadStripe, StripeAddressElementChangeEvent, StripeExpressCheckoutElementConfirmEvent } from '@stripe/stripe-js'
+import { AddressElement, LinkAuthenticationElement, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
+import { StripeAddressElementChangeEvent } from '@stripe/stripe-js'
 import { Lock } from 'lucide-react'
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -25,11 +17,9 @@ import {
   CheckoutConfig,
   CheckoutExtras,
   Country,
-  GuestDetails,
   ShippingMethod,
   splitName,
   useCheckoutOptions,
-  useFetchShippingMethods,
   usePlaceOrder,
   useProvinces,
   useRecordPayment,
@@ -40,31 +30,16 @@ import {
   useSetShippingMethod,
 } from '@/features/checkout/api'
 import { suggestEmail } from '@/features/checkout/email-suggestion'
-import { stripeAppearance } from '@/features/checkout/stripe-appearance'
 import { User, useSignIn } from '@/lib/auth'
 import { formatMoney } from '@/lib/shop-api'
 import { cn } from '@/lib/utils'
+import { addressFromStripe, CheckoutElements, ExpressCheckout, guestOf, StripeAddress, useFinishPayment } from './express-checkout'
 import { MobileSummary, OrderSummary, Totals } from './order-summary'
 
 type Problem = { target: string; message: string }
 type FormProps = { order: Order; config: CheckoutConfig; user: User | null }
-type StripeAddress = { line1: string; line2?: string | null; city: string; state: string; postal_code: string; country: string }
 
 const EMAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-function addressFromStripe(value: { name: string; phone?: string | null; address: StripeAddress }, company?: string): AddressInput {
-  return {
-    fullName: value.name,
-    company: company?.trim() || undefined,
-    streetLine1: value.address.line1,
-    streetLine2: value.address.line2 ?? '',
-    city: value.address.city,
-    province: value.address.state,
-    postalCode: value.address.postal_code,
-    countryCode: value.address.country,
-    phoneNumber: value.phone ?? '',
-  }
-}
 
 function cheapest(methods: ShippingMethod[]) {
   return [...methods].sort((a, b) => a.price - b.price)[0]
@@ -312,40 +287,21 @@ function EmailSuggestion({ email, onAccept }: { email: string; onAccept: (email:
 }
 
 export function StripeCheckout(props: FormProps) {
-  const { publishableKey, stripeAccountId, paymentMethodTypes } = props.config.payment
-  const stripe = useMemo(
-    () => loadStripe(publishableKey as string, stripeAccountId ? { stripeAccount: stripeAccountId } : undefined),
-    [publishableKey, stripeAccountId],
-  )
-  const [appearance] = useState(stripeAppearance)
   return (
-    <Elements
-      stripe={stripe}
-      options={{
-        mode: 'payment',
-        amount: Math.max(props.order.totalWithTax, 1),
-        currency: props.order.currencyCode.toLowerCase(),
-        allowedPaymentMethodTypes: paymentMethodTypes,
-        appearance,
-      }}
-    >
+    <CheckoutElements order={props.order} config={props.config}>
       <StripeCheckoutForm {...props} />
-    </Elements>
+    </CheckoutElements>
   )
 }
 
 function StripeCheckoutForm({ order, config, user }: FormProps) {
   const stripe = useStripe()
   const elements = useElements()
-  const navigate = useNavigate()
   const delivery = useDelivery(order)
   const extras = useExtras(order)
   const place = usePlaceOrder()
-  const record = useRecordPayment()
+  const finish = useFinishPayment(config)
   const saveFields = useSaveCheckoutFields()
-  const saveAddress = useSaveAddress()
-  const setShipping = useSetShippingMethod()
-  const fetchMethods = useFetchShippingMethods()
   const saved = useSavedAddresses(!!user)
   const { settings, payment } = config
   const guest = !user
@@ -355,7 +311,6 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
   const [emailComplete, setEmailComplete] = useState(EMAIL_ADDRESS.test(order.customFields?.checkoutEmail ?? ''))
   const [company, setCompany] = useState(order.shippingAddress?.company ?? '')
   const [billingSame, setBillingSame] = useState(true)
-  const [wallets, setWallets] = useState<'pending' | 'shown' | 'none'>('pending')
   const [problems, setProblems] = useState<Problem[]>([])
   const [paying, setPaying] = useState(false)
   const countries = delivery.countries.map(country => country.code)
@@ -400,45 +355,6 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
     ...(settings.orderNotes ? { shopperNote: extras.note.trim() || null } : {}),
     ...(settings.marketingOptIn ? { marketingOptIn: extras.optIn } : {}),
   })
-  const guestOf = (emailAddress: string, address: AddressInput): GuestDetails | undefined =>
-    guest ? { emailAddress, ...splitName(address.fullName), phoneNumber: address.phoneNumber || undefined } : undefined
-
-  const finish = async (code: string, intent: { clientSecret: string; paymentMethodCode: string } | null, billing: { name: string; email: string; phone?: string | null; address: StripeAddress } | null) => {
-    if (!stripe || !elements) return
-    if (payment.canTakeCards) {
-      if (!intent) throw new Error('Card payments aren’t available for this store right now. Please try again shortly.')
-      const returnUrl = new URL(paths.app.order.getHref(code), window.location.origin)
-      returnUrl.searchParams.set('pay', intent.paymentMethodCode)
-      const result = await stripe.confirmPayment({
-        elements,
-        clientSecret: intent.clientSecret,
-        confirmParams: {
-          return_url: returnUrl.toString(),
-          ...(billing
-            ? {
-                payment_method_data: {
-                  billing_details: {
-                    name: billing.name,
-                    email: billing.email,
-                    phone: billing.phone || undefined,
-                    address: { ...billing.address, line2: billing.address.line2 ?? '' },
-                  },
-                },
-              }
-            : {}),
-        },
-        redirect: 'if_required',
-      })
-      if (result.error) throw new Error(result.error.message ?? 'The payment didn’t go through. Check your details or try another card.')
-      await record.mutateAsync({ method: intent.paymentMethodCode, paymentIntentId: result.paymentIntent.id })
-    } else if (payment.testMethod) {
-      await record.mutateAsync({ method: payment.testMethod.code })
-    } else {
-      throw new Error('This store can’t take payments yet.')
-    }
-    navigate(paths.app.order.getHref(code, { placed: true }), { replace: true })
-  }
-
   const pay = async () => {
     if (!stripe || !elements) return
     const found: Problem[] = []
@@ -463,7 +379,7 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
         order: orderRef.current,
         address,
         shippingMethodId: delivery.selected as string,
-        guest: guestOf(emailAddress, address),
+        guest: guestOf(user, emailAddress, address),
         extras: extrasOf(emailAddress),
         card: payment.canTakeCards,
       })
@@ -476,96 +392,22 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
     }
   }
 
-  const rates = (methods: ShippingMethod[], selectedId?: string) =>
-    [...methods]
-      .sort((a, b) => (a.id === selectedId ? -1 : b.id === selectedId ? 1 : a.price - b.price))
-      .map(method => ({ id: method.id, displayName: method.name, amount: method.price }))
-
-  const onExpressConfirm = async (event: StripeExpressCheckoutElementConfirmEvent) => {
-    if (!stripe || !elements) return
-    const submitted = await elements.submit()
-    if (submitted.error) {
-      event.paymentFailed({ reason: 'fail' })
-      return
-    }
-    const shippingAddress = event.shippingAddress
-    const emailAddress = guest ? (event.billingDetails?.email ?? '').toLowerCase() : (user as User).emailAddress
-    try {
-      if (!shippingAddress) throw new Error('The wallet didn’t share a delivery address.')
-      const address = addressFromStripe({ name: shippingAddress.name, phone: event.billingDetails?.phone, address: shippingAddress.address as StripeAddress })
-      const placed = await place.mutateAsync({
-        order: orderRef.current,
-        address,
-        shippingMethodId: event.shippingRate?.id ?? (delivery.selected as string),
-        guest: guestOf(emailAddress, address),
-        extras: extrasOf(emailAddress),
-        card: true,
-      })
-      await finish(placed.order.code, placed.intent, null)
-    } catch (error) {
-      event.paymentFailed({ reason: 'fail' })
-      setProblems([{ target: 'payment', message: (error as Error).message }])
-    }
-  }
-
   return (
     <CheckoutShell order={order} config={config} shippingReady={delivery.ready}>
       <ErrorSummary problems={problems} />
-      {settings.wallets && payment.canTakeCards && wallets !== 'none' && (
-        <section aria-label="Express checkout" className={cn('space-y-4', wallets === 'pending' && 'min-h-12')}>
-          <ExpressCheckoutElement
-            options={{
-              buttonHeight: 48,
-              emailRequired: true,
-              phoneNumberRequired: settings.phone === 'REQUIRED',
-              shippingAddressRequired: true,
-              allowedShippingCountries: countries,
-              layout: { maxColumns: 3, maxRows: 1, overflow: 'auto' },
-            }}
-            onReady={event => setWallets(Object.values(event.availablePaymentMethods ?? {}).some(Boolean) ? 'shown' : 'none')}
-            onClick={event => event.resolve({ shippingRates: rates(delivery.methods, delivery.selected) })}
-            onShippingAddressChange={async event => {
-              try {
-                await saveAddress.mutateAsync({
-                  fullName: event.name ?? '',
-                  streetLine1: '',
-                  city: event.address.city ?? '',
-                  province: event.address.state ?? '',
-                  postalCode: event.address.postal_code ?? '',
-                  countryCode: event.address.country,
-                })
-                const methods = await fetchMethods()
-                if (!methods.length) {
-                  event.reject()
-                  return
-                }
-                const updated = await setShipping.mutateAsync(cheapest(methods).id)
-                elements?.update({ amount: Math.max(updated.totalWithTax, 1) })
-                event.resolve({ shippingRates: rates(methods, cheapest(methods).id) })
-              } catch {
-                event.reject()
-              }
-            }}
-            onShippingRateChange={async event => {
-              try {
-                const updated = await setShipping.mutateAsync(event.shippingRate.id)
-                elements?.update({ amount: Math.max(updated.totalWithTax, 1) })
-                event.resolve()
-              } catch {
-                event.reject()
-              }
-            }}
-            onConfirm={onExpressConfirm}
-          />
-          {wallets === 'shown' && (
-            <div className="text-muted-foreground flex items-center gap-3 text-xs uppercase">
-              <span className="bg-border h-px flex-1" />
-              or pay below
-              <span className="bg-border h-px flex-1" />
-            </div>
-          )}
-        </section>
-      )}
+      <section aria-label="Express checkout">
+        <ExpressCheckout
+          order={order}
+          config={config}
+          user={user}
+          divider
+          extras={() => ({
+            ...(settings.orderNotes ? { shopperNote: extras.note.trim() || null } : {}),
+            ...(settings.marketingOptIn ? { marketingOptIn: extras.optIn } : {}),
+          })}
+          onProblem={message => setProblems([{ target: 'payment', message }])}
+        />
+      </section>
 
       <Section id="contact" title="Contact" action={<ContactHeading user={user} />}>
         {user ? (

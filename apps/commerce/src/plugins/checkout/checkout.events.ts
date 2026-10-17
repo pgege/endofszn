@@ -18,6 +18,16 @@ export const STOREFRONT_SETTING_LABELS: Record<string, string> = {
     supportEmail: 'support email',
     supportPhone: 'support phone',
     thankYouMessage: 'thank-you message',
+    mode: 'what the cart button opens',
+    onAdd: 'what happens on add',
+    freeShippingThresholds: 'free-shipping threshold',
+    addOnSource: 'add-ons source',
+    addOnCollectionId: 'add-ons collection',
+    addOnProductIds: 'add-on products',
+    addOnMax: 'number of add-ons',
+    addOnLabel: 'add-ons heading',
+    trustLine: 'trust line',
+    emptyCartLinks: 'empty cart links',
 };
 
 export class StorefrontSettingsEvent extends VendureEvent {

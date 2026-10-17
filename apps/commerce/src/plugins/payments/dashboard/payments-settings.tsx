@@ -10,6 +10,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { api, Badge, Button, Label, Page, PageBlock, PageLayout, PageTitle, RadioGroup, RadioGroupItem, toast, useChannel } from '@vendure/dashboard';
 import { useState } from 'react';
+import { errorMessage } from '../../tenancy/dashboard/error-message';
 import { feeText } from './fee-text';
 import { StripeProvider } from './stripe-provider';
 
@@ -96,7 +97,7 @@ export function PaymentsSettingsPage() {
             await refetch();
             setOnboarding(true);
         } catch (err) {
-            toast.error((err as Error).message || 'Payments could not be set up. Please try again.');
+            toast.error(errorMessage(err, 'Payments could not be set up. Please try again.'));
         } finally {
             setStarting(false);
         }

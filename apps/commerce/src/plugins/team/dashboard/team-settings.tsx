@@ -33,6 +33,7 @@ import {
     useChannel,
 } from '@vendure/dashboard';
 import { FormEvent, useState } from 'react';
+import { errorMessage } from '../../tenancy/dashboard/error-message';
 
 const storeTeamDocument = graphql(`
     query EndofsznStoreTeam {
@@ -125,7 +126,7 @@ export function TeamSettingsPage() {
             toast.success(done);
             return true;
         } catch (err) {
-            toast.error((err as Error).message || 'That did not work. Please try again.');
+            toast.error(errorMessage(err, 'That did not work. Please try again.'));
             return false;
         } finally {
             setBusy(false);

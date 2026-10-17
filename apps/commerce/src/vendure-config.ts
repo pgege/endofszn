@@ -98,6 +98,8 @@ export const config: VendureConfig = {
         DefaultSchedulerPlugin.init(),
         BullMQJobQueuePlugin.init({
             connection: { ...redisConnection, maxRetriesPerRequest: null },
+            setRetries: queueName => (queueName === 'apply-collection-filters' ? 4 : 0),
+            setBackoff: () => ({ type: 'exponential', delay: 5000 }),
         }),
         RedisCachePlugin.init({
             redisOptions: redisConnection,

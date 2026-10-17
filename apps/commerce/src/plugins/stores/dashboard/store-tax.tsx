@@ -21,6 +21,7 @@ import {
     useChannel,
 } from '@vendure/dashboard';
 import { FormEvent, useState } from 'react';
+import { errorMessage } from '../../tenancy/dashboard/error-message';
 
 const storeTaxDocument = graphql(`
     query EndofsznStoreTax {
@@ -107,7 +108,7 @@ export function StoreTaxPage() {
             toast.success(done);
             return true;
         } catch (err) {
-            toast.error((err as Error).message || 'That did not work. Please try again.');
+            toast.error(errorMessage(err, 'That did not work. Please try again.'));
             return false;
         } finally {
             setBusy(false);

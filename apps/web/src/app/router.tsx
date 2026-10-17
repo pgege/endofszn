@@ -31,6 +31,10 @@ export const createAppRouter = (queryClient: QueryClient) =>
           lazy: () => import('./routes/app/product').then(convert(queryClient)),
         },
         {
+          path: paths.app.cart.path,
+          lazy: () => import('./routes/app/cart').then(convert(queryClient)),
+        },
+        {
           path: paths.app.findOrder.path,
           lazy: () => import('./routes/app/find-order').then(convert(queryClient)),
         },

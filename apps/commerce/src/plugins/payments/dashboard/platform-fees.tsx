@@ -24,6 +24,7 @@ import {
     toast,
 } from '@vendure/dashboard';
 import { useEffect, useState } from 'react';
+import { errorMessage } from '../../tenancy/dashboard/error-message';
 import { feeText } from './fee-text';
 
 const platformFeesDocument = graphql(`
@@ -146,7 +147,7 @@ export function PlatformFeesPage() {
             await queryClient.invalidateQueries({ queryKey });
             toast.success(done);
         } catch (err) {
-            toast.error((err as Error).message || 'That did not work. Please try again.');
+            toast.error(errorMessage(err, 'That did not work. Please try again.'));
         }
     };
 

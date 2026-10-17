@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { unwrap } from '@/lib/shop-api'
 import { useStore } from '@/lib/store'
 import { useAuth } from '@/lib/auth'
@@ -132,6 +132,52 @@ function useCartMutation<V extends Record<string, unknown>>(document: string, fi
   return useMutation({
     mutationFn: async (variables: V) => unwrap((await shop<Record<string, Order>>(document, variables))[field]),
     onSuccess: order => queryClient.setQueryData(cartKeys.active(), order),
+  })
+}
+
+export type CartSettings = {
+  mode: 'DRAWER' | 'PAGE' | 'BOTH'
+  onAdd: 'OPEN_DRAWER' | 'NOTICE' | 'NOTHING'
+  addOnLabel: string
+  wallets: boolean
+  discountCode: boolean
+  orderNotes: boolean
+  trustLine: string | null
+  emptyCartLinks: Array<{ label: string; url: string }>
+}
+
+export type CartAddOn = {
+  productId: string
+  productVariantId: string | null
+  name: string
+  slug: string
+  featuredAsset: { preview: string } | null
+  price: number
+  currencyCode: string
+}
+
+export type StorefrontCart = { settings: CartSettings; freeShippingThreshold: number | null; addOns: CartAddOn[] }
+
+const STOREFRONT_CART = `
+  query StorefrontCart {
+    storefrontCart {
+      settings { mode onAdd addOnLabel wallets discountCode orderNotes trustLine emptyCartLinks { label url } }
+      freeShippingThreshold
+      addOns { productId productVariantId name slug featuredAsset { preview } price currencyCode }
+    }
+  }
+`
+
+export function useStorefrontCart() {
+  const { shop } = useStore()
+  const cart = useCart()
+  const contents = (cart.data?.lines ?? []).map(line => line.productVariant.id).join(',')
+  return useQuery({
+    queryKey: [...cartKeys.all, 'storefront', contents],
+    queryFn: async () => (await shop<{ storefrontCart: StorefrontCart }>(STOREFRONT_CART)).storefrontCart,
+    enabled: !cart.isLoading,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
   })
 }
 

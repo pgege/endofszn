@@ -22,6 +22,7 @@ import {
     useChannel,
 } from '@vendure/dashboard';
 import { ReactNode, useEffect, useState } from 'react';
+import { errorMessage } from '../../tenancy/dashboard/error-message';
 
 const settingsDocument = graphql(`
     query EndofsznStoreCheckoutSettings {
@@ -159,7 +160,7 @@ export function CheckoutSettingsPage() {
             await queryClient.invalidateQueries({ queryKey });
             toast.success('Checkout settings saved');
         } catch (err) {
-            toast.error((err as Error).message || 'The checkout settings could not be saved');
+            toast.error(errorMessage(err, 'The checkout settings could not be saved'));
         } finally {
             setSaving(false);
         }
