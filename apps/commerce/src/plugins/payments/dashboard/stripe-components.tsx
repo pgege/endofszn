@@ -10,8 +10,8 @@ import {
     ConnectPayments,
     ConnectPayouts,
 } from '@stripe/react-connect-js';
-import { api, PageBlock } from '@vendure/dashboard';
-import { useEffect, useState } from 'react';
+import { api } from '@vendure/dashboard';
+import { ReactNode, useEffect, useState } from 'react';
 
 const accountSessionDocument = graphql(`
     mutation EndofsznStripeAccountSession {
@@ -65,32 +65,37 @@ export default function StripeComponents({ publishableKey, onboarding, onExit }:
     return (
         <ConnectComponentsProvider connectInstance={instance}>
             {onboarding ? (
-                <PageBlock column="main" blockId="payments-onboarding" title="Set up payments">
-                    <ConnectAccountOnboarding onExit={onExit} />
-                </PageBlock>
+                <ConnectAccountOnboarding onExit={onExit} />
             ) : (
-                <>
-                    <PageBlock column="main" blockId="payments-notifications">
-                        <ConnectNotificationBanner />
-                    </PageBlock>
-                    <PageBlock column="main" blockId="payments-balance" title="Balance">
+                <div className="flex flex-col gap-10">
+                    <ConnectNotificationBanner />
+                    <Section title="Balance">
                         <ConnectBalances />
-                    </PageBlock>
-                    <PageBlock column="main" blockId="payments-payouts" title="Payouts">
+                    </Section>
+                    <Section title="Payouts">
                         <ConnectPayouts />
-                    </PageBlock>
-                    <PageBlock column="main" blockId="payments-list" title="Card payments">
-                        <p className="mb-4 text-sm text-muted-foreground">Refunds happen from the order, so they show in the order's history and the activity log.</p>
+                    </Section>
+                    <Section title="Card payments" note="Refunds happen from the order, so they show in the order's history and the activity log.">
                         <ConnectPayments />
-                    </PageBlock>
-                    <PageBlock column="main" blockId="payments-account" title="Business and bank details">
+                    </Section>
+                    <Section title="Business and bank details">
                         <ConnectAccountManagement />
-                    </PageBlock>
-                    <PageBlock column="main" blockId="payments-documents" title="Documents">
+                    </Section>
+                    <Section title="Documents">
                         <ConnectDocuments />
-                    </PageBlock>
-                </>
+                    </Section>
+                </div>
             )}
         </ConnectComponentsProvider>
+    );
+}
+
+function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+    return (
+        <section className="flex flex-col gap-3">
+            <h2 className="text-base font-semibold">{title}</h2>
+            {note && <p className="text-sm text-muted-foreground">{note}</p>}
+            {children}
+        </section>
     );
 }

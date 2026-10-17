@@ -139,9 +139,11 @@ export function PaymentsSettingsPage() {
                             </p>
                         </PageBlock>
                         {payments.publishableKey && (
-                            <Suspense fallback={<p className="text-sm text-muted-foreground">Loading Stripe…</p>}>
-                                <StripeComponents publishableKey={payments.publishableKey} onboarding={showOnboarding} onExit={finishedOnboarding} />
-                            </Suspense>
+                            <PageBlock column="main" blockId="payments-stripe" title={showOnboarding ? 'Set up payments' : undefined}>
+                                <Suspense fallback={<p className="text-sm text-muted-foreground">Loading Stripe…</p>}>
+                                    <StripeComponents publishableKey={payments.publishableKey} onboarding={showOnboarding} onExit={finishedOnboarding} />
+                                </Suspense>
+                            </PageBlock>
                         )}
                     </>
                 )}
