@@ -101,7 +101,7 @@ The CLI's signing secret belongs to your machine and doesn't change between runs
 
 ### Sign a store up
 
-In **Settings > Payments**, choose how the store sells (**As myself** is the quickest) and click **Set up payments**. EndofSzn fills in the owner's name and email, uses the store name on card statements, and leaves the bank account for later, so Stripe's form asks only for the identity details banks require. Locally it also asks for a website, because `localhost` addresses don't count; any `https://` address works. Use these test values; a sandbox never checks real identities.
+In **Settings > Payments**, choose how the store sells (**As myself** is the quickest) and click **Set up payments**. EndofSzn fills in the owner's name and email, the state from the store's selling region (Settings > Store), and a product description from the store's products, uses the store name on card statements, and leaves the bank account for later, so Stripe's form asks only for what EndofSzn doesn't know. Locally it also asks for a website, because `localhost` addresses don't count; any `https://` address works. Use these test values; a sandbox never checks real identities.
 
 | Field | Test value |
 |---|---|

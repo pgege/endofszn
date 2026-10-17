@@ -25,7 +25,7 @@ query StorePayments {
 - `ACTION_NEEDED`: Stripe needs more details (`requirementsDue` of them). The owner finishes them in Settings > Payments.
 - `IN_REVIEW`: Stripe is checking the details, usually for a few minutes.
 - `LIVE`: shoppers can pay by card. When `canReceivePayouts` is false, payments work and wait in the store's Stripe balance until the owner adds a bank account under Payouts in Settings > Payments.
-- Setting up asks the owner whether they sell as themselves or as a registered business, fills in their name and email from EndofSzn, uses the store name on shoppers' card statements, and leaves the bank account for later.
+- Setting up asks the owner whether they sell as themselves or as a registered business, fills in their name and email from EndofSzn, the state from the store's selling region and a product description from its products, uses the store name on shoppers' card statements, and leaves the bank account for later. Setting up payments after adding products gives Stripe a better description.
 - `REJECTED`: Stripe turned the account down; the store can't take card payments.
 - Only owners can read this; for staff it's refused.
 

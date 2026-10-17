@@ -11,6 +11,7 @@ import {
     Logger,
     PaymentMethod,
     PaymentMethodService,
+    ProductService,
     RequestContext,
     TransactionalConnection,
     UserInputError,
@@ -87,6 +88,7 @@ export class StorePaymentsService {
         private platform: PlatformContextService,
         private channelService: ChannelService,
         private paymentMethodService: PaymentMethodService,
+        private productService: ProductService,
         private eventBus: EventBus,
     ) {}
 
@@ -127,11 +129,14 @@ export class StorePaymentsService {
             ...(owner?.emailAddress ? { email: owner.emailAddress } : {}),
         };
         const individual = businessType === 'INDIVIDUAL';
-        const country = await this.countryOf(ctx, channel);
+        const { country, state } = await this.homeOf(ctx, channel);
+        const address = country && state ? { country, state } : undefined;
         const name = storeNameOf(channel);
         const domain = await this.connection.getRepository(ctx, StoreDomain).findOne({ where: { channelId: channel.id, primary: true } });
         const website = domain ? storefrontUrlFor(addressOf(domain.hostname)) : '';
         const descriptor = statementDescriptorOf(name);
+        const products = await this.productService.findAll(ctx, { take: 5, filter: { enabled: { eq: true } } });
+        const description = products.items.map(product => product.name).filter(Boolean).join(', ');
         let remote: Stripe.V2.Core.Account;
         try {
             remote = await api.v2.core.accounts.create(
@@ -142,12 +147,17 @@ export class StorePaymentsService {
                     identity: {
                         ...(country ? { country } : {}),
                         entity_type: individual ? 'individual' : 'company',
-                        ...(individual ? { individual: person } : {}),
+                        ...(individual ? { individual: { ...person, ...(address ? { address } : {}) } } : {}),
+                        ...(!individual && address ? { business_details: { address } } : {}),
                     },
                     defaults: {
                         currency: channel.defaultCurrencyCode.toLowerCase(),
                         responsibilities: { losses_collector: 'stripe', fees_collector: 'stripe' },
-                        profile: { doing_business_as: name, ...(website.startsWith('https://') ? { business_url: website } : {}) },
+                        profile: {
+                            doing_business_as: name,
+                            ...(website.startsWith('https://') ? { business_url: website } : {}),
+                            ...(description ? { product_description: description } : {}),
+                        },
                     },
                     configuration: {
                         merchant: {
@@ -269,19 +279,19 @@ export class StorePaymentsService {
         };
     }
 
-    private async countryOf(ctx: RequestContext, channel: Channel): Promise<string | undefined> {
+    private async homeOf(ctx: RequestContext, channel: Channel): Promise<{ country?: string; state?: string }> {
         const withZone = await this.connection
             .getRepository(ctx, Channel)
-            .findOne({ where: { id: channel.id }, relations: { defaultTaxZone: { members: { parent: true } } } });
-        const members = withZone?.defaultTaxZone?.members ?? [];
-        if (members.length === 1) {
-            const region = members[0];
-            const country = region.type === 'country' ? region.code : region.parent?.code;
-            if (country) {
-                return country;
-            }
+            .findOne({ where: { id: channel.id }, relations: { defaultShippingZone: { members: { parent: true } } } });
+        const members = withZone?.defaultShippingZone?.members ?? [];
+        const region = members.length === 1 ? members[0] : undefined;
+        if (region?.type === 'country') {
+            return { country: region.code };
         }
-        return COUNTRY_BY_CURRENCY[channel.defaultCurrencyCode];
+        if (region?.parent) {
+            return { country: region.parent.code, state: region.code.replace(`${region.parent.code}-`, '') };
+        }
+        return { country: COUNTRY_BY_CURRENCY[channel.defaultCurrencyCode] };
     }
 
     private storeChannel(ctx: RequestContext): Channel {
