@@ -10,7 +10,7 @@ import { paths } from '@/config/paths'
 import { variantLabel } from '@/features/cart/api'
 import { assetUrl } from '@/features/catalog/api'
 import { ProductImage } from '@/features/catalog/components/product-card'
-import { useRecordPayment } from '@/features/checkout/api'
+import { useRecordPayment, useStorefrontCheckout } from '@/features/checkout/api'
 import { orderStatusLabel, useOrder } from '@/features/orders/api'
 import { useAuth } from '@/lib/auth'
 import { formatMoney } from '@/lib/shop-api'
@@ -52,6 +52,7 @@ export default function OrderPage() {
   const token = params.get('token')
   const placed = params.get('placed') === '1'
   const { data: order, isLoading, error } = useOrder(code, { enabled: !confirming, token })
+  const settings = useStorefrontCheckout().data?.settings
   const unpaid = order?.state === 'AddingItems' || order?.state === 'ArrangingPayment'
 
   return (
@@ -84,13 +85,19 @@ export default function OrderPage() {
         <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
           <div className="space-y-4">
             {placed && !unpaid && (
-              <div className="space-y-1 rounded-lg border p-4">
+              <div className="space-y-2 rounded-lg border p-4">
                 <p className="text-lg font-semibold">Thank you for your order</p>
                 <p className="text-muted-foreground text-sm">
                   {order.customer?.emailAddress
                     ? `We’ve emailed a confirmation to ${order.customer.emailAddress}, with a link to this page.`
                     : 'We’ve emailed you a confirmation with a link to this page.'}
                 </p>
+                {settings?.thankYouMessage && <p className="text-sm whitespace-pre-line">{settings.thankYouMessage}</p>}
+                {(settings?.supportEmail || settings?.supportPhone) && (
+                  <p className="text-muted-foreground text-sm">
+                    Questions? {[settings.supportEmail, settings.supportPhone].filter(Boolean).join(' · ')}
+                  </p>
+                )}
               </div>
             )}
             <div className="flex flex-wrap items-center gap-3">

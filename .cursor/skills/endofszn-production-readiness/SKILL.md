@@ -65,7 +65,7 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 | Stripe webhooks without a signing secret | On AWS (`APP_ENV=prod`) they're refused with 503, so Stripe retries. Elsewhere a fixed local secret applies, so checks can sign events; it never applies on AWS |
 | Tax rate changes reach other tasks within 30 seconds | Vendure caches active rates per process for 30 seconds (`taxRateCacheTtl`), so another task can price a cart with the old rate for that long; search is rebuilt after that window. Acceptable for rare rate changes |
 | No Content-Security-Policy on the checkout | Next iteration: allow only EndofSzn's and Stripe's script, frame and connect hosts on `/checkout` (PCI script controls). The checkout already has its own layout without the assistant chat |
-| Apple Pay, Google Pay and Link | Out of scope: each storefront domain must be registered on every store's account |
+| Apple Pay, Google Pay and Link | Implemented (2026-10-17): each store's https storefront host is registered as a payment method domain on its connected account (when payments start, on an address change, at startup; recorded in `walletDomain`), and Link is requested on every account and allowed once active. Local `.localhost` hosts can't be registered, so wallets show only on AWS; confirm on the first deploy with a live store |
 | Whether AgentCore Gateway relays each MCP call's `_meta` is unconfirmed | Without it the agents' turn ID doesn't reach the skills service or commerce on AWS, the run ID is used instead, and a change made after an approval isn't linked to its recipe. Confirm on the first `agent-gateway` deploy; otherwise send the turn ID as an allowed header, like the run ID |
 
 ## AWS policy

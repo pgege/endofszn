@@ -62,6 +62,14 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         scopes: ['once', 'thread'],
     },
     {
+        kind: 'storefront',
+        label: 'checkout and cart settings',
+        api: 'admin',
+        mutations: ['updateStoreCheckoutSettings', 'updateStoreCartSettings'],
+        per: 'store',
+        scopes: ['once', 'thread'],
+    },
+    {
         kind: 'cart',
         label: 'cart changes',
         api: 'shop',

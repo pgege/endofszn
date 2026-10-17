@@ -1,6 +1,8 @@
 import { OnApplicationBootstrap } from '@nestjs/common';
-import { PluginCommonModule, ProcessContext, ScheduledTask, TransactionalConnection, VendurePlugin } from '@vendure/core';
+import { EventBus, Logger, PluginCommonModule, ProcessContext, ScheduledTask, TransactionalConnection, VendurePlugin } from '@vendure/core';
+import { filter } from 'rxjs';
 import { LessThan } from 'typeorm';
+import { StoreEvent } from '../stores/store.events';
 import { TenancyPlugin } from '../tenancy/tenancy.plugin';
 import { paymentsAdminApiExtensions, paymentsShopApiExtensions } from './api/api-extensions';
 import { PaymentsAdminResolver } from './api/payments-admin.resolver';
@@ -56,11 +58,22 @@ export class PaymentsPlugin implements OnApplicationBootstrap {
     constructor(
         private processContext: ProcessContext,
         private payments: StorePaymentsService,
+        private eventBus: EventBus,
     ) {}
 
     async onApplicationBootstrap() {
-        if (this.processContext.isServer) {
-            await this.payments.alignPaymentMethods();
+        if (!this.processContext.isServer) {
+            return;
         }
+        await this.payments.alignPaymentMethods();
+        this.eventBus
+            .ofType(StoreEvent)
+            .pipe(filter(event => event.type === 'updated' && 'address' in event.changes))
+            .subscribe(event => {
+                this.payments
+                    .registerWalletDomain(event.ctx, event.store.id)
+                    .catch(error => Logger.warn(`Registering the new address for wallets failed: ${String(error)}`, 'Payments'));
+            });
+        this.payments.alignWallets().catch(error => Logger.warn(`Aligning wallets failed: ${String(error)}`, 'Payments'));
     }
 }

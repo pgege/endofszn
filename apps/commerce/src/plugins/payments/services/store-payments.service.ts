@@ -53,6 +53,17 @@ const COUNTRY_BY_CURRENCY: Record<string, string> = { USD: 'US', CAD: 'CA', GBP:
 const DUE = new Set(['currently_due', 'past_due']);
 export const BANK_ACCOUNT_REQUIREMENT = 'external_account';
 
+export interface CheckoutPaymentView {
+    publishableKey: string | null;
+    stripeAccountId: string | null;
+    canTakeCards: boolean;
+    paymentMethodTypes: string[];
+}
+
+export function paymentMethodTypesOf(account: Pick<StorePaymentAccount, 'linkPayments'> | null): string[] {
+    return account?.linkPayments === 'active' ? ['card', 'link'] : ['card'];
+}
+
 export function paymentsStatus(account: StorePaymentAccount | null): StorePaymentsStatus {
     if (!account) {
         return 'NOT_STARTED';
@@ -161,7 +172,7 @@ export class StorePaymentsService {
                     },
                     configuration: {
                         merchant: {
-                            capabilities: { card_payments: { requested: true } },
+                            capabilities: { card_payments: { requested: true }, link_payments: { requested: true } },
                             ...(descriptor ? { statement_descriptor: { descriptor } } : {}),
                         },
                     },
@@ -187,8 +198,68 @@ export class StorePaymentsService {
                 throw error;
             }
         }
+        await this.registerWalletDomain(ctx, channel.id);
         await this.eventBus.publish(new StorePaymentsEvent(ctx, channel, 'started', ctx.activeUserId));
         return this.view(ctx);
+    }
+
+    async checkoutPayment(ctx: RequestContext): Promise<CheckoutPaymentView> {
+        const configured = this.stripe.configured();
+        const account = configured ? await this.accountFor(ctx, ctx.channelId) : null;
+        return {
+            publishableKey: configured ? this.stripe.publishableKey() : null,
+            stripeAccountId: account?.stripeAccountId ?? null,
+            canTakeCards: configured && account?.cardPayments === 'active',
+            paymentMethodTypes: paymentMethodTypesOf(account),
+        };
+    }
+
+    async registerWalletDomain(ctx: RequestContext, channelId: ID): Promise<void> {
+        if (!this.stripe.configured()) {
+            return;
+        }
+        const repository = this.connection.getRepository(ctx, StorePaymentAccount);
+        const account = await repository.findOne({ where: { channelId } });
+        const domain = await this.connection.getRepository(ctx, StoreDomain).findOne({ where: { channelId, primary: true } });
+        const url = domain ? storefrontUrlFor(addressOf(domain.hostname)) : '';
+        if (!account || !url.startsWith('https://')) {
+            return;
+        }
+        const hostname = new URL(url).hostname;
+        if (account.walletDomain === hostname) {
+            return;
+        }
+        try {
+            await this.stripe.api().paymentMethodDomains.create({ domain_name: hostname, enabled: true }, { stripeAccount: account.stripeAccountId });
+        } catch (error) {
+            if (!/already/i.test(stripeMessage(error))) {
+                Logger.warn(`Registering ${hostname} for wallets on ${account.stripeAccountId} failed: ${stripeMessage(error)}`, 'Payments');
+                return;
+            }
+        }
+        await repository.update({ id: account.id }, { walletDomain: hostname });
+    }
+
+    async alignWallets(): Promise<void> {
+        if (!this.stripe.configured()) {
+            return;
+        }
+        const ctx = await this.platform.superadmin();
+        const accounts = await this.connection.getRepository(ctx, StorePaymentAccount).find();
+        for (const account of accounts) {
+            try {
+                if (account.linkPayments == null) {
+                    const remote = await this.stripe.api().v2.core.accounts.update(account.stripeAccountId, {
+                        configuration: { merchant: { capabilities: { link_payments: { requested: true } } } },
+                        include: ['configuration.merchant', 'requirements'],
+                    });
+                    await this.connection.getRepository(ctx, StorePaymentAccount).update({ id: account.id }, this.capabilitiesOf(remote));
+                }
+                await this.registerWalletDomain(ctx, account.channelId);
+            } catch (error) {
+                Logger.warn(`Aligning wallets for ${account.stripeAccountId} failed: ${stripeMessage(error)}`, 'Payments');
+            }
+        }
     }
 
     async accountSession(ctx: RequestContext): Promise<StripeAccountSession> {
@@ -267,7 +338,7 @@ export class StorePaymentsService {
         });
     }
 
-    private capabilitiesOf(account: Stripe.V2.Core.Account): Pick<StorePaymentAccount, 'cardPayments' | 'payouts' | 'requirementsDue'> {
+    private capabilitiesOf(account: Stripe.V2.Core.Account): Pick<StorePaymentAccount, 'cardPayments' | 'payouts' | 'requirementsDue' | 'linkPayments'> {
         const capabilities = account.configuration?.merchant?.capabilities;
         const due = (account.requirements?.entries ?? []).filter(
             entry => DUE.has(entry.minimum_deadline?.status ?? '') && entry.description !== BANK_ACCOUNT_REQUIREMENT,
@@ -276,6 +347,7 @@ export class StorePaymentsService {
             cardPayments: (capabilities?.card_payments?.status ?? 'pending') as CapabilityStatus,
             payouts: (capabilities?.stripe_balance?.payouts?.status ?? 'pending') as CapabilityStatus,
             requirementsDue: due,
+            linkPayments: (capabilities?.link_payments?.status ?? null) as CapabilityStatus | null,
         };
     }
 

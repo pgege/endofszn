@@ -37,6 +37,7 @@ import { AssistantApprovalEvent } from '../../assistant/assistant.events';
 import { AssistantApproval } from '../../assistant/entities/assistant-approval.entity';
 import { recipeTitlesByTurn } from '../../assistant/services/assistant-skill-use.service';
 import { FeeTerms, PlatformFeeEvent, StorePaymentsEvent } from '../../payments/payments.events';
+import { STOREFRONT_SETTING_LABELS, StorefrontSettingsEvent } from '../../checkout/checkout.events';
 import { StoreEvent, StoreTaxEvent } from '../../stores/store.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../../team/team.events';
 import { ActivitySource, StoreAuditEvent } from '../entities/store-audit-event.entity';
@@ -70,6 +71,7 @@ export const RECORDED_EVENTS = [
     StorePaymentsEvent,
     PlatformFeeEvent,
     StoreTaxEvent,
+    StorefrontSettingsEvent,
 ];
 
 const PAYMENTS_SUMMARIES: Record<StorePaymentsEvent['type'], string> = {
@@ -316,6 +318,20 @@ export class StoreActivityService {
                     entityId: event.store.id,
                     summary,
                     changes: { [region.code]: { before, after } },
+                },
+            ];
+        }
+        if (event instanceof StorefrontSettingsEvent) {
+            const fields = Object.keys(event.changes).map(field => STOREFRONT_SETTING_LABELS[field] ?? field);
+            return [
+                {
+                    channelId: event.store.id,
+                    actorUserId: event.actorUserId,
+                    action: 'updated',
+                    entity: event.area === 'checkout' ? 'CheckoutSettings' : 'CartSettings',
+                    entityId: event.store.id,
+                    summary: `Changed the ${event.area} settings: ${fields.join(', ')}`,
+                    changes: event.changes,
                 },
             ];
         }

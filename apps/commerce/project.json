@@ -165,6 +165,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-checkout": {
+      "command": "node ./scripts/verify-checkout.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "verify-assistant": {
       "command": "node ./scripts/verify-assistant.mjs",
       "options": {

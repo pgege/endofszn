@@ -27,6 +27,7 @@ export function variantLabel(line: OrderLine) {
 
 export type Address = {
   fullName: string | null
+  company: string | null
   streetLine1: string | null
   streetLine2: string | null
   city: string | null
@@ -53,6 +54,9 @@ export type Order = {
   shippingLines: Array<{ shippingMethod: { id: string; name: string } }>
   payments: Array<{ id: string; state: string }> | null
   customer: { emailAddress: string } | null
+  couponCodes: string[]
+  discounts: Array<{ description: string; amount: number }>
+  customFields: { checkoutEmail: string | null; marketingOptIn: boolean | null; shopperNote: string | null } | null
 }
 
 export const ORDER_FIELDS = `
@@ -75,10 +79,13 @@ export const ORDER_FIELDS = `
     featuredAsset { preview }
     productVariant { id name sku product { slug name } options { name groupId } }
   }
-  shippingAddress { fullName streetLine1 streetLine2 city province postalCode countryCode phoneNumber }
+  shippingAddress { fullName company streetLine1 streetLine2 city province postalCode countryCode phoneNumber }
   shippingLines { shippingMethod { id name } }
   payments { id state }
   customer { emailAddress }
+  couponCodes
+  discounts { description amount }
+  customFields { checkoutEmail marketingOptIn shopperNote }
 `
 
 export const ORDER_RESULT = `__typename ... on Order { ${ORDER_FIELDS} } ... on ErrorResult { errorCode message }`

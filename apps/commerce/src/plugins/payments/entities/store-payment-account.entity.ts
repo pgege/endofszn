@@ -28,6 +28,12 @@ export class StorePaymentAccount extends VendureEntity {
     @Column({ type: 'int', default: 0 })
     requirementsDue: number;
 
+    @Column({ type: 'varchar', length: 16, nullable: true })
+    linkPayments: CapabilityStatus | null;
+
+    @Column({ type: 'varchar', length: 255, nullable: true })
+    walletDomain: string | null;
+
     @Column({ type: 'timestamp', nullable: true })
     syncedAt: Date | null;
 }

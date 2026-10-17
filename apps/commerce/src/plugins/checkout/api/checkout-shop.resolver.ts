@@ -1,10 +1,20 @@
 import { Args, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Ctx, Order, Permission, RequestContext } from '@vendure/core';
 import { OrderStatusLink, OrderStatusService } from '../services/order-status.service';
+import { StorefrontCheckoutService, StorefrontCheckoutView } from '../services/storefront-checkout.service';
 
 @Resolver()
 export class CheckoutShopResolver {
-    constructor(private status: OrderStatusService) {}
+    constructor(
+        private status: OrderStatusService,
+        private storefront: StorefrontCheckoutService,
+    ) {}
+
+    @Query()
+    @Allow(Permission.Public)
+    storefrontCheckout(@Ctx() ctx: RequestContext): Promise<StorefrontCheckoutView> {
+        return this.storefront.view(ctx);
+    }
 
     @Query()
     @Allow(Permission.Public)

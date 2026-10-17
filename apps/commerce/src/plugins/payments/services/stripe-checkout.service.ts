@@ -22,7 +22,7 @@ import type Stripe from 'stripe';
 import { In } from 'typeorm';
 import { STRIPE_CARD_HANDLER } from '../payment-codes';
 import { feeAmount, PlatformFeeService } from './platform-fee.service';
-import { StorePaymentsService } from './store-payments.service';
+import { paymentMethodTypesOf, StorePaymentsService } from './store-payments.service';
 import { StripeService, stripeMessage } from './stripe.service';
 
 export interface StripePaymentIntentView {
@@ -88,7 +88,7 @@ export class StripeCheckoutService {
                     {
                         amount,
                         currency,
-                        allowed_payment_method_types: ['card'],
+                        allowed_payment_method_types: paymentMethodTypesOf(account),
                         ...(fee ? { application_fee_amount: fee } : {}),
                         ...(suffix ? { statement_descriptor_suffix: suffix } : {}),
                         metadata: { order_code: order.code, channel_id: String(ctx.channelId) },
