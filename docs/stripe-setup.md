@@ -42,7 +42,7 @@ Do this in your main account, not in a sandbox. A sandbox copies your account's 
 
    If a question doesn't fit these, take a screenshot and ask before answering: some answers can't be changed later. The [platform profile](https://dashboard.stripe.com/connect/settings/profile) page shows your answers afterwards.
 4. Skip **Add business details to activate your account** for now. That activates live payments, and it's only needed for going live.
-5. Set the [Connect branding](https://dashboard.stripe.com/settings/connect/stripe-dashboard/branding): the name **EndofSzn**, an icon and a brand colour. Stripe shows them in onboarding and in its emails to stores, and new sandboxes copy them.
+5. Set the [Connect branding](https://dashboard.stripe.com/settings/connect/stripe-dashboard/branding): click **Customize**, then set the **Business name** to **EndofSzn** (Stripe's form says "EndofSzn uses Stripe…"), the icon and logo, the **Brand color** `#EA580C` and the **Accent color** `#C2410C`, and save. Stripe shows them in onboarding and in its emails to stores, and new sandboxes copy them.
 
 ## 2. Create a sandbox that copies it
 
