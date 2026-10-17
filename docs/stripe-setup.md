@@ -101,21 +101,25 @@ The CLI's signing secret belongs to your machine and doesn't change between runs
 
 ### Sign a store up
 
-In **Settings > Payments**, click **Set up payments**, then fill in Stripe's form with these test values. A sandbox never checks real identities.
+In **Settings > Payments**, choose how the store sells (**As myself** is the quickest) and click **Set up payments**. EndofSzn fills in the owner's name and email, uses the store name on card statements, and leaves the bank account for later, so Stripe's form asks only for the identity details banks require. Locally it also asks for a website, because `localhost` addresses don't count; any `https://` address works. Use these test values; a sandbox never checks real identities.
 
 | Field | Test value |
 |---|---|
 | Mobile number | `000 000 0000` |
 | SMS code | `000-000` |
-| Business type | Individual (the quickest) |
 | Date of birth | `01/01/1901` |
 | Home address, line 1 | `address_full_match`, with a real city, state and ZIP (such as New York, NY 10001) |
 | Social Security number | `000-00-0000` (or last four `0000`) |
 | Website | Any address, such as the store's storefront |
-| Bank account (US) | Routing `110000000`, account `000123456789` |
-| Bank account (Canada) | Transit and institution `11000-000`, account `000123456789` |
 
-When you finish, the status moves to **In review**, then **Live**, usually within a minute. Each change arrives as an event through `yarn stripe:listen`; reloading the page also asks Stripe for the latest status.
+When you finish, the status moves to **In review**, then **Live**, usually within a minute: the store can take cards. Each change arrives as an event through `yarn stripe:listen`; reloading the page also asks Stripe for the latest status.
+
+Then add the bank account under **Payouts** on the same page, so Stripe can pay the store out. Until then, sales wait in the store's Stripe balance.
+
+| Bank account | Test value |
+|---|---|
+| US | Routing `110000000`, account `000123456789` |
+| Canada | Transit and institution `11000-000`, account `000123456789` |
 
 ### Pay at the storefront
 

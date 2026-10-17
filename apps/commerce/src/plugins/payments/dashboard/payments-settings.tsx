@@ -1,6 +1,6 @@
 import { graphql, ResultOf } from '@/gql';
 import { useQuery } from '@tanstack/react-query';
-import { api, Badge, Button, Page, PageBlock, PageLayout, PageTitle, toast, useChannel } from '@vendure/dashboard';
+import { api, Badge, Button, Label, Page, PageBlock, PageLayout, PageTitle, RadioGroup, RadioGroupItem, toast, useChannel } from '@vendure/dashboard';
 import { lazy, Suspense, useState } from 'react';
 import { feeText } from './fee-text';
 
@@ -29,14 +29,20 @@ const storePaymentsDocument = graphql(`
 `);
 
 const startDocument = graphql(`
-    mutation EndofsznStartStorePayments {
-        startStorePayments {
+    mutation EndofsznStartStorePayments($businessType: StoreBusinessType!) {
+        startStorePayments(businessType: $businessType) {
             status
         }
     }
 `);
 
 type Status = ResultOf<typeof storePaymentsDocument>['storePayments']['status'];
+type BusinessType = 'INDIVIDUAL' | 'COMPANY';
+
+const BUSINESS_TYPES: Array<{ value: BusinessType; label: string; detail: string }> = [
+    { value: 'INDIVIDUAL', label: 'As myself', detail: 'An individual or sole proprietor, using your Social Security number.' },
+    { value: 'COMPANY', label: 'As a registered business', detail: 'A company, LLC or partnership with its own tax ID (EIN).' },
+];
 
 const STATUS: Record<Status, { label: string; text: string; variant: 'outline' | 'warning' | 'success' | 'destructive' }> = {
     NOT_STARTED: { label: 'Not set up', text: '', variant: 'outline' },
@@ -52,6 +58,7 @@ export function PaymentsSettingsPage() {
     const { data, error, refetch } = useQuery({ queryKey, queryFn: () => api.query(storePaymentsDocument, { refresh: true }) });
     const [starting, setStarting] = useState(false);
     const [onboarding, setOnboarding] = useState(false);
+    const [businessType, setBusinessType] = useState<BusinessType>();
 
     if (error) {
         return (
@@ -74,9 +81,10 @@ export function PaymentsSettingsPage() {
     const currency = data.activeChannel.defaultCurrencyCode;
 
     const start = async () => {
+        if (!businessType) return;
         setStarting(true);
         try {
-            await api.mutate(startDocument, {});
+            await api.mutate(startDocument, { businessType });
             await refetch();
             setOnboarding(true);
         } catch (err) {
@@ -106,13 +114,27 @@ export function PaymentsSettingsPage() {
                     </PageBlock>
                 ) : payments.status === 'NOT_STARTED' ? (
                     <PageBlock column="main" blockId="payments-start" title="Take card payments">
-                        <div className="flex max-w-xl flex-col items-start gap-4">
+                        <div className="flex max-w-xl flex-col items-start gap-5">
                             <p className="text-sm text-muted-foreground">
-                                Stripe handles card payments and pays your sales out to your bank. You give your business and bank details in
-                                Stripe's form here; Stripe checks them, and may text the store owner's phone a code before showing or changing bank
-                                details.
+                                Stripe handles card payments and pays your sales out to your bank. Banks require Stripe to confirm who you are, so
+                                Stripe's form asks for a few personal details and texts you a code. Your name and email come from your EndofSzn
+                                account, and you can add your bank account after you start taking payments.
                             </p>
-                            <Button onClick={start} disabled={starting}>
+                            <div className="flex flex-col gap-3">
+                                <Label>How do you sell?</Label>
+                                <RadioGroup value={businessType ?? ''} onValueChange={value => setBusinessType(value as BusinessType)}>
+                                    {BUSINESS_TYPES.map(option => (
+                                        <label key={option.value} className="flex cursor-pointer items-start gap-3">
+                                            <RadioGroupItem value={option.value} className="mt-0.5" />
+                                            <span className="flex flex-col gap-0.5">
+                                                <span className="text-sm font-medium">{option.label}</span>
+                                                <span className="text-sm text-muted-foreground">{option.detail}</span>
+                                            </span>
+                                        </label>
+                                    ))}
+                                </RadioGroup>
+                            </div>
+                            <Button onClick={start} disabled={starting || !businessType}>
                                 {starting ? 'One moment…' : 'Set up payments'}
                             </Button>
                         </div>
@@ -126,7 +148,9 @@ export function PaymentsSettingsPage() {
                                 </div>
                                 <p className="text-sm text-muted-foreground">{status.text}</p>
                                 {payments.status === 'LIVE' && !payments.canReceivePayouts && (
-                                    <p className="text-sm text-muted-foreground">Payouts to your bank are paused until Stripe has what it needs.</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Add your bank account under Payouts below so Stripe can pay you. Until then, your sales wait in your Stripe balance.
+                                    </p>
                                 )}
                             </div>
                         </PageBlock>

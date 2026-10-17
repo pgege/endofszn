@@ -17,6 +17,8 @@ import {
 } from '@vendure/core';
 import type Stripe from 'stripe';
 import { Not } from 'typeorm';
+import { StoreDomain } from '../../stores/entities/store-domain.entity';
+import { addressOf, storefrontUrlFor } from '../../stores/services/store-domain.service';
 import { storeNameOf } from '../../stores/services/store-profile.service';
 import { PlatformContextService } from '../../tenancy/services/platform-context.service';
 import { CapabilityStatus, StorePaymentAccount } from '../entities/store-payment-account.entity';
@@ -42,10 +44,13 @@ export interface StripeAccountSession {
     expiresAt: Date;
 }
 
+export type StoreBusinessType = 'INDIVIDUAL' | 'COMPANY';
+
 const IS_DEV = process.env.APP_ENV !== 'prod';
 const SYNC_AFTER_MS = 60_000;
 const COUNTRY_BY_CURRENCY: Record<string, string> = { USD: 'US', CAD: 'CA', GBP: 'GB', AUD: 'AU' };
 const DUE = new Set(['currently_due', 'past_due']);
+export const BANK_ACCOUNT_REQUIREMENT = 'external_account';
 
 export function paymentsStatus(account: StorePaymentAccount | null): StorePaymentsStatus {
     if (!account) {
@@ -54,18 +59,18 @@ export function paymentsStatus(account: StorePaymentAccount | null): StorePaymen
     if (account.cardPayments === 'rejected' || account.payouts === 'rejected') {
         return 'REJECTED';
     }
-    if (account.cardPayments === 'active' && account.payouts === 'active' && account.requirementsDue === 0) {
+    if (account.cardPayments === 'active' && account.requirementsDue === 0) {
         return 'LIVE';
     }
-    if (
-        account.requirementsDue > 0 ||
-        account.cardPayments === 'restricted' ||
-        account.payouts === 'restricted' ||
-        account.cardPayments === 'unsupported'
-    ) {
+    if (account.requirementsDue > 0 || account.cardPayments === 'restricted' || account.cardPayments === 'unsupported') {
         return 'ACTION_NEEDED';
     }
     return 'IN_REVIEW';
+}
+
+function statementDescriptorOf(name: string): string | undefined {
+    const text = name.normalize('NFKD').replace(/[^A-Za-z0-9 .,&-]/g, '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 22).trim();
+    return text.length >= 5 && /[A-Z]/.test(text) ? text : undefined;
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -107,7 +112,7 @@ export class StorePaymentsService {
         };
     }
 
-    async start(ctx: RequestContext): Promise<StorePaymentsView> {
+    async start(ctx: RequestContext, businessType: StoreBusinessType): Promise<StorePaymentsView> {
         const channel = this.storeChannel(ctx);
         if (await this.accountFor(ctx, channel.id)) {
             return this.view(ctx);
@@ -116,27 +121,52 @@ export class StorePaymentsService {
         const owner = ctx.activeUserId
             ? await this.connection.getRepository(ctx, Administrator).findOne({ where: { user: { id: ctx.activeUserId } } })
             : null;
+        const person = {
+            ...(owner?.firstName ? { given_name: owner.firstName } : {}),
+            ...(owner?.lastName ? { surname: owner.lastName } : {}),
+            ...(owner?.emailAddress ? { email: owner.emailAddress } : {}),
+        };
+        const individual = businessType === 'INDIVIDUAL';
         const country = await this.countryOf(ctx, channel);
+        const name = storeNameOf(channel);
+        const domain = await this.connection.getRepository(ctx, StoreDomain).findOne({ where: { channelId: channel.id, primary: true } });
+        const website = domain ? storefrontUrlFor(addressOf(domain.hostname)) : '';
+        const descriptor = statementDescriptorOf(name);
         let remote: Stripe.V2.Core.Account;
         try {
             remote = await api.v2.core.accounts.create(
                 {
-                    display_name: storeNameOf(channel),
+                    display_name: name,
                     ...(owner?.emailAddress ? { contact_email: owner.emailAddress } : {}),
                     dashboard: 'none',
-                    ...(country ? { identity: { country } } : {}),
+                    identity: {
+                        ...(country ? { country } : {}),
+                        entity_type: individual ? 'individual' : 'company',
+                        ...(individual ? { individual: person } : {}),
+                    },
                     defaults: {
                         currency: channel.defaultCurrencyCode.toLowerCase(),
                         responsibilities: { losses_collector: 'stripe', fees_collector: 'stripe' },
+                        profile: { doing_business_as: name, ...(website.startsWith('https://') ? { business_url: website } : {}) },
                     },
-                    configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
+                    configuration: {
+                        merchant: {
+                            capabilities: { card_payments: { requested: true } },
+                            ...(descriptor ? { statement_descriptor: { descriptor } } : {}),
+                        },
+                    },
                     metadata: { channel_id: String(channel.id), store_code: channel.code },
                     include: ['configuration.merchant', 'requirements'],
                 },
-                { idempotencyKey: `connect-account:${String(channel.id)}` },
+                { idempotencyKey: `connect-account:${String(channel.id)}:${businessType}` },
             );
         } catch (error) {
             throw new UserInputError(stripeMessage(error));
+        }
+        if (!individual && Object.keys(person).length) {
+            await api.v2.core.accounts.persons
+                .create(remote.id, { ...person, relationship: { representative: true } }, { idempotencyKey: `connect-representative:${remote.id}` })
+                .catch(error => Logger.warn(`Prefilling the representative of ${channel.code} failed: ${stripeMessage(error)}`, 'Payments'));
         }
         try {
             await this.connection
@@ -157,13 +187,13 @@ export class StorePaymentsService {
         if (!account) {
             throw new UserInputError('Set up payments first');
         }
-        const payoutFeatures = { instant_payouts: false, standard_payouts: true, edit_payout_schedule: true };
+        const payoutFeatures = { instant_payouts: false, standard_payouts: true, edit_payout_schedule: true, external_account_collection: true };
         try {
             const session = await this.stripe.api().accountSessions.create({
                 account: account.stripeAccountId,
                 components: {
                     account_onboarding: { enabled: true },
-                    account_management: { enabled: true },
+                    account_management: { enabled: true, features: { external_account_collection: true } },
                     notification_banner: { enabled: true },
                     documents: { enabled: true },
                     balances: { enabled: true, features: payoutFeatures },
@@ -229,7 +259,9 @@ export class StorePaymentsService {
 
     private capabilitiesOf(account: Stripe.V2.Core.Account): Pick<StorePaymentAccount, 'cardPayments' | 'payouts' | 'requirementsDue'> {
         const capabilities = account.configuration?.merchant?.capabilities;
-        const due = (account.requirements?.entries ?? []).filter(entry => DUE.has(entry.minimum_deadline?.status ?? '')).length;
+        const due = (account.requirements?.entries ?? []).filter(
+            entry => DUE.has(entry.minimum_deadline?.status ?? '') && entry.description !== BANK_ACCOUNT_REQUIREMENT,
+        ).length;
         return {
             cardPayments: (capabilities?.card_payments?.status ?? 'pending') as CapabilityStatus,
             payouts: (capabilities?.stripe_balance?.payouts?.status ?? 'pending') as CapabilityStatus,

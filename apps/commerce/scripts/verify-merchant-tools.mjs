@@ -82,7 +82,7 @@ check(
 );
 check(
     'the person signs up with Stripe themselves: payment setup is refused to the assistant',
-    /not available to the assistant/.test((await call(tools1, 'run_mutation', { document: 'mutation { startStorePayments { status } }' })).text) &&
+    /not available to the assistant/.test((await call(tools1, 'run_mutation', { document: 'mutation { startStorePayments(businessType: INDIVIDUAL) { status } }' })).text) &&
         /not available to the assistant/.test((await call(tools1, 'run_mutation', { document: 'mutation { createStripeAccountSession { clientSecret } }' })).text),
 );
 const directDenied = await fetch(`${base}/admin-api`, {

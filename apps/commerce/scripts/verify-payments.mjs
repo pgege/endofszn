@@ -44,7 +44,7 @@ check(
     `${first?.status} configured=${first?.configured}`,
 );
 if (!first?.configured) {
-    check('without Stripe keys, setting up payments explains why', /aren't set up on EndofSzn yet/.test(errorOf(await asOwner('mutation { startStorePayments { status } }'))));
+    check('without Stripe keys, setting up payments explains why', /aren't set up on EndofSzn yet/.test(errorOf(await asOwner('mutation { startStorePayments(businessType: INDIVIDUAL) { status } }'))));
 }
 check('an account session needs an account first', /Set up payments first/.test(errorOf(await asOwner('mutation { createStripeAccountSession { expiresAt } }'))));
 
@@ -55,7 +55,7 @@ const staff = await signInWithTestIssuer({ api: 'admin-api', email: `pay-staff-$
 const asStaff = query => gql('admin-api', query, { token: store?.token, bearer: staff.token });
 check('staff joined the store', staff.result?.channels?.some(c => c.code === store?.code));
 check("staff can't see payments", forbidden(await asStaff(PAYMENTS)));
-check("staff can't set up payments", forbidden(await asStaff('mutation { startStorePayments { status } }')));
+check("staff can't set up payments", forbidden(await asStaff('mutation { startStorePayments(businessType: INDIVIDUAL) { status } }')));
 check("staff can't open Stripe's components", forbidden(await asStaff('mutation { createStripeAccountSession { expiresAt } }')));
 
 const FEES = '{ platformFees { default { enabled percentBps fixedMinor } stores { storeId mode percentBps fixedMinor effective { enabled percentBps fixedMinor } } } }';

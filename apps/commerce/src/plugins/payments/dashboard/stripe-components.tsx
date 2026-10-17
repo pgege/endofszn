@@ -65,7 +65,7 @@ export default function StripeComponents({ publishableKey, onboarding, onExit }:
     return (
         <ConnectComponentsProvider connectInstance={instance}>
             {onboarding ? (
-                <ConnectAccountOnboarding onExit={onExit} />
+                <ConnectAccountOnboarding onExit={onExit} collectionOptions={{ fields: 'currently_due', requirements: { exclude: ['external_account'] } }} />
             ) : (
                 <div className="flex flex-col gap-10">
                     <ConnectNotificationBanner />

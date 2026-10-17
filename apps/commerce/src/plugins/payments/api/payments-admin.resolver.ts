@@ -3,7 +3,7 @@ import { Allow, Ctx, Permission, RequestContext, Transaction } from '@vendure/co
 import { manageStorePermission } from '../../tenancy/tenant-permissions';
 import { FeeTerms } from '../payments.events';
 import { PlatformFees, PlatformFeeService, StorePlatformFeeInput } from '../services/platform-fee.service';
-import { StorePaymentsService, StorePaymentsView, StripeAccountSession } from '../services/store-payments.service';
+import { StoreBusinessType, StorePaymentsService, StorePaymentsView, StripeAccountSession } from '../services/store-payments.service';
 
 @Resolver()
 export class PaymentsAdminResolver {
@@ -21,8 +21,8 @@ export class PaymentsAdminResolver {
     @Mutation()
     @Transaction()
     @Allow(manageStorePermission.Permission)
-    startStorePayments(@Ctx() ctx: RequestContext): Promise<StorePaymentsView> {
-        return this.payments.start(ctx);
+    startStorePayments(@Ctx() ctx: RequestContext, @Args() args: { businessType: StoreBusinessType }): Promise<StorePaymentsView> {
+        return this.payments.start(ctx, args.businessType);
     }
 
     @Mutation()

@@ -63,11 +63,12 @@ export const paymentsAdminApiExtensions = gql`
         """
         canTakeCards: Boolean!
         """
-        Whether Stripe pays the store's balance out to its bank account.
+        Whether Stripe pays the store's balance out to its bank account. False until the owner adds a bank account
+        (under Payouts in Settings > Payments), which can come after the store starts taking cards.
         """
         canReceivePayouts: Boolean!
         """
-        How many details Stripe is waiting for.
+        How many details Stripe is waiting for before the store can take card payments. The bank account isn't counted.
         """
         requirementsDue: Int!
         """
@@ -92,6 +93,20 @@ export const paymentsAdminApiExtensions = gql`
         When the session stops working.
         """
         expiresAt: DateTime!
+    }
+
+    """
+    How a store's owner sells, which decides what Stripe asks for.
+    """
+    enum StoreBusinessType {
+        """
+        As themselves: an individual or sole proprietor, identified by their own Social Security number.
+        """
+        INDIVIDUAL
+        """
+        As a registered business, such as a company, LLC or partnership, with its own tax ID (an EIN in the US).
+        """
+        COMPANY
     }
 
     """
@@ -181,10 +196,10 @@ export const paymentsAdminApiExtensions = gql`
 
     extend type Mutation {
         """
-        Creates the selected store's Stripe account, if it has none, so an owner can sign up in Settings > Payments.
-        Needs the ManageStore permission. People do this themselves in the dashboard.
+        Creates the selected store's Stripe account, if it has none, with the owner's name and email filled in, so they
+        can sign up in Settings > Payments. Needs the ManageStore permission. People do this themselves in the dashboard.
         """
-        startStorePayments: StorePayments!
+        startStorePayments(businessType: StoreBusinessType!): StorePayments!
         """
         Creates a short-lived session for Stripe's components in Settings > Payments. Needs the ManageStore permission.
         """
