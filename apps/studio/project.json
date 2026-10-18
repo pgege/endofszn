@@ -120,6 +120,12 @@
       "options": {
         "cwd": "apps/studio"
       }
+    },
+    "verify-builder": {
+      "command": "node ./scripts/verify-builder.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
     }
   }
 }

@@ -244,6 +244,34 @@ export class AssistantApprovalService {
         return { allowed: false, request: { request, subject: { key: subject.key, label: subject.label }, scopes: subject.scopes, message: subject.message } };
     }
 
+    async checkSubject(input: { userId: ID; conversation: string; store: Channel; key: string; label: string; message: string; scopes: ApprovalScope[]; action: string }): Promise<ApprovalCheck> {
+        const approvals = this.connection.rawConnection.getRepository(AssistantApproval);
+        const where = { userId: input.userId, conversation: input.conversation, channelId: input.store.id, subjectKey: input.key };
+        const live = await approvals.findOne({ where: { ...where, status: 'approved', scope: 'thread', expiresAt: MoreThan(new Date()), revokedAt: IsNull() } });
+        if (live) {
+            return { allowed: true, approvalId: live.id };
+        }
+        const pending = await approvals.findOne({ where: { ...where, status: 'pending' }, order: { createdAt: 'DESC' } });
+        const request = pending?.request ?? randomBytes(16).toString('base64url');
+        if (!pending) {
+            await approvals.save(
+                new AssistantApproval({
+                    request,
+                    status: 'pending',
+                    ...where,
+                    api: 'admin',
+                    subjectLabel: input.label,
+                    scopes: input.scopes,
+                    mutation: input.action,
+                    callHash: createHash('sha256').update(input.key).digest('hex'),
+                    document: '',
+                    variables: null,
+                }),
+            );
+        }
+        return { allowed: false, request: { request, subject: { key: input.key, label: input.label }, scopes: input.scopes, message: input.message } };
+    }
+
     async decide(input: ApprovalDecisionInput): Promise<AssistantApproval> {
         const approvals = this.connection.rawConnection.getRepository(AssistantApproval);
         const approval = await approvals.findOne({ where: { request: input.request }, relations: { channel: true } });

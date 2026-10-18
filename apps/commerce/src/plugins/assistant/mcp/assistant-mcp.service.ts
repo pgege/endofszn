@@ -5,9 +5,11 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
 import { Channel, SessionService, TransactionalConnection } from '@vendure/core';
 import { Request, Response } from 'express';
+import { Kind, parse } from 'graphql';
 import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { bearerToken } from '../../tenancy/shopper-session';
+import { BUILDER_MUTATIONS } from '../approval-policy';
 import { AssistantSession } from '../entities/assistant-session.entity';
 import { AssistantSessionService } from '../services/assistant-session.service';
 import { AssistantApi, AssistantSchemaService, ownApiUrl } from './assistant-schema.service';
@@ -72,6 +74,12 @@ function sameSecret(presented: string, expected: string): boolean {
     const a = Buffer.from(presented);
     const b = Buffer.from(expected);
     return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function rootFieldsOf(document: string): string[] {
+    const operation = parse(document).definitions.find(definition => definition.kind === Kind.OPERATION_DEFINITION);
+    if (!operation || operation.kind !== Kind.OPERATION_DEFINITION) return [];
+    return operation.selectionSet.selections.flatMap(selection => (selection.kind === Kind.FIELD ? [selection.name.value] : ['(fragment)']));
 }
 
 export function approvalRequestOf(body: { errors?: Array<{ extensions?: Record<string, unknown> }> }): Record<string, unknown> | undefined {
@@ -244,6 +252,15 @@ export class AssistantMcpService {
         }
         if (checked.operation !== kind) {
             return text(kind === 'query' ? 'run_query only reads. Use run_mutation for changes.' : 'run_mutation only changes. Use run_query to read.', true);
+        }
+        if (kind === 'mutation' && caller.assistant.actor === 'builder-assistant') {
+            const refused = rootFieldsOf(run.document).filter(field => !BUILDER_MUTATIONS.has(field));
+            if (refused.length) {
+                return text(
+                    `The builder can't run ${refused.join(', ')}: it imports pictures, edits the design's content and publishes the design. Ask the person to make other changes in the dashboard.`,
+                    true,
+                );
+            }
         }
         const store = await this.storeFor(caller, api, run.store);
         if (!store) {

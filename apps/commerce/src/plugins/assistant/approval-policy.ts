@@ -81,9 +81,27 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         kind: 'design-publish',
         label: 'publishing the storefront design',
         api: 'admin',
-        mutations: ['publishStoreDesign', 'scheduleStoreDesign', 'revertStoreDesign', 'startStoreDesignExperiment', 'stopStoreDesignExperiment'],
+        mutations: [
+            'publishStoreDesign',
+            'scheduleStoreDesign',
+            'revertStoreDesign',
+            'startStoreDesignExperiment',
+            'stopStoreDesignExperiment',
+            'deployStudioDesign',
+            'setLiveStudioDeployment',
+            'rollBackStudioDeployment',
+            'publishStudioDesignContent',
+        ],
         per: 'store',
         scopes: ['once'],
+    },
+    {
+        kind: 'design-content',
+        label: "changes to a design's words and pictures",
+        api: 'admin',
+        mutations: ['updateStudioDesignContent'],
+        per: 'store',
+        scopes: ['once', 'thread'],
     },
     {
         kind: 'cart',
@@ -94,6 +112,18 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         scopes: 'never',
     },
 ];
+
+export const BUILDER_MUTATIONS = new Set([
+    'saveAssistantFileAsAsset',
+    'importDesignImage',
+    'updateStudioDesignContent',
+    'publishStudioDesignContent',
+    'deployStudioDesign',
+    'setLiveStudioDeployment',
+    'rollBackStudioDeployment',
+]);
+
+export const DESIGN_CODE_APPROVAL = { label: "editing this design's code", scopes: ['thread'] as ApprovalScope[] };
 
 export function kindOf(api: 'admin' | 'shop', mutation: string): ChangeKind | undefined {
     return APPROVAL_POLICY.find(

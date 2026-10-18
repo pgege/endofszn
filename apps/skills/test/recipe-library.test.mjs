@@ -28,6 +28,7 @@ test('every recipe in the repo parses, with unique names, and both assistants ha
   assert.equal(new Set(recipes.map(r => r.name)).size, recipes.length);
   assert.ok(recipes.some(r => r.audience.includes('merchant')));
   assert.ok(recipes.some(r => r.audience.includes('shopper')));
+  assert.ok(recipes.some(r => r.audience.includes('builder')));
   for (const r of recipes) assert.ok(r.body.length <= LONG_RECIPE, `${r.name} is longer than one load`);
 });
 

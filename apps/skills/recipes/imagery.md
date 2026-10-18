@@ -1,0 +1,21 @@
+---
+name: imagery
+title: Imagery
+description: Use when deciding how the storefront uses pictures - product and lifestyle photos, the hero, crops and ratios, empty states - and when adding pictures for the person.
+audience: [builder]
+---
+
+## Where pictures come from
+- Products and collections have their own pictures in the catalog; use them through the kit's `Image` with the product or collection asset.
+- Everything else (hero, lookbook, story) is a content field of type `image`, picked from the store's media library. Get a picture into the library with importDesignImage (a public address the person gives, such as their own site) or saveAssistantFileAsAsset (a file attached in the chat), then set the field (content-fields).
+- Never put photos in the code, take them from other sites without the person's say, or describe pictures that don't exist.
+
+## Using them well
+- Pick one treatment and keep it: square product shots on a light ground, or tall lifestyle crops; consistent ratios in a grid (`aspect-[4/5]`).
+- The hero gets `priority`; nothing else does.
+- `sizes` tells the browser how wide the picture shows (`(min-width: 768px) 50vw, 100vw`), so phones don't download desktop sizes.
+- Respect the focal point the merchant set; `ContentImage` and `Image` follow it.
+- Text over pictures needs a scrim or a solid panel (colour-and-contrast).
+
+## Empty states
+A missing picture shows as a striped placeholder in previews only. Tell the person which pictures to add, in one list at the end of your turn, rather than filling them with stand-ins.

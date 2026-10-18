@@ -3,6 +3,8 @@ import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/c
 import { z } from 'zod';
 import { config } from '../config';
 
+const approvalSchema = z.object({ request: z.string(), subject: z.object({ key: z.string(), label: z.string() }), scopes: z.array(z.string()), message: z.string() });
+
 const accessSchema = z.object({
   store: z.string(),
   design: z.string().nullable(),
@@ -11,14 +13,17 @@ const accessSchema = z.object({
   chat: z.string().nullable(),
   run: z.string().nullable(),
   canEdit: z.boolean(),
+  approval: approvalSchema.nullable().optional(),
 });
 
 export type StudioAccess = z.infer<typeof accessSchema>;
+export type ApprovalRequest = z.infer<typeof approvalSchema>;
 
 export interface TerminalCaller {
   store: string;
   designId: string;
   actor: Actor;
+  approval?: ApprovalRequest | null;
 }
 
 @Injectable()
@@ -45,6 +50,7 @@ export class CommerceAccess {
       store: access.store,
       designId: access.design,
       actor: { kind: 'builder', name: 'Builder', personId: access.person.id, actingFor: access.person.name, chatId: access.chat, runId: access.run },
+      approval: access.approval ?? null,
     };
   }
 }

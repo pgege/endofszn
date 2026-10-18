@@ -14,6 +14,7 @@ model Design {
   templateVersion String
   kitVersion      String
   flags           Json      @default("[]")
+  parentId        String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   drafts          Draft[]

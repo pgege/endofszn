@@ -33,6 +33,8 @@ const HELP = `Studio commands (they run in the studio, not the workspace):
   studio versions [--limit N]       the latest versions
   studio restore N                  make the draft version N again (as a new version)
   studio template-merge [--done]    stage the latest template next to your code for a three-way merge
+  studio variation new|use|drop <name>, studio variation list
+                                    scratch copies of the design to try directions side by side
   studio bg <command>               run a long command in the background; studio bg-status <id> to follow it
   studio screenshot, inspect, open, click, fill, select, press, hover, swipe, scroll, scroll-to, back, wait, eval, flow, audit, compare, check
                                     look at and use the preview like a shopper`;
@@ -95,10 +97,39 @@ export class StudioCommands {
         return answer(await this.backgroundStatus(caller, rest[0]));
       case 'check':
         return answer(await this.checks.runForDraft(caller));
+      case 'variation':
+        return this.variation(caller, rest);
       default:
         if (BROWSER.has(name)) return this.browser.run(caller, name, rest, ownerOf(caller));
         throw new UsageError(`There is no studio ${name} command.\n\n${HELP}`);
     }
+  }
+
+  private async variation(caller: TerminalCaller, rest: string[]): Promise<CommandAnswer> {
+    const [action, name] = rest;
+    const { design } = await this.designs.get(caller.designId, caller.store);
+    const main = design.parentId ?? design.id;
+    if (action === 'list') {
+      const variations = await this.designs.variations(caller.store, main);
+      return { text: variations.length ? variations.map(entry => `${entry.name} · draft ${entry.draft.tree.slice(0, 8)} · version ${entry.draft.headVersion ?? 1}`).join('\n') : 'No variations yet.', result: null };
+    }
+    if (!name) throw new UsageError('Name the variation: studio variation new bold-editorial');
+    if (action === 'new') {
+      const view = await this.designs.createVariation(caller.store, main, name, caller.actor);
+      return { text: `Variation ${name} is ready: a copy of the draft with its own workspace, preview and versions. Build it with the try_variation tool, then studio variation use ${name} if the person picks it.`, result: null };
+    }
+    if (action === 'use') {
+      const variation = await this.designs.variation(caller.store, main, name);
+      const { draft } = await this.designs.get(variation.id, caller.store);
+      const outcome = await this.drafts.change(main, caller.store, caller.actor, { kind: 'tree', tree: draft.tree }, { owner: ownerOf(caller), ownerTtlMs: 20 * 60_000, diagnose: true });
+      const version = await this.drafts.commit(main, caller.store, caller.actor, `Used the ${name} variation`);
+      return { text: `The design now matches variation ${name}${version ? ` (version ${version.number})` : ''}.`, result: outcome.result };
+    }
+    if (action === 'drop') {
+      await this.designs.dropVariation(caller.store, main, name);
+      return { text: `Dropped variation ${name}.`, result: null };
+    }
+    throw new UsageError('Use studio variation new <name>, list, use <name> or drop <name>');
   }
 
   private async status(caller: TerminalCaller): Promise<string> {

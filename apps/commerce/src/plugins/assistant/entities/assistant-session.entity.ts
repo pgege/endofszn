@@ -1,7 +1,7 @@
 import { Channel, DeepPartial, EntityId, ID, Session, User, VendureEntity } from '@vendure/core';
 import { Column, Entity, Index, ManyToOne } from 'typeorm';
 
-export type AssistantActor = 'merchant-assistant' | 'shopper-assistant';
+export type AssistantActor = 'merchant-assistant' | 'shopper-assistant' | 'builder-assistant';
 
 @Entity()
 @Index(['parentSessionId', 'conversation'])
@@ -34,6 +34,9 @@ export class AssistantSession extends VendureEntity {
 
     @Column()
     conversation: string;
+
+    @Column({ type: 'varchar', length: 64, nullable: true })
+    design: string | null;
 
     @ManyToOne(() => Channel, { onDelete: 'CASCADE' })
     channel: Channel;

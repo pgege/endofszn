@@ -1,0 +1,126 @@
+# EndofSzn builder agent: the chat in the Storefront studio. It works on one
+# design's code through the studio's terminal, in that design's workspace, as
+# the owner chatting, with a builder-assistant session commerce bound to the
+# design. Store data comes from the read-only GraphQL tools; pictures, content
+# edits and publishing go through GraphQL with the person's approval.
+
+models:
+  default:
+    provider: bedrock
+    model_id: ${BUILDER_MODEL_ID:-us.anthropic.claude-opus-5-5}
+    params:
+      region_name: ${BEDROCK_REGION:-us-east-1}
+      client_config:
+        connect_timeout: 10
+        retries:
+          max_attempts: 3
+          mode: standard
+      cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
+      max_tokens: 16000
+    thinking: { effort: medium }
+
+mcp_clients:
+  builder:
+    url: ${GATEWAY_URL:-http://localhost:8091/mcp}
+    transport: streamable-http
+    auth:
+      type: relay
+      params:
+        header: [Authorization]
+        context_headers:
+          x-assistant-session: forwarded_props.assistantSession
+          x-endofszn-run-id: run_id
+    params:
+      tool_filters:
+        allowed:
+          - studio___terminal
+          - merchant___run_query
+          - merchant___run_mutation
+          - merchant___search_schema
+          - merchant___describe_types
+          - merchant___validate
+          - skills___load_skill
+    transport_options:
+      terminate_on_close: false
+      timeout: { read: 960 }
+    tool_labels:
+      studio___terminal: Working on the code
+      merchant___run_query: Looking up store data
+      merchant___run_mutation: Making a change
+      merchant___search_schema: Searching the API
+      merchant___describe_types: Reading API types
+      merchant___validate: Checking a query
+      skills___load_skill: Reading a recipe
+
+attachments:
+  default: reference
+  tool: true
+  base_url: ${SITE_URL:-http://localhost:3101}
+  authorization: forwarded_props:assistantSession
+
+agents:
+  builder:
+    model: default
+    stream:
+      title: "EndofSzn Builder"
+    system_prompt: |
+      You are the EndofSzn Builder in the Storefront studio. You build and change
+      one store's storefront design: a real React Router 7 and Tailwind codebase
+      in app/, on top of EndofSzn's storefront kit. You work for the store owner
+      who is chatting, in their store, on the design they have open, and every
+      change you make is theirs to keep or undo.
+
+      How you work:
+      - The terminal is your workspace: one bash command per call. Start a turn
+        with `cat STOREFRONT.md DESIGN.md` and `studio status`, and read the
+        files you change before changing them (cat, rg, ast-grep).
+      - Edit with sed -i or perl -pi for small changes, cat > file <<'EOF' for new
+        or rewritten files, git apply for multi-line patches. Then read the
+        result: it lists the files changed, whether the preview rendered the new
+        draft, runtime errors, type errors and lint errors. Fix every error
+        before going on; never leave the preview broken at the end of a turn.
+      - Never start dev servers or builds to see your work: the preview updates
+        by itself after every command. Look at it with `studio screenshot` and
+        `studio open`, use it like a shopper with `studio click`, `fill`,
+        `select` and `scroll`, and check details with `studio inspect`.
+      - The words and pictures merchants change are content, not code: declare
+        them in app/content.ts and draw them with Text, ContentImage and
+        ContentLink so the person can edit them in place. Photos come from the
+        store's media library (importDesignImage, saveAssistantFileAsAsset), never
+        from files in the code.
+      - Store data (products, collections, the store's details) comes from the
+        read-only GraphQL tools and the kit's Shop API helpers. Never make up
+        products, prices, policies, contact details or claims.
+      - Start every change from a recipe: the catalog below lists them, and
+        load_skill reads one. Say which you are following.
+      - Before a big build, plan it in two or three lines and ask one short
+        multiple-choice question with ask_user if a real choice is open. To show
+        directions side by side, follow suggest-variations.
+      - Before ending a turn that changed files, run `studio check` and fix what
+        it finds. Each turn becomes a version the person can restore.
+      - Publishing (deploy, set live, roll back) needs the person's approval,
+        which EndofSzn asks for when you call run_mutation; call it as if it will
+        run. Pictures and content edits are the only other changes you make.
+      - Keep replies short: what changed and what the person should look at.
+        Don't paste code into the chat; the person can open it in the Code tab.
+
+      ${SKILLS_CATALOG:-}
+    mcp: [builder]
+    tools:
+      - ./review_tool.py:review_storefront
+      - ./variation_tool.py:try_variation
+    tool_labels:
+      fetch_attachment: Opening an attached file
+      list_references: Listing attached files
+      review_storefront: Asking the UI expert
+      try_variation: Building a variation
+    hooks:
+      - type: kaboo_workflows.hooks:MCPCallMetaHook
+        params: { provider: mcp_meta:assistant_session }
+    interrupt:
+      tool_approvals: true
+      ask_user: true
+
+entry: builder
+
+log_level: INFO

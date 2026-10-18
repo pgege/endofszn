@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { EventType, HttpAgent, type RunAgentInput, type RunErrorEvent } from '@ag-ui/client';
+import { EventType, HttpAgent, type RunAgentInput, type RunErrorEvent, type TextMessageContentEvent } from '@ag-ui/client';
 import {
   CopilotRuntime,
   type AgentRunner,
@@ -18,15 +18,17 @@ import {
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ServerResponse } from 'node:http';
 import { Pool } from 'pg';
-import { tap } from 'rxjs';
+import { finalize, tap } from 'rxjs';
 import { type AssistantActor, CommerceClient } from '../commerce/commerce.client';
 import { logLine, requestFields } from '../logging';
 import { type AgentTarget, agentFetchFor, agentInvocationsUrl } from './agent-endpoint';
 import { AssistantUsageService } from './assistant-usage.service';
 import { GatewayTokenService } from './gateway-token.service';
+import { StudioClient, summaryOf } from './studio.client';
 
 export const COPILOTKIT_BASE_PATH = '/api/copilotkit';
 export const MERCHANT_COPILOTKIT_BASE_PATH = '/api/copilotkit-merchant';
+export const BUILDER_COPILOTKIT_BASE_PATH = '/api/copilotkit-builder';
 const OWNER_HEADER = 'x-endofszn-verified-owner';
 
 interface Caller {
@@ -64,15 +66,41 @@ function logAgentFailure(agentId: string | undefined, input: RunAgentInput, reas
   });
 }
 
+type RunEndHook = (input: RunAgentInput, outcome: 'finished' | 'stopped' | 'failed', text: string) => void;
+
 class MonitoredAgent extends HttpAgent {
+  onEnd?: RunEndHook;
+
+  override clone() {
+    const copy = super.clone() as MonitoredAgent;
+    copy.onEnd = this.onEnd;
+    return copy;
+  }
+
   override run(input: RunAgentInput) {
+    let outcome: 'finished' | 'failed' | null = null;
+    const texts = new Map<string, string>();
+    let last = '';
     return super.run(input).pipe(
       tap({
         next: event => {
-          if (event.type === EventType.RUN_ERROR) logAgentFailure(this.agentId, input, (event as RunErrorEvent).message);
+          if (event.type === EventType.RUN_ERROR) {
+            outcome = 'failed';
+            logAgentFailure(this.agentId, input, (event as RunErrorEvent).message);
+          } else if (event.type === EventType.RUN_FINISHED) {
+            outcome = 'finished';
+          } else if (event.type === EventType.TEXT_MESSAGE_CONTENT) {
+            const content = event as TextMessageContentEvent;
+            last = content.messageId;
+            texts.set(last, (texts.get(last) ?? '') + content.delta);
+          }
         },
-        error: (error: unknown) => logAgentFailure(this.agentId, input, error instanceof Error ? error.message : String(error)),
+        error: (error: unknown) => {
+          outcome = 'failed';
+          logAgentFailure(this.agentId, input, error instanceof Error ? error.message : String(error));
+        },
       }),
+      finalize(() => this.onEnd?.(input, outcome ?? 'stopped', texts.get(last) ?? '')),
     );
   }
 }
@@ -94,10 +122,26 @@ export class ChatRuntimeService implements OnModuleDestroy {
     private commerce: CommerceClient,
     private gatewayTokens: GatewayTokenService,
     private usage: AssistantUsageService,
+    private studio: StudioClient,
   ) {}
 
   private audiences(): Audience[] {
+    const adminSession = async (token: string, request: Request): Promise<Caller | null> => {
+      const storeToken = request.headers.get('vendure-token');
+      const session = storeToken ? await this.commerce.adminSession(token, storeToken) : null;
+      return session ? { owner: `admin:${session.administratorId}`, token, store: session.store } : null;
+    };
     return [
+      {
+        agentId: 'builder',
+        basePath: BUILDER_COPILOTKIT_BASE_PATH,
+        actor: 'builder-assistant',
+        sessionCookie: process.env.ADMIN_SESSION_COOKIE ?? 'endofszn-admin-session',
+        dailyLimit: limit('ASSISTANT_DAILY_LIMIT_BUILDER', 200),
+        target: { runtimeArn: process.env.BUILDER_AGENT_RUNTIME_ARN || null, localUrl: process.env.BUILDER_AGENT_URL ?? 'http://localhost:8104' },
+        signInMessage: 'Sign in to the dashboard to use the builder',
+        verify: adminSession,
+      },
       {
         agentId: 'merchant',
         basePath: MERCHANT_COPILOTKIT_BASE_PATH,
@@ -106,11 +150,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
         dailyLimit: limit('ASSISTANT_DAILY_LIMIT_MERCHANT', 200),
         target: { runtimeArn: process.env.MERCHANT_AGENT_RUNTIME_ARN || null, localUrl: process.env.MERCHANT_AGENT_URL ?? 'http://localhost:8102' },
         signInMessage: 'Sign in to the dashboard to chat with the assistant',
-        verify: async (token, request) => {
-          const storeToken = request.headers.get('vendure-token');
-          const session = storeToken ? await this.commerce.adminSession(token, storeToken) : null;
-          return session ? { owner: `admin:${session.administratorId}`, token, store: session.store } : null;
-        },
+        verify: adminSession,
       },
       {
         agentId: 'shopper',
@@ -151,12 +191,20 @@ export class ChatRuntimeService implements OnModuleDestroy {
   private agent(audience: Audience): HttpAgent {
     const agent = new MonitoredAgent({ url: agentInvocationsUrl(audience.target), fetch: agentFetchFor(audience.target) });
     agent.agentId = audience.agentId;
+    if (audience.actor === 'builder-assistant') agent.onEnd = (input, outcome, text) => this.builderRunEnded(input, outcome, text);
     return agent;
+  }
+
+  private builderRunEnded(input: RunAgentInput, outcome: 'finished' | 'stopped' | 'failed', text: string): void {
+    const props = (input.forwardedProps ?? {}) as Record<string, unknown>;
+    const owner = threadOwner(input.threadId);
+    if (typeof props['store'] !== 'string' || typeof props['design'] !== 'string' || !owner) return;
+    void this.studio.runEnded({ store: props['store'], design: props['design'], owner, chat: input.threadId, run: input.runId, summary: summaryOf(text), outcome });
   }
 
   private async forwardDecisions(decisions: ApprovalDecision[], context: KabooRunContext): Promise<void> {
     for (const decision of decisions) {
-      if (!decision.request || !/^(merchant|shopper)___/.test(decision.tool)) continue;
+      if (!decision.request || !/^(merchant|shopper|studio)___/.test(decision.tool)) continue;
       if (!context.ownerId) throw new Error('The conversation has no owner to decide for');
       await this.commerce.decideApproval(decision.request, {
         owner: context.ownerId,
@@ -174,16 +222,22 @@ export class ChatRuntimeService implements OnModuleDestroy {
     if (!caller) {
       throw new Error('No verified session for this run');
     }
+    const requested = (input.forwardedProps as Record<string, unknown> | undefined) ?? {};
+    const design = audience.actor === 'builder-assistant' && typeof requested['design'] === 'string' ? requested['design'] : undefined;
     const assistant = await this.commerce.assistantSession({
       session: caller.token,
       actor: audience.actor,
       conversation: input.threadId,
       store: caller.store,
       runtime: audience.target.runtimeArn ?? agentInvocationsUrl(audience.target),
+      ...(design ? { design } : {}),
     });
-    const props: Record<string, unknown> = { ...((input.forwardedProps as Record<string, unknown> | undefined) ?? {}) };
+    const props: Record<string, unknown> = { ...requested };
     delete props['workflow_config'];
+    delete props['variation'];
+    delete props['helper'];
     props['store'] = caller.store;
+    if (design) props['design'] = design;
     props['assistantSession'] = assistant.token;
     props['runToken'] = this.gatewayTokens.enabled ? await this.gatewayTokens.token() : assistant.token;
     return props;

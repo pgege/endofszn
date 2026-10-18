@@ -14,6 +14,7 @@ import { TerminalService } from './terminal.service';
 
 const ASSISTANT_SESSION_META = 'endofszn/assistantSession';
 const RUN_META = 'endofszn/runId';
+const VARIATION_META = 'endofszn/variation';
 
 const DESCRIPTION = [
   "Runs one bash command in this design's workspace: the storefront's own code (React Router 7 with Tailwind, in app/) with Node, npm, TypeScript, ESLint, Prettier, Vite, React Router's CLI, ripgrep, ast-grep and git.",
@@ -56,21 +57,30 @@ export class TerminalMcpService {
 
   async caller(req: Request, meta: Record<string, unknown> | undefined): Promise<TerminalCaller> {
     const runFromMeta = typeof meta?.[RUN_META] === 'string' ? (meta[RUN_META] as string) : null;
-    if (isInternal(req)) {
-      const store = header(req, 'x-studio-store');
-      const designId = header(req, 'x-studio-design');
-      if (!store || !designId) throw new UsageError('x-studio-store and x-studio-design name the design');
-      const actor = { kind: 'builder' as const, name: 'Builder', personId: header(req, 'x-studio-person'), actingFor: header(req, 'x-studio-person-name'), chatId: header(req, 'x-studio-chat'), runId: runFromMeta ?? header(req, 'x-studio-run') };
-      await this.designs.get(designId, store);
-      return { store, designId, actor };
-    }
+    const caller = isInternal(req) ? this.internalCaller(req) : await this.sessionCaller(req, meta);
+    await this.designs.get(caller.designId, caller.store);
+    const variation = typeof meta?.[VARIATION_META] === 'string' ? (meta[VARIATION_META] as string) : null;
+    const designId = variation ? (await this.designs.variation(caller.store, caller.designId, variation)).id : caller.designId;
+    return { ...caller, designId, actor: { ...caller.actor, runId: runFromMeta ?? caller.actor.runId } };
+  }
+
+  private internalCaller(req: Request): TerminalCaller {
+    const store = header(req, 'x-studio-store');
+    const designId = header(req, 'x-studio-design');
+    if (!store || !designId) throw new UsageError('x-studio-store and x-studio-design name the design');
+    return {
+      store,
+      designId,
+      actor: { kind: 'builder', name: 'Builder', personId: header(req, 'x-studio-person'), actingFor: header(req, 'x-studio-person-name'), chatId: header(req, 'x-studio-chat'), runId: header(req, 'x-studio-run') },
+    };
+  }
+
+  private async sessionCaller(req: Request, meta: Record<string, unknown> | undefined): Promise<TerminalCaller> {
     const fromMeta = meta?.[ASSISTANT_SESSION_META];
     const bearer = (req.header('authorization') ?? '').replace(/^Bearer\s+/i, '') || undefined;
     const token = process.env.GATEWAY_API_KEY ? req.header('x-assistant-session') || undefined : (typeof fromMeta === 'string' && fromMeta) || bearer;
     if (!token) throw new UsageError('No assistant session was forwarded. Ask the person to reload the chat.');
-    const caller = await this.access.caller(token);
-    await this.designs.get(caller.designId, caller.store);
-    return runFromMeta ? { ...caller, actor: { ...caller.actor, runId: runFromMeta } } : caller;
+    return this.access.caller(token);
   }
 
   private server(req: Request): McpServer {
@@ -90,6 +100,7 @@ export class TerminalMcpService {
         let caller: TerminalCaller | null = null;
         try {
           caller = await this.caller(req, extra._meta as Record<string, unknown> | undefined);
+          if (caller.approval) return { content: [{ type: 'text', text: JSON.stringify({ kaboo_approval: caller.approval }) }], structuredContent: { kaboo_approval: caller.approval } };
           const answer = await this.terminal.run(caller, command);
           return {
             content: [{ type: 'text', text: withoutTokens(answer.text) }, ...answer.images.map(image => ({ type: 'image' as const, data: image.toString('base64'), mimeType: 'image/jpeg' }))],

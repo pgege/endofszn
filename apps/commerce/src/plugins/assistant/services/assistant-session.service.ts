@@ -15,8 +15,9 @@ import {
     User,
     UserInputError,
 } from '@vendure/core';
-import { In, LessThan, MoreThan } from 'typeorm';
+import { In, IsNull, LessThan, MoreThan } from 'typeorm';
 import { AssistantActor, AssistantSession } from '../entities/assistant-session.entity';
+import { designInStore } from '../studio-designs';
 
 export const ASSISTANT_STRATEGY = 'endofszn-assistant';
 const LIFETIME_MS = 15 * 60_000;
@@ -25,7 +26,10 @@ const MAX_KNOWN = 5_000;
 const ACTOR_API: Record<AssistantActor, 'admin' | 'shop'> = {
     'merchant-assistant': 'admin',
     'shopper-assistant': 'shop',
+    'builder-assistant': 'admin',
 };
+
+export const MANAGE_STORE = 'ManageStore';
 
 export interface AssistantSessionRequest {
     parentToken: string;
@@ -33,6 +37,13 @@ export interface AssistantSessionRequest {
     conversation: string;
     store?: string;
     runtime?: string;
+    design?: string;
+}
+
+export function managesStore(user: { channelPermissions: Array<{ id: ID; permissions: string[] }> }, store: Channel): boolean {
+    return user.channelPermissions.some(
+        channel => (idsAreEqual(channel.id, store.id) && channel.permissions.includes(MANAGE_STORE)) || channel.permissions.includes(Permission.SuperAdmin),
+    );
 }
 
 export interface IssuedAssistantSession {
@@ -73,7 +84,8 @@ export class AssistantSessionService {
             throw new ForbiddenException(`The ${request.actor} works for ${apiType === 'admin' ? 'administrators' : 'shoppers'} only`);
         }
         const store = await this.defaultStore(parent, apiType, request.store);
-        const reused = await this.reusable(parent, conversation, request.actor, store);
+        const design = request.actor === 'builder-assistant' ? await this.builderDesign(parent, store, request.design) : null;
+        const reused = await this.reusable(parent, conversation, request.actor, store, design);
         if (reused) {
             return reused;
         }
@@ -98,12 +110,23 @@ export class AssistantSessionService {
                     parentSessionId: Number(parent.id),
                     userId: user.id,
                     conversation,
+                    design,
                     channelId: store.id,
                     expiresAt,
                 }),
             );
             return { token: session.token, expiresAt, store: store.code };
         });
+    }
+
+    private async builderDesign(parent: CachedSession, store: Channel, design: string | undefined): Promise<string> {
+        if (!managesStore(parent.user!, store)) {
+            throw new ForbiddenException("Only the store's owners can use the builder");
+        }
+        if (!design || !(await designInStore(store.code, design))) {
+            throw new ForbiddenException('Open the Storefront studio on one of this store’s designs first');
+        }
+        return design;
     }
 
     async assistantOf(session: Pick<CachedSession, 'id' | 'authenticationStrategy'> | undefined): Promise<AssistantSession | 'expired' | null> {
@@ -153,6 +176,7 @@ export class AssistantSessionService {
         conversation: string,
         actor: AssistantActor,
         store: Channel,
+        design: string | null,
     ): Promise<IssuedAssistantSession | undefined> {
         const found = await this.connection.rawConnection.getRepository(AssistantSession).findOne({
             where: {
@@ -160,6 +184,7 @@ export class AssistantSessionService {
                 conversation,
                 actor,
                 channelId: store.id,
+                design: design ?? IsNull(),
                 expiresAt: MoreThan(new Date(Date.now() + REUSE_MARGIN_MS)),
             },
             relations: { session: true },

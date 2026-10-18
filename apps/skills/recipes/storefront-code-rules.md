@@ -1,0 +1,37 @@
+---
+name: storefront-code-rules
+title: Storefront code rules
+description: Use before writing or reviewing storefront code - the structure, the rules every design keeps, how routes load data and how to edit files safely from the terminal.
+audience: [builder]
+---
+
+## The codebase
+React Router 7 in framework mode, prerendered (`ssr: false`), with Tailwind 4 and shadcn components in `app/components/ui`. `app/root.tsx`, `react-router.config.ts`, `vite.config.ts`, `tsconfig.json`, `eslint.config.js`, `STOREFRONT.md` and `.studio/manifest.json` are protected: changes to them are put back. Everything else is the design's own code.
+
+## Data
+Routes with data define one `async function load(...)` and export it twice, as separate statements:
+
+```ts
+export const loader = load;
+export const clientLoader = clientLoaderFor(load);
+```
+
+Store data comes from `shop.*` in the kit (KIT.md lists it). Throw `new Response('Not found', { status: 404 })` when a slug has nothing. Never fetch other sites.
+
+## Components
+- One block per file in `app/blocks`, one section per block, named for what it shows (`HeroSplit`, `ProductRow`).
+- Real elements: `<button>` for actions, `<Link>` for navigation, labels for inputs, `aria-label` on icon buttons.
+- Tailwind classes use the tokens (`bg-primary`, `text-muted-foreground`, `rounded-lg`), not raw colours.
+- Keys come from ids or slugs, never array indexes when items can change.
+
+## Not allowed
+`eval`, `new Function`, `dangerouslySetInnerHTML`, `document.cookie`, `document.write`, `<script>`, `<iframe>`, imports from URLs, payment pages. The checkout is EndofSzn's (`useCheckout().start()`).
+
+## Editing from the terminal
+- Read first: `cat -n app/blocks/Hero.tsx`, `rg -n "className" app/blocks/Hero.tsx`.
+- Small changes: `sed -i 's/old/new/' file` or `perl -0pi -e 's/old/new/s' file` for multi-line.
+- New or rewritten files: `cat > app/blocks/Banner.tsx <<'EOF' … EOF`.
+- Several hunks: `git apply` with a unified diff.
+- Renames across files: `ast-grep --pattern '…' --rewrite '…' -U app`.
+- Tidy: `npx prettier --write app/blocks/Banner.tsx`.
+Each result lists the files changed and the type and lint errors; fix them before the next change.

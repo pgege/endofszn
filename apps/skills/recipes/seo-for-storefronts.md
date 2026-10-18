@@ -1,0 +1,25 @@
+---
+name: seo-for-storefronts
+title: SEO for storefronts
+description: Use when working on how the storefront appears in search and when shared - page titles, descriptions, headings, structured data, image alt text, links and speed.
+audience: [builder]
+---
+
+## What's already done
+Every page is prerendered as static HTML, so search engines see the full page. The kit's `Seo` writes the title, description, canonical link and social tags; `ProductJsonLd` adds product structured data with price and stock; deployments write the sitemap and robots file.
+
+## On every page
+- `Seo` with a specific title ("Washed Logo Tee | Northside Streetwear", not "Product") and a description of about 150 characters that says what the shopper gets.
+- One `h1` that matches the page's purpose, then `h2`s for sections, in order.
+- Links with words that say where they go ("Shop outerwear", not "Click here").
+- Alt text on pictures that carry meaning, from the product or the content field; decorative pictures get `alt=""`.
+
+## Products and collections
+- Product pages keep `ProductJsonLd` and show price, availability and options as text.
+- Collection pages say what's in them in a sentence near the top, from the collection's description.
+- Never hide text for search engines or stuff keywords.
+
+## Speed is SEO
+- Only the hero image gets `priority`; everything else lazy-loads through `Image` and `ContentImage`.
+- Keep fonts to two families and avoid large packages (add-a-package).
+- `studio audit / --phone` reports Largest Contentful Paint, layout shift and blocking time against the budgets; fix what's over before publishing.

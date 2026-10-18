@@ -8,6 +8,7 @@ interface AssistantSessionBody {
     conversation?: unknown;
     store?: unknown;
     runtime?: unknown;
+    design?: unknown;
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
@@ -33,6 +34,7 @@ export class InternalAssistantSessionsController {
             conversation,
             store: text(body.store),
             runtime: text(body.runtime),
+            design: text(body.design),
         });
         return { token: issued.token, expiresAt: issued.expiresAt.toISOString(), store: issued.store };
     }
