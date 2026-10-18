@@ -3,7 +3,7 @@ import { defineConfig, type Plugin } from 'vite';
 
 const studio = process.env.STUDIO_URL ?? 'http://localhost:3105';
 const commerce = process.env.COMMERCE_URL ?? 'http://localhost:3101';
-const OWN = /^\/(d\/|_studio\/|shop-api|assets\/|src\/|@|node_modules\/|_runtime\/|favicon)/;
+const OWN = /^\/(d\/|_studio\/|shop-api|media\/|assets\/|src\/|@|node_modules\/|_runtime\/|favicon)/;
 
 function designFiles(): Plugin {
   return {
@@ -32,6 +32,7 @@ export default defineConfig(({ command }) => ({
     proxy: {
       '/_studio': { target: studio },
       '/shop-api': { target: commerce, changeOrigin: true },
+      '/media': { target: commerce, changeOrigin: true },
       '/assets': { target: commerce, changeOrigin: true },
     },
   },

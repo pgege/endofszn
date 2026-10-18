@@ -47,8 +47,27 @@ const addProduct = async (name, slug, price) => {
     return product?.id;
 };
 const searched = slug => until(async () => (await shop('query($slug: String!) { search(input: { term: $slug, groupByProduct: true }) { items { slug } } }', { slug })).data?.search?.items?.some(item => item.slug === slug), 60_000, 1000);
+const PHOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const uploadPhoto = async name => {
+    const body = new FormData();
+    body.set('operations', JSON.stringify({ query: 'mutation($input: [CreateAssetInput!]!) { createAssets(input: $input) { ... on Asset { id } } }', variables: { input: [{ file: null }] } }));
+    body.set('map', JSON.stringify({ 0: ['variables.input.0.file'] }));
+    body.set('0', new Blob([PHOTO], { type: 'image/png' }), name);
+    const res = await fetch(`${commerce}/admin-api`, { method: 'POST', headers: { 'vendure-token': store.token, authorization: `Bearer ${owner.token}`, 'apollo-require-preflight': 'true' }, body });
+    return (await res.json()).data?.createAssets?.[0]?.id;
+};
+const photoLoaded = tab =>
+    tab
+        .waitForFunction(() => [...document.querySelectorAll('img')].some(image => image.src.includes('/media/') && new URL(image.src).origin === location.origin && image.complete && image.naturalWidth > 0), null, { timeout: 20_000 })
+        .then(
+            () => true,
+            () => false,
+        );
 const tee = `deploy-tee-${stamp}`;
-await addProduct('Deploy Tee', tee, 3200);
+const teeId = await addProduct('Deploy Tee', tee, 3200);
+const photo = await uploadPhoto('deploy-tee.png');
+await admin('mutation($input: UpdateProductInput!) { updateProduct(input: $input) { id } }', { input: { id: teeId, featuredAssetId: photo, assetIds: [photo] } });
+check('the product has a photo', !!photo);
 await addProduct('Deploy Cap', `deploy-cap-${stamp}`, 1800);
 check('a store with products in its search index', !!(await searched(tee)) && !!(await searched(`deploy-cap-${stamp}`)));
 
@@ -113,6 +132,12 @@ try {
     await tab.getByRole('button', { name: /add to (cart|bag)/i }).first().click();
     const added = await tab.waitForFunction(() => /[1-9]/.test([...document.querySelectorAll('button')].find(button => /^cart/i.test(button.getAttribute('aria-label') ?? button.textContent ?? ''))?.getAttribute('aria-label') ?? '') || !!document.querySelector('[role="dialog"]'), null, { timeout: 10_000 }).then(() => true, () => false);
     check('the live page hydrates and adds to the cart through the edge', added && errors.length === 0, errors.join('; '));
+    check('the product photo loads on the live site, from the store address', await photoLoaded(tab));
+    const preview = (await admin('query($id: String!, $path: String) { studioDesignPreview(design: $id, path: $path) { url } }', { id: design.id, path: `/products/${tee}` })).data?.studioDesignPreview?.url;
+    const previewTab = await browser.newPage();
+    await previewTab.goto(preview, { waitUntil: 'load' });
+    check('the product photo loads in the studio preview', await photoLoaded(previewTab));
+    await previewTab.close();
     await tab.goto(`${edge(address)}/products/not-made-yet`, { waitUntil: 'networkidle' });
     const robots = await tab.locator('meta[name="robots"]').getAttribute('content').catch(() => null);
     check('a missing product shows not found with noindex', (await tab.getByText(/not found/i).count()) > 0 && robots === 'noindex', await tab.locator('h1').first().textContent().catch(() => ''));

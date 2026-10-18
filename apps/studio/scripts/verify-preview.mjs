@@ -47,6 +47,15 @@ try {
     return { url: link.url.replace(/\/d\/[^/]+\/[^/]+\//, '/d/<design>/<token>/'), heading: await heading().textContent() };
   });
 
+  await step('the preview origin passes store photos through to the asset server', async () => {
+    const response = await fetch(`${new URL(page.url()).origin}/media/preview/verify-missing.png`);
+    assert.equal(response.status, 404);
+    assert.doesNotMatch(await response.text(), /<html|<!doctype/i);
+    const photos = await page.evaluate(() => [...document.querySelectorAll('img')].filter(image => image.src.includes('/media/')).map(image => new URL(image.src).origin));
+    assert.ok(photos.every(origin => origin === new URL(page.url()).origin), JSON.stringify(photos));
+    return { photosOnPage: photos.length };
+  });
+
   await step('a block edit swaps modules in place and the command waits for the preview', async () => {
     const before = await heading().evaluate(element => getComputedStyle(element).fontSize);
     const result = await terminal("sed -i 's/text-4xl tracking-tight md:text-6xl/text-6xl tracking-tight md:text-8xl/' app/blocks/Hero.tsx");
