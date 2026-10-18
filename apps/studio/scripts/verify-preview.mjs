@@ -107,7 +107,7 @@ try {
   });
 
   await step('a pinned version shows that version and ignores later edits', async () => {
-    await as(builder)('mutation($design: String!) { endStudioRun(design: $design, summary: "Preview check edits", outcome: "finished") { number } }', { design: design.id });
+    await as(builder)('mutation { endStudioRun(summary: "Preview check edits", outcome: "finished") { version { number } } }');
     const pinned = await previewLink(1);
     const second = await browser.newPage();
     await second.goto(pinned.url);

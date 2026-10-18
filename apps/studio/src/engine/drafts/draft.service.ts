@@ -118,6 +118,7 @@ export class DraftService {
     await this.workspaces.touch(session);
     if (tree !== draft.tree) {
       await this.designs.touch(design.id);
+      if (actor.runId) await this.versions.touchRun(actor.runId, design.id, store, actor);
       void this.events
         .live(store, 'studio.draft', { design: design.id, draft: tree, previousDraft: draft.tree, changed: sync.changed.map(entry => entry.path), deleted: sync.deleted, actor })
         .catch(error => this.logger.warn(`Announcing the draft of ${design.id} failed: ${String(error)}`));
@@ -246,6 +247,11 @@ export class DraftService {
       void this.events
         .version({ store, design: { id: design.id, name: design.name }, version: { number: version.number, message: version.message }, actor })
         .catch(error => this.logger.warn(`Recording version ${version.number} of ${design.id} failed: ${String(error)}`));
+    }
+    if (version) {
+      void this.events
+        .live(store, 'studio.version', { design: design.id, version: version.number, run: version.runId, message: version.message })
+        .catch(error => this.logger.warn(`Announcing version ${version.number} of ${design.id} failed: ${String(error)}`));
     }
     return version ? (await this.versions.views([version]))[0] : null;
   }

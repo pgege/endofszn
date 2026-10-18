@@ -33,6 +33,7 @@ export const config = {
   toolchainScripts: process.env.STUDIO_TOOLCHAIN_SCRIPTS ?? path.join(repo, 'tools/studio-toolchain'),
   templateDir: process.env.STUDIO_TEMPLATE_DIR ?? path.join(repo, 'templates/storefront'),
   sessionIdleMs: Number(process.env.STUDIO_SESSION_IDLE_MS ?? 15 * 60_000),
+  runIdleMs: Number(process.env.STUDIO_RUN_IDLE_MS ?? 10 * 60_000),
   sessionsPerStore: Number(process.env.STUDIO_SESSIONS_PER_STORE ?? 3),
   role: (process.env.STUDIO_ROLE ?? 'all') as 'api' | 'worker' | 'all',
   environment: process.env.STUDIO_ENVIRONMENT ?? 'local',

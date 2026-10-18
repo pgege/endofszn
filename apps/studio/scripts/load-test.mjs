@@ -76,7 +76,7 @@ async function simulate(agent) {
       samples.push({ kind: kindOf(command), ms, ok: answer.status === 200 && !answer.error, first: samples.every(sample => sample.agent !== agent), agent });
       if (answer.status !== 200 || (answer.error && /busy|unavailable|stopped unexpectedly|too many|throttl/i.test(answer.error))) failures.push({ agent, command: command.slice(0, 80), status: answer.status, error: answer.error });
     }
-    await graph('mutation($design: String!) { endStudioRun(design: $design, summary: "Load test changes", outcome: "finished") { number } }', { design: design.id }, { store, actor: { kind: 'assistant', name: 'Builder', runId } });
+    await graph('mutation { endStudioRun(summary: "Load test changes", outcome: "finished") { version { number } } }', {}, { store, actor: { kind: 'assistant', name: 'Builder', runId } });
   } catch (error) {
     failures.push({ agent, command: null, status: null, error: String(error.message ?? error) });
   } finally {

@@ -22,7 +22,7 @@ const graph = studioGraph({ base: studio, key });
 const verifier = { kind: 'person', name: 'Verify Owner' };
 const createDesign = async (store, name) => (await graph('mutation($name: String!) { createStudioDesign(name: $name) { id } }', { name }, { store, actor: verifier })).createStudioDesign;
 const archive = (store, id) => graph('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id }, { store, actor: verifier });
-const endRun = (id, runId) => graph('mutation($design: String!) { endStudioRun(design: $design, outcome: "finished") { number } }', { design: id }, { store: 'northside', actor: { kind: 'assistant', name: 'Builder', runId } });
+const endRun = (id, runId) => graph('mutation { endStudioRun(outcome: "finished") { version { number } } }', {}, { store: 'northside', actor: { kind: 'assistant', name: 'Builder', runId } });
 
 async function admin(token, storeToken, query, variables) {
   const response = await fetch(`${commerce}/admin-api`, {

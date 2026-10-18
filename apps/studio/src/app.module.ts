@@ -17,6 +17,7 @@ import { RoutingService } from './engine/deployments/routing.service';
 import { CloudFrontCache, EdgeCache, KeyValueStoreRouting, LocalRoutingStore, NoEdgeCache, RoutingStore } from './engine/deployments/routing-store';
 import { DesignService } from './engine/designs/design.service';
 import { DraftService } from './engine/drafts/draft.service';
+import { RunService } from './engine/drafts/run.service';
 import { WritersService } from './engine/drafts/writers.service';
 import { EditorService } from './engine/editor/editor.service';
 import { GraphController } from './engine/graph/graph.controller';
@@ -85,6 +86,7 @@ import { RateLimitedProvider, SandboxRateLimiter } from './engine/scaling/rate-l
     VendorService,
     PreviewService,
     DraftService,
+    RunService,
     EditorService,
     TemplateService,
   ],

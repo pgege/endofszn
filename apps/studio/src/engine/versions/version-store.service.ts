@@ -89,7 +89,7 @@ export class VersionStore {
           const last = await tx.version.aggregate({ where: { designId: draft.designId }, _max: { number: true } });
           const number = (last._max.number ?? 0) + 1;
           const version = await tx.version.create({
-            data: { designId: draft.designId, ref: draft.ref, number, parent: draft.headVersion, tree: draft.tree, message: message.slice(0, 300), author: actor as Prisma.InputJsonValue },
+            data: { designId: draft.designId, ref: draft.ref, number, parent: draft.headVersion, tree: draft.tree, message: message.slice(0, 300), author: actor as Prisma.InputJsonValue, runId: actor.runId ?? null },
           });
           await tx.draft.update({ where: { id: draftId }, data: { headVersion: number } });
           return version;
@@ -109,6 +109,33 @@ export class VersionStore {
       take: Math.min(options.take ?? 30, 100),
     });
     return this.views(rows);
+  }
+
+  async touchRun(runId: string, designId: string, store: string, actor: Actor): Promise<void> {
+    await this.prisma.runChange.upsert({
+      where: { runId_designId: { runId, designId } },
+      create: { runId, designId, store, actor: actor as Prisma.InputJsonValue },
+      update: { lastAt: new Date(), actor: actor as Prisma.InputJsonValue },
+    });
+  }
+
+  runChanges(runId: string, store?: string | null) {
+    return this.prisma.runChange.findMany({ where: { runId, ...(store ? { store } : {}) } });
+  }
+
+  idleRunChanges(before: Date) {
+    return this.prisma.runChange.findMany({ where: { lastAt: { lt: before } }, orderBy: { lastAt: 'asc' }, take: 50 });
+  }
+
+  async dropRunChange(runId: string, designId: string): Promise<void> {
+    await this.prisma.runChange.deleteMany({ where: { runId, designId } });
+  }
+
+  async runVersions(store: string, runs: string[]): Promise<Array<{ run: string; design: string; designName: string; version: VersionView }>> {
+    if (!runs.length) return [];
+    const rows = await this.prisma.version.findMany({ where: { runId: { in: runs }, design: { store } }, include: { design: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
+    const views = await this.views(rows);
+    return rows.map((row, index) => ({ run: row.runId ?? '', design: row.designId, designName: row.design.name, version: views[index] }));
   }
 
   async version(designId: string, number: number): Promise<Version | null> {

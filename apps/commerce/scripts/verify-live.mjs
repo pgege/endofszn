@@ -109,6 +109,33 @@ await sleep(2500);
 const byAssistant = stream.events.filter(event => event.type === 'catalog.updated').at(-1);
 check('an assistant change says the assistant made it, for whom', byAssistant?.data?.actor?.kind === 'assistant' && byAssistant.data.actor.name === 'Lena Live');
 
+const design = (await asOwner('mutation { createStudioDesign(name: "Live design") { id } }')).data?.createStudioDesign?.id;
+const hero = (await asOwner('query($id: String!) { studioDesignFile(design: $id, path: "app/blocks/Hero.tsx") { hash text } }', { id: design })).data?.studioDesignFile;
+await asOwner('mutation($id: String!, $files: [StudioDesignFileInput!]!) { saveStudioDesignFiles(design: $id, files: $files) { version { number } } }', {
+    id: design,
+    files: [{ path: 'app/blocks/Hero.tsx', contents: `${hero?.text ?? ''}\n`, baseHash: hero?.hash }],
+});
+const runId = `live-run-${stamp}`;
+const studio = (query, variables) =>
+    fetch(`${process.env.STUDIO_URL ?? 'http://localhost:3105'}/internal/studio/graphql`, {
+        method: 'POST',
+        headers: {
+            'content-type': 'application/json',
+            'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '',
+            'x-studio-store': store.code,
+            'x-studio-principal': Buffer.from(JSON.stringify({ kind: 'assistant', name: 'Assistant', runId, actingFor: 'Lena Live' })).toString('base64url'),
+        },
+        body: JSON.stringify({ query, variables }),
+    }).then(response => response.json());
+await studio('mutation($design: String!) { runStudioCommand(design: $design, command: "echo \'export const live = 1;\' > app/live.ts") { changed } }', { design });
+await studio('mutation { endStudioRun(outcome: "finished") { version { number } } }');
+await sleep(1500);
+const versions = stream.events.filter(event => event.type === 'studio.version' && event.data?.design === design);
+check('new design versions reach the team, with the run that made them', versions.length >= 2 && versions.some(event => event.data.run === runId), JSON.stringify(versions.map(event => event.data)));
+const runVersions = (await asOwner('query($runs: [String!]!) { studioRunVersions(runs: $runs) { design designName version { number message } } }', { runs: [runId] })).data?.studioRunVersions;
+check("a run's versions are found by its run through the Admin API", runVersions?.length === 1 && runVersions[0].design === design && runVersions[0].designName === 'Live design', JSON.stringify(runVersions));
+await asOwner('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design });
+
 stream.stop();
 
 async function sessionCookie(api, claims, channelToken) {

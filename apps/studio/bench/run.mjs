@@ -117,8 +117,9 @@ async function runTask(task, browser) {
   const me = await fetch(`${commerce}/admin-api`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${owner.token}`, 'vendure-token': storefront.token }, body: JSON.stringify({ query: '{ activeAdministrator { id } }' }) }).then(response => response.json());
   const ownerKey = `admin:${me.data.activeAdministrator.id}`;
   const design = (await graph('mutation($name: String!, $brand: StudioBrandInput) { createStudioDesign(name: $name, brand: $brand) { id } }', { name: `Bench ${task.id}`, brand: task.brand ?? null }, { store: task.store, actor: benchmark })).createStudioDesign;
-  for (const command of task.setup ?? []) await graph('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { exitCode } }', { design: design.id, command }, { store: task.store, actor: benchmark });
-  if (task.setup?.length) await graph('mutation($design: String!) { endStudioRun(design: $design, summary: "Benchmark setup", outcome: "finished") { number } }', { design: design.id }, { store: task.store, actor: benchmark });
+  const setup = { ...benchmark, runId: `bench-setup-${design.id}` };
+  for (const command of task.setup ?? []) await graph('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { exitCode } }', { design: design.id, command }, { store: task.store, actor: setup });
+  if (task.setup?.length) await graph('mutation { endStudioRun(summary: "Benchmark setup", outcome: "finished") { version { number } } }', {}, { store: task.store, actor: setup });
   const setupTree = await filesOf(task.store, design.id);
   const conversation = `${ownerKey}:bench-${task.id}-${Date.now()}`;
   const issued = await commerceInternal('/internal/assistant-sessions', { session: owner.token, actor: 'builder-assistant', conversation, store: storefront.token, design: design.id });
@@ -145,8 +146,8 @@ async function runTask(task, browser) {
     config.timeoutMinutes * 60_000,
   ).catch(error => ({ finished: false, error: String(error), steps: 0, tools: {}, text: '', usage: null }));
   await graph(
-    'mutation($design: String!, $summary: String, $outcome: String!) { endStudioRun(design: $design, summary: $summary, outcome: $outcome) { number } }',
-    { design: design.id, summary: run.text.split('\n')[0]?.slice(0, 200) || null, outcome: run.finished ? 'finished' : run.error ? 'failed' : 'stopped' },
+    'mutation($summary: String, $outcome: String!) { endStudioRun(summary: $summary, outcome: $outcome) { version { number } } }',
+    { summary: run.text.split('\n')[0]?.slice(0, 200) || null, outcome: run.finished ? 'finished' : run.error ? 'failed' : 'stopped' },
     { store: task.store, actor: { kind: 'assistant', name: 'Builder', runId, chatId: conversation } },
   );
   const finalTree = await filesOf(task.store, design.id);

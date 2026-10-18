@@ -20,6 +20,7 @@ model Design {
   drafts          Draft[]
   versions        Version[]
   deployments     Deployment[]
+  runChanges      RunChange[]
 
   @@index([store, status])
 }
@@ -46,11 +47,26 @@ model Version {
   tree      String
   message   String
   author    Json
+  runId     String?
   createdAt DateTime @default(now())
   design    Design   @relation(fields: [designId], references: [id], onDelete: Cascade)
 
   @@unique([designId, number])
   @@index([designId, ref, number])
+  @@index([runId])
+}
+
+model RunChange {
+  runId    String
+  designId String
+  store    String
+  actor    Json
+  firstAt  DateTime @default(now())
+  lastAt   DateTime @default(now())
+  design   Design   @relation(fields: [designId], references: [id], onDelete: Cascade)
+
+  @@id([runId, designId])
+  @@index([lastAt])
 }
 
 model TreeCheck {

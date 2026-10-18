@@ -95,11 +95,11 @@ await step('a large photo is refused', async () => {
 
 let builderVersion;
 await step('the run ends with one version', async () => {
-  const ended = await as({ ...builder, recipe: 'storefront-edit' })('mutation($design: String!, $summary: String) { endStudioRun(design: $design, summary: $summary, outcome: "finished") { number author { kind recipe } } }', {
-    design: design.id,
+  const ended = await as({ ...builder, recipe: 'storefront-edit' })('mutation($summary: String) { endStudioRun(summary: $summary, outcome: "finished") { design version { number author { kind recipe } } } }', {
     summary: 'Tighter hero heading and a tagline',
   });
-  builderVersion = ended.endStudioRun;
+  assert.deepEqual(ended.endStudioRun.map(entry => entry.design), [design.id]);
+  builderVersion = ended.endStudioRun[0].version;
   assert.equal(builderVersion.number, 2);
   assert.equal(builderVersion.author.recipe, 'storefront-edit');
 });
@@ -136,6 +136,22 @@ await step('the code downloads as a zip', async () => {
   const zipped = unzipSync(new Uint8Array(Buffer.from(archive.base64, 'base64')));
   const hero = Object.keys(zipped).find(file => file.endsWith('app/blocks/Hero.tsx'));
   assert.match(Buffer.from(zipped[hero]).toString('utf8'), /tracking-tighter/);
+});
+
+await step('one run that changes two designs ends with a version of each, found by its run', async () => {
+  const other = (await as(person)(`mutation($name: String!, $files: JSON!) { importStudioDesign(name: $name, files: $files) { ${DESIGN} } }`, { name: 'Verify second design', files: await templateFiles() })).importStudioDesign;
+  const run = { ...builder, runId: `verify-run-multi-${Date.now()}` };
+  for (const target of [design.id, other.id]) {
+    await as(run)(COMMAND, { design: target, command: `printf 'export const run = "${run.runId}";\\n' > app/run.ts` });
+  }
+  const ended = (await as(run)('mutation { endStudioRun(outcome: "finished") { run design designName version { number message } } }')).endStudioRun;
+  assert.deepEqual(ended.map(entry => entry.design).sort(), [design.id, other.id].sort());
+  assert.ok(ended.every(entry => entry.run === run.runId && entry.version.message === 'Changes by Builder'));
+  const found = (await as(person)('query($runs: [String!]!) { studioRunVersions(runs: $runs) { design designName version { number } } }', { runs: [run.runId] })).studioRunVersions;
+  assert.deepEqual(found.map(entry => entry.designName).sort(), ['Verify design', 'Verify second design']);
+  const elsewhere = await graph('query($runs: [String!]!) { studioRunVersions(runs: $runs) { design } }', { runs: [run.runId] }, { store: 'someone-else', actor: person });
+  assert.deepEqual(elsewhere.studioRunVersions, []);
+  await as(person)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: other.id });
 });
 
 await step('archiving hides the design from the list', async () => {

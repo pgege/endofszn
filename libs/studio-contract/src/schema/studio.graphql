@@ -81,6 +81,14 @@ type StudioDesignVersion {
     createdAt: DateTime!
 }
 
+"A version a run made: one changed design at the end of a chat turn."
+type StudioRunVersion {
+    run: String!
+    design: String!
+    designName: String!
+    version: StudioDesignVersion!
+}
+
 "A link to the design's preview, for the studio page's frame or a teammate."
 type StudioDesignPreview {
     url: String!
@@ -294,6 +302,8 @@ type Query {
     studioDesigns(archived: Boolean): [StudioDesign!]! @access(level: VIEW)
     "One of the store's studio designs, or null if the store has no such design."
     studioDesign(id: String!): StudioDesign @access(level: VIEW)
+    "The versions the given runs made, newest first: one per design each run changed."
+    studioRunVersions(runs: [String!]!): [StudioRunVersion!]! @access(level: VIEW)
     "A design's versions, newest first. Pass before (a version number) to page back."
     studioDesignVersions(design: String!, before: Int, take: Int): [StudioDesignVersion!]! @access(level: VIEW)
     "A preview link to the design's draft, or to a version when one is given, opening at path (default /)."
@@ -357,8 +367,8 @@ type Mutation {
     rollBackStudioDeployment: StudioRouting! @access(level: EDIT)
     "Makes a design from files, such as an export."
     importStudioDesign(name: String!, files: JSON!): StudioDesign! @host
-    "Saves what the principal's run changed in the design as one version and lets others edit again."
-    endStudioRun(design: String!, summary: String, outcome: String!): StudioDesignVersion @host
+    "Saves what a run (the principal's by default) changed as one version per changed design, and lets others edit them again."
+    endStudioRun(run: String, summary: String, outcome: String!): [StudioRunVersion!]! @host
     "Renders pages of the store's live deployment again after its data changed."
     requestStudioRerender(input: StudioRerenderInput!): JSON @host
     "Writes the store's address and live deployment to the edge again."

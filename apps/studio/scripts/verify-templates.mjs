@@ -26,7 +26,7 @@ const graph = studioGraph({ base, key });
 const as = actor => (query, variables) => graph(query, variables, { store, actor });
 const builder = runId => ({ kind: 'assistant', name: 'Builder', runId, actingFor: 'verify-1' });
 const command = async (actor, line) => (await as(actor)('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { output changed } }', { design: design.id, command: line })).runStudioCommand;
-const endRun = (actor, summary) => as(actor)('mutation($design: String!, $summary: String) { endStudioRun(design: $design, summary: $summary, outcome: "finished") { number } }', { design: design.id, summary });
+const endRun = (actor, summary) => as(actor)('mutation($summary: String) { endStudioRun(summary: $summary, outcome: "finished") { version { number } } }', { summary });
 const designNow = async () => (await as(owner)('query($id: String!) { studioDesign(id: $id) { kitVersion draftTree flags { kind details } } }', { id: design.id })).studioDesign;
 const upgrade = async version => (await graph('mutation($version: String!, $designs: [String!]) { upgradeStudioKit(version: $version, designs: $designs) }', { version, designs: [design.id] })).upgradeStudioKit;
 

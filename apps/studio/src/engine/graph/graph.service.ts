@@ -22,6 +22,7 @@ import { RerenderService } from '../deployments/rerender.service';
 import { RoutingService } from '../deployments/routing.service';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
+import { RunService } from '../drafts/run.service';
 import { EditorService } from '../editor/editor.service';
 import { studioErrorOf } from '../internal/studio-errors.filter';
 import { PreviewTokens } from '../preview/preview-tokens';
@@ -126,6 +127,7 @@ export class StudioGraph {
     private readonly routing: RoutingService,
     private readonly rerenders: RerenderService,
     private readonly terminal: TerminalService,
+    private readonly runs: RunService,
   ) {
     this.schema = makeExecutableSchema({
       typeDefs: studioSchemaSdl,
@@ -167,6 +169,7 @@ export class StudioGraph {
           throw error;
         });
       },
+      studioRunVersions: (_: unknown, args: Args, ctx: GraphContext) => this.versions.runVersions(storeOf(ctx), (args.runs as string[]).slice(0, 50)),
       studioDesignVersions: async (_: unknown, args: Args, ctx: GraphContext) => {
         await this.design(ctx, args.design);
         return this.versions.versions(args.design, { before: args.before ?? undefined, take: clamp(args.take, 20, 50) });
@@ -346,15 +349,11 @@ export class StudioGraph {
         );
         return this.designs.create({ store: storeOf(ctx), name: nameOf(args.name), actor: ctx.actor, files, ...manifestOf(files), message: 'Created from files' });
       },
-      endStudioRun: async (_: unknown, args: Args, ctx: GraphContext) => {
+      endStudioRun: (_: unknown, args: Args, ctx: GraphContext) => {
         const outcome = z.enum(['finished', 'stopped', 'failed']).parse(args.outcome);
-        await this.design(ctx, args.design);
-        try {
-          const summary = (typeof args.summary === 'string' && args.summary.trim().slice(0, 500)) || (outcome === 'finished' ? `Changes by ${ctx.actor.name}` : `Changes by ${ctx.actor.name} (run ${outcome})`);
-          return await this.drafts.commit(args.design, storeOf(ctx), ctx.actor, summary);
-        } finally {
-          if (ctx.actor.runId) await this.drafts.release(args.design, storeOf(ctx), `run:${ctx.actor.runId}`);
-        }
+        const run = (typeof args.run === 'string' && args.run) || ctx.actor.runId;
+        if (!run) throw new BadRequestException('Name the run, or call as the run');
+        return this.runs.end(run, ctx.actor, typeof args.summary === 'string' ? args.summary : null, outcome, ctx.store);
       },
       requestStudioRerender: (_: unknown, args: Args, ctx: GraphContext) => this.rerenders.request(storeOf(ctx), rerenderRequestSchema.parse(Object.fromEntries(Object.entries(args.input ?? {}).filter(([, value]) => value != null)))),
       syncStudioRouting: async (_: unknown, _args: Args, ctx: GraphContext) => {

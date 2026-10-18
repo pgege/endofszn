@@ -2,7 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 
 export interface RunEnd {
   store: string;
-  design: string;
   owner: string;
   chat: string;
   run: string;
@@ -26,8 +25,8 @@ export class StudioClient {
         'x-studio-principal': Buffer.from(JSON.stringify(principal)).toString('base64url'),
       },
       body: JSON.stringify({
-        query: 'mutation($design: String!, $summary: String, $outcome: String!) { endStudioRun(design: $design, summary: $summary, outcome: $outcome) { number } }',
-        variables: { design: end.design, summary: end.summary, outcome: end.outcome },
+        query: 'mutation($run: String!, $summary: String, $outcome: String!) { endStudioRun(run: $run, summary: $summary, outcome: $outcome) { design version { number } } }',
+        variables: { run: end.run, summary: end.summary, outcome: end.outcome },
       }),
       signal: AbortSignal.timeout(30_000),
     }).catch(error => {

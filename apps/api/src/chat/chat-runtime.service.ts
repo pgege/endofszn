@@ -227,8 +227,8 @@ export class ChatRuntimeService implements OnModuleDestroy {
   private builderRunEnded(input: RunAgentInput, outcome: 'finished' | 'stopped' | 'failed', text: string): void {
     const props = (input.forwardedProps ?? {}) as Record<string, unknown>;
     const owner = threadOwner(input.threadId);
-    if (typeof props['store'] !== 'string' || typeof props['design'] !== 'string' || !owner) return;
-    void this.studio.runEnded({ store: props['store'], design: props['design'], owner, chat: input.threadId, run: input.runId, summary: summaryOf(text), outcome });
+    if (typeof props['store'] !== 'string' || !owner) return;
+    void this.studio.runEnded({ store: props['store'], owner, chat: input.threadId, run: input.runId, summary: summaryOf(text), outcome });
   }
 
   private async forwardDecisions(decisions: ApprovalDecision[], context: KabooRunContext): Promise<void> {

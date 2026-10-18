@@ -29,18 +29,23 @@ const AFFECTS: Record<string, RegExp> = {
     'studio.draft': /studioDesignFile|studioDesignPreview|studioDesignCheck/i,
     'studio.deployment': /studioDeployments|studioRouting/i,
     'studio.routing': /studioDeployments|studioRouting/i,
+    'studio.version': /studioDesignVersions|studioRunVersions|studioDesigns|studioDesign\b/i,
 };
 
-const QUIET = new Set(['studio.draft', 'studio.deployment', 'studio.routing']);
+const QUIET = new Set(['studio.draft', 'studio.deployment', 'studio.routing', 'studio.version']);
 
 const DESIGN_CHANGES: Record<string, string> = {
-    draft: 'Design draft saved',
-    published: 'Design published',
-    scheduled: 'Design scheduled',
-    unscheduled: 'Design schedule cancelled',
-    reverted: 'Design reverted',
-    'test-started': 'Design test started',
-    'test-stopped': 'Design test stopped',
+    created: 'Design created',
+    duplicated: 'Design copied',
+    renamed: 'Design renamed',
+    archived: 'Design archived',
+    unarchived: 'Design brought back',
+    restored: 'Older version restored',
+    saved: 'Design saved',
+    version: 'New design version',
+    deployed: 'Deployment started',
+    'set-live': 'Deployment is live',
+    'rolled-back': 'Storefront rolled back',
 };
 
 function describe(type: string, event: LiveEvent): string {

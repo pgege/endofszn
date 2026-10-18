@@ -129,7 +129,7 @@ try {
     assert.ok(Array.isArray(report.devices[0].accessibility));
   });
 } finally {
-  await as({ kind: 'assistant', name: 'Builder', runId })('mutation($design: String!) { endStudioRun(design: $design, outcome: "finished") { number } }', { design: design.id }).catch(() => undefined);
+  await as({ kind: 'assistant', name: 'Builder', runId })('mutation { endStudioRun(outcome: "finished") { version { number } } }').catch(() => undefined);
   await as(owner)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id }).catch(() => undefined);
 }
 
