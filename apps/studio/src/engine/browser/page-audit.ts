@@ -124,7 +124,7 @@ export async function auditPage(page: Page, url: URL, device: AuditDevice): Prom
   const axe = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const links = await page.$$eval('a[href]', anchors => anchors.map(anchor => anchor.getAttribute('href') ?? ''));
   const timings = { lcpMs: Math.round(vitals.lcp), cls: Math.round(vitals.cls * 1000) / 1000, tbtMs: Math.round(vitals.tbt), loadMs, requests: vitals.requests, transferKb: Math.round(vitals.transfer / 1024) };
-  logLine('info', { context: 'audit', event: 'page.audited', message: `Audited ${url.pathname} (${device})`, device, ...timings });
+  logLine('info', { context: 'audit', event: 'page.audited', message: `Audited ${shownPath(url.toString())} (${device})`, device, ...timings });
   return {
     audit: {
       device,

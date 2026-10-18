@@ -6,21 +6,15 @@ audience: [merchant]
 ---
 
 ## Ask for a review
-Review a studio design's draft through its preview link, or what's live through the storefront address:
+Review a studio design's draft by its id, or what shoppers see now through the live deployment's design and version:
 
 ```graphql
-query PreviewForReview($design: String!) {
-  studioDesignPreview(design: $design) { url }
+query WhatIsLive {
+  studioRouting { live { design version } }
 }
 ```
 
-```graphql
-query LiveAddress {
-  storeProfile { storefrontUrl }
-}
-```
-
-Then call `review_storefront` with the `url` (add a path such as `/products/<slug>` for another page) and, if the person cares about something in particular, a short `focus`. It takes a minute or two.
+Then call `review_storefront` with the `design`, the `path` (such as `/` or `/products/<slug>`), the `version` for what's live (leave it out for the draft) and, if the person cares about something in particular, a short `focus`. It takes a minute or two. Stores without a live deployment show EndofSzn's standard storefront, which isn't reviewed.
 
 ## Share the findings
 The answer is a summary and up to six findings, each with the issue, where it is (and the block's file when the expert can tell), the evidence (`check`, `rule`, `analytics`, `benchmark` or `simulation`) and its source, severity, confidence and a suggestion. Tell the person the summary in a sentence and the findings in a short list, blockers and checks first, and say which rest on a fixed check and which on a rule. A simulation is only an idea to test.

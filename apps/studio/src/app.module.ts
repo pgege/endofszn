@@ -5,9 +5,8 @@ import { BrowserCommands } from './engine/browser/browser-commands';
 import { BrowserSessions } from './engine/browser/browser-sessions.service';
 import { CheckController } from './engine/browser/check.controller';
 import { PageInspector } from './engine/browser/page-inspector';
+import { PreviewViews } from './engine/browser/preview-views';
 import { AgentCoreBrowserProvider, BrowserProvider, LocalChromiumProvider } from './engine/browser/providers';
-import { ReviewMcpService } from './engine/browser/review-mcp.service';
-import { ReviewController } from './engine/browser/review.controller';
 import { VersionChecks } from './engine/checks/version-checks.service';
 import { config } from './engine/config';
 import { DeploymentService } from './engine/deployments/deployment.service';
@@ -46,15 +45,15 @@ import { RateLimitedProvider, SandboxRateLimiter } from './engine/scaling/rate-l
 
 @Module({
   imports: [HealthModule.register('studio'), LiveEventsModule.forRoot({ service: 'studio', redis: config.redis })],
-  controllers: [GraphController, PreviewController, TerminalController, CheckController, ReviewController, DeploymentFilesController],
+  controllers: [GraphController, PreviewController, TerminalController, CheckController, DeploymentFilesController],
   providers: [
     ...endofsznHost,
     PrismaService,
     { provide: BrowserProvider, useFactory: () => (config.browsers === 'agentcore' ? new AgentCoreBrowserProvider() : new LocalChromiumProvider()) },
     BrowserSessions,
     PageInspector,
+    PreviewViews,
     BrowserCommands,
-    ReviewMcpService,
     VersionChecks,
     StudioCommands,
     TerminalService,

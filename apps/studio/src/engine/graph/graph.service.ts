@@ -15,6 +15,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { GraphQLError, type GraphQLSchema, GraphQLScalarType, graphql } from 'graphql';
 import { z } from 'zod';
 import { BrowserSessions } from '../browser/browser-sessions.service';
+import { PreviewViews } from '../browser/preview-views';
 import { VersionChecks } from '../checks/version-checks.service';
 import { config } from '../config';
 import { DeploymentService } from '../deployments/deployment.service';
@@ -128,6 +129,7 @@ export class StudioGraph {
     private readonly rerenders: RerenderService,
     private readonly terminal: TerminalService,
     private readonly runs: RunService,
+    private readonly views: PreviewViews,
   ) {
     this.schema = makeExecutableSchema({
       typeDefs: studioSchemaSdl,
@@ -190,6 +192,9 @@ export class StudioGraph {
         if (args.version && !row) throw new BadRequestException(`There is no version ${args.version} of this design.`);
         return this.checks.result(storeOf(ctx), row?.tree ?? draft.tree);
       },
+      studioPreviewShot: (_: unknown, args: Args, ctx: GraphContext) => this.views.shot(storeOf(ctx), designId(args.design), args.version ?? null, args.path ?? null, args.device ?? 'phone', args.fullPage === true),
+      studioPreviewOutline: (_: unknown, args: Args, ctx: GraphContext) => this.views.outline(storeOf(ctx), designId(args.design), args.version ?? null, args.path ?? null, args.device ?? 'phone'),
+      studioPreviewAudit: (_: unknown, args: Args, ctx: GraphContext) => this.views.audit(storeOf(ctx), designId(args.design), args.version ?? null, args.path ?? null, args.devices?.length ? args.devices : ['phone', 'desktop']),
       studioDesignFiles: async (_: unknown, args: Args, ctx: GraphContext) => {
         const tree = await this.tree(ctx, args.design, args.version);
         const manifest = tree.files.find(file => file.path === '.studio/manifest.json');

@@ -220,27 +220,6 @@ Resources:
           - x-assistant-session
           - x-endofszn-run-id
 
-  ReviewTarget:
-    Type: AWS::BedrockAgentCore::GatewayTarget
-    Properties:
-      GatewayIdentifier: !GetAtt Gateway.GatewayIdentifier
-      Name: review
-      Description: Fixed checks and screenshots of storefront pages, for the UI expert
-      TargetConfiguration:
-        Mcp:
-          McpServer:
-            Endpoint: !Sub
-              - ${SiteUrl}/api/agent/review/mcp
-              - SiteUrl:
-                  Fn::ImportValue: !Sub endofszn-${Environment}-site-url
-      CredentialProviderConfigurations:
-        - CredentialProviderType: API_KEY
-          CredentialProvider:
-            ApiKeyCredentialProvider:
-              ProviderArn: !GetAtt ApiKeyProvider.CredentialProviderArn
-              CredentialParameterName: x-gateway-key
-              CredentialLocation: HEADER
-
   StudioTarget:
     Type: AWS::BedrockAgentCore::GatewayTarget
     Properties:

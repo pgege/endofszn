@@ -14,7 +14,7 @@ import { AssistantSession } from '../entities/assistant-session.entity';
 import { AssistantSessionService } from '../services/assistant-session.service';
 import { AssistantApi, AssistantSchemaService, ownApiUrl } from './assistant-schema.service';
 import { MERCHANT_GUIDE, SHOPPER_GUIDE } from './guides';
-import { capResponse, RUN_TIMEOUT_MS } from './limits';
+import { capResponse, RUN_TIMEOUT_MS, withImages } from './limits';
 
 export type Audience = 'merchant' | 'shopper';
 
@@ -282,7 +282,7 @@ export class AssistantMcpService {
                 signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
             });
         } catch (error) {
-            return text((error as Error).name === 'TimeoutError' ? 'The operation took longer than 10 seconds and was stopped.' : 'The operation could not run.', true);
+            return text((error as Error).name === 'TimeoutError' ? `The operation took longer than ${RUN_TIMEOUT_MS / 1000} seconds and was stopped.` : 'The operation could not run.', true);
         }
         const body = (await res.json()) as { data?: unknown; errors?: Array<{ message: string; extensions?: Record<string, unknown> }> };
         if (kind === 'mutation') {
@@ -291,7 +291,11 @@ export class AssistantMcpService {
                 return { content: [{ type: 'text', text: JSON.stringify({ kaboo_approval: approval }) }], structuredContent: { kaboo_approval: approval } };
             }
         }
-        return text(capResponse(JSON.stringify(body)), !body.data && !!body.errors?.length);
+        const shown = withImages(body);
+        return {
+            content: [{ type: 'text', text: capResponse(JSON.stringify(shown.body)) }, ...shown.images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))],
+            ...(!body.data && !!body.errors?.length ? { isError: true } : {}),
+        };
     }
 
     private async storeFor(caller: Caller, api: AssistantApi, requested?: string): Promise<Channel | null> {

@@ -116,17 +116,13 @@ try {
     return checked.text.split('\n')[1] + ` · version checks ${versions[0].checks?.status ?? 'running'}`;
   });
 
-  await step('the review tools run in the studio and accept preview links', async () => {
-    const { tools } = await rpc('/api/agent/review/mcp', 'tools/list', {});
-    assert.deepEqual(tools.map(tool => tool.name).sort(), ['audit_page', 'capture_page']);
-    const link = (await as(owner)('query($design: String!) { studioDesignPreview(design: $design) { url } }', { design: design.id })).studioDesignPreview;
-    const shot = await rpc('/api/agent/review/mcp', 'tools/call', { name: 'capture_page', arguments: { url: link.url, devices: ['mobile'] } });
-    assert.equal(shot.content.filter(item => item.type === 'image').length, 1);
-    assert.doesNotMatch(shot.content[0].text, /eyJ/);
-    const audit = await rpc('/api/agent/review/mcp', 'tools/call', { name: 'audit_page', arguments: { url: link.url, devices: ['mobile'] } });
-    const report = JSON.parse(audit.content[0].text);
-    assert.equal(report.devices[0].device, 'mobile');
-    assert.ok(Array.isArray(report.devices[0].accessibility));
+  await step('the preview is seen, outlined and audited through the graph', async () => {
+    const view = await as(owner)('query($d: String!) { shot: studioPreviewShot(design: $d, device: phone) { url width height mimeType } outline: studioPreviewOutline(design: $d) audit: studioPreviewAudit(design: $d, devices: [phone]) }', { d: design.id });
+    assert.match(view.shot.url, /^data:image\/jpeg;base64,/);
+    assert.ok(view.shot.width > 0 && view.shot.height > 0 && view.shot.mimeType === 'image/jpeg');
+    assert.match(view.outline, /app\/blocks\/Hero\.tsx:\d+/);
+    assert.equal(view.audit.devices[0].device, 'mobile');
+    assert.ok(Array.isArray(view.audit.devices[0].accessibility));
   });
 } finally {
   await as({ kind: 'assistant', name: 'Builder', runId })('mutation { endStudioRun(outcome: "finished") { version { number } } }').catch(() => undefined);

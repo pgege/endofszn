@@ -32,10 +32,13 @@ def _lines(body: dict, headers: dict[str, str]):
         yield from response
 
 
-def _run(url: str, focus: str) -> str:
+def _run(design: str, path: str, version: int, focus: str) -> str:
     props = get_forwarded_props()
     forwarded = {key: props[key] for key in ("assistantSession", "runToken") if props.get(key)}
-    message = f"Review this storefront page: {url}" + (f"\nFocus on: {focus}" if focus else "")
+    target = f"version {version}" if version else "the draft"
+    message = f"Review the page {path or '/'} of the studio design {design} ({target}, store {props.get('store') or 'from your session'})." + (
+        f"\nFocus on: {focus}" if focus else ""
+    )
     body = {
         "threadId": f"review-{uuid.uuid4()}",
         "runId": str(uuid.uuid4()),
@@ -70,20 +73,23 @@ def _run(url: str, focus: str) -> str:
 
 
 @tool
-def review_storefront(url: str, focus: str = "") -> dict:
-    """Ask EndofSzn's UI expert to review a storefront page, and get its findings.
+def review_storefront(design: str, path: str = "/", version: int = 0, focus: str = "") -> dict:
+    """Ask EndofSzn's UI expert to review a page of a studio design, and get its findings.
 
-    The expert checks the page in a real browser (accessibility, speed, broken links), looks at it on a phone and a
-    desktop, and applies the storefront rulebook. It never changes anything. Use it after building or changing a
-    design, at most three times in a session. Show the person its findings and apply only the ones they accept.
+    The expert runs the fixed checks on the design's preview (accessibility, speed, broken links), looks at it on a
+    phone and a desktop, reads which file each part comes from, and applies the storefront rulebook. It never changes
+    anything. Use it after building or changing a design, at most three times in a session. Show the person its
+    findings and apply only the ones they accept.
 
     Args:
-        url: The page to review. A studio design's preview link (studioDesignPreview) reviews its draft; the storefront
-            address (storeProfile.storefrontUrl) plus a path reviews what's live.
+        design: The studio design's id. For what shoppers see now, use the live deployment's design and version
+            from studioRouting.
+        path: The page, such as / or /products/<slug>.
+        version: A version to review instead of the draft; 0 for the draft.
         focus: Optional: what to look at most, such as "the hero on phones".
     """
     try:
-        answer = _run(url, focus)
+        answer = _run(design, path, version, focus)
     except (urllib.error.URLError, RuntimeError, TimeoutError) as error:
         return {"status": "error", "content": [{"text": f"The UI expert couldn't review the page: {error}"}]}
     start, end = answer.find("{"), answer.rfind("}")

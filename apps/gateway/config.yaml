@@ -26,11 +26,6 @@ targets:
     auth: { type: passthrough }
     timeout_sec: 30
   - type: mcp
-    name: review
-    url: http://localhost:3105/api/agent/review/mcp
-    auth: { type: passthrough }
-    timeout_sec: 120
-  - type: mcp
     name: studio
     url: http://localhost:3105/api/agent/studio/mcp
     auth: { type: passthrough }

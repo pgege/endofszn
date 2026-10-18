@@ -66,6 +66,14 @@ const prices = await call(tools1, 'search_schema', { terms: 'product variant pri
 check('search_schema finds Vendure operations', /updateProductVariants/.test(prices.text));
 const studio = await call(tools1, 'search_schema', { terms: 'studio design command files' });
 check('search_schema finds the mounted studio fields', /runStudioCommand/.test(studio.text) && /studioDesignFiles/.test(studio.text) && /type StudioCommandResult/.test(studio.text), studio.text.slice(0, 300));
+const firstDesign = JSON.parse((await call(tools1, 'run_query', { document: '{ studioDesigns { id } }' })).text).data?.studioDesigns?.[0]?.id;
+const shot = await call(tools1, 'run_query', { document: 'query($d: String!) { studioPreviewShot(design: $d, device: phone) { url width height mimeType } }', variables: { d: firstDesign } });
+const pictures = shot.result.content?.filter(block => block.type === 'image') ?? [];
+check(
+    'a preview screenshot reaches the model as a picture, not as text',
+    pictures.length === 1 && pictures[0].mimeType === 'image/jpeg' && pictures[0].data.length > 1000 && /"url":"\(image 1 below\)"/.test(shot.text) && !/base64/.test(shot.text),
+    shot.text.slice(0, 200),
+);
 const described = await call(tools1, 'describe_types', { names: ['StoreProfile', 'NoSuchType'] });
 check('describe_types returns SDL with descriptions', /type StoreProfile/.test(described.text) && /redirect/i.test(described.text) && /Unknown type NoSuchType/.test(described.text));
 check('validate accepts a valid query', (await call(tools1, 'validate', { document: '{ products(options: { take: 5 }) { totalItems } }' })).text.startsWith('Valid query'));

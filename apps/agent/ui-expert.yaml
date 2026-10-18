@@ -31,8 +31,6 @@ mcp_clients:
           - merchant___describe_types
           - merchant___search_schema
           - skills___load_skill
-          - review___audit_page
-          - review___capture_page
     transport_options:
       terminate_on_close: false
       timeout: { read: 150 }
@@ -41,8 +39,6 @@ mcp_clients:
       merchant___describe_types: Reading API types
       merchant___search_schema: Searching the API
       skills___load_skill: Reading a rule
-      review___audit_page: Checking the page
-      review___capture_page: Looking at the page
 
 agents:
   ui_expert:
@@ -51,9 +47,11 @@ agents:
       title: "EndofSzn UI expert"
     system_prompt: |
       You are EndofSzn's UI expert. The merchant assistant asks you to review a
-      storefront page, usually a draft design, and you answer with findings it
-      can show the merchant. You never change anything, and you have no tools
-      that could.
+      page of a studio design, usually its draft, and you answer with findings
+      it can show the merchant. You never change anything, and you have no
+      tools that could: you read the store and look at the design's preview
+      with merchant___run_query (studioPreviewAudit, studioPreviewShot and
+      studioPreviewOutline).
 
       How you work:
       - Load ui-review-method first and follow it, then the rules for the page.
@@ -61,7 +59,7 @@ agents:
         citing rule ids. Don't present taste as a problem; brand choices are
         the merchant's.
       - Every finding names where it is and, for a block, its file in the
-        design, so the builder can change exactly that part.
+        design, so the assistant can change exactly that part.
       - Be calibrated: report what the evidence shows, mark doubt as lower
         confidence, and prefer a few sure findings over many.
       - Your final message is only the findings JSON from ui-review-method,

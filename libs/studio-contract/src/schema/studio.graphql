@@ -272,6 +272,12 @@ type StudioRouting {
     updatedAt: DateTime
 }
 
+"A screen to look at a preview on: a phone 390 wide, or a desktop 1366 wide."
+enum StudioDevice {
+    phone
+    desktop
+}
+
 "What a person is about to do, so the studio can start the design's workspace before they need it."
 enum StudioWarmUp {
     chat
@@ -310,6 +316,12 @@ type Query {
     studioDesignPreview(design: String!, version: Int, path: String): StudioDesignPreview! @access(level: VIEW)
     "The latest stored checks of the draft or a version, or null if they haven't run."
     studioDesignCheck(design: String!, version: Int): JSON @access(level: VIEW)
+    "A screenshot of the design's preview (the draft, or a version) at path: the first screen, or the whole page with fullPage. Phone unless device says."
+    studioPreviewShot(design: String!, version: Int, path: String, device: StudioDevice, fullPage: Boolean): StudioImage! @access(level: VIEW)
+    "The preview's page as text, as a shopper's screen reader meets it: headings, links, buttons and text, each with the file and line it comes from, and where the screen ends. Phone unless device says."
+    studioPreviewOutline(design: String!, version: Int, path: String, device: StudioDevice): String! @access(level: VIEW)
+    "Fixed checks of the preview at path: accessibility (axe, WCAG 2.2 AA), lab speed against the budgets and broken links, on phones and desktops unless devices says. Takes up to a minute."
+    studioPreviewAudit(design: String!, version: Int, path: String, devices: [StudioDevice!]): JSON! @access(level: VIEW)
     "Owners only: the files of the draft, or of a version."
     studioDesignFiles(design: String!, version: Int): StudioDesignFiles! @access(level: EDIT)
     "Owners only: one file of the draft or of a version, or null if there's no such file."
