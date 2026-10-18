@@ -1,0 +1,23 @@
+{
+  "name": "studio-contract",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/studio-contract/src",
+  "targets": {
+    "build": {
+      "command": "yarn build",
+      "options": { "cwd": "libs/studio-contract" },
+      "outputs": ["{projectRoot}/dist"],
+      "cache": true
+    },
+    "typecheck": {
+      "command": "yarn typecheck",
+      "options": { "cwd": "libs/studio-contract" }
+    },
+    "test": {
+      "command": "yarn test",
+      "options": { "cwd": "libs/studio-contract" },
+      "dependsOn": ["build"]
+    }
+  }
+}

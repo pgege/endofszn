@@ -1,0 +1,131 @@
+import {
+  actorSchema,
+  blobsRequestSchema,
+  createDesignRequestSchema,
+  type Design,
+  type FileTree,
+  restoreRequestSchema,
+  runEndedRequestSchema,
+  saveFilesRequestSchema,
+  type SaveFilesResponse,
+  type Version,
+} from '@endofszn/studio-contract';
+import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Res, UseFilters, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import { z } from 'zod';
+import { DesignService } from '../designs/design.service';
+import { DraftService } from '../drafts/draft.service';
+import { EditorService } from '../editor/editor.service';
+import { VersionStore } from '../versions/version-store.service';
+import { InternalKeyGuard, parse, StoreCode } from './internal-key.guard';
+import { StudioErrorsFilter } from './studio-errors.filter';
+
+const updateSchema = z.object({ name: z.string().min(1).max(80).optional(), status: z.enum(['active', 'archived']).optional() });
+const commandSchema = z.object({ actor: actorSchema, command: z.string().min(1).max(20_000), timeoutMs: z.number().int().positive().max(14 * 60_000).optional() });
+
+function manifestOf(files: Map<string, Buffer>): { templateVersion: string; kitVersion: string } {
+  const manifest = JSON.parse(files.get('.studio/manifest.json')?.toString('utf8') ?? '{}') as { templateVersion?: string };
+  const pkg = JSON.parse(files.get('package.json')?.toString('utf8') ?? '{}') as { dependencies?: Record<string, string> };
+  return { templateVersion: manifest.templateVersion ?? '0.0.0', kitVersion: pkg.dependencies?.['@endofszn/storefront-kit'] ?? '0.0.0' };
+}
+
+@Controller('internal/studio')
+@UseGuards(InternalKeyGuard)
+@UseFilters(StudioErrorsFilter)
+export class InternalController {
+  constructor(
+    private readonly designs: DesignService,
+    private readonly drafts: DraftService,
+    private readonly editor: EditorService,
+    private readonly versions: VersionStore,
+  ) {}
+
+  @Get('designs')
+  list(@StoreCode() store: string, @Query('archived') archived?: string): Promise<Design[]> {
+    return this.designs.list(store, archived === 'true');
+  }
+
+  @Post('designs')
+  async create(@StoreCode() store: string, @Body() body: unknown): Promise<Design> {
+    const input = parse(createDesignRequestSchema, body);
+    if (input.store !== store) throw new BadRequestException('The design must be created in the store named by x-studio-store');
+    let files: Map<string, Buffer>;
+    let message: string;
+    if (input.from.kind === 'files') {
+      files = new Map(Object.entries(input.from.files).map(([file, text]) => [file, Buffer.from(text, 'utf8')]));
+      message = 'Created from files';
+    } else if (input.from.kind === 'copy') {
+      const { design, draft } = await this.designs.get(input.from.designId, store);
+      files = await this.versions.files(store, draft.tree);
+      message = `Copied from ${design.name}`;
+    } else {
+      throw new BadRequestException('Designs from the template are created by the template service');
+    }
+    return this.designs.create({ store, name: input.name, actor: input.actor, files, ...manifestOf(files), message });
+  }
+
+  @Get('designs/:id')
+  get(@StoreCode() store: string, @Param('id') id: string): Promise<Design> {
+    return this.designs.view(id, store);
+  }
+
+  @Patch('designs/:id')
+  update(@StoreCode() store: string, @Param('id') id: string, @Body() body: unknown): Promise<Design> {
+    return this.designs.update(id, store, parse(updateSchema, body));
+  }
+
+  @Get('designs/:id/tree')
+  tree(@StoreCode() store: string, @Param('id') id: string, @Query('version') version?: string): Promise<FileTree> {
+    return this.editor.tree(id, store, version ? Number(version) : undefined);
+  }
+
+  @Post('designs/:id/blobs')
+  async blobs(@StoreCode() store: string, @Param('id') id: string, @Body() body: unknown) {
+    return { blobs: await this.editor.blobs(id, store, parse(blobsRequestSchema, body).hashes) };
+  }
+
+  @Post('designs/:id/files')
+  save(@StoreCode() store: string, @Param('id') id: string, @Body() body: unknown): Promise<SaveFilesResponse> {
+    const input = parse(saveFilesRequestSchema, body);
+    return this.editor.save(id, store, input.actor, input.files, input.message);
+  }
+
+  @Get('designs/:id/versions')
+  async versionsOf(@StoreCode() store: string, @Param('id') id: string, @Query('before') before?: string, @Query('take') take?: string): Promise<Version[]> {
+    await this.designs.get(id, store);
+    return this.versions.versions(id, { before: before ? Number(before) : undefined, take: take ? Number(take) : undefined });
+  }
+
+  @Post('designs/:id/restore')
+  async restore(@StoreCode() store: string, @Param('id') id: string, @Body() body: unknown) {
+    const input = parse(restoreRequestSchema, body);
+    return { version: await this.editor.restore(id, store, input.actor, input.version) };
+  }
+
+  @Post('designs/:id/run-ended')
+  async runEnded(@StoreCode() store: string, @Param('id') id: string, @Body() body: unknown) {
+    const input = parse(runEndedRequestSchema, body);
+    try {
+      const summary = input.summary?.trim() || (input.outcome === 'finished' ? 'Builder changes' : `Builder changes (run ${input.outcome})`);
+      return { version: await this.drafts.commit(id, store, input.actor, summary) };
+    } finally {
+      if (input.actor.runId) await this.drafts.release(id, store, `run:${input.actor.runId}`);
+    }
+  }
+
+  @Post('designs/:id/command')
+  async command(@StoreCode() store: string, @Param('id') id: string, @Body() body: unknown) {
+    const input = parse(commandSchema, body);
+    const owner = input.actor.runId ? `run:${input.actor.runId}` : `platform:${input.actor.name}`;
+    const outcome = await this.drafts.change(id, store, input.actor, { kind: 'command', command: input.command, timeoutMs: input.timeoutMs }, { owner, ownerTtlMs: 10 * 60_000, releaseAfter: !input.actor.runId });
+    return outcome.result;
+  }
+
+  @Get('designs/:id/archive')
+  async archive(@StoreCode() store: string, @Param('id') id: string, @Res() res: Response, @Query('version') version?: string): Promise<void> {
+    const { name, zip } = await this.editor.archive(id, store, version ? Number(version) : undefined);
+    res.setHeader('content-type', 'application/zip');
+    res.setHeader('content-disposition', `attachment; filename="${name}"`);
+    res.end(zip);
+  }
+}

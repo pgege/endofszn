@@ -1,0 +1,94 @@
+import { z } from 'zod';
+
+export const actorSchema = z.object({
+  kind: z.enum(['builder', 'person', 'platform']),
+  name: z.string().min(1),
+  personId: z.string().nullish(),
+  actingFor: z.string().nullish(),
+  chatId: z.string().nullish(),
+  runId: z.string().nullish(),
+  recipe: z.string().nullish(),
+});
+export type Actor = z.infer<typeof actorSchema>;
+
+export const designSchema = z.object({
+  id: z.string(),
+  store: z.string(),
+  name: z.string(),
+  status: z.enum(['active', 'archived']),
+  draftTree: z.string(),
+  headVersion: z.number().int().nullable(),
+  templateVersion: z.string(),
+  kitVersion: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Design = z.infer<typeof designSchema>;
+
+export const versionSchema = z.object({
+  id: z.string(),
+  designId: z.string(),
+  number: z.number().int(),
+  parent: z.number().int().nullable(),
+  tree: z.string(),
+  message: z.string(),
+  author: actorSchema,
+  checks: z.object({ status: z.enum(['pending', 'passed', 'failed']), summary: z.string().nullish() }).nullable(),
+  createdAt: z.string(),
+});
+export type Version = z.infer<typeof versionSchema>;
+
+export const treeEntrySchema = z.object({ path: z.string(), hash: z.string() });
+export const fileTreeSchema = z.object({ tree: z.string(), files: z.array(treeEntrySchema) });
+export type FileTree = z.infer<typeof fileTreeSchema>;
+
+export const blobsRequestSchema = z.object({ hashes: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(500) });
+export const blobsResponseSchema = z.object({ blobs: z.record(z.string(), z.object({ text: z.string().nullable(), base64: z.string().nullable() })) });
+
+export const diagnosticSchema = z.object({ file: z.string(), line: z.number().int().nullable(), column: z.number().int().nullable(), message: z.string(), rule: z.string().nullish() });
+export type Diagnostic = z.infer<typeof diagnosticSchema>;
+
+export const previewAckSchema = z.object({ tree: z.string().nullable(), route: z.string().nullish(), ms: z.number().nullish(), errors: z.array(z.string()) });
+export type PreviewAck = z.infer<typeof previewAckSchema>;
+
+export const changeResultSchema = z.object({
+  changed: z.array(z.string()),
+  deleted: z.array(z.string()),
+  draft: z.string().nullable(),
+  previousDraft: z.string().nullable(),
+  refused: z.array(z.object({ path: z.string(), reason: z.string() })),
+  compileErrors: z.array(diagnosticSchema),
+  types: z.array(diagnosticSchema),
+  lint: z.array(diagnosticSchema),
+  preview: previewAckSchema.nullable(),
+  command: z.object({ output: z.string(), exitCode: z.number().int(), durationMs: z.number().int() }).nullable(),
+});
+export type ChangeResult = z.infer<typeof changeResultSchema>;
+
+export const editedFileSchema = z.object({
+  path: z.string().min(1).max(300).regex(/^(?!\/)(?!.*\.\.)/),
+  contents: z.string().max(1024 * 1024).nullable(),
+  baseHash: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+});
+export type EditedFile = z.infer<typeof editedFileSchema>;
+
+export const saveFilesRequestSchema = z.object({ actor: actorSchema, message: z.string().max(300).nullish(), files: z.array(editedFileSchema).min(1).max(200) });
+export const saveFilesResponseSchema = z.object({ result: changeResultSchema, version: versionSchema.nullable(), conflicts: z.array(z.string()) });
+export type SaveFilesResponse = z.infer<typeof saveFilesResponseSchema>;
+
+export const restoreRequestSchema = z.object({ actor: actorSchema, version: z.number().int().positive() });
+export const runEndedRequestSchema = z.object({ actor: actorSchema, summary: z.string().max(500).nullish(), outcome: z.enum(['finished', 'stopped', 'failed']) });
+export const runEndedResponseSchema = z.object({ version: versionSchema.nullable() });
+
+export const createDesignRequestSchema = z.object({
+  store: z.string().min(1),
+  name: z.string().min(1).max(80),
+  actor: actorSchema,
+  from: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('template'), brand: z.record(z.string(), z.unknown()).nullish() }),
+    z.object({ kind: z.literal('copy'), designId: z.string() }),
+    z.object({ kind: z.literal('files'), files: z.record(z.string(), z.string()) }),
+  ]),
+});
+
+export const STUDIO_INTERNAL_HEADER = 'x-internal-key';

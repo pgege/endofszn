@@ -15,7 +15,7 @@ const options = Object.fromEntries(
   }),
 );
 const design = path.resolve(options.design ?? 'templates/storefront');
-const cacheDir = path.resolve(options.cache ?? 'apps/studio/static/toolchains');
+const cacheDir = path.resolve(options.cache ?? 'apps/studio/static/storage/toolchains');
 const registry = options.registry ?? 'http://host.docker.internal:4873';
 const image = options.image ?? 'endofszn/studio-sandbox:local';
 

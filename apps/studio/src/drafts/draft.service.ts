@@ -1,0 +1,200 @@
+import type { Actor, ChangeResult } from '@endofszn/studio-contract';
+import { Injectable, Logger } from '@nestjs/common';
+import type { Design, Draft } from '@prisma/client';
+import { randomBytes } from 'node:crypto';
+import { DesignService } from '../designs/design.service';
+import { PreviewService } from '../preview/preview.service';
+import { treeId, type TreeFiles } from '../versions/tree';
+import { VersionStore } from '../versions/version-store.service';
+import { type OpenSession, WorkspaceService } from '../workspaces/workspace.service';
+import { bytesOf, parseSyncOutput, SandboxError, type SyncResult } from './sync-result';
+import { WritersService } from './writers.service';
+
+export type ChangeStep =
+  | { kind: 'command'; command: string; timeoutMs?: number }
+  | { kind: 'files'; write: Map<string, Buffer>; delete: string[] }
+  | { kind: 'tree'; tree: string };
+
+export interface ChangeOptions {
+  owner: string;
+  ownerTtlMs?: number;
+  releaseAfter?: boolean;
+}
+
+export interface ChangeOutcome {
+  result: ChangeResult;
+  sync: SyncResult;
+  design: Design;
+  draft: Draft;
+  session: OpenSession;
+}
+
+interface StepPayload {
+  promote: string;
+  run?: string;
+  timeoutMs?: number;
+  write?: Record<string, { text?: string; base64?: string }>;
+  delete?: string[];
+  replaceAll?: boolean;
+  allowProtected?: boolean;
+}
+
+export class OutOfSyncError extends Error {
+  constructor() {
+    super('The workspace had fallen out of step with the saved draft, so it was restarted. Run the command again.');
+  }
+}
+
+function encode(bytes: Buffer): { text?: string; base64?: string } {
+  return bytes.subarray(0, 8000).includes(0) ? { base64: bytes.toString('base64') } : { text: bytes.toString('utf8') };
+}
+
+@Injectable()
+export class DraftService {
+  private readonly logger = new Logger(DraftService.name);
+
+  constructor(
+    private readonly designs: DesignService,
+    private readonly versions: VersionStore,
+    private readonly workspaces: WorkspaceService,
+    private readonly writers: WritersService,
+    private readonly preview: PreviewService,
+  ) {}
+
+  async change(designId: string, store: string, actor: Actor, step: ChangeStep, options: ChangeOptions): Promise<ChangeOutcome> {
+    const { draft: initial } = await this.designs.get(designId, store);
+    await this.writers.claim(initial.id, options.owner, options.ownerTtlMs ?? 120_000);
+    try {
+      return await this.writers.exclusive(initial.id, () => this.apply(designId, store, actor, step));
+    } finally {
+      if (options.releaseAfter) await this.writers.release(initial.id, options.owner);
+    }
+  }
+
+  private async apply(designId: string, store: string, actor: Actor, step: ChangeStep): Promise<ChangeOutcome> {
+    const { design, draft } = await this.designs.get(designId, store);
+    const session = await this.workspaces.forDraft(design, draft);
+    const payload = await this.payload(store, draft, step);
+    let sync = await this.run(session, payload);
+    if (sync.previousTree !== draft.tree) {
+      this.logger.warn(`Session ${session.id} knew ${sync.previousTree} but the draft is ${draft.tree}; restarting it`);
+      await this.workspaces.discard(draft.id);
+      throw new OutOfSyncError();
+    }
+    const base = await this.versions.tree(store, draft.tree);
+    const next = await this.save(store, draft, base, sync);
+    if (sync.refused.length) {
+      const putBack = new Map<string, Buffer>();
+      const remove: string[] = [];
+      for (const { path } of sync.refused) {
+        if (next[path]) putBack.set(path, await this.versions.blob(store, next[path]));
+        else remove.push(path);
+      }
+      const followUp = await this.run(session, {
+        promote: treeId(next),
+        write: Object.fromEntries([...putBack].map(([file, bytes]) => [file, encode(bytes)])),
+        delete: remove,
+        allowProtected: true,
+      });
+      sync = { ...sync, modules: { ...sync.modules, ...followUp.modules }, css: followUp.css ?? sync.css, compileErrors: [...sync.compileErrors, ...followUp.compileErrors] };
+    }
+    const tree = treeId(next);
+    await this.versions.advance(draft.id, draft.tree, tree);
+    await this.workspaces.touch(session);
+    if (tree !== draft.tree) await this.designs.touch(design.id);
+    const saved = { ...draft, tree };
+    const preview = tree !== draft.tree ? await this.preview.publish(design, saved, tree, sync).catch(() => null) : null;
+    return {
+      design,
+      draft: saved,
+      session,
+      sync,
+      result: {
+        changed: sync.changed.map(entry => entry.path),
+        deleted: sync.deleted,
+        draft: tree === draft.tree ? null : tree,
+        previousDraft: draft.tree,
+        refused: sync.refused,
+        compileErrors: sync.compileErrors,
+        types: [],
+        lint: [],
+        preview,
+        command: sync.command,
+      },
+    };
+  }
+
+  private async save(store: string, draft: Draft, base: TreeFiles, sync: SyncResult): Promise<TreeFiles> {
+    const next: TreeFiles = { ...base };
+    for (const file of sync.deleted) delete next[file];
+    for (const entry of sync.changed) next[entry.path] = entry.hash;
+    if (treeId(next) !== sync.tree) {
+      await this.workspaces.discard(draft.id);
+      throw new OutOfSyncError();
+    }
+    await this.versions.putBlobs(
+      store,
+      sync.changed.map(entry => ({ hash: entry.hash, bytes: bytesOf(entry) })),
+    );
+    await this.versions.putTree(store, next);
+    return next;
+  }
+
+  private async payload(store: string, draft: Draft, step: ChangeStep): Promise<StepPayload> {
+    if (step.kind === 'command') return { promote: draft.tree, run: step.command, timeoutMs: step.timeoutMs };
+    if (step.kind === 'files') {
+      return {
+        promote: draft.tree,
+        write: Object.fromEntries([...step.write].map(([file, bytes]) => [file, encode(bytes)])),
+        delete: step.delete,
+      };
+    }
+    const files = await this.versions.files(store, step.tree);
+    return {
+      promote: draft.tree,
+      write: Object.fromEntries([...files].map(([file, bytes]) => [file, encode(bytes)])),
+      replaceAll: true,
+      allowProtected: true,
+    };
+  }
+
+  private async run(session: OpenSession, payload: StepPayload): Promise<SyncResult> {
+    const fence = `__STUDIO_${randomBytes(6).toString('hex')}__`;
+    const script = [
+      'mkdir -p .studio/state',
+      `cat > .studio/state/step.json <<'${fence}'`,
+      JSON.stringify(payload),
+      fence,
+      'node .studio/toolchain/sync.mjs --step .studio/state/step.json',
+    ].join('\n');
+    const timeout = (payload.timeoutMs ?? 14 * 60_000) + 60_000;
+    const output = await session.workspace.exec(script, timeout);
+    if (output.exitCode !== 0 && !output.stdout.includes('@@STUDIO_RESULT@@') && !(await session.workspace.alive())) {
+      await this.workspaces.discard(session.draftId);
+      throw new SandboxError('The workspace stopped unexpectedly. Run the command again to start a fresh one.');
+    }
+    return parseSyncOutput(output.stdout, output.stderr);
+  }
+
+  async heldBy(designId: string, store: string): Promise<string | null> {
+    const { draft } = await this.designs.get(designId, store);
+    return this.writers.holder(draft.id);
+  }
+
+  async claim(designId: string, store: string, owner: string, ttlMs: number): Promise<Draft> {
+    const { draft } = await this.designs.get(designId, store);
+    await this.writers.claim(draft.id, owner, ttlMs);
+    return draft;
+  }
+
+  async release(designId: string, store: string, owner: string): Promise<void> {
+    const { draft } = await this.designs.get(designId, store);
+    await this.writers.release(draft.id, owner);
+  }
+
+  async commit(designId: string, store: string, actor: Actor, message: string) {
+    const { draft } = await this.designs.get(designId, store);
+    const version = await this.versions.commit(draft.id, actor, message);
+    return version ? (await this.versions.views([version]))[0] : null;
+  }
+}

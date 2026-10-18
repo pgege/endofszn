@@ -1,26 +1,36 @@
 #!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'build', 'dist', '.react-router', 'coverage']);
 const SKIP_PATHS = new Set(['.studio/toolchain', '.studio/state', '.studio/cache']);
-const SKIP_FILES = new Set(['.DS_Store']);
+const SKIP_FILES = new Set(['.DS_Store', '.npmrc']);
 const MODULE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs']);
 const STYLE_SOURCES = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.css', '.html', '.md', '.mdx', '.json']);
+const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.bmp', '.tif', '.tiff', '.heic']);
 const MAX_TEXT_BYTES = 1024 * 1024;
+const MAX_IMAGE_BYTES = 200 * 1024;
+const MAX_OUTPUT = 512 * 1024;
 
 const root = process.cwd();
 const stateDir = path.join(root, '.studio', 'state');
-const args = new Set(process.argv.slice(2));
+const argv = process.argv.slice(2);
+const flag = name => argv.includes(name);
+const option = name => {
+  const index = argv.indexOf(name);
+  return index >= 0 ? argv[index + 1] : undefined;
+};
 const timings = {};
 
 function hash(buffer) {
   return createHash('sha256').update(buffer).digest('hex');
 }
 
-function treeId(files) {
+export function treeId(files) {
   const lines = Object.keys(files)
     .sort()
     .map(file => `${file}\0${files[file]}\n`)
@@ -29,13 +39,17 @@ function treeId(files) {
 }
 
 function isBinary(buffer) {
-  const sample = buffer.subarray(0, 8000);
-  return sample.includes(0);
+  return buffer.subarray(0, 8000).includes(0);
+}
+
+function safePath(file) {
+  const resolved = path.resolve(root, file);
+  if (!resolved.startsWith(`${root}${path.sep}`)) throw new Error(`Path outside the design: ${file}`);
+  return resolved;
 }
 
 async function walk(dir, prefix, out) {
-  const entries = await readdir(dir, { withFileTypes: true });
-  for (const entry of entries) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
       const relative = `${prefix}${entry.name}`;
       if (!SKIP_DIRS.has(entry.name) && !SKIP_PATHS.has(relative)) await walk(path.join(dir, entry.name), `${relative}/`, out);
@@ -55,9 +69,10 @@ async function readJson(file, fallback) {
 }
 
 async function compileModules(paths, sources) {
-  if (!paths.length) return {};
+  if (!paths.length) return { modules: {}, errors: [] };
   const vite = await import('vite');
   const modules = {};
+  const errors = [];
   for (const file of paths) {
     const source = sources.get(file);
     try {
@@ -66,10 +81,11 @@ async function compileModules(paths, sources) {
       const runner = await vite.moduleRunnerTransform(oxc.code, null, `/${file}`, source);
       modules[file] = { code: runner.code, deps: runner.deps ?? [], dynamicDeps: runner.dynamicDeps ?? [] };
     } catch (error) {
-      modules[file] = { error: { message: error.message, line: error.loc?.line ?? error.line, column: error.loc?.column ?? error.column } };
+      const loc = error.loc ?? error.errors?.[0]?.labels?.[0] ?? {};
+      errors.push({ file, line: loc.line ?? null, column: loc.column ?? null, message: String(error.message ?? error).split('\n')[0] });
     }
   }
-  return modules;
+  return { modules, errors };
 }
 
 async function buildCss(entry) {
@@ -83,60 +99,121 @@ async function buildCss(entry) {
   return compiler.build(scanner.scan());
 }
 
+async function promote(expected) {
+  const pending = await readJson(path.join(stateDir, 'pending.json'), null);
+  if (pending && pending.tree === expected) await rename(path.join(stateDir, 'pending.json'), path.join(stateDir, 'known.json'));
+}
+
+function runCommand(command, timeoutMs) {
+  const started = performance.now();
+  const result = spawnSync('bash', ['-lc', `${command} 2>&1`], { cwd: root, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
+  const output = `${result.stdout ?? ''}${result.error ? `\n${result.error.message}` : ''}`;
+  const exitCode = result.status ?? (result.signal ? 124 : 1);
+  return {
+    output: output.length > MAX_OUTPUT ? `${output.slice(0, MAX_OUTPUT / 2)}\n…\n${output.slice(-MAX_OUTPUT / 2)}` : output,
+    exitCode,
+    durationMs: Math.round(performance.now() - started),
+  };
+}
+
+async function applyWrites(step) {
+  for (const [file, entry] of Object.entries(step.write ?? {})) {
+    const target = safePath(file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, entry.base64 !== undefined ? Buffer.from(entry.base64, 'base64') : entry.text);
+  }
+  for (const file of step.delete ?? []) await rm(safePath(file), { force: true });
+}
+
 async function main() {
   const started = performance.now();
+  const step = option('--step') ? await readJson(path.resolve(root, option('--step')), {}) : {};
+  await mkdir(stateDir, { recursive: true });
+  if (step.promote) await promote(step.promote);
+  if (step.replaceAll) {
+    const existing = await walk(root, '', []);
+    const keep = new Set(Object.keys(step.write ?? {}));
+    step.delete = [...(step.delete ?? []), ...existing.filter(file => !keep.has(file) && !file.startsWith('.studio/'))];
+  }
+  await applyWrites(step);
+  const command = step.run ? runCommand(step.run, step.timeoutMs ?? 14 * 60 * 1000) : null;
+  timings.stepMs = Math.round(performance.now() - started);
   const manifest = await readJson(path.join(root, '.studio', 'manifest.json'), {});
+  const protectedPaths = new Set(manifest.protected ?? []);
   const known = await readJson(path.join(stateDir, 'known.json'), { tree: null, files: {} });
   const files = await walk(root, '', []);
   const current = {};
   const contents = new Map();
   const changed = [];
+  const refused = [];
   for (const file of files) {
     const buffer = await readFile(path.join(root, file));
     const digest = hash(buffer);
-    current[file] = digest;
-    if (known.files[file] !== digest) {
-      const binary = isBinary(buffer);
-      const entry = { path: file, hash: digest, size: buffer.length };
-      if (binary) entry.base64 = buffer.toString('base64');
-      else if (buffer.length > MAX_TEXT_BYTES) entry.tooLarge = true;
-      else {
-        entry.text = buffer.toString('utf8');
-        contents.set(file, entry.text);
-      }
-      changed.push(entry);
+    if (known.files[file] === digest) {
+      current[file] = digest;
+      continue;
     }
+    const tooLarge = IMAGE_EXT.has(path.extname(file).toLowerCase())
+      ? buffer.length > MAX_IMAGE_BYTES && 'Photos go in the store’s media library, not the code. Import it with the image tools and use a content field.'
+      : buffer.length > MAX_TEXT_BYTES && 'Files over 1 MB can’t be saved in a design.';
+    if (tooLarge) {
+      refused.push({ path: file, reason: tooLarge });
+      if (known.files[file]) current[file] = known.files[file];
+      continue;
+    }
+    if (protectedPaths.has(file) && known.tree && !step.allowProtected) {
+      refused.push({ path: file, reason: 'This file is protected and was put back.' });
+      if (known.files[file]) current[file] = known.files[file];
+      continue;
+    }
+    current[file] = digest;
+    const entry = { path: file, hash: digest, size: buffer.length };
+    if (isBinary(buffer)) entry.base64 = buffer.toString('base64');
+    else {
+      entry.text = buffer.toString('utf8');
+      contents.set(file, entry.text);
+    }
+    changed.push(entry);
   }
-  const deleted = Object.keys(known.files).filter(file => !(file in current));
-  timings.scanMs = Math.round(performance.now() - started);
+  const guarded = file => protectedPaths.has(file) && !step.allowProtected;
+  const deleted = Object.keys(known.files).filter(file => !(file in current) && !guarded(file));
+  for (const file of Object.keys(known.files)) {
+    if (file in current || !guarded(file)) continue;
+    current[file] = known.files[file];
+    refused.push({ path: file, reason: 'This file is protected and was put back.' });
+  }
+  timings.scanMs = Math.round(performance.now() - started) - timings.stepMs;
   const tree = treeId(current);
-  const result = { tree, previousTree: known.tree, changed, deleted, modules: {}, css: null };
-  if (changed.length || deleted.length) {
-    await mkdir(stateDir, { recursive: true });
+  const result = { tree, previousTree: known.tree, changed, deleted, refused, modules: {}, compileErrors: [], css: null, command };
+  if (changed.length || deleted.length || !known.tree) {
     await writeFile(path.join(stateDir, 'pending.json'), JSON.stringify({ tree, files: current }));
-    if (!args.has('--no-compile')) {
+    if (!step.noCompile && !flag('--no-compile')) {
       const compileStarted = performance.now();
-      const moduleFiles = changed.filter(entry => entry.text !== undefined && MODULE_EXT.has(path.extname(entry.path))).map(entry => entry.path);
-      result.modules = await compileModules(moduleFiles, contents);
+      const moduleFiles = changed.filter(entry => entry.text !== undefined && MODULE_EXT.has(path.extname(entry.path)) && entry.path.startsWith('app/')).map(entry => entry.path);
+      const compiled = await compileModules(moduleFiles, contents);
+      result.modules = compiled.modules;
+      result.compileErrors = compiled.errors;
       timings.compileMs = Math.round(performance.now() - compileStarted);
-      const touchesStyles = [...changed.map(entry => entry.path), ...deleted].some(file => STYLE_SOURCES.has(path.extname(file)));
-      if (touchesStyles) {
+      if ([...changed.map(entry => entry.path), ...deleted].some(file => STYLE_SOURCES.has(path.extname(file)))) {
         const cssStarted = performance.now();
-        result.css = await buildCss(manifest.cssEntry ?? 'app/app.css');
+        try {
+          result.css = await buildCss(manifest.cssEntry ?? 'app/styles/app.css');
+        } catch (error) {
+          result.compileErrors.push({ file: manifest.cssEntry ?? 'app/styles/app.css', line: null, column: null, message: String(error.message ?? error).split('\n')[0] });
+        }
         timings.cssMs = Math.round(performance.now() - cssStarted);
       }
     }
   }
-  if (args.has('--promote')) {
-    await mkdir(stateDir, { recursive: true });
-    await writeFile(path.join(stateDir, 'known.json'), JSON.stringify({ tree, files: current }));
-  }
+  if (flag('--promote') || step.promoteNow) await writeFile(path.join(stateDir, 'known.json'), JSON.stringify({ tree, files: current }));
   timings.totalMs = Math.round(performance.now() - started);
   result.timings = timings;
-  process.stdout.write(JSON.stringify(result));
+  process.stdout.write(`\n@@STUDIO_RESULT@@${JSON.stringify(result)}`);
 }
 
-main().catch(error => {
-  process.stdout.write(JSON.stringify({ error: error.message }));
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch(error => {
+    process.stdout.write(`\n@@STUDIO_RESULT@@${JSON.stringify({ error: String(error.message ?? error) })}`);
+    process.exitCode = 1;
+  });
+}

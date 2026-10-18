@@ -1,0 +1,76 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Design {
+  id              String    @id @default(uuid())
+  store           String
+  name            String
+  status          String    @default("active")
+  templateVersion String
+  kitVersion      String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  drafts          Draft[]
+  versions        Version[]
+
+  @@index([store, status])
+}
+
+model Draft {
+  id          String    @id @default(uuid())
+  designId    String
+  ref         String    @default("main")
+  tree        String
+  headVersion Int?
+  updatedAt   DateTime  @updatedAt
+  design      Design    @relation(fields: [designId], references: [id], onDelete: Cascade)
+  sessions    Session[]
+
+  @@unique([designId, ref])
+}
+
+model Version {
+  id        String   @id @default(uuid())
+  designId  String
+  ref       String   @default("main")
+  number    Int
+  parent    Int?
+  tree      String
+  message   String
+  author    Json
+  createdAt DateTime @default(now())
+  design    Design   @relation(fields: [designId], references: [id], onDelete: Cascade)
+
+  @@unique([designId, number])
+  @@index([designId, ref, number])
+}
+
+model TreeCheck {
+  tree      String   @id
+  status    String
+  summary   String?
+  results   Json
+  createdAt DateTime @default(now())
+}
+
+model Session {
+  id         String    @id @default(uuid())
+  draftId    String
+  store      String
+  provider   String
+  externalId String
+  status     String    @default("starting")
+  startedAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  stoppedAt  DateTime?
+  draft      Draft     @relation(fields: [draftId], references: [id], onDelete: Cascade)
+
+  @@index([draftId, status])
+  @@index([store, status])
+  @@index([status, lastUsedAt])
+}

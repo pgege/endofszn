@@ -4,6 +4,75 @@
   "projectType": "application",
   "sourceRoot": "apps/studio/src",
   "targets": {
+    "serve": {
+      "command": "yarn nest start --watch",
+      "options": {
+        "cwd": "apps/studio"
+      },
+      "dependsOn": [
+        "^build",
+        "db:generate"
+      ]
+    },
+    "build": {
+      "command": "yarn nest build",
+      "options": {
+        "cwd": "apps/studio"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ],
+      "dependsOn": [
+        "^build",
+        "db:generate"
+      ]
+    },
+    "start": {
+      "command": "node dist/main",
+      "options": {
+        "cwd": "apps/studio"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "typecheck": {
+      "command": "yarn tsc --noEmit",
+      "options": {
+        "cwd": "apps/studio"
+      },
+      "dependsOn": [
+        "^build",
+        "db:generate"
+      ]
+    },
+    "test": {
+      "command": "node --test test/*.test.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "db:generate": {
+      "command": "yarn prisma generate --config=prisma.config.ts",
+      "options": {
+        "cwd": "apps/studio"
+      }
+    },
+    "db:migrate": {
+      "command": "yarn prisma migrate dev --config=prisma.config.ts",
+      "options": {
+        "cwd": "apps/studio"
+      }
+    },
+    "db:migrate:prod": {
+      "command": "yarn prisma migrate deploy --config=prisma.config.ts",
+      "options": {
+        "cwd": "apps/studio"
+      }
+    },
     "spike": {
       "command": "node ./scripts/spike.mjs",
       "options": {
