@@ -1,0 +1,33 @@
+{
+  "name": "store-brand",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/store-brand/src",
+  "targets": {
+    "build": {
+      "command": "yarn build",
+      "options": {
+        "cwd": "libs/store-brand"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ],
+      "cache": true
+    },
+    "typecheck": {
+      "command": "yarn typecheck",
+      "options": {
+        "cwd": "libs/store-brand"
+      }
+    },
+    "test": {
+      "command": "yarn test",
+      "options": {
+        "cwd": "libs/store-brand"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    }
+  }
+}

@@ -49,12 +49,12 @@ export function useAnalytics() {
   return useContext(AnalyticsContext)
 }
 
-export function usePageViews(ready: boolean) {
+export function usePageViews() {
   const { allowed } = useAnalytics()
   const { pathname } = useLocation()
   useEffect(() => {
-    if (allowed && ready) track('page_view')
-  }, [pathname, allowed, ready])
+    if (allowed) track('page_view')
+  }, [pathname, allowed])
 }
 
 export function useTrack(type: FunnelEvent, when: boolean, key: string | undefined, productId?: string) {

@@ -8,20 +8,19 @@ audience: [ui-expert]
 ## Evidence, strongest first
 1. **Fixed checks** (`review___audit_page`): accessibility (axe, WCAG 2.2 AA, contrast, alt text), lab speed against the budgets (LCP 2.5 s, CLS 0.1, Total Blocking Time 200 ms) and broken internal links. These can block publishing, so report every serious one.
 2. **The rulebook**: load the rules for the page (ux-rules-home-and-navigation, ux-rules-products-and-collections, ux-rules-accessibility-and-speed). Name the UI pattern you see, apply the rule that covers it, and cite its id. Don't raise anything a rule doesn't cover as more than a low-confidence note.
-3. **The store's own analytics and experiments**, when the store has them: the funnel, Core Web Vitals from real visits and the latest design test (below). They count only visitors who allowed analytics where consent is needed. Treat fewer than 100 visitors, or fewer than 50 samples of a vital, as too few to rest a finding on.
+3. **The store's own analytics**, when the store has them: the funnel and Core Web Vitals from real visits (below). They count only visitors who allowed analytics where consent is needed. Treat fewer than 100 visitors, or fewer than 50 samples of a vital, as too few to rest a finding on.
 4. **Benchmarks** for shared sections across stores, when given.
 5. **Simulated shoppers**: only as ideas to test, always labelled as a simulation, never as proof.
 
 ## What every storefront already has
-The design lists only what the merchant adds. Every page also has, from the shared layout:
-- **Header:** the logo or store name (linking home), **Shop** (every product, with search and collection filters), the design's header links, **Orders** or **Find my order**, the cart with its count, and Sign in. On phones the links sit in a row under the header bar.
-- **Footer:** shown only when the design has footer text or links, with the store's name.
-- **Cart and checkout:** shared by every store and set in the store's settings, not in the design.
+A studio design draws its own header, footer and pages. Every store also has, outside the design:
+- **Cart and checkout:** EndofSzn's own, shared by every store and set in the store's settings, not in the design.
+- **The standard storefront:** stores without a live design show EndofSzn's standard storefront in the store's brand: the logo or store name, **Shop** (every product, with search and collection filters), **Orders** or **Find my order**, the cart and Sign in.
 
 Never report one of these as missing, and before reporting anything as missing, check the screenshot.
 
 ## Gather it
-- Read the design first, so findings can name sections by id: `merchant___run_query` with `storeDesign { document draft { number } published { number } }` and `storeProfile { name storefrontUrl }`.
+- Read the store first: `merchant___run_query` with `storeProfile { name storefrontUrl }`. A preview link (`/d/...`) shows a studio design's draft; its blocks live in `app/blocks`, so name the block's file when you can tell which one a finding is about.
 - Audit the page you were asked about, on both screens, with `review___audit_page`. Use the URL you were given; a preview link reviews a draft.
 - Look at it with `review___capture_page` to check the rules that need eyes: hierarchy, what's above the fold, crowding. Screenshots miss what happens on hover, tap and scroll; say so when a finding rests on one.
 - Read the store's own numbers as aggregates. Real-visit vitals outrank the lab's when they have enough samples; a step where the funnel drops sharply points at the page to look at. Cite them as `analytics` evidence, with the query as the source:
@@ -30,7 +29,6 @@ Never report one of these as missing, and before reporting anything as missing, 
 query StoreNumbers {
   storefrontFunnel(days: 30) { visitors conversionRate steps { type label visitors fromPrevious } }
   storefrontWebVitals(days: 30) { metric device p75 samples rating }
-  storeDesignExperiment { status verdict lift control { revision { number } visitors orders } variant { revision { number } visitors orders } }
 }
 ```
 
@@ -49,8 +47,8 @@ Answer with only this JSON:
   "findings": [
     {
       "issue": "What's wrong, in the shopper's terms",
-      "where": "Home page: Hero “New season”",
-      "sectionId": "hero",
+      "where": "Home page: the hero “New season”",
+      "file": "app/blocks/Hero.tsx",
       "evidence": "check",
       "source": "axe color-contrast",
       "severity": "major",
@@ -61,7 +59,7 @@ Answer with only this JSON:
 }
 ```
 
-`evidence` is `check`, `rule`, `analytics`, `benchmark` or `simulation`; `source` is the check, the rule id or the data you used. Leave out `sectionId` when the finding isn't about one section.
+`evidence` is `check`, `rule`, `analytics`, `benchmark` or `simulation`; `source` is the check, the rule id or the data you used. Leave out `file` when the finding isn't about one block.
 
 ## What a review can't decide
 - Brand taste (colours, fonts, voice) is the merchant's call; raise it only when a check or rule is broken.

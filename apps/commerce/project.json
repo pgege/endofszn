@@ -171,8 +171,8 @@
         "cwd": "apps/commerce"
       }
     },
-    "verify-design": {
-      "command": "node ./scripts/verify-design.mjs",
+    "verify-brand": {
+      "command": "node ./scripts/verify-brand.mjs",
       "options": {
         "cwd": "apps/commerce"
       }

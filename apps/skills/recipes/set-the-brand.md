@@ -1,0 +1,52 @@
+---
+name: set-the-brand
+title: Set the store's brand
+description: Use to set a store's logo, brand colours, fonts and corners (Settings > Brand), from the person's own website, photos they attach, or what they describe. Owners only.
+audience: [merchant]
+---
+
+## What the brand is
+Settings > Brand: a logo from the store's Assets, a primary colour (buttons, links, highlights), an optional accent colour, heading and body fonts (Inter, System UI, Georgia, Rounded or Monospace) and a corner radius (such as `8px`, up to 24). The checkout, order emails and EndofSzn's standard storefront use it, and new studio designs start from it. A studio design that already exists keeps its own look.
+
+```graphql
+query Brand {
+  storeBrand { logo { id preview } primary accent headingFont bodyFont radius }
+}
+```
+
+## From the person's website
+
+```graphql
+query ReadBrand($url: String!) {
+  brandKitFromWebsite(url: $url) { url name colors neutrals fonts suggestedHeadingFont suggestedBodyFont logo images }
+}
+```
+
+with `{ "url": "https://harborgoods.com" }`. Nothing is saved. Use the first of `colors` as `primary` and the second as `accent` unless the person says otherwise, and `suggestedHeadingFont` and `suggestedBodyFont` for the fonts.
+
+To use the logo, add it to the store's Assets first:
+
+```graphql
+mutation ImportLogo($url: String!, $name: String) {
+  importAssetFromUrl(url: $url, name: $name) { id preview }
+}
+```
+
+with `{ "url": "https://harborgoods.com/logo.png", "name": "Harbor Goods logo" }`. Only PNG, JPEG, WebP and GIF pictures work; for an SVG logo, ask the person to attach a PNG.
+
+## From photos in the chat
+Open them with fetch_attachment and read the palette and mood yourself. To use one as the logo, add it with `saveAssistantFileAsAsset(id: "<file id>") { id }` (see pictures-and-files).
+
+## Save it
+
+```graphql
+mutation SaveBrand($input: UpdateStoreBrandInput!) {
+  updateStoreBrand(input: $input) { primary accent headingFont bodyFont radius logo { id } }
+}
+```
+
+with `{ "input": { "primary": "#1F4D3A", "headingFont": "Georgia", "logoId": "42" } }`. Leave a field out to keep it; `null` clears it, and a cleared field keeps EndofSzn's standard look. The person approves the change.
+
+## Pitfalls
+- A colour that reads badly on the page is shifted toward white or black on the storefront until it passes, so pick one close to the brand, not a pale tint.
+- The brand only seeds new studio designs. An existing design changes its look in its own code, in the Storefront studio.

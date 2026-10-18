@@ -19,7 +19,7 @@
     "@aws-sdk/lib-storage": "3.1150.0",
     "@copilotkit/react-core": "1.78.0",
     "@endofszn/service-kit": "workspace:*",
-    "@endofszn/storefront-design": "workspace:*",
+    "@endofszn/store-brand": "workspace:*",
     "@endofszn/studio-contract": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@monaco-editor/react": "4.7.0",

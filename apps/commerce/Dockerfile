@@ -17,16 +17,16 @@ COPY apps/web/package.json ./apps/web/
 COPY libs/service-kit/package.json ./libs/service-kit/
 COPY libs/storefront-kit/package.json ./libs/storefront-kit/
 COPY libs/studio-contract/package.json ./libs/studio-contract/
-COPY libs/storefront-design/package.json ./libs/storefront-design/
-RUN yarn workspaces focus @endofszn/commerce @endofszn/service-kit @endofszn/storefront-design @endofszn/studio-contract
+COPY libs/store-brand/package.json ./libs/store-brand/
+RUN yarn workspaces focus @endofszn/commerce @endofszn/service-kit @endofszn/store-brand @endofszn/studio-contract
 
 COPY tsconfig.base.json ./
 COPY libs/service-kit ./libs/service-kit
-COPY libs/storefront-design ./libs/storefront-design
+COPY libs/store-brand ./libs/store-brand
 COPY libs/studio-contract ./libs/studio-contract
 COPY apps/commerce ./apps/commerce
 RUN yarn workspace @endofszn/service-kit build \
- && yarn workspace @endofszn/storefront-design build \
+ && yarn workspace @endofszn/store-brand build \
  && yarn workspace @endofszn/studio-contract build \
  && cd apps/commerce && yarn build && NODE_OPTIONS=--max-old-space-size=6144 yarn build:dashboard
 

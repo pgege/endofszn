@@ -7,7 +7,7 @@ audience: [builder]
 
 ## Where pictures come from
 - Products and collections have their own pictures in the catalog; use them through the kit's `Image` with the product or collection asset.
-- Everything else (hero, lookbook, story) is a picture from the store's Assets, drawn with the kit's `Picture` and its `/media/...` preview path. Get a picture into Assets with importDesignImage (a public address the person gives, such as their own site) or saveAssistantFileAsAsset (a file attached in the chat), then put its preview path in `src`. The person can also pick one on the preview.
+- Everything else (hero, lookbook, story) is a picture from the store's Assets, drawn with the kit's `Picture` and its `/media/...` preview path. Get a picture into Assets with importAssetFromUrl (a public address the person gives, such as their own site) or saveAssistantFileAsAsset (a file attached in the chat), then put its preview path in `src`. The person can also pick one on the preview.
 - Never put photos in the code, take them from other sites without the person's say, or describe pictures that don't exist.
 
 ## Using them well

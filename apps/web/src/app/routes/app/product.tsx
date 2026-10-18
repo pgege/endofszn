@@ -11,8 +11,6 @@ import { useAddToCart } from '@/features/cart/api'
 import { useCartDrawer } from '@/features/cart/components/cart-drawer'
 import { assetUrl, Product, useProduct } from '@/features/catalog/api'
 import { ProductImage } from '@/features/catalog/components/product-card'
-import { useDesign } from '@/features/design/api'
-import { DesignSections } from '@/features/design/components/design-sections'
 import { formatMoney } from '@/lib/shop-api'
 import { cn } from '@/lib/utils'
 
@@ -106,7 +104,6 @@ function ProductDetail({ product }: { product: Product }) {
 export default function ProductPage() {
   const { slug = '' } = useParams()
   const { data: product, isLoading, error } = useProduct(slug)
-  const { design } = useDesign()
   useTrack('product_view', !!product, product?.id, product?.id)
 
   return (
@@ -130,14 +127,7 @@ export default function ProductPage() {
           This product isn’t available.
         </p>
       ) : (
-        <>
-          <ProductDetail key={product.id} product={product} />
-          {design.templates.product.sections.length > 0 && (
-            <div className="pt-10">
-              <DesignSections sections={design.templates.product.sections} area="product" />
-            </div>
-          )}
-        </>
+        <ProductDetail key={product.id} product={product} />
       )}
     </div>
   )

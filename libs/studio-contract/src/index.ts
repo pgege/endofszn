@@ -36,8 +36,6 @@ const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a six-digit hex colour su
 export const brandSchema = z.object({
   primary: hex.optional(),
   accent: hex.optional(),
-  background: hex.optional(),
-  foreground: hex.optional(),
   headingFont: z.enum(FONT_NAMES).optional(),
   bodyFont: z.enum(FONT_NAMES).optional(),
   radius: z.string().regex(/^\d{1,2}px$/).optional(),

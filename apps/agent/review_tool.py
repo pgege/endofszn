@@ -78,7 +78,7 @@ def review_storefront(url: str, focus: str = "") -> dict:
     design, at most three times in a session. Show the person its findings and apply only the ones they accept.
 
     Args:
-        url: The page to review. A design preview link (createDesignPreviewLink) reviews a draft; the storefront
+        url: The page to review. A studio design's preview link (studioDesignPreview) reviews its draft; the storefront
             address (storeProfile.storefrontUrl) plus a path reviews what's live.
         focus: Optional: what to look at most, such as "the hero on phones".
     """

@@ -1,7 +1,7 @@
-import { readableOn } from '@endofszn/storefront-design';
+import { readableOn } from '@endofszn/store-brand';
 import { EntityHydrator, OrderStateTransitionEvent } from '@vendure/core';
 import { EmailEventListener, shippingLinesWithMethod, transformOrderLineAssetUrls } from '@vendure/email-plugin';
-import { StoreDesignService } from '../../design/services/store-design.service';
+import { StoreBrandService } from '../../brand/services/store-brand.service';
 import { storeNameOf } from '../../stores/services/store-profile.service';
 import { OrderStatusService } from '../services/order-status.service';
 
@@ -15,7 +15,7 @@ export const orderConfirmationEmailHandler = new EmailEventListener('order-confi
             relations: ['customer', 'lines.featuredAsset', 'lines.productVariant', 'shippingLines.shippingMethod'],
         });
         transformOrderLineAssetUrls(event.ctx, event.order, injector);
-        const brandColor = (await injector.get(StoreDesignService).publishedPrimaryColor(event.ctx)) ?? '#18181b';
+        const brandColor = (await injector.get(StoreBrandService).forStore(event.ctx)).primary ?? '#18181b';
         return {
             shippingLines: shippingLinesWithMethod(event.order),
             storeName: storeNameOf(event.ctx.channel),

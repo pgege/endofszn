@@ -55,6 +55,7 @@ async function variantIn(store) {
 const variantA = await variantIn(storeA);
 const variantB = await variantIn(storeB);
 check('two stores with something to sell', !!variantA && !!variantB);
+await admin(storeA, 'mutation { updateStoreBrand(input: { primary: "#1D4ED8" }) { primary } }');
 
 function guestSession(store) {
     let session;
@@ -167,6 +168,7 @@ check('the guest gets a confirmation email', confirmation?.recipient === normali
 const statusUrl = confirmation?.body?.match(/href="([^"]*\/orders\/[^"]+)"/)?.[1]?.replace(/&amp;/g, '&');
 check('with a link to the order on the checkout host', !!statusUrl && statusUrl.startsWith(`http://checkout.localhost:4200/${storeA.code}/orders/${orderCode}?token=`), statusUrl);
 check("and no Vendure branding", !!confirmation && !/vendure/i.test(confirmation.body));
+check("its button is in the store's brand colour", !!confirmation && /#1D4ED8/i.test(confirmation.body));
 const emailToken = statusUrl ? new URL(statusUrl).searchParams.get('token') : null;
 check("the email's link opens the order", (await anonymous(storeA, ORDER_STATUS, { code: orderCode, token: emailToken })).body.data?.orderStatus?.code === orderCode);
 

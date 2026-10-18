@@ -1,6 +1,6 @@
 import { Channel, ID, RequestContext, VendureEvent } from '@vendure/core';
 
-export type StorefrontSettingsArea = 'checkout' | 'cart';
+export type StorefrontSettingsArea = 'checkout' | 'cart' | 'brand';
 
 export const STOREFRONT_SETTING_LABELS: Record<string, string> = {
     phone: 'phone field',
@@ -28,6 +28,12 @@ export const STOREFRONT_SETTING_LABELS: Record<string, string> = {
     addOnLabel: 'add-ons heading',
     trustLine: 'trust line',
     emptyCartLinks: 'empty cart links',
+    primary: 'primary colour',
+    accent: 'accent colour',
+    headingFont: 'heading font',
+    bodyFont: 'body font',
+    radius: 'corner radius',
+    logoId: 'logo',
 };
 
 export class StorefrontSettingsEvent extends VendureEvent {

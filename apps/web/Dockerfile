@@ -17,11 +17,11 @@ COPY apps/web/package.json ./apps/web/
 COPY libs/service-kit/package.json ./libs/service-kit/
 COPY libs/storefront-kit/package.json ./libs/storefront-kit/
 COPY libs/studio-contract/package.json ./libs/studio-contract/
-COPY libs/storefront-design/package.json ./libs/storefront-design/
+COPY libs/store-brand/package.json ./libs/store-brand/
 RUN yarn workspaces focus @endofszn/web
 
 COPY tsconfig.base.json ./
-COPY libs/storefront-design ./libs/storefront-design
+COPY libs/store-brand ./libs/store-brand
 COPY apps/web ./apps/web
 RUN yarn workspace @endofszn/web build
 

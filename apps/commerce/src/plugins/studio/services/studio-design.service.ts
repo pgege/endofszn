@@ -1,6 +1,7 @@
 import { brandSchema, type ChangeResult, type Design, type Version } from '@endofszn/studio-contract';
 import { Injectable } from '@nestjs/common';
 import { EventBus, RequestContext, UserInputError } from '@vendure/core';
+import { StoreBrandService } from '../../brand/services/store-brand.service';
 import { StudioDesignAction, StudioDesignEvent } from '../studio.events';
 import { StudioAccessService } from './studio-access.service';
 import { StudioClient } from './studio-client';
@@ -28,6 +29,7 @@ export class StudioDesignService {
         private client: StudioClient,
         private access: StudioAccessService,
         private eventBus: EventBus,
+        private brands: StoreBrandService,
     ) {}
 
     async list(ctx: RequestContext, archived: boolean) {
@@ -47,9 +49,9 @@ export class StudioDesignService {
 
     async create(ctx: RequestContext, name: string, brand: unknown) {
         const store = this.access.assertEdit(ctx);
-        const parsed = brand == null ? null : brandSchema.safeParse(brand);
-        if (parsed && !parsed.success) throw new UserInputError(`The brand isn't valid: ${parsed.error.issues.map(issue => `${issue.path.join('.')} ${issue.message}`).join('; ')}`);
-        const design = await this.client.createDesign(store.code, { name: this.name(name), actor: await this.access.actor(ctx), from: { kind: 'template', brand: parsed?.data ?? null } });
+        const parsed = brandSchema.safeParse(brand ?? (await this.brands.forStudio(ctx)));
+        if (!parsed.success) throw new UserInputError(`The brand isn't valid: ${parsed.error.issues.map(issue => `${issue.path.join('.')} ${issue.message}`).join('; ')}`);
+        const design = await this.client.createDesign(store.code, { name: this.name(name), actor: await this.access.actor(ctx), from: { kind: 'template', brand: parsed.data } });
         await this.announce(ctx, 'created', design);
         return toDesign(design);
     }

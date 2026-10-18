@@ -63,12 +63,7 @@ export function seedBrand(files: Map<string, Buffer>, brand: Brand, cssEntry: st
   let css = source;
   const DARK_TEXT = { l: 0.18, c: 0.01, h: 60 };
   const LIGHT_TEXT = { l: 0.985, c: 0.004, h: 85 };
-  const background = brand.background ? hexToOklch(brand.background) : { l: 0.99, c: 0.004, h: 85 };
-  if (brand.background) css = setVar(css, '--background', format(background));
-  if (brand.foreground) {
-    const foreground = readableOn(background, hexToOklch(brand.foreground), 7);
-    for (const name of ['--foreground', '--card-foreground', '--popover-foreground']) css = setVar(css, name, format(foreground));
-  }
+  const background = { l: 0.99, c: 0.004, h: 85 };
   if (brand.primary) {
     const primary = hexToOklch(brand.primary);
     const text = contrast(LIGHT_TEXT, primary) >= contrast(DARK_TEXT, primary) ? LIGHT_TEXT : DARK_TEXT;
@@ -94,8 +89,6 @@ export function seedBrand(files: Map<string, Buffer>, brand: Brand, cssEntry: st
     const parts = [
       brand.primary && `primary ${brand.primary}`,
       brand.accent && `accent ${brand.accent}`,
-      brand.background && `background ${brand.background}`,
-      brand.foreground && `text ${brand.foreground}`,
       brand.headingFont && `${brand.headingFont} for headings`,
       brand.bodyFont && `${brand.bodyFont} for text`,
       brand.radius && `${brand.radius} corners`,

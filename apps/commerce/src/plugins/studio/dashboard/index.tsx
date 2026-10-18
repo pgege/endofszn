@@ -1,5 +1,5 @@
 import { defineDashboardExtension } from '@vendure/dashboard';
-import { WandSparklesIcon } from 'lucide-react';
+import { StoreIcon, WandSparklesIcon } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 
 const StudioPage = lazy(() => import('./studio-page'));
@@ -13,6 +13,7 @@ function Studio({ designId }: { designId?: string }) {
 }
 
 defineDashboardExtension({
+    navSections: [{ id: 'storefront', title: 'Storefront', icon: StoreIcon, placement: 'top', order: 450 }],
     routes: [
         {
             path: '/studio',

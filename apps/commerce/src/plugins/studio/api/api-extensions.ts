@@ -155,12 +155,10 @@ export const studioAdminApiExtensions = gql`
         base64: String!
     }
 
-    "A brand to start a design with: colours as six-digit hex, fonts from the kit's list and a corner radius."
+    "A brand to start a design with, in the same shape as StoreBrand: colours as six-digit hex, fonts from the kit's list and a corner radius."
     input StudioBrandInput {
         primary: String
         accent: String
-        background: String
-        foreground: String
         "Inter, System UI, Georgia, Rounded or Monospace."
         headingFont: String
         bodyFont: String
@@ -250,7 +248,7 @@ export const studioAdminApiExtensions = gql`
     }
 
     extend type Mutation {
-        "Starts a design from the latest storefront template, with the store's brand when given."
+        "Starts a design from the latest storefront template, with the brand given or else the store's brand (storeBrand)."
         createStudioDesign(name: String!, brand: StudioBrandInput): StudioDesign!
         "Copies a design, with its draft, as a new design."
         duplicateStudioDesign(id: String!, name: String): StudioDesign!

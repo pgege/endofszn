@@ -2,7 +2,7 @@ import { ApprovalActions, type ApprovalReason, type InterruptRendererProps } fro
 import { useQuery } from '@tanstack/react-query';
 import { api, Badge, useChannel } from '@vendure/dashboard';
 import { formatValue, humanize, rootFields, runInputOf } from './format';
-import { approvalSubjectsDocument, designDraftChangesDocument } from './operations';
+import { approvalSubjectsDocument } from './operations';
 
 type Kind = 'products' | 'variants' | 'orders' | 'customers';
 
@@ -163,9 +163,7 @@ export function ApprovalCard(props: InterruptRendererProps<ApprovalReason>) {
     const storeName = storeNameOf(store) ?? input.store;
     const sameStore = !input.store || input.store === activeChannel?.code;
     const currency = store?.defaultCurrencyCode;
-    const allRecords = recordsOf(input.variables);
-    const draftDocument = field === 'updateStoreDesignDraft' ? allRecords[0]?.document : undefined;
-    const records = draftDocument === undefined ? allRecords : allRecords.map(({ document: _document, baseRevisionId: _base, ...rest }) => rest);
+    const records = recordsOf(input.variables);
     const ids = idsOf(field, records);
     const lookups = Object.values(ids).reduce((sum, list) => sum + list.length, 0);
     const { data } = useQuery({
@@ -174,13 +172,6 @@ export function ApprovalCard(props: InterruptRendererProps<ApprovalReason>) {
         queryFn: () => loadSubjects(ids),
         staleTime: 60_000,
     });
-    const design = useQuery({
-        queryKey: ['endofszn', 'approvalDesignChanges', activeChannel?.id, JSON.stringify(draftDocument ?? null)],
-        enabled: sameStore && draftDocument !== undefined,
-        queryFn: () => api.query(designDraftChangesDocument, { document: draftDocument }),
-        staleTime: 60_000,
-    });
-    const designCheck = design.data?.storeDesignDraftChanges;
     const groups = groupsOf(field, records, subjectsOf(data), currency);
     const title = fields.length ? fields.map(humanize).join(', ') : props.reason.message;
 
@@ -224,16 +215,6 @@ export function ApprovalCard(props: InterruptRendererProps<ApprovalReason>) {
                         </li>
                     ))}
                 </ul>
-            )}
-            {designCheck && (
-                <div>
-                    <p className="font-medium">{designCheck.problems.length ? 'This design would be refused' : 'Changes to the draft'}</p>
-                    <ul className="list-disc ps-5 text-muted-foreground">
-                        {(designCheck.problems.length ? designCheck.problems : designCheck.changes.length ? designCheck.changes : ['Nothing changes']).map(line => (
-                            <li key={line}>{line}</li>
-                        ))}
-                    </ul>
-                </div>
             )}
             {input.document && (
                 <details>

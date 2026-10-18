@@ -1,0 +1,48 @@
+import { z } from 'zod';
+
+export const FONT_STACKS = {
+    Inter: '"Inter", system-ui, sans-serif',
+    'System UI': 'system-ui, -apple-system, "Segoe UI", sans-serif',
+    Georgia: 'Georgia, "Times New Roman", serif',
+    Rounded: 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif',
+    Monospace: 'ui-monospace, "SF Mono", Menlo, monospace',
+} as const;
+
+export type FontName = keyof typeof FONT_STACKS;
+
+export const FONT_NAMES = Object.keys(FONT_STACKS) as [FontName, ...FontName[]];
+
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a six-digit hex colour such as #EA580C');
+
+export const brandSchema = z.strictObject({
+    primary: hex.nullish(),
+    accent: hex.nullish(),
+    headingFont: z.enum(FONT_NAMES).nullish(),
+    bodyFont: z.enum(FONT_NAMES).nullish(),
+    radius: z
+        .string()
+        .regex(/^\d{1,2}px$/, 'Use a size in pixels such as 8px')
+        .refine(value => parseInt(value, 10) <= 24, 'Corners can be rounded up to 24px')
+        .nullish(),
+});
+
+export type Brand = z.infer<typeof brandSchema>;
+
+function channel(value: number): number {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+export function luminance(color: string): number {
+    const n = parseInt(color.slice(1), 16);
+    return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+}
+
+export function contrast(a: string, b: string): number {
+    const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (light + 0.05) / (dark + 0.05);
+}
+
+export function readableOn(color: string): '#ffffff' | '#0a0a0a' {
+    return contrast(color, '#ffffff') >= contrast(color, '#0a0a0a') ? '#ffffff' : '#0a0a0a';
+}

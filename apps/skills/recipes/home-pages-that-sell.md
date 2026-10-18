@@ -23,4 +23,4 @@ Five to seven sections is plenty. Each ends with a link onward.
 - The header has the main collections and the cart; search if the catalog is large.
 
 ## Measure
-After publishing, the person can compare designs with a test (test-a-design). The home page's job is clicks into products; keep that in mind when choosing between a beautiful section and a useful one.
+After it goes live, the store's funnel (storefrontFunnel) shows whether the home page sends shoppers on to products. The home page's job is clicks into products; keep that in mind when choosing between a beautiful section and a useful one.

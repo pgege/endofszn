@@ -5,7 +5,7 @@ import { convert } from '@/app/router'
 import { PageSpinner } from '@/components/page-status'
 import { paths } from '@/config/paths'
 import { AnalyticsProvider } from '@/features/analytics/analytics-provider'
-import { DesignTheme } from '@/features/design/components/design-theme'
+import { BrandTheme } from '@/features/brand/components/brand-theme'
 import { AuthSetup } from '@/lib/auth'
 import { StoreProvider, useStore } from '@/lib/store'
 import { useRedeemCheckoutLink } from './api'
@@ -74,7 +74,7 @@ export function CheckoutHost() {
   return (
     <StoreProvider storeCode={storeCode}>
       <AnalyticsProvider>
-        <DesignTheme />
+        <BrandTheme />
         <AuthSetup>
           <CheckoutHostRouter storeCode={storeCode} />
         </AuthSetup>

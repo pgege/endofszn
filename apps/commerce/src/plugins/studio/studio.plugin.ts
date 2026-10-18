@@ -1,4 +1,5 @@
 import { LanguageCode, PluginCommonModule, ScheduledTask, VendurePlugin } from '@vendure/core';
+import { BrandPlugin } from '../brand/brand.plugin';
 import { studioAdminApiExtensions } from './api/api-extensions';
 import { InternalStudioActivityController } from './api/internal-studio-activity.controller';
 import { StudioAdminResolver } from './api/studio-admin.resolver';
@@ -24,7 +25,7 @@ const removePreviewCarts = new ScheduledTask({
  * The studio decides nothing about people: StudioAccessService does, for the resolvers and the builder's terminal.
  */
 @VendurePlugin({
-    imports: [PluginCommonModule],
+    imports: [PluginCommonModule, BrandPlugin],
     controllers: [InternalStudioActivityController],
     providers: [StudioClient, StudioAccessService, StudioDesignService, StudioDeploymentService, PreviewCartService, StudioRenderTriggers],
     exports: [StudioClient, StudioAccessService, StudioDesignService, StudioDeploymentService],

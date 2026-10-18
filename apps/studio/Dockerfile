@@ -17,7 +17,7 @@ COPY apps/web/package.json ./apps/web/
 COPY libs/service-kit/package.json ./libs/service-kit/
 COPY libs/storefront-kit/package.json ./libs/storefront-kit/
 COPY libs/studio-contract/package.json ./libs/studio-contract/
-COPY libs/storefront-design/package.json ./libs/storefront-design/
+COPY libs/store-brand/package.json ./libs/store-brand/
 RUN yarn workspaces focus @endofszn/studio @endofszn/service-kit @endofszn/studio-contract
 
 COPY tsconfig.base.json ./

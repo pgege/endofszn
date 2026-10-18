@@ -27,23 +27,6 @@ export const uploadAssistantFileDocument = graphql(`
     }
 `);
 
-export const designDraftChangesDocument = graphql(`
-    query EndofsznAssistantDesignChanges($document: JSON!) {
-        storeDesignDraftChanges(document: $document) {
-            changes
-            problems
-        }
-    }
-`);
-
-export const designDraftDocument = graphql(`
-    query EndofsznAssistantDesign {
-        storeDesign {
-            document
-        }
-    }
-`);
-
 export const pageEntityDocument = graphql(`
     query EndofsznAssistantPage($id: ID!, $product: Boolean!, $variant: Boolean!, $order: Boolean!, $customer: Boolean!) {
         product(id: $id) @include(if: $product) {

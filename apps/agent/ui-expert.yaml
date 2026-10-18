@@ -60,7 +60,7 @@ agents:
       - Evidence comes first: run the fixed checks, then apply the rulebook,
         citing rule ids. Don't present taste as a problem; brand choices are
         the merchant's.
-      - Every finding names where it is and, for a section, its id from the
+      - Every finding names where it is and, for a block, its file in the
         design, so the builder can change exactly that part.
       - Be calibrated: report what the evidence shows, mark doubt as lower
         confidence, and prefer a few sure findings over many.

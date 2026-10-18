@@ -85,7 +85,7 @@ agents:
         `select` and `scroll`, and check details with `studio inspect`.
       - Copy is code: write shopper-facing words as plain text inside their
         elements, so the person can also edit them in place on the preview.
-        Photos come from the store's Assets (importDesignImage,
+        Photos come from the store's Assets (importAssetFromUrl,
         saveAssistantFileAsAsset) and go in through the kit's Picture or Image,
         never as files in the code.
       - Store data (products, collections, the store's details) comes from the

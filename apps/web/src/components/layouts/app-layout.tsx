@@ -1,6 +1,6 @@
 import { ChevronDown, Store, User as UserIcon } from 'lucide-react'
 import { lazy, Suspense } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -16,9 +16,7 @@ import { cartKeys } from '@/features/cart/api'
 import { PrivacyChoicesButton, usePageViews } from '@/features/analytics/analytics-provider'
 import { CartButton, CartDrawerProvider } from '@/features/cart/components/cart-drawer'
 import { assetUrl, catalogKeys } from '@/features/catalog/api'
-import { FRAMED, SELECT_MODE, useDesign } from '@/features/design/api'
-import { DesignLink } from '@/features/design/components/design-link'
-import { DesignSelection } from '@/features/design/components/design-selection'
+import { useBrand } from '@/features/brand/api'
 import { orderKeys } from '@/features/orders/api'
 import { useLiveEvents } from '@/hooks/use-live-events'
 import { useSignOut } from '@/lib/api/auth'
@@ -107,43 +105,9 @@ function AccountMenu() {
   )
 }
 
-function PreviewBanner() {
-  const { preview, number } = useDesign()
-  const { pathname } = useLocation()
-  if (!preview || FRAMED) return null
-  return (
-    <div role="status" className="bg-foreground text-background text-sm">
-      <div className="container mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
-        <span>Previewing design revision {number}. Shoppers still see the live design.</span>
-        <a href={pathname} className="font-medium underline underline-offset-4">
-          Exit preview
-        </a>
-      </div>
-    </div>
-  )
-}
-
-function Announcement() {
-  const { design } = useDesign()
-  const announcement = design.header.announcement
-  if (!announcement) return null
-  return (
-    <div data-design-part="announcement" className="bg-primary text-primary-foreground px-4 py-2 text-center text-sm font-medium">
-      {announcement.link ? (
-        <DesignLink href={announcement.link} className="underline-offset-4 hover:underline">
-          {announcement.text}
-        </DesignLink>
-      ) : (
-        announcement.text
-      )}
-    </div>
-  )
-}
-
 function StoreMark() {
   const { store } = useStore()
-  const { design, asset } = useDesign()
-  const logo = asset(design.header.logo)
+  const logo = useBrand()?.logo
   if (logo) {
     return <img src={assetUrl(logo.preview, 'small') ?? undefined} alt={store.name} className="h-8 w-auto max-w-40 object-contain" />
   }
@@ -157,7 +121,6 @@ function StoreMark() {
 
 function AppHeader() {
   const { isAuthenticated } = useAuth()
-  const { design } = useDesign()
   const navClass = ({ isActive }: { isActive: boolean }) =>
     cn('py-1 text-sm transition-colors hover:text-foreground', isActive ? 'text-foreground font-medium' : 'text-muted-foreground')
   const links = (
@@ -165,17 +128,6 @@ function AppHeader() {
       <NavLink to={paths.app.shop.getHref()} className={navClass}>
         Shop
       </NavLink>
-      {design.header.links.map(item =>
-        item.link.startsWith('/') ? (
-          <NavLink key={`${item.label}-${item.link}`} to={item.link} className={navClass}>
-            {item.label}
-          </NavLink>
-        ) : (
-          <DesignLink key={`${item.label}-${item.link}`} href={item.link} className="text-muted-foreground hover:text-foreground py-1 text-sm transition-colors">
-            {item.label}
-          </DesignLink>
-        ),
-      )}
       <NavLink to={isAuthenticated ? paths.app.orders.getHref() : paths.app.findOrder.getHref()} className={navClass}>
         {isAuthenticated ? 'Orders' : 'Find my order'}
       </NavLink>
@@ -183,7 +135,7 @@ function AppHeader() {
   )
 
   return (
-    <header data-design-part="header" className="bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-40 border-b backdrop-blur">
+    <header className="bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-40 border-b backdrop-blur">
       <div className="container mx-auto px-4">
         <div className="flex h-16 items-center justify-between gap-4">
           <div className="flex items-center gap-6">
@@ -209,32 +161,8 @@ function AppHeader() {
 }
 
 function AppFooter() {
-  const { store } = useStore()
-  const { design } = useDesign()
-  const { text, links } = design.footer
   return (
     <footer className="border-t">
-      {(text || links.length > 0) && (
-        <div data-design-part="footer" className="container mx-auto flex flex-col gap-6 px-4 pt-10 sm:flex-row sm:justify-between">
-          <div className="max-w-sm space-y-2">
-            <p className="font-semibold">{store.name}</p>
-            {text && <p className="text-muted-foreground text-sm text-pretty">{text}</p>}
-          </div>
-          {links.length > 0 && (
-            <nav aria-label="Footer">
-              <ul className="grid grid-cols-2 gap-x-10 gap-y-2 text-sm">
-                {links.map(item => (
-                  <li key={`${item.label}-${item.link}`}>
-                    <DesignLink href={item.link} className="text-muted-foreground hover:text-foreground transition-colors">
-                      {item.label}
-                    </DesignLink>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
-        </div>
-      )}
       <div className="container mx-auto px-4 py-4">
         <PrivacyChoicesButton />
       </div>
@@ -244,22 +172,18 @@ function AppFooter() {
 
 export function AppLayout() {
   const { isAuthenticated } = useAuth()
-  const { ready } = useDesign()
-  usePageViews(ready)
+  usePageViews()
   return (
     <CartDrawerProvider>
       <LiveUpdates />
-      <DesignSelection />
       <div className="min-h-screen flex flex-col">
-        <PreviewBanner />
-        <Announcement />
         <AppHeader />
         <main className="flex-1 container mx-auto px-4 py-8">
           <Outlet />
         </main>
         <AppFooter />
       </div>
-      {isAuthenticated && !SELECT_MODE && (
+      {isAuthenticated && (
         <Suspense fallback={null}>
           <ShopperChat />
         </Suspense>
