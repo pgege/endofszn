@@ -161,7 +161,7 @@ async function promote(expected) {
 
 function runCommand(command, timeoutMs) {
   const started = performance.now();
-  const result = spawnSync('bash', ['-lc', `${command} 2>&1`], { cwd: root, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync('bash', ['-lc', `{\n${command}\n} 2>&1`], { cwd: root, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
   const output = `${result.stdout ?? ''}${result.error ? `\n${result.error.message}` : ''}`;
   const exitCode = result.status ?? (result.signal ? 124 : 1);
   return {

@@ -82,6 +82,9 @@ export type Diagnostic = z.infer<typeof diagnosticSchema>;
 export const previewAckSchema = z.object({ tree: z.string().nullable(), route: z.string().nullish(), ms: z.number().nullish(), errors: z.array(z.string()) });
 export type PreviewAck = z.infer<typeof previewAckSchema>;
 
+export const previewResultSchema = previewAckSchema.extend({ status: z.enum(['rendered', 'errors', 'compile-errors', 'no-preview', 'timeout']) });
+export type PreviewResult = z.infer<typeof previewResultSchema>;
+
 export const changeResultSchema = z.object({
   changed: z.array(z.string()),
   deleted: z.array(z.string()),
@@ -91,7 +94,7 @@ export const changeResultSchema = z.object({
   compileErrors: z.array(diagnosticSchema),
   types: z.array(diagnosticSchema),
   lint: z.array(diagnosticSchema),
-  preview: previewAckSchema.nullable(),
+  preview: previewResultSchema.nullable(),
   command: z.object({ output: z.string(), exitCode: z.number().int(), durationMs: z.number().int() }).nullable(),
 });
 export type ChangeResult = z.infer<typeof changeResultSchema>;

@@ -2,6 +2,7 @@ import type { Actor, ChangeResult } from '@endofszn/studio-contract';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Design, Draft } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
+import { QualityGate } from '../checks/quality-gate';
 import { DesignService } from '../designs/design.service';
 import { PreviewService } from '../preview/preview.service';
 import { treeId, type TreeFiles } from '../versions/tree';
@@ -19,6 +20,7 @@ export interface ChangeOptions {
   owner: string;
   ownerTtlMs?: number;
   releaseAfter?: boolean;
+  diagnose?: boolean;
 }
 
 export interface ChangeOutcome {
@@ -60,13 +62,19 @@ export class DraftService {
     private readonly workspaces: WorkspaceService,
     private readonly writers: WritersService,
     private readonly preview: PreviewService,
+    private readonly gate: QualityGate,
   ) {}
 
   async change(designId: string, store: string, actor: Actor, step: ChangeStep, options: ChangeOptions): Promise<ChangeOutcome> {
     const { draft: initial } = await this.designs.get(designId, store);
     await this.writers.claim(initial.id, options.owner, options.ownerTtlMs ?? 120_000);
     try {
-      return await this.writers.exclusive(initial.id, () => this.apply(designId, store, actor, step));
+      return await this.writers.exclusive(initial.id, async () => {
+        const outcome = await this.apply(designId, store, actor, step);
+        const touched = [...outcome.result.changed, ...outcome.result.deleted];
+        if (options.diagnose && touched.length) Object.assign(outcome.result, await this.gate.afterChange(outcome.session, outcome.result.changed, outcome.result.deleted));
+        return outcome;
+      });
     } finally {
       if (options.releaseAfter) await this.writers.release(initial.id, options.owner);
     }

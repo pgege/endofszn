@@ -64,7 +64,7 @@ try {
   await step('a syntax error keeps the last good render and comes back as a compile error', async () => {
     const result = await terminal("sed -i 's/export function Hero() {/export function Hero() {{/' app/blocks/Hero.tsx");
     assert.equal(result.compileErrors[0]?.file, 'app/blocks/Hero.tsx');
-    assert.equal(result.preview, null);
+    assert.equal(result.preview?.status, 'compile-errors');
     await page.getByRole('status').filter({ hasText: 'Working' }).waitFor();
     assert.ok(await heading().isVisible());
     const fixed = await terminal("sed -i 's/export function Hero() {{/export function Hero() {/' app/blocks/Hero.tsx");

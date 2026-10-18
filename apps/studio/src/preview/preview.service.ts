@@ -1,4 +1,4 @@
-import type { PreviewAck } from '@endofszn/studio-contract';
+import type { PreviewResult } from '@endofszn/studio-contract';
 import { Injectable } from '@nestjs/common';
 import type { Design } from '@prisma/client';
 import type { SyncResult } from '../drafts/sync-result';
@@ -56,17 +56,18 @@ export class PreviewService {
     return this.storage.get(`stores/${store}/modules/${hash}`);
   }
 
-  async publish(design: Design, tree: string, sync: SyncResult, session: OpenSession, compileAll: () => Promise<SyncResult>): Promise<PreviewAck | null> {
+  async publish(design: Design, tree: string, sync: SyncResult, session: OpenSession, compileAll: () => Promise<SyncResult>): Promise<PreviewResult> {
+    const compileErrors: PreviewResult = { status: 'compile-errors', tree: null, route: null, ms: null, errors: [] };
     if (sync.compileErrors.length) {
       await this.channel.publishError(design.id, tree, sync.compileErrors);
-      return null;
+      return compileErrors;
     }
     const previous = sync.previousTree ? await this.manifest(design.store, sync.previousTree) : null;
     const update = previous ? await this.next(design, previous, tree, sync, session) : await this.full(design, tree, await compileAll(), session);
-    if (!update) return null;
+    if (!update) return compileErrors;
     const seq = await this.channel.nextSeq(design.id);
     await this.channel.publishUpdate(design.id, { tree, seq, manifest: tree, modules: update.changed, deleted: update.deleted, css: update.manifest.css, reload: update.reload });
-    return this.channel.waitForAck(design.id, tree);
+    return this.channel.result(design.id, tree);
   }
 
   async rebuild(design: Design, tree: string, sync: SyncResult, session: OpenSession): Promise<PreviewManifest | null> {

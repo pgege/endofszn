@@ -84,6 +84,36 @@
       "options": {
         "cwd": "apps/studio"
       }
+    },
+    "verify": {
+      "command": "node ./scripts/verify-studio.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
+    },
+    "verify-templates": {
+      "command": "node ./scripts/verify-templates.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
+    },
+    "verify-preview": {
+      "command": "node ./scripts/verify-preview.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
+    },
+    "verify-terminal": {
+      "command": "node ./scripts/verify-terminal.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
+    },
+    "template-ci": {
+      "command": "node ./scripts/template-ci.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
     }
   }
 }

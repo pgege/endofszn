@@ -51,7 +51,7 @@ export class EditorService {
       return { result: { changed: [], deleted: [], draft: null, previousDraft: draft.tree, refused: [], compileErrors: [], types: [], lint: [], preview: null, command: null }, version: null, conflicts };
     }
     const owner = ownerOf(actor);
-    const outcome = await this.drafts.change(designId, store, actor, { kind: 'files', write, delete: remove }, { owner, releaseAfter: true });
+    const outcome = await this.drafts.change(designId, store, actor, { kind: 'files', write, delete: remove }, { owner, releaseAfter: true, diagnose: true });
     const names = [...outcome.result.changed, ...outcome.result.deleted];
     const version = outcome.result.draft ? await this.drafts.commit(designId, store, actor, message?.trim() || `Edited ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`) : null;
     return { result: outcome.result, version, conflicts };

@@ -11,6 +11,10 @@ export function sameSecret(presented: string, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+export function isInternal(request: Request): boolean {
+  return Boolean(config.internalKey) && sameSecret(request.header(STUDIO_INTERNAL_HEADER) ?? '', config.internalKey);
+}
+
 @Injectable()
 export class InternalKeyGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {

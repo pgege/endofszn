@@ -27,6 +27,7 @@
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
     "@smithy/signature-v4": "5.7.4",
+    "diff": "9.0.0",
     "fflate": "0.8.3",
     "ioredis": "5.11.1",
     "pg": "8.23.1",

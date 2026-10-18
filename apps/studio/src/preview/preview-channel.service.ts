@@ -1,4 +1,4 @@
-import type { PreviewAck } from '@endofszn/studio-contract';
+import type { PreviewAck, PreviewResult } from '@endofszn/studio-contract';
 import { LiveEventsService } from '@endofszn/service-kit';
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import Redis from 'ioredis';
@@ -86,8 +86,14 @@ export class PreviewChannel implements OnModuleDestroy {
     await this.redis.set(`studio:preview:last-ack:${design}`, JSON.stringify({ ...ack, at: Date.now() }), 'EX', 3600);
   }
 
-  async waitForAck(design: string, tree: string, timeoutMs = config.previewAckMs): Promise<Ack | null> {
-    if (!(await this.watchers(design))) return null;
+  async result(design: string, tree: string, timeoutMs = config.previewAckMs): Promise<PreviewResult> {
+    if (!(await this.watchers(design))) return { status: 'no-preview', tree: null, route: null, ms: null, errors: [] };
+    const ack = await this.waitForAck(design, tree, timeoutMs);
+    if (!ack) return { status: 'timeout', tree: null, route: null, ms: null, errors: [] };
+    return { status: ack.errors.length ? 'errors' : 'rendered', tree: ack.tree, route: ack.route ?? null, ms: ack.ms ?? null, errors: ack.errors };
+  }
+
+  private async waitForAck(design: string, tree: string, timeoutMs: number): Promise<Ack | null> {
     return new Promise(resolve => {
       const waiters = this.waiters.get(design) ?? new Set();
       this.waiters.set(design, waiters);

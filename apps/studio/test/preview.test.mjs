@@ -40,7 +40,12 @@ function fakes() {
     has: async key => stored.has(key),
   };
   const published = [];
-  const channel = { publishUpdate: async (_design, update) => published.push(update), publishError: async () => published.push('error'), nextSeq: async () => published.length + 1, waitForAck: async () => null };
+  const channel = {
+    publishUpdate: async (_design, update) => published.push(update),
+    publishError: async () => published.push('error'),
+    nextSeq: async () => published.length + 1,
+    result: async () => ({ status: 'no-preview', tree: null, route: null, ms: null, errors: [] }),
+  };
   const vendorCalls = [];
   const vendor = { ensure: async (_session, lock, entries) => (vendorCalls.push(entries), `v-${lock}-${entries.length}`) };
   const trees = { t1: { 'app/root.tsx': 'r', 'app/blocks/Hero.tsx': 'h', 'package-lock.json': 'lock1' }, t2: { 'app/root.tsx': 'r', 'app/blocks/Hero.tsx': 'h2', 'package-lock.json': 'lock1' } };
@@ -79,6 +84,6 @@ test('root, routes, packages and deletions reload the preview; compile errors pu
   assert.equal(published.at(-1).reload, true);
   const before = published.length;
   const result = await preview.publish(design, 't2', sync({ compileErrors: [{ file: 'app/x.tsx', line: 1, column: 1, message: 'Unexpected token' }] }), {}, async () => full);
-  assert.equal(result, null);
+  assert.equal(result.status, 'compile-errors');
   assert.equal(published[before], 'error');
 });
