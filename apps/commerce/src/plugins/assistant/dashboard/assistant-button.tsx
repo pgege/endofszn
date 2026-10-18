@@ -9,7 +9,14 @@ export function AssistantButton() {
     const { signedIn, available, open, waiting, toggle, attach } = useAssistant();
     const pathname = useRouterState({ select: state => state.location.pathname });
     const navigate = useNavigate();
-    const go = useCallback((path: string) => void navigate({ to: path }), [navigate]);
+    const go = useCallback(
+        (path: string) => {
+            const [to, query] = path.split('?');
+            const search = Object.fromEntries([...new URLSearchParams(query ?? '')].map(([key, value]) => [key, /^\d+$/.test(value) ? Number(value) : value]));
+            void navigate({ to, search } as never);
+        },
+        [navigate],
+    );
 
     useEffect(() => attach({ pathname, navigate: go }), [attach, pathname, go]);
 

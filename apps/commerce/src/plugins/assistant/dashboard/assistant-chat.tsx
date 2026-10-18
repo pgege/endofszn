@@ -1,13 +1,14 @@
 import '@copilotkit/react-core/v2/styles.css';
 import '@pgege/kaboo-react/styles.css';
 import { type AttachmentsConfig, CopilotChat, useAgent, useAgentContext, UseAgentUpdate, useCopilotKit } from '@copilotkit/react-core/v2';
-import { type ApprovalScope, KabooProvider, type PendingReference, useInterruptBridge, useReferences } from '@pgege/kaboo-react';
-import { X } from 'lucide-react';
+import { type ApprovalScope, type GroupEntry, KabooProvider, type KabooSlots, type PendingReference, useInterruptBridge, useReferences } from '@pgege/kaboo-react';
 import { KabooMessageView } from '@pgege/kaboo-react/copilotkit';
-import { api, toast } from '@vendure/dashboard';
-import { useEffect, useMemo } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, Button, toast } from '@vendure/dashboard';
+import { History, X } from 'lucide-react';
+import { useContext, useEffect, useMemo } from 'react';
 import { ApprovalCard } from './approval-card';
-import { uploadAssistantFileDocument } from './operations';
+import { restoreRunVersionDocument, runVersionsDocument, uploadAssistantFileDocument } from './operations';
 import { MERCHANT_RUNTIME_URL } from './threads';
 import { MerchantToolCards, merchantToolRenderers, NavigateContext } from './tool-cards';
 
@@ -106,6 +107,55 @@ function ReconnectOnDrop() {
     return null;
 }
 
+function TurnVersions({ groups, canRestore }: { groups: GroupEntry[]; canRestore: boolean }) {
+    const navigate = useContext(NavigateContext);
+    const queryClient = useQueryClient();
+    const runs = useMemo(() => [...new Set(groups.map(([, group]) => group.runId).filter((run): run is string => !!run))].sort(), [groups]);
+    const { data } = useQuery({
+        queryKey: ['endofszn', 'studioRunVersions', runs],
+        enabled: runs.length > 0,
+        queryFn: () => api.query(runVersionsDocument, { runs }),
+        staleTime: 60_000,
+    });
+    const restore = useMutation({
+        mutationFn: (target: { design: string; version: number }) => api.mutate(restoreRunVersionDocument, target),
+        onSuccess: result => {
+            toast.success(`Restored as version ${result.restoreStudioDesignVersion.number}`);
+            void queryClient.invalidateQueries({ predicate: query => /studioDesignVersions|studioDesigns/.test(query.queryHash) });
+        },
+        onError: error => toast.error(error instanceof Error ? error.message : 'That version could not be restored'),
+    });
+    const latest = new Map<string, NonNullable<typeof data>['studioRunVersions'][number]>();
+    for (const entry of data?.studioRunVersions ?? []) {
+        const known = latest.get(entry.design);
+        if (!known || entry.version.number > known.version.number) latest.set(entry.design, entry);
+    }
+    if (!latest.size) return null;
+    return (
+        <div className="my-2 space-y-2">
+            {[...latest.values()].map(entry => (
+                <div key={entry.design} className="space-y-2 rounded-lg border bg-card p-3 text-sm">
+                    <p className="flex items-center gap-2 font-medium">
+                        <History className="size-4 text-primary" aria-hidden="true" />
+                        {entry.designName} · version {entry.version.number}
+                    </p>
+                    <p className="text-muted-foreground">{entry.version.message}</p>
+                    <div className="flex gap-2">
+                        <Button size="sm" variant="outline" onClick={() => navigate(`/studio/${entry.design}?version=${entry.version.number}`)}>
+                            Preview
+                        </Button>
+                        {canRestore && (
+                            <Button size="sm" variant="ghost" disabled={restore.isPending} onClick={() => restore.mutate({ design: entry.design, version: entry.version.number })}>
+                                Restore
+                            </Button>
+                        )}
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 function ReferenceTray() {
     const { pending, removeReference, clearReferences } = useReferences();
     const { agent } = useAgent({ agentId: 'merchant' });
@@ -190,6 +240,8 @@ function OutboxSync({ outbox, onTaken }: { outbox: Outgoing[]; onTaken: (count: 
 
 export default function AssistantChat({ threadId, channelToken, storeName, storeCode, currency, firstName, role, pathname, page, studio, outbox, onOutboxTaken, navigate, onStatus }: AssistantChatProps) {
     const design = studio?.design.id;
+    const canRestore = role === 'owner';
+    const slots = useMemo<KabooSlots>(() => ({ turnFooter: ({ groups }) => <TurnVersions groups={groups} canRestore={canRestore} /> }), [canRestore]);
     const copilotKitProps = useMemo(() => ({ headers: { 'vendure-token': channelToken }, ...(design ? { properties: { design } } : {}) }), [channelToken, design]);
     const attachments = useFileUploads(threadId);
 
@@ -203,6 +255,7 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
                 interruptRenderers={INTERRUPT_RENDERERS}
                 approvalScopes={APPROVAL_SCOPES}
                 copilotKitProps={copilotKitProps}
+                slots={slots}
             >
                 <MerchantToolCards />
                 <StatusSync onStatus={onStatus} />

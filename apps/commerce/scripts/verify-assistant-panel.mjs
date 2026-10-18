@@ -147,6 +147,22 @@ try {
     const loaded = shown && (await shot.evaluate(image => image.complete && image.naturalWidth > 0).catch(() => false));
     await check('a studio command step shows its screenshot in the panel', loaded);
     await check('the step shows the command and its output', shown && (await panel.getByText('studio screenshot / --phone').count()) > 0 && (await panel.getByText('Output', { exact: true }).count()) > 0);
+
+    await send('Change the big heading in app/blocks/Hero.tsx to say "Built to last". Nothing else.');
+    const card = panel.getByText(/^Panel check · version \d+$/).first();
+    const carded = await card.waitFor({ timeout: WAIT }).then(() => true, () => false);
+    await check("the turn ends with a card for the design's new version", carded);
+    if (carded) {
+        const number = Number((await card.textContent())?.match(/version (\d+)/)?.[1]);
+        await page.reload();
+        await openPanel();
+        await check('the card is still there after a reload', await panel.getByText(`Panel check · version ${number}`).first().waitFor({ timeout: 60_000 }).then(() => true, () => false));
+        await panel.getByRole('button', { name: 'Preview', exact: true }).last().click();
+        const pinned = await page.getByText(new RegExp(`You're looking at version ${number}`)).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+        await check('Preview opens the studio pinned to that version', pinned && new URL(page.url()).searchParams.get('version') === String(number), page.url());
+        await panel.getByRole('button', { name: 'Restore', exact: true }).last().click();
+        await check('Restore answers: restored, or already the draft', await page.getByText(/^Restored as version \d+$|already matches version/).first().waitFor({ timeout: 30_000 }).then(() => true, () => false));
+    }
 } finally {
     await asOwner('mutation { removeStoreTaxRate(regionCode: "US-NY") { homeRate } }').catch(() => undefined);
     if (designId) await asOwner('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: designId }).catch(() => undefined);

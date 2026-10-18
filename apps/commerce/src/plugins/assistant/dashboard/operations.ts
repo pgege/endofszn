@@ -94,3 +94,25 @@ export const approvalSubjectsDocument = graphql(`
         }
     }
 `);
+
+export const runVersionsDocument = graphql(`
+    query EndofsznAssistantRunVersions($runs: [String!]!) {
+        studioRunVersions(runs: $runs) {
+            run
+            design
+            designName
+            version {
+                number
+                message
+            }
+        }
+    }
+`);
+
+export const restoreRunVersionDocument = graphql(`
+    mutation EndofsznAssistantRestoreVersion($design: String!, $version: Int!) {
+        restoreStudioDesignVersion(design: $design, version: $version) {
+            number
+        }
+    }
+`);
