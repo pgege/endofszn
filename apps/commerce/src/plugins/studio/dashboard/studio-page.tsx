@@ -23,23 +23,23 @@ import {
     DropdownMenuTrigger,
     Input,
     Label,
-    ResizableHandle,
-    ResizablePanel,
-    ResizablePanelGroup,
-    Tabs,
-    TabsList,
-    TabsTrigger,
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
     toast,
     useChannel,
     useNavigate,
     usePermissions,
+    useRouterState,
 } from '@vendure/dashboard';
-import { ChevronDownIcon, ExternalLinkIcon, HistoryIcon, MonitorIcon, MousePointerClickIcon, PlusIcon, RocketIcon, SmartphoneIcon, MoreHorizontalIcon } from 'lucide-react';
+import { ChevronDownIcon, CodeIcon, ExternalLinkIcon, EyeIcon, HistoryIcon, MonitorIcon, MousePointerClickIcon, PlusIcon, RocketIcon, SmartphoneIcon, MoreHorizontalIcon } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { storeNameOf } from '../../assistant/dashboard/approval-card';
 import { useAssistant } from '../../assistant/dashboard/assistant-provider';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
-import { ChecksTab } from './checks-tab';
+import { ChecksChip, ChecksTab } from './checks-tab';
 import {
     archiveDesignDocument,
     createDocument,
@@ -162,12 +162,19 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
     const { activeChannel } = useChannel();
     const assistant = useAssistant();
     const storeName = storeNameOf(activeChannel) ?? '';
-    const [pinned, setPinned] = useState<number | null>(null);
+    const search = useRouterState({ select: state => state.location.search as Record<string, unknown> });
+    const pinned = Number(search.version) > 0 ? Number(search.version) : null;
+    const setPinned = useCallback(
+        (version: number | null) => void navigate({ to: `/studio/${design.id}`, search: version ? { version } : {} } as never),
+        [navigate, design.id],
+    );
     const [comparing, setComparing] = useState<number | null>(null);
     const [device, setDevice] = useState<Device>('desktop');
     const [path, setPath] = useState('/');
     const [selecting, setSelecting] = useState(false);
-    const [tab, setTab] = useState<'code' | 'checks'>(canEdit ? 'code' : 'checks');
+    const [view, setView] = useState<'preview' | 'code'>('preview');
+    const [codeOpened, setCodeOpened] = useState(false);
+    const [checksOpen, setChecksOpen] = useState(false);
     const [selection, setSelection] = useState<PreviewSelection | null>(null);
     const running = assistant.running;
     const [elsewhere, setElsewhere] = useState<number>(0);
@@ -377,7 +384,64 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                 {routing?.live?.design === design.id && <Badge variant="success">Live · v{routing.live.version}</Badge>}
                 {session === 'waiting' && <Badge variant="warning">Waiting for a free workspace…</Badge>}
                 {session === 'starting' && <Badge variant="outline">Starting the workspace…</Badge>}
+                <div role="group" aria-label="View" className="flex items-center rounded-md border p-0.5">
+                    <Button size="sm" variant={view === 'preview' ? 'secondary' : 'ghost'} aria-pressed={view === 'preview'} onClick={() => setView('preview')}>
+                        <EyeIcon /> Preview
+                    </Button>
+                    {canEdit && (
+                        <Button
+                            size="sm"
+                            variant={view === 'code' ? 'secondary' : 'ghost'}
+                            aria-pressed={view === 'code'}
+                            onClick={() => {
+                                setView('code');
+                                setCodeOpened(true);
+                                warm('code');
+                            }}
+                        >
+                            <CodeIcon /> Code
+                        </Button>
+                    )}
+                </div>
+                {view === 'preview' && (
+                    <div className="flex flex-wrap items-center gap-1">
+                        <Button variant={device === 'desktop' ? 'secondary' : 'ghost'} size="icon-sm" aria-label="Desktop" onClick={() => setDevice('desktop')}>
+                            <MonitorIcon />
+                        </Button>
+                        <Button variant={device === 'phone' ? 'secondary' : 'ghost'} size="icon-sm" aria-label="Phone" onClick={() => setDevice('phone')}>
+                            <SmartphoneIcon />
+                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="font-mono text-xs" />}>
+                                {path}
+                                <ChevronDownIcon />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start">
+                                {PAGES.map(page => (
+                                    <DropdownMenuItem key={page.path} onClick={() => frame.current?.post('navigate', { path: page.path })}>
+                                        {page.label}
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                        {preview?.url && (
+                            <Button variant="ghost" size="icon-sm" aria-label="Open the preview in a new tab" onClick={() => window.open(`${preview.url.replace(/\/$/, '')}${path}`, '_blank', 'noopener')}>
+                                <ExternalLinkIcon />
+                            </Button>
+                        )}
+                        <Button variant={selecting ? 'secondary' : 'ghost'} size="sm" disabled={pinned !== null} onClick={() => setSelecting(value => !value)}>
+                            <MousePointerClickIcon /> Select
+                        </Button>
+                        {errors.length > 0 && (
+                            <Button variant="ghost" size="sm" className="text-destructive" onClick={() => canEdit && askBuilder(`The preview shows errors. Fix them:\n${errors.map(line => `- ${line}`).join('\n')}`)}>
+                                {errors.length} error{errors.length === 1 ? '' : 's'}
+                                {canEdit ? ' · Ask the assistant to fix' : ''}
+                            </Button>
+                        )}
+                    </div>
+                )}
                 <div className="ml-auto flex items-center gap-1">
+                    <ChecksChip designId={design.id} version={pinned} onOpen={() => setChecksOpen(true)} />
                     <Button size="sm" variant={canEdit ? 'default' : 'outline'} onClick={() => setPublishing(true)}>
                         <RocketIcon /> {canEdit ? 'Publish' : 'Deployments'}
                     </Button>
@@ -416,146 +480,111 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                     ))}
                 </div>
             )}
+            {view === 'preview' && selection && (
+                <div className="flex flex-wrap items-center gap-2 border-b bg-muted/50 px-3 py-1.5 text-xs">
+                    <span className="font-mono">{selection.source}</span>
+                    <span className="truncate text-muted-foreground">
+                        &lt;{selection.tag}&gt; {selection.text.slice(0, 60)}
+                    </span>
+                    <span className="text-muted-foreground">· added to your next message</span>
+                    <div className="ml-auto flex gap-1">
+                        {canEdit && (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                    setView('code');
+                                    setCodeOpened(true);
+                                    setReveal({ path: sourceOf(selection.source).file, line: sourceOf(selection.source).line, at: Date.now() });
+                                }}
+                            >
+                                Edit code
+                            </Button>
+                        )}
+                        <Button size="sm" variant="ghost" onClick={() => setSelection(null)}>
+                            Dismiss
+                        </Button>
+                    </div>
+                </div>
+            )}
             <div className="min-h-0 flex-1">
-                    <ResizablePanelGroup orientation="vertical">
-                        <ResizablePanel defaultSize="58" minSize={240}>
-                            <div className="flex h-full flex-col">
-                                <div className="flex flex-wrap items-center gap-1 border-b px-2 py-1">
-                                    <Button variant={device === 'desktop' ? 'secondary' : 'ghost'} size="icon-sm" aria-label="Desktop" onClick={() => setDevice('desktop')}>
-                                        <MonitorIcon />
-                                    </Button>
-                                    <Button variant={device === 'phone' ? 'secondary' : 'ghost'} size="icon-sm" aria-label="Phone" onClick={() => setDevice('phone')}>
-                                        <SmartphoneIcon />
-                                    </Button>
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="font-mono text-xs" />}>
-                                            {path}
-                                            <ChevronDownIcon />
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="start">
-                                            {PAGES.map(page => (
-                                                <DropdownMenuItem key={page.path} onClick={() => frame.current?.post('navigate', { path: page.path })}>
-                                                    {page.label}
-                                                </DropdownMenuItem>
-                                            ))}
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
-                                    {preview?.url && (
-                                        <Button variant="ghost" size="icon-sm" aria-label="Open the preview in a new tab" onClick={() => window.open(`${preview.url.replace(/\/$/, '')}${path}`, '_blank', 'noopener')}>
-                                            <ExternalLinkIcon />
-                                        </Button>
-                                    )}
-                                    <div className="ml-auto flex items-center gap-1">
-                                        {errors.length > 0 && (
-                                            <Button variant="ghost" size="sm" className="text-destructive" onClick={() => canEdit && askBuilder(`The preview shows errors. Fix them:\n${errors.map(line => `- ${line}`).join('\n')}`)}>
-                                                {errors.length} error{errors.length === 1 ? '' : 's'}
-                                                {canEdit ? ' · Fix' : ''}
-                                            </Button>
-                                        )}
-                                        <Button variant={selecting ? 'secondary' : 'ghost'} size="sm" disabled={pinned !== null} onClick={() => setSelecting(value => !value)}>
-                                            <MousePointerClickIcon /> Select
-                                        </Button>
-                                    </div>
-                                </div>
-                                {selection && (
-                                    <div className="flex flex-wrap items-center gap-2 border-b bg-muted/50 px-3 py-1.5 text-xs">
-                                        <span className="font-mono">{selection.source}</span>
-                                        <span className="truncate text-muted-foreground">
-                                            &lt;{selection.tag}&gt; {selection.text.slice(0, 60)}
-                                        </span>
-                                        <div className="ml-auto flex gap-1">
-                                            {canEdit && (
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => {
-                                                        setTab('code');
-                                                        setReveal({ path: sourceOf(selection.source).file, line: sourceOf(selection.source).line, at: Date.now() });
-                                                    }}
-                                                >
-                                                    Edit code
-                                                </Button>
-                                            )}
-                                            <Button size="sm" variant="ghost" onClick={() => setSelection(null)}>
-                                                Dismiss
-                                            </Button>
-                                        </div>
-                                    </div>
-                                )}
-                                <div className="min-h-0 flex-1">
-                                    {comparing !== null && comparePreview?.url && previewUrl ? (
-                                        <div className="grid h-full grid-cols-2">
-                                            <div className="flex min-h-0 flex-col border-r">
-                                                <p className="border-b px-2 py-1 text-xs font-medium">{pinned ? `Version ${pinned}` : 'Draft'}</p>
-                                                <PreviewFrame url={previewUrl} device={device} title="The design" selecting={false} events={{}} />
-                                            </div>
-                                            <div className="flex min-h-0 flex-col">
-                                                <p className="flex items-center border-b px-2 py-1 text-xs font-medium">
-                                                    Version {comparing}
-                                                    <button type="button" className="ml-auto underline" onClick={() => setComparing(null)}>
-                                                        Close
-                                                    </button>
-                                                </p>
-                                                <PreviewFrame url={`${comparePreview.url.replace(/\/$/, '')}${path}`} device={device} title={`Version ${comparing}`} selecting={false} events={{}} />
-                                            </div>
-                                        </div>
-                                    ) : previewUrl ? (
-                                        <PreviewFrame
-                                            ref={frame}
-                                            url={previewUrl}
-                                            device={device}
-                                            title={`Preview of ${design.name}`}
-                                            selecting={selecting}
-                                            events={{
-                                                onReady: () => {
-                                                    setErrors([]);
-                                                    setSession('');
-                                                },
-                                                onRoute: setPath,
-                                                onErrors: setErrors,
-                                                onSelect,
-                                                onSession: setSession,
-                                            }}
-                                        />
-                                    ) : (
-                                        <p className="p-6 text-sm text-muted-foreground">Opening the preview…</p>
-                                    )}
-                                </div>
+                <div className={view === 'preview' ? 'h-full' : 'hidden'}>
+                    {comparing !== null && comparePreview?.url && previewUrl ? (
+                        <div className="grid h-full grid-cols-2">
+                            <div className="flex min-h-0 flex-col border-r">
+                                <p className="border-b px-2 py-1 text-xs font-medium">{pinned ? `Version ${pinned}` : 'Draft'}</p>
+                                <PreviewFrame url={previewUrl} device={device} title="The design" selecting={false} events={{}} />
                             </div>
-                        </ResizablePanel>
-                        <ResizableHandle withHandle />
-                        <ResizablePanel minSize={160}>
-                            <div className="flex h-full flex-col">
-                                <Tabs value={tab} onValueChange={value => setTab(value as typeof tab)}>
-                                    <TabsList className="m-2">
-                                        {canEdit && <TabsTrigger value="code">Code</TabsTrigger>}
-                                        <TabsTrigger value="checks">Checks</TabsTrigger>
-                                    </TabsList>
-                                </Tabs>
-                                <div className="min-h-0 flex-1 border-t">
-                                    {tab === 'code' && canEdit && (
-                                        <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading the editor…</p>}>
-                                            <CodeTab
-                                                designId={design.id}
-                                                canEdit={canEdit}
-                                                builderBusy={busy}
-                                                reveal={reveal}
-                                                onFocus={() => warm('code')}
-                                                onSaved={onSaved}
-                                                onReference={reference => {
-                                                    const name = `${reference.path.split('/').pop()}:${reference.from}${reference.to > reference.from ? `-${reference.to}` : ''}`;
-                                                    refer({ transport: 'object', kind: 'code', id: `${reference.path}:${reference.from}-${reference.to}`, name, meta: reference });
-                                                }}
-                                            />
-                                        </Suspense>
-                                    )}
-                                    {tab === 'checks' && <ChecksTab designId={design.id} version={pinned} canEdit={canEdit} onFix={askBuilder} />}
-                                </div>
+                            <div className="flex min-h-0 flex-col">
+                                <p className="flex items-center border-b px-2 py-1 text-xs font-medium">
+                                    Version {comparing}
+                                    <button type="button" className="ml-auto underline" onClick={() => setComparing(null)}>
+                                        Close
+                                    </button>
+                                </p>
+                                <PreviewFrame url={`${comparePreview.url.replace(/\/$/, '')}${path}`} device={device} title={`Version ${comparing}`} selecting={false} events={{}} />
                             </div>
-                        </ResizablePanel>
-                    </ResizablePanelGroup>
+                        </div>
+                    ) : previewUrl ? (
+                        <PreviewFrame
+                            ref={frame}
+                            url={previewUrl}
+                            device={device}
+                            title={`Preview of ${design.name}`}
+                            selecting={selecting}
+                            events={{
+                                onReady: () => {
+                                    setErrors([]);
+                                    setSession('');
+                                },
+                                onRoute: setPath,
+                                onErrors: setErrors,
+                                onSelect,
+                                onSession: setSession,
+                            }}
+                        />
+                    ) : (
+                        <p className="p-6 text-sm text-muted-foreground">Opening the preview…</p>
+                    )}
+                </div>
+                {canEdit && codeOpened && (
+                    <div className={view === 'code' ? 'h-full' : 'hidden'}>
+                        <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading the editor…</p>}>
+                            <CodeTab
+                                designId={design.id}
+                                canEdit={canEdit}
+                                builderBusy={busy}
+                                reveal={reveal}
+                                onFocus={() => warm('code')}
+                                onSaved={onSaved}
+                                onReference={reference => {
+                                    const name = `${reference.path.split('/').pop()}:${reference.from}${reference.to > reference.from ? `-${reference.to}` : ''}`;
+                                    refer({ transport: 'object', kind: 'code', id: `${reference.path}:${reference.from}-${reference.to}`, name, meta: reference });
+                                }}
+                            />
+                        </Suspense>
+                    </div>
+                )}
             </div>
-
+            <Sheet open={checksOpen} onOpenChange={setChecksOpen}>
+                <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
+                    <SheetHeader className="border-b p-4">
+                        <SheetTitle>Checks</SheetTitle>
+                        <SheetDescription>{pinned ? `Version ${pinned}` : 'The draft'}: the build, every page, accessibility, the kit's contract and the shopping flows.</SheetDescription>
+                    </SheetHeader>
+                    <div className="min-h-0 flex-1">
+                        <ChecksTab
+                            designId={design.id}
+                            version={pinned}
+                            canEdit={canEdit}
+                            onFix={text => {
+                                setChecksOpen(false);
+                                askBuilder(text);
+                            }}
+                        />
+                    </div>
+                </SheetContent>
+            </Sheet>
             <NameDialog open={dialog === 'create'} title="New design" action="Start" initial="New design" kind="create" onClose={() => setDialog(null)} />
             <NameDialog open={dialog === 'rename'} title="Rename the design" action="Rename" initial={design.name} kind="rename" designId={design.id} onClose={() => setDialog(null)} />
             <NameDialog open={dialog === 'duplicate'} title="Duplicate the design" action="Duplicate" initial={`${design.name} copy`} kind="duplicate" designId={design.id} onClose={() => setDialog(null)} />

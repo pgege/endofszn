@@ -69,6 +69,9 @@ try {
     check('the owner opens the studio in their store', channel === store.code);
     await previewHeading(page).waitFor({ timeout: 90_000 });
     check('the preview shows the draft', (await previewHeading(page).textContent())?.trim() === 'Made in small runs');
+    const box = await page.locator('iframe[title^="Preview of"]').boundingBox();
+    const viewport = page.viewportSize();
+    check('the preview fills the page below the header', !!box && !!viewport && box.height > viewport.height * 0.75 && box.width > viewport.width * 0.6, box ? `${Math.round(box.width)}×${Math.round(box.height)}` : 'no frame');
     const panel = page.getByRole('region', { name: 'Assistant' }).or(page.getByRole('dialog', { name: 'Assistant' }));
     if (!(await panel.isVisible())) await page.getByRole('button', { name: /^Assistant/ }).first().click();
     const sharing = await panel.getByText("Design: Main site").waitFor({ timeout: 30_000 }).then(() => true, () => false);
@@ -115,19 +118,28 @@ try {
     const reloaded = await page.locator('.monaco-editor .view-line', { hasText: '// Changed in the workspace' }).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
     check('the open file reloads when it changes in the workspace', reloaded);
 
-    await page.getByRole('tab', { name: 'Checks' }).click();
-    check('the Checks tab offers a run to owners', await page.getByRole('button', { name: 'Run checks' }).isVisible());
+    await page.getByRole('button', { name: /^Checks:/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Checks' });
+    check('the checks open in a side sheet that offers a run to owners', await sheet.getByRole('button', { name: 'Run checks' }).isVisible());
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
 
     await page.getByRole('button', { name: /^Draft/ }).click();
     const listed = await page.getByText('v2', { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
     check('the versions menu lists the versions', listed);
     await page.keyboard.press('Escape');
 
+    await page.goto(`${admin}/dashboard/studio/${design.id}?version=1`);
+    const banner = page.getByText(/You're looking at version 1/);
+    check('?version=N pins that version with a banner', await banner.waitFor({ timeout: 30_000 }).then(() => true, () => false));
+    await page.getByRole('button', { name: 'Back to the draft' }).click();
+    check('Back to the draft unpins it', await banner.waitFor({ state: 'detached', timeout: 10_000 }).then(() => !new URL(page.url()).searchParams.has('version'), () => false), page.url());
+
     const staff = await openStudio(staffEmail, 'Stella');
     const staffPreview = await previewHeading(staff.page).waitFor({ timeout: 60_000 }).then(() => true, () => false);
     check('staff see the preview', staffPreview, staffPreview ? '' : (await staff.page.locator('main').innerText().catch(() => '')).slice(0, 300).replace(/\s+/g, ' '));
     check('staff can ask the assistant about the design here', await staff.page.getByRole('button', { name: /^Assistant/ }).first().isVisible());
-    check('staff have no Code tab', (await staff.page.getByRole('tab', { name: 'Code' }).count()) === 0);
+    check('staff have no Code view', (await staff.page.getByRole('button', { name: 'Code', exact: true }).count()) === 0);
 } finally {
     await browser.close();
 }

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Badge, Button, toast } from '@vendure/dashboard';
-import { CheckCircle2Icon, CircleAlertIcon, WandSparklesIcon } from 'lucide-react';
+import { CheckCircle2Icon, CircleAlertIcon, CircleDashedIcon, WandSparklesIcon } from 'lucide-react';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
 import { checkDocument, runCheckDocument } from './operations';
 
@@ -34,6 +34,20 @@ function Row({ ok, children }: { ok: boolean; children: React.ReactNode }) {
     );
 }
 
+export function ChecksChip({ designId, version, onOpen }: { designId: string; version: number | null; onOpen: () => void }) {
+    const { data, isPending } = useQuery({ queryKey: ['endofszn', 'studioDesignCheck', designId, version], queryFn: () => api.query(checkDocument, { design: designId, version }) });
+    const result = (data?.studioDesignCheck ?? null) as CheckResult | null;
+    const failures = result ? failuresOf(result) : [];
+    const failed = !!result && (result.status === 'failed' || failures.length > 0);
+    const label = isPending ? 'Checks…' : !result ? 'Not checked yet' : failed ? `${failures.length || 1} problem${failures.length > 1 ? 's' : ''}` : 'Checks passed';
+    return (
+        <Button size="sm" variant="outline" onClick={onOpen} aria-label={`Checks: ${label}`}>
+            {failed ? <CircleAlertIcon className="text-destructive" /> : result ? <CheckCircle2Icon className="text-green-600" /> : <CircleDashedIcon />}
+            {label}
+        </Button>
+    );
+}
+
 export function ChecksTab({ designId, version, canEdit, onFix }: { designId: string; version: number | null; canEdit: boolean; onFix: (text: string) => void }) {
     const queryClient = useQueryClient();
     const key = ['endofszn', 'studioDesignCheck', designId, version];
@@ -56,7 +70,7 @@ export function ChecksTab({ designId, version, canEdit, onFix }: { designId: str
                 <div className="flex gap-2">
                     {canEdit && failures.length > 0 && (
                         <Button size="sm" variant="outline" onClick={() => onFix(`The version checks failed. Fix these, then run studio check:\n${failures.map(line => `- ${line}`).join('\n')}`)}>
-                            <WandSparklesIcon /> Fix with the assistant
+                            <WandSparklesIcon /> Ask the assistant to fix
                         </Button>
                     )}
                     {canEdit && (

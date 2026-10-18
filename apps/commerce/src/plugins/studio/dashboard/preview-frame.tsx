@@ -74,12 +74,12 @@ export const PreviewFrame = forwardRef<PreviewHandle, PreviewFrameProps>(functio
     useEffect(() => post('select-mode', { on: selecting }), [selecting, post]);
 
     return (
-        <div className="flex h-full w-full items-start justify-center overflow-auto bg-muted/40 p-3">
+        <div className={device === 'phone' ? 'flex h-full w-full items-start justify-center overflow-auto bg-muted/40 p-3' : 'h-full w-full'}>
             <iframe
                 ref={frame}
                 src={url}
                 title={title}
-                className={device === 'phone' ? 'h-[780px] max-h-full w-[390px] shrink-0 rounded-[28px] border bg-white shadow-sm' : 'h-full w-full rounded-md border bg-white'}
+                className={device === 'phone' ? 'h-[780px] max-h-full w-[390px] shrink-0 rounded-[28px] border bg-white shadow-sm' : 'block h-full w-full bg-white'}
             />
         </div>
     );
