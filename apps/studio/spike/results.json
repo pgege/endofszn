@@ -1,0 +1,317 @@
+{
+  "ranAt": "2026-10-18T07:55:17.361Z",
+  "region": "us-east-1",
+  "workspaces": [
+    {
+      "provider": "docker",
+      "sessionStartMs": 275,
+      "environment": [
+        "v24.19.0",
+        "11.17.0",
+        "git version 2.39.5",
+        "ripgrep 13.0.0",
+        "18",
+        "MemTotal:        8022224 kB",
+        "aarch64",
+        "/workspace"
+      ],
+      "commandRoundTripMs": {
+        "n": 15,
+        "min": 28,
+        "p50": 49,
+        "p95": 57,
+        "max": 57
+      },
+      "writeTemplate": {
+        "files": 14,
+        "bytes": 130034,
+        "ms": 67
+      },
+      "network": [
+        "npm registry 200",
+        "s3 307"
+      ],
+      "toolchainBundle": {
+        "bytes": 54645019,
+        "buildMs": 7586
+      },
+      "toolchainFromCache": {
+        "uploadMs": 424,
+        "extractMs": 829,
+        "exitCode": 0,
+        "stderr": ""
+      },
+      "npmCiFromRegistry": {
+        "ms": 2339,
+        "exitCode": 0
+      },
+      "memoryIdle": [
+        "MemTotal:        8022224 kB",
+        "MemAvailable:    3198384 kB"
+      ],
+      "syncBaseline": {
+        "ms": 68,
+        "timings": {
+          "scanMs": 4,
+          "totalMs": 4
+        },
+        "exitCode": 0
+      },
+      "editAndSync": {
+        "ms": 181,
+        "exitCode": 0,
+        "changed": [
+          "app/blocks/Hero.tsx"
+        ],
+        "modules": [
+          "app/blocks/Hero.tsx"
+        ],
+        "cssBytes": 7712,
+        "resultBytes": 9754,
+        "timings": {
+          "scanMs": 4,
+          "compileMs": 77,
+          "cssMs": 38,
+          "totalMs": 120
+        }
+      },
+      "typecheckFirst": {
+        "ms": 1169,
+        "exitCode": 0,
+        "output": "The `envFile` option is deprecated, please use `envDir: false` instead.\nThe `envFile` option is deprecated, please use `envDir: false` instead.\nThe `envFile` option is deprecated, please use `envDir: false` instead.\n"
+      },
+      "typecheckIncremental": {
+        "ms": 597,
+        "exitCode": 0
+      },
+      "cleanCheckBuild": {
+        "ms": 667,
+        "exitCode": 0,
+        "output": [
+          "✓ built in 152ms",
+          "Prerender (html): / -> build/client/index.html",
+          "Prerender (data): /products/washed-logo-tee -> build/client/products/washed-logo-tee.data",
+          "Prerender (html): /products/washed-logo-tee -> build/client/products/washed-logo-tee/index.html",
+          "Prerender (html): SPA Fallback -> build/client/__spa-fallback.html",
+          "✓ built in 51ms"
+        ]
+      },
+      "memoryAfterBuild": [
+        "MemAvailable:    3127568 kB"
+      ],
+      "daemon": {
+        "via": "nohup",
+        "nextCall": "alive",
+        "afterIdle20s": "alive"
+      },
+      "memory": [
+        "peak=905379840 current=445984768",
+        "MemTotal:        8022224 kB",
+        "MemAvailable:    3461424 kB",
+        "10.98 11.16 11.21 2/1532 475"
+      ],
+      "stopMs": 259
+    },
+    {
+      "provider": "agentcore",
+      "sessionStartMs": 1577,
+      "environment": [
+        "v24.14.0",
+        "11.9.0",
+        "/bin/sh: line 1: git: command not found",
+        "ripgrep 15.1.0 (rev af60c2de9d)",
+        "2",
+        "MemTotal:        8209720 kB",
+        "aarch64",
+        "/opt/amazon/genesis1p-tools/var"
+      ],
+      "commandRoundTripMs": {
+        "n": 15,
+        "min": 150,
+        "p50": 171,
+        "p95": 270,
+        "max": 270
+      },
+      "writeTemplate": {
+        "files": 14,
+        "bytes": 130034,
+        "ms": 190
+      },
+      "network": [
+        "npm registry 000",
+        "s3 307"
+      ],
+      "toolchainBundle": {
+        "bytes": 54645019,
+        "buildMs": 7586
+      },
+      "toolchainFromCache": {
+        "uploadMs": 6603,
+        "extractMs": 1613,
+        "exitCode": 0,
+        "stderr": ""
+      },
+      "npmCiFromRegistry": "registry unreachable in this network mode",
+      "memoryIdle": [
+        "MemTotal:        8209720 kB",
+        "MemAvailable:    7662684 kB"
+      ],
+      "syncBaseline": {
+        "ms": 413,
+        "timings": {
+          "scanMs": 8,
+          "totalMs": 10
+        },
+        "exitCode": 0
+      },
+      "editAndSync": {
+        "ms": 481,
+        "exitCode": 0,
+        "changed": [
+          "app/blocks/Hero.tsx"
+        ],
+        "modules": [
+          "app/blocks/Hero.tsx"
+        ],
+        "cssBytes": 7712,
+        "resultBytes": 9755,
+        "timings": {
+          "scanMs": 5,
+          "compileMs": 156,
+          "cssMs": 96,
+          "totalMs": 258
+        }
+      },
+      "typecheckFirst": {
+        "ms": 3330,
+        "exitCode": 0,
+        "output": "e` option is deprecated, please use `envDir: false` instead.\u001b[39m\n\n\u001b[1;1H\u001b[0J\u001b[33mThe `envFile` option is deprecated, please use `envDir: false` instead.\u001b[39m \u001b[33m(x2)\u001b[39m\n\n\u001b[1;1H\u001b[0J\u001b[33mThe `envFile` option is deprecated, please use `envDir: false` instead.\u001b[39m \u001b[33m(x3)\u001b[39m\n⠙\u001b[1G\u001b[0K⠙\u001b[1G\u001b[0K"
+      },
+      "typecheckIncremental": {
+        "ms": 1636,
+        "exitCode": 0
+      },
+      "cleanCheckBuild": {
+        "ms": 1532,
+        "exitCode": 0,
+        "output": [
+          "✓ built in 215ms",
+          "Prerender (html): / -> build/client/index.html",
+          "Prerender (data): /products/washed-logo-tee -> build/client/products/washed-logo-tee.data",
+          "Prerender (html): /products/washed-logo-tee -> build/client/products/washed-logo-tee/index.html",
+          "Prerender (html): SPA Fallback -> build/client/__spa-fallback.html",
+          "✓ built in 120ms"
+        ]
+      },
+      "memoryAfterBuild": [
+        "MemAvailable:    7632668 kB"
+      ],
+      "daemon": {
+        "via": "startCommandExecution",
+        "taskId": "11e62120-c408-42fd-b367-1fcb886e5fec",
+        "nextCall": "alive",
+        "afterIdle20s": "alive"
+      },
+      "memory": [
+        "peak=n/a current=n/a",
+        "MemTotal:        8209720 kB",
+        "MemAvailable:    7621952 kB",
+        "0.45 0.14 0.05 1/159 1193"
+      ],
+      "stopMs": 147
+    }
+  ],
+  "browsers": [
+    {
+      "provider": "local",
+      "readyMs": 75,
+      "loadRuntimeMs": 3,
+      "applyUpdateRoundTripMs": {
+        "n": 10,
+        "min": 0,
+        "p50": 0,
+        "p95": 2,
+        "max": 2
+      },
+      "applyUpdateInPageMs": {
+        "n": 10,
+        "min": 0,
+        "p50": 0,
+        "p95": 0.3,
+        "max": 0.3
+      },
+      "rendered": {
+        "ms": 0,
+        "text": "New season, small runsHeavyweight basics made in Detroit.",
+        "className": "text-5xl tracking-tight md:text-7xl"
+      },
+      "screenshot": {
+        "ms": 23,
+        "bytes": 8671
+      },
+      "outline": {
+        "ms": 9,
+        "text": "- generic [ref=e4]:\n  - heading \"New season, small runs\" [level=1] [ref=e5]\n  - paragraph [ref=e6]: Heavyweight basics made in Detroit."
+      },
+      "stopMs": 14
+    },
+    {
+      "provider": "agentcore",
+      "sessionStartMs": 1949,
+      "readyMs": 2443,
+      "loadRuntimeMs": 65,
+      "applyUpdateRoundTripMs": {
+        "n": 10,
+        "min": 28,
+        "p50": 30,
+        "p95": 93,
+        "max": 93
+      },
+      "applyUpdateInPageMs": {
+        "n": 10,
+        "min": 0.1,
+        "p50": 0.3,
+        "p95": 1.3,
+        "max": 1.3
+      },
+      "rendered": {
+        "ms": 0.5999999999985448,
+        "text": "New season, small runsHeavyweight basics made in Detroit.",
+        "className": "text-5xl tracking-tight md:text-7xl"
+      },
+      "screenshot": {
+        "ms": 365,
+        "bytes": 9665
+      },
+      "outline": {
+        "ms": 34,
+        "text": "- generic [ref=e4]:\n  - heading \"New season, small runs\" [level=1] [ref=e5]\n  - paragraph [ref=e6]: Heavyweight basics made in Detroit."
+      },
+      "stopMs": 195
+    }
+  ],
+  "summary": {
+    "goNoGo": "go",
+    "findings": [
+      "Command round trips meet the 300 ms target (p50 171 ms, p95 270 ms).",
+      "The AWS-managed code interpreter runs in sandbox network mode: the npm registry is unreachable and S3 is reachable. Sessions load the toolchain from an S3 cache, and npm installs need a VPC-mode code interpreter with CodeArtifact (a dev stack to deploy with approval).",
+      "git is not installed in the managed runtime. The agent gets `studio diff` from our store instead of relying on the session’s git.",
+      "Processes started with startCommandExecution survive between calls and while idle, so a warm sync and type-check process can stay loaded.",
+      "Uploading the 52 MB toolchain bundle with writeFiles took 6603 ms, so session start should download it from S3 instead.",
+      "The managed browser’s default page enforces Trusted Types, so the studio opens its own page before loading the preview."
+    ],
+    "estimates": {
+      "editToScreenMs": 661,
+      "editToScreenNote": "the edit and sync call, the browser applying the update, and 150 ms for uploading modules and pushing the update",
+      "sessionStartFromS3Ms": 3641,
+      "sessionStartNote": "session start, a 261 ms S3 download at 200 MB/s, unpacking and writing the draft",
+      "costPerEditingHour": {
+        "assumptions": "30 edits with a type check each, 6 version checks, 1 GB in the sandbox and 1 GB in the browser",
+        "sandboxUsd": 0.0114,
+        "browserUsd": 0.0095,
+        "totalUsd": 0.0208
+      },
+      "idleBilling": "Idle sessions showed no CPU load, so they bill memory only. AgentCore publishes no CPU or memory metrics; the billed amount appears in Cost Explorer under Bedrock AgentCore about a day after the run."
+    }
+  }
+}

@@ -699,6 +699,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@aws-sdk/client-bedrock-agentcore@npm:3.1150.0":
+  version: 3.1150.0
+  resolution: "@aws-sdk/client-bedrock-agentcore@npm:3.1150.0"
+  dependencies:
+    "@aws-sdk/core": "npm:^3.978.3"
+    "@aws-sdk/credential-provider-node": "npm:^3.972.86"
+    "@aws-sdk/types": "npm:^3.974.6"
+    "@smithy/core": "npm:^3.35.2"
+    "@smithy/fetch-http-handler": "npm:^5.8.0"
+    "@smithy/node-http-handler": "npm:^4.12.1"
+    "@smithy/types": "npm:^4.19.0"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/83a42166cac5b049ced1040fd82ac02e9ba8ab0c45ab6bbca404fb0029cf6dba5d7e1aab61515e48cdc1f6f967b856c6bd60194de0172f2651a54e6bf459c356
+  languageName: node
+  linkType: hard
+
 "@aws-sdk/client-s3@npm:3.1150.0":
   version: 3.1150.0
   resolution: "@aws-sdk/client-s3@npm:3.1150.0"
@@ -3599,6 +3615,20 @@ __metadata:
     zod: "npm:4.6.7"
   peerDependencies:
     zod: ^4.1.0
+  languageName: unknown
+  linkType: soft
+
+"@endofszn/studio@workspace:apps/studio":
+  version: 0.0.0-use.local
+  resolution: "@endofszn/studio@workspace:apps/studio"
+  dependencies:
+    "@aws-crypto/sha256-js": "npm:5.2.0"
+    "@aws-sdk/client-bedrock-agentcore": "npm:3.1150.0"
+    "@aws-sdk/credential-providers": "npm:3.1150.0"
+    "@smithy/signature-v4": "npm:5.7.4"
+    "@types/node": "npm:24.19.2"
+    playwright-core: "npm:1.61.1"
+    typescript: "npm:6.0.3"
   languageName: unknown
   linkType: soft
 

@@ -1,0 +1,22 @@
+{
+  "name": "@endofszn/studio",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "spike": "node ./scripts/spike.mjs"
+  },
+  "dependencies": {
+    "@aws-crypto/sha256-js": "5.2.0",
+    "@aws-sdk/client-bedrock-agentcore": "3.1150.0",
+    "@aws-sdk/credential-providers": "3.1150.0",
+    "@smithy/signature-v4": "5.7.4",
+    "playwright-core": "1.61.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  },
+  "volta": {
+    "extends": "../../package.json"
+  }
+}

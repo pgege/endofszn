@@ -12,6 +12,7 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/commerce/package.json ./apps/commerce/
 COPY apps/review/package.json ./apps/review/
 COPY apps/skills/package.json ./apps/skills/
+COPY apps/studio/package.json ./apps/studio/
 COPY apps/web/package.json ./apps/web/
 COPY libs/service-kit/package.json ./libs/service-kit/
 COPY libs/storefront-design/package.json ./libs/storefront-design/
