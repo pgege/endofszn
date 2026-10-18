@@ -3546,6 +3546,16 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@endofszn/preview@workspace:apps/preview":
+  version: 0.0.0-use.local
+  resolution: "@endofszn/preview@workspace:apps/preview"
+  dependencies:
+    "@types/node": "npm:24.19.2"
+    typescript: "npm:6.0.3"
+    vite: "npm:8.3.4"
+  languageName: unknown
+  linkType: soft
+
 "@endofszn/review@workspace:apps/review":
   version: 0.0.0-use.local
   resolution: "@endofszn/review@workspace:apps/review"

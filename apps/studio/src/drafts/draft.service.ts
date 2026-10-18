@@ -37,6 +37,7 @@ interface StepPayload {
   delete?: string[];
   replaceAll?: boolean;
   allowProtected?: boolean;
+  compileAll?: boolean;
 }
 
 export class OutOfSyncError extends Error {
@@ -96,14 +97,28 @@ export class DraftService {
         delete: remove,
         allowProtected: true,
       });
-      sync = { ...sync, modules: { ...sync.modules, ...followUp.modules }, css: followUp.css ?? sync.css, compileErrors: [...sync.compileErrors, ...followUp.compileErrors] };
+      sync = {
+        ...sync,
+        modules: { ...sync.modules, ...followUp.modules },
+        css: followUp.css ?? sync.css,
+        cssAssets: followUp.css !== null ? followUp.cssAssets : sync.cssAssets,
+        compileErrors: [...sync.compileErrors, ...followUp.compileErrors],
+      };
     }
     const tree = treeId(next);
     await this.versions.advance(draft.id, draft.tree, tree);
     await this.workspaces.touch(session);
     if (tree !== draft.tree) await this.designs.touch(design.id);
     const saved = { ...draft, tree };
-    const preview = tree !== draft.tree ? await this.preview.publish(design, saved, tree, sync).catch(() => null) : null;
+    const preview =
+      tree !== draft.tree
+        ? await this.preview
+            .publish(design, tree, sync, session, () => this.run(session, { promote: tree, compileAll: true }))
+            .catch(error => {
+              this.logger.warn(`Publishing the preview of ${design.id} failed: ${String(error)}`);
+              return null;
+            })
+        : null;
     return {
       design,
       draft: saved,
@@ -175,6 +190,23 @@ export class DraftService {
       throw new SandboxError('The workspace stopped unexpectedly. Run the command again to start a fresh one.');
     }
     return parseSyncOutput(output.stdout, output.stderr);
+  }
+
+  async refreshPreview(designId: string, store: string) {
+    const { draft: initial } = await this.designs.get(designId, store);
+    return this.writers.exclusive(initial.id, async () => {
+      const { design, draft } = await this.designs.get(designId, store);
+      const existing = await this.preview.manifest(store, draft.tree);
+      if (existing) return existing;
+      const session = await this.workspaces.forDraft(design, draft);
+      const sync = await this.run(session, { promote: draft.tree, compileAll: true });
+      if (sync.previousTree !== draft.tree) {
+        await this.workspaces.discard(draft.id);
+        throw new OutOfSyncError();
+      }
+      await this.workspaces.touch(session);
+      return this.preview.rebuild(design, draft.tree, sync, session);
+    });
   }
 
   async heldBy(designId: string, store: string): Promise<string | null> {

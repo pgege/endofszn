@@ -122,4 +122,15 @@ export const createDesignRequestSchema = z.object({
   ]),
 });
 
+export const previewLinkRequestSchema = z.object({
+  version: z.number().int().positive().nullish(),
+  agent: z.boolean().optional(),
+  ttlSeconds: z.number().int().min(60).max(86_400).optional(),
+  path: z.string().max(300).regex(/^\//).optional(),
+});
+export const previewLinkSchema = z.object({ url: z.string(), token: z.string(), expiresAt: z.string(), tree: z.string().nullable() });
+export type PreviewLink = z.infer<typeof previewLinkSchema>;
+
+export const previewContentRequestSchema = z.object({ values: z.unknown() });
+
 export const STUDIO_INTERNAL_HEADER = 'x-internal-key';

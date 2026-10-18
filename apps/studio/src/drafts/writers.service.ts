@@ -27,7 +27,7 @@ export class BusyError extends Error {
 
 @Injectable()
 export class WritersService implements OnModuleDestroy {
-  private readonly redis = new Redis(config.redisUrl, { maxRetriesPerRequest: 2, lazyConnect: false });
+  private readonly redis = new Redis({ ...config.redis, maxRetriesPerRequest: 2 });
 
   async claim(draftId: string, owner: string, ttlMs: number): Promise<void> {
     const holder = (await this.redis.eval(CLAIM, 1, `studio:writer:${draftId}`, owner, String(ttlMs))) as string;

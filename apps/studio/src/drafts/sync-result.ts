@@ -15,6 +15,7 @@ export interface SyncResult {
   modules: Record<string, CompiledModule>;
   compileErrors: Diagnostic[];
   css: string | null;
+  cssAssets: string[];
   command: { output: string; exitCode: number; durationMs: number } | null;
   timings: Record<string, number>;
 }

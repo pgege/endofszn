@@ -6,7 +6,18 @@ export const config = {
   repo,
   port: Number(process.env.STUDIO_PORT ?? 3105),
   host: process.env.STUDIO_HOST ?? '0.0.0.0',
-  redisUrl: process.env.REDIS_URL ?? 'redis://localhost:6379',
+  redis: {
+    host: process.env.REDIS_HOST ?? 'localhost',
+    port: Number(process.env.REDIS_PORT ?? 6379),
+    ...(process.env.REDIS_TLS === 'true' ? { tls: {} } : {}),
+  },
+  previewOrigin: process.env.STUDIO_PREVIEW_ORIGIN ?? 'http://preview.localhost:4300',
+  previewSecret: process.env.STUDIO_PREVIEW_SECRET ?? '',
+  previewParentOrigins: (process.env.STUDIO_PREVIEW_PARENT_ORIGINS ?? 'http://admin.localhost:4200,http://localhost:4200,http://localhost:5173')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean),
+  previewAckMs: Number(process.env.STUDIO_PREVIEW_ACK_MS ?? 5000),
   internalKey: process.env.COMMERCE_INTERNAL_KEY ?? '',
   commerceUrl: process.env.COMMERCE_INTERNAL_URL ?? 'http://localhost:3101',
   sandboxCommerceUrl: process.env.STUDIO_SANDBOX_COMMERCE_URL ?? 'http://host.docker.internal:3101',

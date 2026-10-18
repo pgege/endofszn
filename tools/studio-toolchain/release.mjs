@@ -118,10 +118,19 @@ async function bundles(lockfileHash) {
     else args.push(`--cache=${path.join(storageDir, 'toolchains')}`);
     out.toolchain = JSON.parse((await run('node', args, { cwd: repo, maxBuffer: 16 * 1024 * 1024 })).stdout);
   }
-  const vendor = path.join(here, 'vendor.mjs');
-  if (existsSync(vendor)) {
-    const args = [vendor, `--design=${templateDir}`, ...(s3 ? [`--s3=${s3}`] : [`--storage=${storageDir}`])];
-    out.vendor = JSON.parse((await run('node', args, { cwd: repo, maxBuffer: 16 * 1024 * 1024 })).stdout);
+  await mkdir(path.join(templateDir, '.studio/toolchain'), { recursive: true });
+  for (const script of ['sync.mjs', 'vendor.mjs']) await writeFile(path.join(templateDir, '.studio/toolchain', script), await readFile(path.join(here, script)));
+  const work = await mkdtemp(path.join(os.tmpdir(), 'vendor-release-'));
+  try {
+    const built = JSON.parse((await run('node', ['.studio/toolchain/vendor.mjs', `--out=${work}/vendor`], { cwd: templateDir, maxBuffer: 16 * 1024 * 1024 })).stdout);
+    if (await exists(`vendor/${built.key}/vendor.json`)) out.vendor = { key: built.key, cached: true };
+    else {
+      const files = (await run('find', ['.', '-type', 'f'], { cwd: `${work}/vendor` })).stdout.split('\n').filter(Boolean).map(file => file.replace(/^\.\//, ''));
+      for (const file of [...files.filter(file => file !== 'vendor.json'), 'vendor.json']) await put(`vendor/${built.key}/${file}`, path.join(work, 'vendor', file));
+      out.vendor = { key: built.key, files: files.length, cached: false };
+    }
+  } finally {
+    await rm(work, { recursive: true, force: true });
   }
   return out;
 }

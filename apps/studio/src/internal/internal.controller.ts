@@ -5,6 +5,9 @@ import {
   type Design,
   type FileTree,
   kitUpgradeRequestSchema,
+  type PreviewLink,
+  previewContentRequestSchema,
+  previewLinkRequestSchema,
   restoreRequestSchema,
   runEndedRequestSchema,
   saveFilesRequestSchema,
@@ -18,6 +21,8 @@ import { z } from 'zod';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
 import { EditorService } from '../editor/editor.service';
+import { PreviewChannel } from '../preview/preview-channel.service';
+import { PreviewTokens } from '../preview/preview-tokens';
 import { TemplateService } from '../templates/template.service';
 import { VersionStore } from '../versions/version-store.service';
 import { InternalKeyGuard, parse, StoreCode } from './internal-key.guard';
@@ -42,6 +47,8 @@ export class InternalController {
     private readonly editor: EditorService,
     private readonly versions: VersionStore,
     private readonly templates: TemplateService,
+    private readonly tokens: PreviewTokens,
+    private readonly channel: PreviewChannel,
   ) {}
 
   @Get('designs')
@@ -56,7 +63,11 @@ export class InternalController {
     let files: Map<string, Buffer>;
     let message: string;
     if (input.from.kind === 'files') {
-      files = new Map(Object.entries(input.from.files).map(([file, text]) => [file, Buffer.from(text, 'utf8')]));
+      files = new Map(
+        Object.entries(input.from.files)
+          .filter(([file]) => !/^\.studio\/(toolchain|state|cache)\//.test(file) && !file.split('/').includes('node_modules'))
+          .map(([file, text]) => [file, Buffer.from(text, 'utf8')]),
+      );
       message = 'Created from files';
     } else if (input.from.kind === 'copy') {
       const { design, draft } = await this.designs.get(input.from.designId, store);
@@ -144,6 +155,25 @@ export class InternalController {
     const owner = input.actor.runId ? `run:${input.actor.runId}` : `platform:${input.actor.name}`;
     const outcome = await this.drafts.change(id, store, input.actor, { kind: 'command', command: input.command, timeoutMs: input.timeoutMs }, { owner, ownerTtlMs: 10 * 60_000, releaseAfter: !input.actor.runId });
     return outcome.result;
+  }
+
+  @Post('designs/:id/preview-link')
+  async previewLink(@StoreCode() store: string, @Param('id') id: string, @Body() body: unknown): Promise<PreviewLink> {
+    const input = parse(previewLinkRequestSchema, body);
+    await this.designs.get(id, store);
+    const version = input.version ? await this.versions.version(id, input.version) : null;
+    if (input.version && !version) throw new BadRequestException(`There is no version ${input.version} of this design.`);
+    const tree = version?.tree ?? null;
+    const { token, expiresAt } = this.tokens.sign({ design: id, store, tree, agent: input.agent ?? false }, input.ttlSeconds ?? 4 * 3600);
+    return { url: this.tokens.url(id, token, input.path), token, expiresAt, tree };
+  }
+
+  @Post('designs/:id/preview-content')
+  async previewContent(@StoreCode() store: string, @Param('id') id: string, @Body() body: unknown) {
+    const input = parse(previewContentRequestSchema, body);
+    await this.designs.get(id, store);
+    await this.channel.publishContent(id, input.values);
+    return { ok: true };
   }
 
   @Get('designs/:id/archive')

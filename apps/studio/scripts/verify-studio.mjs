@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
+import { templateFiles as collectTemplate } from '../../../tools/studio-toolchain/template-files.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../..');
@@ -11,7 +11,6 @@ const base = process.env.STUDIO_URL ?? `http://localhost:${process.env.STUDIO_PO
 const key = process.env.COMMERCE_INTERNAL_KEY;
 const store = process.env.STUDIO_VERIFY_STORE ?? 'verify-studio';
 const person = { kind: 'person', name: 'Verify Owner', personId: 'verify-1' };
-const SKIP = new Set(['node_modules', 'build', '.react-router', 'project.json']);
 const steps = [];
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
@@ -36,17 +35,8 @@ async function step(name, work) {
 }
 
 async function templateFiles() {
-  const files = {};
-  async function walk(dir, prefix) {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      if (SKIP.has(entry.name) || (entry.name === '.studio' && prefix)) continue;
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) await walk(full, `${prefix}${entry.name}/`);
-      else files[`${prefix}${entry.name}`] = await readFile(full, 'utf8');
-    }
-  }
-  await walk(path.join(repo, 'templates/storefront'), '');
-  return files;
+  const files = await collectTemplate(path.join(repo, 'templates/storefront'));
+  return Object.fromEntries([...files].map(([file, bytes]) => [file, bytes.toString('utf8')]));
 }
 
 const sha = text => createHash('sha256').update(text).digest('hex');

@@ -9,7 +9,7 @@ import type { Workspace, WorkspaceFile } from './workspace';
 
 export class ToolchainError extends Error {}
 
-const SESSION_SCRIPTS = ['sync.mjs'];
+const SESSION_SCRIPTS = ['sync.mjs', 'vendor.mjs'];
 
 @Injectable()
 export class ToolchainService {

@@ -68,7 +68,41 @@ async function readJson(file, fallback) {
   }
 }
 
-async function compileModules(paths, sources) {
+const TAGGED_COMPONENTS = new Set(['Text', 'ContentImage', 'ContentLink']);
+
+async function tagSources(file, source) {
+  if (!/\.[jt]sx$/.test(file)) return source;
+  const { parseAst } = await import('rolldown/parseAst');
+  const inserts = [];
+  const visit = node => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (node.type === 'JSXOpeningElement' && node.name.type === 'JSXIdentifier' && (/^[a-z]/.test(node.name.name) || TAGGED_COMPONENTS.has(node.name.name))) {
+      if (!node.attributes.some(attribute => attribute.name?.name === 'data-studio-source')) inserts.push(node);
+    }
+    for (const key in node) if (key !== 'parent') visit(node[key]);
+  };
+  visit(parseAst(source, { lang: file.endsWith('.tsx') ? 'tsx' : 'jsx' }));
+  const lineStarts = [0];
+  for (let index = 0; index < source.length; index++) if (source[index] === '\n') lineStarts.push(index + 1);
+  const position = offset => {
+    let low = 0;
+    let high = lineStarts.length - 1;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (lineStarts[middle] <= offset) low = middle;
+      else high = middle - 1;
+    }
+    return `${low + 1}:${offset - lineStarts[low] + 1}`;
+  };
+  let out = source;
+  for (const node of inserts.sort((a, b) => b.name.end - a.name.end)) {
+    out = `${out.slice(0, node.name.end)} data-studio-source="${file}:${position(node.start)}"${out.slice(node.name.end)}`;
+  }
+  return out;
+}
+
+export async function compileModules(paths, sources, { tag = true } = {}) {
   if (!paths.length) return { modules: {}, errors: [] };
   const vite = await import('vite');
   const modules = {};
@@ -77,9 +111,10 @@ async function compileModules(paths, sources) {
     const source = sources.get(file);
     try {
       const lang = path.extname(file).slice(1).replace('mjs', 'js');
-      const oxc = await vite.transformWithOxc(source, file, { lang, jsx: { runtime: 'automatic', importSource: 'react' }, sourcemap: false });
+      const tagged = tag ? await tagSources(file, source) : source;
+      const oxc = await vite.transformWithOxc(tagged, file, { lang, jsx: { runtime: 'automatic', importSource: 'react' }, sourcemap: false });
       const runner = await vite.moduleRunnerTransform(oxc.code, null, `/${file}`, source);
-      modules[file] = { code: runner.code, deps: runner.deps ?? [], dynamicDeps: runner.dynamicDeps ?? [] };
+      modules[file] = { code: runner.code, deps: runner.deps ?? [], dynamicDeps: runner.dynamicDeps ?? [], source: hash(source) };
     } catch (error) {
       const loc = error.loc ?? error.errors?.[0]?.labels?.[0] ?? {};
       errors.push({ file, line: loc.line ?? null, column: loc.column ?? null, message: String(error.message ?? error).split('\n')[0] });
@@ -88,15 +123,35 @@ async function compileModules(paths, sources) {
   return { modules, errors };
 }
 
-async function buildCss(entry) {
+export async function buildCss(entry) {
   const entryPath = path.join(root, entry);
   if (!existsSync(entryPath)) return null;
   const [{ compile }, { Scanner }] = await Promise.all([import('@tailwindcss/node'), import('@tailwindcss/oxide')]);
   const css = await readFile(entryPath, 'utf8');
-  const compiler = await compile(css, { base: path.dirname(entryPath), onDependency: () => {} });
+  const compiler = await compile(css, { base: path.dirname(entryPath), onDependency: () => {}, shouldRewriteUrls: true });
   const rootSource = compiler.root === 'none' ? [] : compiler.root === null ? [{ base: root, pattern: '**/*', negated: false }] : [{ ...compiler.root, negated: false }];
   const scanner = new Scanner({ sources: [...rootSource, ...compiler.sources] });
-  return compiler.build(scanner.scan());
+  const assets = new Set();
+  const out = compiler.build(scanner.scan()).replace(/url\((['"]?)([^'")]+)\1\)/g, (match, quote, url) => {
+    if (/^(data:|https?:|\/\/|#)/.test(url)) return match;
+    const resolved = path.relative(root, path.resolve(path.dirname(entryPath), url.split(/[?#]/)[0]));
+    if (resolved.startsWith('..')) return match;
+    if (resolved.startsWith('node_modules/')) {
+      const asset = resolved.slice('node_modules/'.length);
+      assets.add(asset);
+      return `url(${quote}__VENDOR__/assets/${asset}${quote})`;
+    }
+    return `url(${quote}__FILES__/${resolved}${quote})`;
+  });
+  return { css: out, assets: [...assets].sort() };
+}
+
+async function moduleSources(files) {
+  const sources = new Map();
+  for (const file of files) {
+    if (file.startsWith('app/') && MODULE_EXT.has(path.extname(file))) sources.set(file, await readFile(path.join(root, file), 'utf8'));
+  }
+  return sources;
 }
 
 async function promote(expected) {
@@ -184,25 +239,29 @@ async function main() {
   }
   timings.scanMs = Math.round(performance.now() - started) - timings.stepMs;
   const tree = treeId(current);
-  const result = { tree, previousTree: known.tree, changed, deleted, refused, modules: {}, compileErrors: [], css: null, command };
-  if (changed.length || deleted.length || !known.tree) {
-    await writeFile(path.join(stateDir, 'pending.json'), JSON.stringify({ tree, files: current }));
-    if (!step.noCompile && !flag('--no-compile')) {
-      const compileStarted = performance.now();
-      const moduleFiles = changed.filter(entry => entry.text !== undefined && MODULE_EXT.has(path.extname(entry.path)) && entry.path.startsWith('app/')).map(entry => entry.path);
-      const compiled = await compileModules(moduleFiles, contents);
-      result.modules = compiled.modules;
-      result.compileErrors = compiled.errors;
-      timings.compileMs = Math.round(performance.now() - compileStarted);
-      if ([...changed.map(entry => entry.path), ...deleted].some(file => STYLE_SOURCES.has(path.extname(file)))) {
-        const cssStarted = performance.now();
-        try {
-          result.css = await buildCss(manifest.cssEntry ?? 'app/styles/app.css');
-        } catch (error) {
-          result.compileErrors.push({ file: manifest.cssEntry ?? 'app/styles/app.css', line: null, column: null, message: String(error.message ?? error).split('\n')[0] });
-        }
-        timings.cssMs = Math.round(performance.now() - cssStarted);
+  const result = { tree, previousTree: known.tree, changed, deleted, refused, modules: {}, compileErrors: [], css: null, cssAssets: [], command };
+  const anyChange = changed.length || deleted.length || !known.tree;
+  if (anyChange) await writeFile(path.join(stateDir, 'pending.json'), JSON.stringify({ tree, files: current }));
+  if ((anyChange || step.compileAll) && !step.noCompile && !flag('--no-compile')) {
+    const compileStarted = performance.now();
+    const sources = step.compileAll ? await moduleSources(Object.keys(current)) : contents;
+    const moduleFiles = step.compileAll
+      ? [...sources.keys()]
+      : changed.filter(entry => entry.text !== undefined && MODULE_EXT.has(path.extname(entry.path)) && entry.path.startsWith('app/')).map(entry => entry.path);
+    const compiled = await compileModules(moduleFiles, sources);
+    result.modules = compiled.modules;
+    result.compileErrors = compiled.errors;
+    timings.compileMs = Math.round(performance.now() - compileStarted);
+    if (step.compileAll || [...changed.map(entry => entry.path), ...deleted].some(file => STYLE_SOURCES.has(path.extname(file)))) {
+      const cssStarted = performance.now();
+      try {
+        const built = await buildCss(manifest.cssEntry ?? 'app/styles/app.css');
+        result.css = built?.css ?? null;
+        result.cssAssets = built?.assets ?? [];
+      } catch (error) {
+        result.compileErrors.push({ file: manifest.cssEntry ?? 'app/styles/app.css', line: null, column: null, message: String(error.message ?? error).split('\n')[0] });
       }
+      timings.cssMs = Math.round(performance.now() - cssStarted);
     }
   }
   if (flag('--promote') || step.promoteNow) await writeFile(path.join(stateDir, 'known.json'), JSON.stringify({ tree, files: current }));

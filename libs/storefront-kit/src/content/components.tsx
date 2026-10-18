@@ -25,18 +25,26 @@ export type ContentImageProps = {
   widths?: number[];
   aspect?: number;
   priority?: boolean;
+  'data-studio-source'?: string;
 };
 
-export function ContentImage({ field, className, ...rest }: ContentImageProps) {
+export function ContentImage({ field, className, 'data-studio-source': source, ...rest }: ContentImageProps) {
   const value = useContentField(field) as ImageValue | undefined;
   if (!value?.preview) {
     if (!isPreview()) return null;
     return (
-      <div className={className} role="img" aria-label="No picture chosen yet" style={{ background: 'repeating-linear-gradient(45deg, #e7e5e4 0 12px, #f5f5f4 12px 24px)' }} {...mark(field, 'image')} />
+      <div
+        className={className}
+        role="img"
+        aria-label="No picture chosen yet"
+        style={{ background: 'repeating-linear-gradient(45deg, #e7e5e4 0 12px, #f5f5f4 12px 24px)' }}
+        data-studio-source={source}
+        {...mark(field, 'image')}
+      />
     );
   }
   return (
-    <span style={{ display: 'contents' }} {...mark(field, 'image')}>
+    <span style={{ display: 'contents' }} data-studio-source={source} {...mark(field, 'image')}>
       <Image asset={{ id: value.id ?? undefined, preview: value.preview, width: value.width, height: value.height, focalPoint: value.focalPoint }} alt={value.alt} className={className} {...rest} />
     </span>
   );
