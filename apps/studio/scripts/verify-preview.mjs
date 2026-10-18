@@ -107,13 +107,6 @@ try {
     assert.match(new URL(page.url()).pathname, /^\/d\/[^/]+\/[^/]+\/hello$/);
   });
 
-  await step('content pushed to the channel shows straight away', async () => {
-    await page.goBack();
-    await heading().waitFor();
-    await call('POST', `/designs/${design.id}/preview-content`, { values: { hero: { headline: 'A headline typed in the studio' } } });
-    await page.locator('main h1', { hasText: 'A headline typed in the studio' }).waitFor();
-  });
-
   await step('a pinned version shows that version and ignores later edits', async () => {
     await call('POST', `/designs/${design.id}/run-ended`, { actor: builder, outcome: 'finished', summary: 'Preview check edits' });
     const pinned = await call('POST', `/designs/${design.id}/preview-link`, { version: 1 });
@@ -125,7 +118,7 @@ try {
     await second.close();
   });
 
-  await step('edit mode in the studio page edits text in place and hands pictures and code to the page', async () => {
+  await step('select mode in the studio page hands the clicked element and its source to the page', async () => {
     const link = await call('POST', `/designs/${design.id}/preview-link`, {});
     const html = `<!doctype html><body style="margin:0"><iframe id="preview" src="${link.url}" style="width:1280px;height:900px;border:0"></iframe><script>
       window.messages = [];
@@ -139,28 +132,13 @@ try {
     await host.goto('http://localhost:5173/studio');
     await host.waitForFunction(() => window.messages.some(message => message.type === 'ready'), null, { timeout: 30_000 });
     const frame = host.frameLocator('#preview');
-    await host.evaluate(() => window.send({ type: 'edit-mode', on: true }));
-    const headline = frame.locator('[data-content-field="hero.headline"]');
-    await headline.click();
-    await host.keyboard.press('ControlOrMeta+A');
-    await host.keyboard.type('Fresh drops every Friday');
-    await host.keyboard.press('Enter');
-    await host.waitForFunction(() => window.messages.some(message => message.type === 'content-edit' && message.done));
-    const edit = await host.evaluate(() => window.messages.find(message => message.type === 'content-edit' && message.done));
-    assert.equal(edit.field, 'hero.headline');
-    assert.equal(edit.value, 'Fresh drops every Friday');
-    const button = frame.locator('[data-content-field="hero.button"]');
-    await button.click();
-    const pick = await host.waitForFunction(() => window.messages.find(message => message.type === 'content-pick')).then(handle => handle.jsonValue());
-    assert.equal(pick.kind, 'link');
-    assert.match(new URL(await frame.locator('body').evaluate(() => location.href)).pathname, /^\/d\/[^/]+\/[^/]+\/$/);
-    await host.evaluate(() => window.send({ type: 'edit-mode', on: false }));
     await host.evaluate(() => window.send({ type: 'select-mode', on: true }));
     await frame.locator('main section').first().click({ position: { x: 5, y: 5 } });
     const selected = await host.waitForFunction(() => window.messages.find(message => message.type === 'select')).then(handle => handle.jsonValue());
     assert.match(selected.at, /^app\/blocks\/Hero\.tsx:\d+:\d+$/);
+    assert.match(new URL(await frame.locator('body').evaluate(() => location.href)).pathname, /^\/d\/[^/]+\/[^/]+\/$/);
     await host.close();
-    return { edited: edit.value, selected: selected.at };
+    return { selected: selected.at };
   });
 
   assert.deepEqual(pageErrors.filter(message => !/Hero exploded/.test(message)), []);

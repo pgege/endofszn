@@ -381,7 +381,7 @@ export class StoreActivityService {
         }
         if (event instanceof StudioDesignEvent) {
             const { name } = event.design;
-            const { version, files = [], previousName, revision, message } = event.details;
+            const { version, files = [], previousName, message } = event.details;
             const listed = files.length > 5 ? `${files.slice(0, 5).join(', ')} and ${files.length - 5} more` : files.join(', ');
             const summaries: Record<StudioDesignEvent['action'], string> = {
                 created: `Created the storefront design ${name}`,
@@ -392,8 +392,6 @@ export class StoreActivityService {
                 restored: `Restored an older version of ${name} as version ${version}${message ? `: ${message}` : ''}`,
                 saved: `Saved ${listed} in ${name}${version ? ` as version ${version}` : ''}`,
                 version: `Saved version ${version} of ${name}${message ? `: ${message}` : ''}`,
-                'content-saved': `Changed the words and pictures of ${name} (revision ${revision})`,
-                'content-published': `Published the words and pictures of ${name} (revision ${revision})`,
                 deployed: `Started deploying version ${version} of ${name}`,
                 'set-live': `Put version ${version} of ${name} live`,
                 'rolled-back': `Rolled the storefront back to ${message ?? `version ${version} of ${name}`}`,

@@ -33,6 +33,15 @@ export type ImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | 'srcS
   priority?: boolean;
 };
 
+export type PictureProps = Omit<ImageProps, 'asset'> & { src: string; focal?: { x: number; y: number } };
+
+export function Picture({ src, alt, aspect, className, style, focal, ...rest }: PictureProps) {
+  if (!src) {
+    return <div role="img" aria-label={alt || 'No picture chosen yet'} className={className} style={{ ...(aspect ? { aspectRatio: String(aspect) } : {}), ...style }} />;
+  }
+  return <Image asset={{ preview: src, focalPoint: focal ?? null }} alt={alt} aspect={aspect} className={className} style={style} {...rest} />;
+}
+
 export function Image({ asset, alt, sizes = '100vw', widths = DEFAULT_WIDTHS, aspect, priority = false, style, ...rest }: ImageProps) {
   const ratio = aspect ?? (asset.width && asset.height ? asset.width / asset.height : undefined);
   const baseWidth = widths[Math.min(widths.length - 1, 3)];

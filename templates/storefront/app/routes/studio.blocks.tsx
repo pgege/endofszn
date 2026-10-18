@@ -1,5 +1,4 @@
-import { ContentProvider, Seo, type Collection, type ProductSummary } from '@endofszn/storefront-kit';
-import { content } from '../content';
+import { Seo, type Collection, type ProductSummary } from '@endofszn/storefront-kit';
 import { AnnouncementBar } from '../blocks/AnnouncementBar';
 import { CollectionShowcase } from '../blocks/CollectionShowcase';
 import { Faq } from '../blocks/Faq';
@@ -31,27 +30,11 @@ const collections: Collection[] = ['New arrivals', 'Outerwear', 'Accessories'].m
   featuredAsset: null,
 }));
 
-const sample = {
-  announcement: { show: true, text: 'Sample announcement', link: { label: 'Sample link', to: '/' } },
-  story: {
-    show: true,
-    heading: 'Sample story',
-    body: 'Sample text for the story block.',
-    image: { id: null, preview: '/studio/sample.svg', alt: 'Sample picture' },
-  },
-  lookbook: {
-    items: [1, 2, 3].map(index => ({
-      image: { id: null, preview: '/studio/sample.svg', alt: `Sample look ${index}` },
-      caption: `Sample caption ${index}`,
-    })),
-  },
-  reviews: { items: [{ quote: 'Sample review text', name: 'Sample shopper' }] },
-  faq: { items: [{ question: 'Sample question?', answer: 'Sample answer.' }] },
-};
+const looks = [1, 2, 3].map(index => ({ src: '/studio/sample.svg', alt: `Sample look ${index}`, caption: `Sample caption ${index}` }));
 
 export default function Blocks() {
   return (
-    <ContentProvider schema={content} stored={sample}>
+    <>
       <Seo title="Blocks" noindex />
       <div data-block="AnnouncementBar">
         <AnnouncementBar />
@@ -78,14 +61,14 @@ export default function Blocks() {
         <Story />
       </div>
       <div data-block="Lookbook">
-        <Lookbook />
+        <Lookbook looks={looks} />
       </div>
       <div data-block="Reviews">
-        <Reviews />
+        <Reviews items={[{ quote: 'Sample review text', name: 'Sample shopper' }]} />
       </div>
       <div data-block="Faq">
-        <Faq />
+        <Faq items={[{ question: 'Sample question?', answer: 'Sample answer.' }]} />
       </div>
-    </ContentProvider>
+    </>
   );
 }

@@ -35,13 +35,12 @@ import {
     useNavigate,
     usePermissions,
 } from '@vendure/dashboard';
-import { ChevronDownIcon, ExternalLinkIcon, HistoryIcon, MonitorIcon, MousePointerClickIcon, PencilIcon, PlusIcon, RocketIcon, SmartphoneIcon, MoreHorizontalIcon } from 'lucide-react';
+import { ChevronDownIcon, ExternalLinkIcon, HistoryIcon, MonitorIcon, MousePointerClickIcon, PlusIcon, RocketIcon, SmartphoneIcon, MoreHorizontalIcon } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { storeNameOf } from '../../assistant/dashboard/approval-card';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
 import { BUILDER_RUNTIME_URL } from './builder-chat';
 import { ChecksTab } from './checks-tab';
-import { type ContentSchema, ContentTab } from './content-tab';
 import {
     archiveDesignDocument,
     createDocument,
@@ -191,19 +190,14 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
     const [comparing, setComparing] = useState<number | null>(null);
     const [device, setDevice] = useState<Device>('desktop');
     const [path, setPath] = useState('/');
-    const [editing, setEditing] = useState(false);
     const [selecting, setSelecting] = useState(false);
-    const [tab, setTab] = useState<'content' | 'code' | 'checks'>('content');
-    const [schema, setSchema] = useState<ContentSchema | null>(null);
+    const [tab, setTab] = useState<'code' | 'checks'>(canEdit ? 'code' : 'checks');
     const [selection, setSelection] = useState<PreviewSelection | null>(null);
     const [references, setReferences] = useState<PendingReference[]>([]);
     const [running, setRunning] = useState(false);
     const [elsewhere, setElsewhere] = useState<number>(0);
     const [session, setSession] = useState<string>('');
     const [errors, setErrors] = useState<string[]>([]);
-    const [focus, setFocus] = useState<{ field: string; at: number } | null>(null);
-    const [edit, setEdit] = useState<{ path: string; value: unknown; at: number } | null>(null);
-    const [pick, setPick] = useState<{ field: string; at: number } | null>(null);
     const [reveal, setReveal] = useState<{ path: string; line: number; at: number } | null>(null);
     const [dialog, setDialog] = useState<'rename' | 'duplicate' | 'archive' | 'create' | null>(null);
     const [restoring, setRestoring] = useState<number | null>(null);
@@ -459,7 +453,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                 <p className="p-4 text-sm text-muted-foreground">Loading the builder…</p>
                             )
                         ) : (
-                            <p className="p-6 text-sm text-muted-foreground">Only the store's owners use the builder. You can look at the preview, the versions, the content and the checks.</p>
+                            <p className="p-6 text-sm text-muted-foreground">Only the store's owners use the builder. You can look at the preview, the versions and the checks.</p>
                         )}
                     </div>
                 </ResizablePanel>
@@ -503,9 +497,6 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                         <Button variant={selecting ? 'secondary' : 'ghost'} size="sm" disabled={pinned !== null} onClick={() => setSelecting(value => !value)}>
                                             <MousePointerClickIcon /> Select
                                         </Button>
-                                        <Button variant={editing ? 'secondary' : 'ghost'} size="sm" disabled={!canEdit || pinned !== null} onClick={() => setEditing(value => !value)}>
-                                            <PencilIcon /> Edit
-                                        </Button>
                                     </div>
                                 </div>
                                 {selection && (
@@ -540,11 +531,6 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                                     Ask the builder
                                                 </Button>
                                             )}
-                                            {canEdit && selection.editable === false && (
-                                                <Button size="sm" variant="ghost" onClick={() => askBuilder(`Make the element at ${selection.source} ("${selection.text.slice(0, 80)}") editable as content, with a field in app/content.ts and the kit's content components.`)}>
-                                                    Make this editable
-                                                </Button>
-                                            )}
                                             <Button size="sm" variant="ghost" onClick={() => setSelection(null)}>
                                                 Dismiss
                                             </Button>
@@ -556,7 +542,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                         <div className="grid h-full grid-cols-2">
                                             <div className="flex min-h-0 flex-col border-r">
                                                 <p className="border-b px-2 py-1 text-xs font-medium">{pinned ? `Version ${pinned}` : 'Draft'}</p>
-                                                <PreviewFrame url={previewUrl} device={device} title="The design" editing={false} selecting={false} events={{}} />
+                                                <PreviewFrame url={previewUrl} device={device} title="The design" selecting={false} events={{}} />
                                             </div>
                                             <div className="flex min-h-0 flex-col">
                                                 <p className="flex items-center border-b px-2 py-1 text-xs font-medium">
@@ -565,7 +551,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                                         Close
                                                     </button>
                                                 </p>
-                                                <PreviewFrame url={`${comparePreview.url.replace(/\/$/, '')}${path}`} device={device} title={`Version ${comparing}`} editing={false} selecting={false} events={{}} />
+                                                <PreviewFrame url={`${comparePreview.url.replace(/\/$/, '')}${path}`} device={device} title={`Version ${comparing}`} selecting={false} events={{}} />
                                             </div>
                                         </div>
                                     ) : previewUrl ? (
@@ -574,29 +560,16 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                             url={previewUrl}
                                             device={device}
                                             title={`Preview of ${design.name}`}
-                                            editing={editing}
                                             selecting={selecting}
                                             events={{
-                                                onReady: info => {
+                                                onReady: () => {
                                                     setErrors([]);
                                                     setSession('');
-                                                    if (info.contentSchema) setSchema(info.contentSchema as ContentSchema);
-                                                    const saved = queryClient.getQueryData<{ studioDesignContent?: { draft?: unknown } }>(['endofszn', 'studioDesignContent', design.id]);
-                                                    if (pinned === null && saved?.studioDesignContent?.draft) frame.current?.post('content', { values: saved.studioDesignContent.draft });
                                                 },
                                                 onRoute: setPath,
                                                 onErrors: setErrors,
                                                 onSelect,
                                                 onSession: setSession,
-                                                onContentSchema: next => setSchema(next as ContentSchema | null),
-                                                onContentEdit: change => {
-                                                    if (change.done) setEdit({ path: change.field, value: change.value, at: Date.now() });
-                                                },
-                                                onContentPick: next => {
-                                                    setTab('content');
-                                                    setFocus({ field: next.field, at: Date.now() });
-                                                    if (next.kind === 'image') setPick({ field: next.field, at: Date.now() });
-                                                },
                                             }}
                                         />
                                     ) : (
@@ -610,23 +583,11 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                             <div className="flex h-full flex-col">
                                 <Tabs value={tab} onValueChange={value => setTab(value as typeof tab)}>
                                     <TabsList className="m-2">
-                                        <TabsTrigger value="content">Content</TabsTrigger>
                                         {canEdit && <TabsTrigger value="code">Code</TabsTrigger>}
                                         <TabsTrigger value="checks">Checks</TabsTrigger>
                                     </TabsList>
                                 </Tabs>
                                 <div className="min-h-0 flex-1 border-t">
-                                    {tab === 'content' && (
-                                        <ContentTab
-                                            designId={design.id}
-                                            schema={schema}
-                                            canEdit={canEdit && pinned === null}
-                                            focus={focus}
-                                            edit={edit}
-                                            pick={pick}
-                                            onPreview={values => frame.current?.post('content', { values })}
-                                        />
-                                    )}
                                     {tab === 'code' && canEdit && (
                                         <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading the editor…</p>}>
                                             <CodeTab

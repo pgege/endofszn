@@ -1,4 +1,4 @@
-import { Text, type ProductSummary } from '@endofszn/storefront-kit';
+import type { ProductSummary } from '@endofszn/storefront-kit';
 import { Link } from 'react-router';
 import { ProductCard } from '../components/product-card';
 
@@ -7,7 +7,7 @@ export function ProductRow({ products }: { products: ProductSummary[] }) {
   return (
     <section className="site py-16">
       <div className="flex items-end justify-between gap-4">
-        <Text field="featured.heading" as="h2" className="text-2xl tracking-tight md:text-3xl" />
+        <h2 className="text-2xl tracking-tight md:text-3xl">New arrivals</h2>
         <Link to="/collections/all" className="text-sm underline underline-offset-4">
           View all
         </Link>

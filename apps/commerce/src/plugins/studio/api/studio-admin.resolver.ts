@@ -1,7 +1,6 @@
 import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Ctx, Permission, RequestContext, Transaction } from '@vendure/core';
 import { manageStorePermission } from '../../tenancy/tenant-permissions';
-import { DesignContentService } from '../services/design-content.service';
 import { StudioDeploymentService } from '../services/studio-deployment.service';
 import { type StoreDesignFileInput, StudioDesignService } from '../services/studio-design.service';
 
@@ -11,7 +10,6 @@ const OWNERS = manageStorePermission.Permission;
 export class StudioAdminResolver {
     constructor(
         private designs: StudioDesignService,
-        private content: DesignContentService,
         private deployments: StudioDeploymentService,
     ) {}
 
@@ -73,12 +71,6 @@ export class StudioAdminResolver {
     @Allow(Permission.ReadCatalog, OWNERS)
     studioDesignCheck(@Ctx() ctx: RequestContext, @Args() args: { design: string; version?: number | null }) {
         return this.designs.checkResult(ctx, args.design, args.version);
-    }
-
-    @Query()
-    @Allow(Permission.ReadCatalog, OWNERS)
-    studioDesignContent(@Ctx() ctx: RequestContext, @Args() args: { design: string; take?: number | null }) {
-        return this.content.view(ctx, args.design, args.take ?? 10);
     }
 
     @Query()
@@ -157,19 +149,5 @@ export class StudioAdminResolver {
     @Allow(OWNERS)
     runStudioDesignCheck(@Ctx() ctx: RequestContext, @Args() args: { design: string; version?: number | null }) {
         return this.designs.runCheck(ctx, args.design, args.version);
-    }
-
-    @Mutation()
-    @Transaction()
-    @Allow(OWNERS)
-    updateStudioDesignContent(@Ctx() ctx: RequestContext, @Args() args: { design: string; values: unknown; baseRevision?: number | null; message?: string | null }) {
-        return this.content.update(ctx, args.design, args.values, args.baseRevision, args.message);
-    }
-
-    @Mutation()
-    @Transaction()
-    @Allow(OWNERS)
-    publishStudioDesignContent(@Ctx() ctx: RequestContext, @Args() args: { design: string }) {
-        return this.content.publish(ctx, args.design);
     }
 }

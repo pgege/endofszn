@@ -3,28 +3,13 @@ import test from 'node:test';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
-import { ContentImage, ContentLink, ContentProvider, defineContent, image, link, plainText, RichText, Seo, text, Text } from '../dist/index.js';
+import { Picture, plainText, RichText, Seo } from '../dist/index.js';
 
-const schema = defineContent({ hero: { headline: text({ default: 'New season' }), image: image({ alt: 'Hero' }), button: link({ label: 'Shop', to: '/collections/all' }) } });
-
-function render(children, stored) {
-  return renderToStaticMarkup(h(MemoryRouter, null, h(ContentProvider, { schema, stored }, children)));
-}
-
-test('content renders plainly on live sites', () => {
-  delete globalThis.__ENDOFSZN__;
-  const html = render([h(Text, { key: 1, field: 'hero.headline', as: 'h1', className: 'text-5xl' }), h(ContentLink, { key: 2, field: 'hero.button' }), h(ContentImage, { key: 3, field: 'hero.image' })], {
-    hero: { headline: 'Made in small runs' },
-  });
-  assert.equal(html, '<h1 class="text-5xl">Made in small runs</h1><a href="/collections/all" data-discover="true">Shop</a>');
-});
-
-test('content is marked in previews, and a missing picture shows a placeholder to pick one', () => {
-  globalThis.__ENDOFSZN__ = { preview: { token: 'p' } };
-  const html = render([h(Text, { key: 1, field: 'hero.headline', as: 'h1' }), h(ContentImage, { key: 2, field: 'hero.image', className: 'h-64' })], {});
-  delete globalThis.__ENDOFSZN__;
-  assert.match(html, /<h1 data-content-field="hero.headline" data-content-kind="text">New season<\/h1>/);
-  assert.match(html, /role="img" aria-label="No picture chosen yet"[^>]*data-content-field="hero.image" data-content-kind="image"/);
+test('Picture draws a store photo from its path on the same origin, and a placeholder until one is chosen', () => {
+  const photo = renderToStaticMarkup(h(Picture, { src: 'http://localhost:3101/media/preview/ab/tote__preview.jpg', alt: 'Tote', aspect: 1, widths: [320] }));
+  assert.match(photo, /src="\/media\/preview\/ab\/tote__preview\.jpg\?format=webp&amp;w=320&amp;h=320&amp;mode=crop"/);
+  const empty = renderToStaticMarkup(h(Picture, { src: '', alt: '', aspect: 2, className: 'h-64' }));
+  assert.equal(empty, '<div role="img" aria-label="No picture chosen yet" class="h-64" style="aspect-ratio:2"></div>');
 });
 
 test('RichText keeps a safe subset of HTML and drops the rest', () => {

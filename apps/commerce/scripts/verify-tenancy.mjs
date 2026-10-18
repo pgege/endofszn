@@ -241,10 +241,6 @@ check(
     !(await asNewMerchant(newStore, `{ storeDesignFiles(design: "${studioDesign?.id}") { tree } }`)).body.data?.storeDesignFiles,
 );
 check("another merchant is refused the design code in that store", forbidden((await asNewMerchant(north, `{ storeDesignFiles(design: "${studioDesign?.id}") { tree } }`)).body));
-check(
-    "another store's Shop API doesn't serve a design's content",
-    (await gql('shop-api', `{ storefrontContent(design: "${studioDesign?.id}") }`, { token: summit.token })).body.data?.storefrontContent === null,
-);
 await adminQuery(north, `mutation { archiveStudioDesign(id: "${studioDesign?.id}") { status } }`);
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll tenancy checks passed');

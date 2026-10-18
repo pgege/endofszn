@@ -71,20 +71,6 @@ try {
     check('the preview shows the draft', (await previewHeading(page).textContent())?.trim() === 'Made in small runs');
     check('the builder chat is there for owners', await page.getByPlaceholder(/Describe what Main site should look like/).isVisible());
 
-    const headline = page.locator('[id="content-hero.headline"]');
-    await headline.waitFor({ timeout: 30_000 });
-    check('the Content tab is generated from the design', await page.getByRole('heading', { name: 'Hero', level: 3 }).isVisible());
-    await headline.fill('Made close to home');
-    await page.waitForFunction(() => true);
-    await previewHeading(page).filter({ hasText: 'Made close to home' }).waitFor({ timeout: 10_000 });
-    check('typing in the Content tab changes the preview at once', true);
-    await page.getByText(/Draft revision 1/).waitFor({ timeout: 10_000 });
-    const saved = (await asOwner('query($id: String!) { studioDesignContent(design: $id) { draftRevision draft } }', { id: design.id })).data.studioDesignContent;
-    check('the content is saved as a draft revision', saved.draftRevision === 1 && saved.draft.hero.headline === 'Made close to home');
-    await page.reload();
-    await previewHeading(page).filter({ hasText: 'Made close to home' }).waitFor({ timeout: 90_000 });
-    check('after a reload the preview still shows the draft content', true);
-
     await page.getByRole('button', { name: 'Select', exact: true }).click();
     await previewHeading(page).click();
     const picked = page.locator('span.font-mono', { hasText: 'app/blocks/Hero.tsx' });
@@ -105,7 +91,7 @@ try {
     check('the save makes a version by the owner', versions[0]?.number === 2 && versions[0].author.kind === 'person', JSON.stringify(versions[0]));
     const file = (await asOwner('query($id: String!) { storeDesignFile(design: $id, path: "app/blocks/Hero.tsx") { text } }', { id: design.id })).data.storeDesignFile;
     check('the file in the store has the edit', file.text.startsWith('// Saved from the Code tab\n'));
-    check('the preview still renders after the save', (await previewHeading(page).textContent())?.includes('Made close to home'));
+    check('the preview still renders after the save', (await previewHeading(page).textContent())?.includes('Made in small runs'));
     const command = await fetch(`http://localhost:3105/internal/studio/designs/${design.id}/command`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '', 'x-studio-store': store.code },
@@ -128,7 +114,6 @@ try {
     check('staff see the preview', staffPreview, staffPreview ? '' : (await staff.page.locator('main').innerText().catch(() => '')).slice(0, 300).replace(/\s+/g, ' '));
     check('staff have no builder chat', await staff.page.getByText("Only the store's owners use the builder").isVisible());
     check('staff have no Code tab', (await staff.page.getByRole('tab', { name: 'Code' }).count()) === 0);
-    check("staff can't change content", await staff.page.locator('[id="content-hero.headline"]').isDisabled());
 } finally {
     await browser.close();
 }

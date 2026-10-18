@@ -3,7 +3,7 @@ import gql from 'graphql-tag';
 export const studioAdminApiExtensions = gql`
     """
     A storefront design in the Storefront studio: a React site the builder and the store's owners edit, kept as
-    numbered versions. Staff can see designs, versions, previews, checks and content, but never the code.
+    numbered versions. Staff can see designs, versions, previews and checks, but never the code.
     """
     type StudioDesign {
         id: String!
@@ -155,34 +155,6 @@ export const studioAdminApiExtensions = gql`
         base64: String!
     }
 
-    "A saved state of a design's content."
-    type StudioDesignContentRevision {
-        number: Int!
-        values: JSON!
-        message: String
-        "The person who saved it, when known."
-        author: String
-        "dashboard, assistant or system."
-        source: String!
-        createdAt: DateTime!
-    }
-
-    """
-    The words, pictures and links a design shows, as app/content.ts declares them (groups of fields). The draft
-    shows in previews; shoppers see the published copy. Fields the design doesn't declare are kept but unused.
-    """
-    type StudioDesignContent {
-        design: String!
-        draft: JSON!
-        "Pass it as baseRevision when saving, so a change made meanwhile isn't overwritten."
-        draftRevision: Int!
-        published: JSON
-        publishedRevision: Int
-        publishedAt: DateTime
-        "The latest revisions, newest first."
-        revisions: [StudioDesignContentRevision!]!
-    }
-
     "A brand to start a design with: colours as six-digit hex, fonts from the kit's list and a corner radius."
     input StudioBrandInput {
         primary: String
@@ -206,7 +178,7 @@ export const studioAdminApiExtensions = gql`
     """
     A production build of one version of a design: every page rendered ahead of time, checked and stored. Shoppers
     see it only once it's live (setLiveStudioDeployment). Its code never changes; its pages are rendered again when
-    the catalog or the design's published content changes.
+    the catalog changes.
     """
     type StudioDeployment {
         id: String!
@@ -229,7 +201,7 @@ export const studioAdminApiExtensions = gql`
         author: StudioAuthor!
         createdAt: DateTime!
         finishedAt: DateTime
-        "When pages were last rendered again after catalog or content changes."
+        "When pages were last rendered again after catalog changes."
         renderedAt: DateTime
     }
 
@@ -265,8 +237,6 @@ export const studioAdminApiExtensions = gql`
         studioDesignPreview(design: String!, version: Int, path: String): StudioDesignPreview!
         "The latest stored checks of the draft or a version, or null if they haven't run."
         studioDesignCheck(design: String!, version: Int): JSON
-        "The design's content: the draft, the published copy and the latest revisions (take, default 10)."
-        studioDesignContent(design: String!, take: Int): StudioDesignContent!
         "Owners only: the files of the draft, or of a version."
         storeDesignFiles(design: String!, version: Int): StoreDesignFiles!
         "Owners only: one file of the draft or of a version, or null if there's no such file."
@@ -302,13 +272,6 @@ export const studioAdminApiExtensions = gql`
         "Runs the version checks now, on the draft or a version, and returns the results."
         runStudioDesignCheck(design: String!, version: Int): JSON!
         """
-        Saves the design's draft content: the whole object of groups, as app/content.ts declares them. Previews
-        update at once; shoppers see it after publishStudioDesignContent.
-        """
-        updateStudioDesignContent(design: String!, values: JSON!, baseRevision: Int, message: String): StudioDesignContent!
-        "Publishes the draft content, so the live site shows it."
-        publishStudioDesignContent(design: String!): StudioDesignContent!
-        """
         Owners only: builds a version (the latest by default) for shoppers in a fresh workspace, after its checks pass,
         a security scan and SEO checks. Returns at once with status queued; watch studioDeployments for ready or failed.
         Shoppers see it only after setLiveStudioDeployment.
@@ -318,15 +281,5 @@ export const studioAdminApiExtensions = gql`
         setLiveStudioDeployment(deployment: String!): StudioRouting!
         "Owners only: goes back to what was live before: the previous deployment, or the standard storefront."
         rollBackStudioDeployment: StudioRouting!
-    }
-`;
-
-export const studioShopApiExtensions = gql`
-    extend type Query {
-        """
-        The words, pictures and links a studio design shows: the published copy, or the draft for the design's own
-        preview. Null when nothing has been saved, so the design shows its starting content.
-        """
-        storefrontContent(design: String): JSON
     }
 `;

@@ -136,7 +136,6 @@ export const previewLinkRequestSchema = z.object({
 export const previewLinkSchema = z.object({ url: z.string(), token: z.string(), expiresAt: z.string(), tree: z.string().nullable() });
 export type PreviewLink = z.infer<typeof previewLinkSchema>;
 
-export const previewContentRequestSchema = z.object({ values: z.unknown() });
 
 export const formatRequestSchema = z.object({ path: z.string().min(1).max(300), text: z.string().max(1024 * 1024) });
 export const formatResponseSchema = z.object({ text: z.string() });

@@ -49,18 +49,6 @@ export const previewDocument = graphql(`
     }
 `);
 
-export const contentDocument = graphql(`
-    query EndofsznStudioContent($design: String!) {
-        studioDesignContent(design: $design, take: 5) {
-            draft
-            draftRevision
-            published
-            publishedRevision
-            publishedAt
-        }
-    }
-`);
-
 export const checkDocument = graphql(`
     query EndofsznStudioCheck($design: String!, $version: Int) {
         studioDesignCheck(design: $design, version: $version)
@@ -186,26 +174,6 @@ export const warmDocument = graphql(`
 export const runCheckDocument = graphql(`
     mutation EndofsznStudioRunCheck($design: String!, $version: Int) {
         runStudioDesignCheck(design: $design, version: $version)
-    }
-`);
-
-export const updateContentDocument = graphql(`
-    mutation EndofsznStudioUpdateContent($design: String!, $values: JSON!, $base: Int) {
-        updateStudioDesignContent(design: $design, values: $values, baseRevision: $base) {
-            draft
-            draftRevision
-            publishedRevision
-        }
-    }
-`);
-
-export const publishContentDocument = graphql(`
-    mutation EndofsznStudioPublishContent($design: String!) {
-        publishStudioDesignContent(design: $design) {
-            draftRevision
-            publishedRevision
-            publishedAt
-        }
     }
 `);
 

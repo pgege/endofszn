@@ -1,10 +1,11 @@
-import { ContentImage, getKitConfig, useCart, useContent } from '@endofszn/storefront-kit';
+import { getKitConfig, useCart } from '@endofszn/storefront-kit';
 import { Menu, ShoppingBag, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router';
 
+const NAV = [{ label: 'Shop', to: '/collections/all' }];
+
 export function Header() {
-  const { site, navigation } = useContent();
   const cart = useCart();
   const [menuOpen, setMenuOpen] = useState(false);
   const storeName = getKitConfig().storeName || 'Store';
@@ -21,10 +22,10 @@ export function Header() {
           {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
         </button>
         <Link to="/" className="font-display text-lg font-semibold tracking-tight">
-          {site.logo.preview ? <ContentImage field="site.logo" widths={[160, 320]} sizes="160px" className="h-8 w-auto" /> : storeName}
+          {storeName}
         </Link>
         <nav aria-label="Main" className="hidden flex-1 gap-6 md:flex">
-          {navigation.links.map(item => (
+          {NAV.map(item => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -51,7 +52,7 @@ export function Header() {
       {menuOpen ? (
         <nav aria-label="Mobile" className="border-t md:hidden">
           <ul className="site flex flex-col py-2">
-            {navigation.links.map(item => (
+            {NAV.map(item => (
               <li key={item.to}>
                 <NavLink to={item.to} onClick={() => setMenuOpen(false)} className="block py-3 text-base">
                   {item.label}

@@ -26,7 +26,6 @@ function connect(api: (path: string) => string, app: PreviewApp) {
     opened = true;
   });
   source.addEventListener('update', event => void app.update(data(event) as never));
-  source.addEventListener('content', event => app.edit.content(data(event).values));
   source.addEventListener('compile-error', event => {
     const detail = data(event) as { tree: string; errors: Array<{ file: string; line: number | null; message: string }> };
     app.compileError(detail.tree, detail.errors);

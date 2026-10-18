@@ -9,8 +9,6 @@ export type StudioDesignAction =
     | 'restored'
     | 'saved'
     | 'version'
-    | 'content-saved'
-    | 'content-published'
     | 'deployed'
     | 'set-live'
     | 'rolled-back';
@@ -28,7 +26,7 @@ export class StudioDesignEvent extends VendureEvent {
         public store: Channel,
         public action: StudioDesignAction,
         public design: { id: string; name: string },
-        public details: { version?: number | null; files?: string[]; message?: string | null; previousName?: string; revision?: number; deployment?: string | null; origin?: StudioOrigin } = {},
+        public details: { version?: number | null; files?: string[]; message?: string | null; previousName?: string; deployment?: string | null; origin?: StudioOrigin } = {},
     ) {
         super();
     }

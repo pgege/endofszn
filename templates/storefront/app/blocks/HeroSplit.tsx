@@ -1,19 +1,23 @@
-import { ContentImage, ContentLink, Text } from '@endofszn/storefront-kit';
+import { Picture } from '@endofszn/storefront-kit';
+import { Link } from 'react-router';
 
 export function HeroSplit() {
   return (
     <section className="site grid items-center gap-10 py-12 md:grid-cols-2 md:py-20">
       <div>
-        <Text field="hero.eyebrow" as="p" className="text-highlight text-sm font-semibold tracking-wide uppercase" />
-        <Text field="hero.headline" as="h1" className="mt-3 text-5xl tracking-tight md:text-6xl" />
-        <Text field="hero.body" as="p" className="text-muted-foreground mt-5 max-w-md text-lg" />
-        <ContentLink
-          field="hero.button"
+        <p className="text-highlight text-sm font-semibold tracking-wide uppercase">New season</p>
+        <h1 className="mt-3 text-5xl tracking-tight md:text-6xl">Made in small runs</h1>
+        <p className="text-muted-foreground mt-5 max-w-md text-lg">Heavyweight basics, cut and sewn close to home.</p>
+        <Link
+          to="/collections/all"
           className="bg-primary text-primary-foreground mt-8 inline-flex rounded-md px-6 py-3 text-sm font-medium"
-        />
+        >
+          Shop new arrivals
+        </Link>
       </div>
-      <ContentImage
-        field="hero.image"
+      <Picture
+        src=""
+        alt=""
         priority
         aspect={4 / 5}
         sizes="(min-width: 768px) 50vw, 100vw"

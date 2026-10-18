@@ -6,7 +6,7 @@ audience: [builder]
 ---
 
 ## 1. Read before writing
-In one command each: `cat STOREFRONT.md DESIGN.md`, `studio status`, `ls app/blocks app/routes`, `cat app/content.ts app/styles/app.css`. Then look up the store with run_query: its name, what it sells (`collections`, a dozen `products` with `featuredAsset`), and its brand if the person set one. Never guess what the store sells.
+In one command each: `cat STOREFRONT.md DESIGN.md`, `studio status`, `ls app/blocks app/routes`, `cat app/styles/app.css app/routes/home.tsx`. Then look up the store with run_query: its name, what it sells (`collections`, a dozen `products` with `featuredAsset`), and its brand if the person set one. Never guess what the store sells.
 
 ## 2. A brief in one question
 If the person gave a clear direction, follow it. Otherwise ask one multiple-choice question with ask_user: the feeling (calm and editorial, bold and modern, warm and handmade, minimal and technical), and offer "Try three directions" (follow suggest-variations). Load art-direction and the matching section of style-directions before choosing type and colour.
@@ -17,7 +17,7 @@ Say what you will build: the direction, the home page's sections in order, and w
 ## 4. Tokens first, then blocks
 1. Change `app/styles/app.css` first: colours (OKLCH, semantic names), the two fonts, the display size and the radius. Most of the look comes from here.
 2. Restyle the blocks you use. Copy a block to a new file when you need a different one; keep each block one section with one job.
-3. Put every shopper-facing word, picture and link in `app/content.ts` (see content-fields), with defaults that suit this store. Leave pictures empty for the person to choose rather than inventing them.
+3. Write the copy for this store straight into the blocks, as plain text inside each element, so the person can also edit it on the preview. Leave pictures as `<Picture src="" />` for the person to choose rather than inventing them.
 4. Compose the home page in `app/routes/home.tsx` from the blocks.
 
 ## 5. Look at it like a shopper

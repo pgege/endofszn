@@ -1,11 +1,11 @@
-import { Image, Text, type Collection } from '@endofszn/storefront-kit';
+import { Image, type Collection } from '@endofszn/storefront-kit';
 import { Link } from 'react-router';
 
 export function CollectionShowcase({ collections }: { collections: Collection[] }) {
   if (!collections.length) return null;
   return (
     <section className="site py-16">
-      <Text field="collections.heading" as="h2" className="text-2xl tracking-tight md:text-3xl" />
+      <h2 className="text-2xl tracking-tight md:text-3xl">Shop by collection</h2>
       <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {collections.slice(0, 6).map(collection => (
           <li key={collection.id}>

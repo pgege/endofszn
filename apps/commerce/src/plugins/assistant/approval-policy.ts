@@ -105,18 +105,9 @@ export const APPROVAL_POLICY: ChangeKind[] = [
             'deployStudioDesign',
             'setLiveStudioDeployment',
             'rollBackStudioDeployment',
-            'publishStudioDesignContent',
         ],
         per: 'store',
         scopes: ['once'],
-    },
-    {
-        kind: 'design-content',
-        label: "changes to a design's words and pictures",
-        api: 'admin',
-        mutations: ['updateStudioDesignContent'],
-        per: 'store',
-        scopes: ['once', 'thread'],
     },
     {
         kind: 'cart',
@@ -131,8 +122,6 @@ export const APPROVAL_POLICY: ChangeKind[] = [
 export const BUILDER_MUTATIONS = new Set([
     'saveAssistantFileAsAsset',
     'importDesignImage',
-    'updateStudioDesignContent',
-    'publishStudioDesignContent',
     'deployStudioDesign',
     'setLiveStudioDeployment',
     'rollBackStudioDeployment',

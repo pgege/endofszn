@@ -1,22 +1,9 @@
-import { getKitConfig, publicConfig, type KitConfig } from './config.js';
-import { shopRequest } from './shop/client.js';
+import { publicConfig, type KitConfig } from './config.js';
 
-export type KitData = { config: Partial<KitConfig>; content: unknown };
-
-const STOREFRONT_CONTENT = 'query KitContent($design: String) { storefrontContent(design: $design) }';
-
-export async function loadPublishedContent(): Promise<unknown> {
-  const config = getKitConfig();
-  if (!config.channelToken) return null;
-  try {
-    return (await shopRequest<{ storefrontContent: unknown }>(STOREFRONT_CONTENT, { design: config.design })).storefrontContent;
-  } catch {
-    return null;
-  }
-}
+export type KitData = { config: Partial<KitConfig> };
 
 export async function kitLoader(): Promise<KitData> {
-  return { config: publicConfig(), content: await loadPublishedContent() };
+  return { config: publicConfig() };
 }
 
 export async function kitClientLoader({ serverLoader }: { serverLoader: () => Promise<unknown> }): Promise<KitData> {

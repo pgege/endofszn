@@ -41,7 +41,6 @@ export class PreviewApp {
   private routes: RouteEntry[] = [];
   private shapes = new Map<string, string>();
   private version = 0;
-  private contentSchema: string | null = null;
   private generation = 0;
   private listeners = new Set<() => void>();
   private seq: number | null;
@@ -60,7 +59,7 @@ export class PreviewApp {
   ) {
     this.seq = boot.seq;
     this.bridge = new Bridge(boot.parentOrigins);
-    this.edit = new EditMode(this.bridge, values => window.dispatchEvent(new CustomEvent('endofszn:content', { detail: values })));
+    this.edit = new EditMode(this.bridge);
     this.pill = document.createElement('div');
     this.pill.setAttribute('role', 'status');
     this.pill.style.cssText =
@@ -71,9 +70,7 @@ export class PreviewApp {
     window.addEventListener('endofszn:route', event => this.bridge.post('route', (event as CustomEvent).detail));
     document.addEventListener('click', event => this.keepInside(event));
     this.bridge.onMessage(message => {
-      if (message.type === 'edit-mode') this.edit.setEditing(message.on);
-      else if (message.type === 'select-mode') this.edit.setSelecting(message.on);
-      else if (message.type === 'content') this.edit.content(message.values);
+      if (message.type === 'select-mode') this.edit.setSelecting(message.on);
       else if (message.type === 'navigate') void this.router?.navigate(message.path);
       else if (message.type === 'reload') void this.reload();
     });
@@ -101,24 +98,7 @@ export class PreviewApp {
     await this.mount(this.boot.manifest);
     await nextPaint();
     await this.acknowledge(this.boot.manifest.tree, this.seq, started);
-    this.bridge.post('ready', { tree: this.boot.manifest.tree, agent: this.boot.agent, contentSchema: this.schemaOfContent() });
-  }
-
-  private schemaOfContent(): unknown {
-    try {
-      const schema = (this.registry.exportsOf('app/content.ts') as { content?: unknown }).content;
-      return schema ? JSON.parse(JSON.stringify(schema)) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private announceContentSchema() {
-    const schema = this.schemaOfContent();
-    const serialized = JSON.stringify(schema);
-    if (serialized === this.contentSchema) return;
-    this.contentSchema = serialized;
-    this.bridge.post('content-schema', { schema });
+    this.bridge.post('ready', { tree: this.boot.manifest.tree, agent: this.boot.agent });
   }
 
   update(update: Update): Promise<void> {
@@ -184,7 +164,6 @@ export class PreviewApp {
     this.applyCss(boot.manifest);
     this.updatedAt = Date.now();
     this.bump();
-    this.announceContentSchema();
     if (changed.some(file => routeFiles(this.routes).includes(file.replace(/^app\//, '')))) await this.router.revalidate();
     await nextPaint();
     await this.acknowledge(update.tree, update.seq, started);
@@ -253,7 +232,6 @@ export class PreviewApp {
     await this.mount(manifest);
     if (location) await this.router.navigate(location, { replace: true });
     this.hidePill();
-    this.announceContentSchema();
   }
 
   private createRoutes(entries: RouteEntry[]) {

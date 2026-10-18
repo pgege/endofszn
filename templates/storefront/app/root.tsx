@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
 import type { Route } from './+types/root';
 import { ConsentBanner } from './components/consent-banner';
-import { content } from './content';
 import { SiteLayout } from './layout';
 import './styles/app.css';
 
@@ -43,7 +42,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
 export default function App({ loaderData }: Route.ComponentProps) {
   return (
-    <KitRoot data={loaderData} content={content} consent={<ConsentBanner />}>
+    <KitRoot data={loaderData} consent={<ConsentBanner />}>
       <SiteLayout>
         <Outlet />
       </SiteLayout>

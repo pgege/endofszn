@@ -12,7 +12,7 @@ Every page is prerendered as static HTML, so search engines see the full page. T
 - `Seo` with a specific title ("Washed Logo Tee | Northside Streetwear", not "Product") and a description of about 150 characters that says what the shopper gets.
 - One `h1` that matches the page's purpose, then `h2`s for sections, in order.
 - Links with words that say where they go ("Shop outerwear", not "Click here").
-- Alt text on pictures that carry meaning, from the product or the content field; decorative pictures get `alt=""`.
+- Alt text on pictures that carry meaning, from the product or what the picture shows; decorative pictures get `alt=""`.
 
 ## Products and collections
 - Product pages keep `ProductJsonLd` and show price, availability and options as text.
@@ -20,6 +20,6 @@ Every page is prerendered as static HTML, so search engines see the full page. T
 - Never hide text for search engines or stuff keywords.
 
 ## Speed is SEO
-- Only the hero image gets `priority`; everything else lazy-loads through `Image` and `ContentImage`.
+- Only the hero image gets `priority`; everything else lazy-loads through `Image` and `Picture`.
 - Keep fonts to two families and avoid large packages (add-a-package).
 - `studio audit / --phone` reports Largest Contentful Paint, layout shift and blocking time against the budgets; fix what's over before publishing.

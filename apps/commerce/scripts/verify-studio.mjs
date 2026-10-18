@@ -83,26 +83,6 @@ const preview = (await asOwner('query($id: String!) { studioDesignPreview(design
 const token = preview?.url.match(/\/d\/[^/]+\/([^/]+)\//)?.[1];
 check('a preview link for the draft', !!token && preview.url.includes(`/d/${id}/`) && preview.tree === null, preview?.url?.replace(token ?? '', '<token>'));
 
-const CONTENT = 'draft draftRevision published publishedRevision revisions { number source author }';
-const content1 = await asOwner(`mutation($id: String!, $values: JSON!) { updateStudioDesignContent(design: $id, values: $values, baseRevision: 0, message: "First words") { ${CONTENT} } }`, {
-    id,
-    values: { hero: { headline: 'Draft one' } },
-});
-check('content saves as revision 1', content1.data?.updateStudioDesignContent?.draftRevision === 1 && content1.data.updateStudioDesignContent.revisions[0].author?.startsWith('Olive'), errorOf(content1));
-const conflicted = await asOwner('mutation($id: String!) { updateStudioDesignContent(design: $id, values: {}, baseRevision: 0) { draftRevision } }', { id });
-check('a content save over a newer revision is refused', /changed since revision 0/.test(errorOf(conflicted)), errorOf(conflicted));
-const published = await asOwner(`mutation($id: String!) { publishStudioDesignContent(design: $id) { ${CONTENT} } }`, { id });
-check('the content is published', published.data?.publishStudioDesignContent?.publishedRevision === 1, errorOf(published));
-await asOwner('mutation($id: String!, $values: JSON!) { updateStudioDesignContent(design: $id, values: $values, baseRevision: 1) { draftRevision } }', { id, values: { hero: { headline: 'Draft two' } } });
-
-const SHOP_CONTENT = 'query($id: String) { storefrontContent(design: $id) }';
-const live = (await gql('shop-api', SHOP_CONTENT, { token: store.token, variables: { id } })).body.data?.storefrontContent;
-check('shoppers get the published content', live?.hero?.headline === 'Draft one', JSON.stringify(live));
-const draft = (await gql('shop-api', SHOP_CONTENT, { token: store.token, variables: { id }, headers: { 'x-endofszn-preview': token } })).body.data?.storefrontContent;
-check('the design’s preview gets the draft', draft?.hero?.headline === 'Draft two', JSON.stringify(draft));
-const forged = (await gql('shop-api', SHOP_CONTENT, { token: store.token, variables: { id }, headers: { 'x-endofszn-preview': `${token?.split('.')[0]}.forged` } })).body.data?.storefrontContent;
-check('a forged preview token gets the published content', forged?.hero?.headline === 'Draft one', JSON.stringify(forged));
-
 const product = (await asOwner('mutation($input: CreateProductInput!) { createProduct(input: $input) { id } }', { input: { translations: [{ languageCode: 'en', name: 'Tote', slug: `tote-${stamp}`, description: '' }] } })).data?.createProduct;
 const variant = (
     await asOwner('mutation($input: [CreateProductVariantInput!]!) { createProductVariants(input: $input) { id } }', {
@@ -152,8 +132,6 @@ for (const [label, pattern] of [
     ['renaming', /^Renamed the design Main to Main site$/],
     ['a Code tab save', /^Saved app\/blocks\/Hero\.tsx in Main site as version 2$/],
     ['a restore', /^Restored an older version of Main site/],
-    ['a content save', /^Changed the words and pictures of Main site \(revision 1\)$/],
-    ['publishing content', /^Published the words and pictures of Main site/],
 ]) {
     check(`the activity log records ${label}`, summaries.some(summary => pattern.test(summary)), summaries.slice(0, 3).join(' | '));
 }
@@ -167,14 +145,11 @@ const asStaff = (query, variables) => gql('admin-api', query, { token: store.tok
 check('staff see the designs', (await asStaff(`{ studioDesigns { id } }`)).data?.studioDesigns?.some(item => item.id === id));
 check('staff see the versions', (await asStaff('query($id: String!) { studioDesignVersions(design: $id) { number } }', { id })).data?.studioDesignVersions?.length > 0);
 check('staff see the preview', !!(await asStaff('query($id: String!) { studioDesignPreview(design: $id) { url } }', { id })).data?.studioDesignPreview?.url);
-check('staff see the content', (await asStaff('query($id: String!) { studioDesignContent(design: $id) { draftRevision } }', { id })).data?.studioDesignContent?.draftRevision === 2);
 for (const [label, query] of [
     ['the file list', 'query($id: String!) { storeDesignFiles(design: $id) { tree } }'],
     ['a file', 'query($id: String!) { storeDesignFile(design: $id, path: "app/root.tsx") { text } }'],
     ['the code download', 'query($id: String!) { storeDesignCodeArchive(design: $id) { filename } }'],
     ['saving files', 'mutation($id: String!) { saveStoreDesignFiles(design: $id, files: [{ path: "app/x.ts", contents: "x" }]) { conflicts } }'],
-    ['content changes', 'mutation($id: String!) { updateStudioDesignContent(design: $id, values: {}) { draftRevision } }'],
-    ['publishing content', 'mutation($id: String!) { publishStudioDesignContent(design: $id) { draftRevision } }'],
     ['renaming', 'mutation($id: String!) { renameStudioDesign(id: $id, name: "Mine") { name } }'],
     ['restoring', 'mutation($id: String!) { restoreStudioDesignVersion(design: $id, version: 1) { number } }'],
 ]) {
@@ -187,8 +162,7 @@ const elsewhere = await createStore(stranger.token, `Elsewhere ${stamp % 10000}`
 const asStranger = (query, variables) => gql('admin-api', query, { token: elsewhere.token, bearer: stranger.token, variables }).then(result => result.body);
 check("another store's owner can't find the design", (await asStranger('query($id: String!) { studioDesign(id: $id) { id } }', { id })).data?.studioDesign === null);
 check("another store's owner can't read its code", /no such design|not found/i.test(errorOf(await asStranger('query($id: String!) { storeDesignFiles(design: $id) { tree } }', { id }))));
-check("another store's owner can't change its content", /no such design|not found/i.test(errorOf(await asStranger('mutation($id: String!) { updateStudioDesignContent(design: $id, values: {}) { draftRevision } }', { id }))));
-check("another store's shoppers don't get its content", (await gql('shop-api', SHOP_CONTENT, { token: elsewhere.token, variables: { id }, headers: { 'x-endofszn-preview': token } })).body.data?.storefrontContent === null);
+check("another store's owner can't save its files", /no such design|not found/i.test(errorOf(await asStranger('mutation($id: String!) { saveStoreDesignFiles(design: $id, files: [{ path: "app/x.ts", contents: "x" }]) { conflicts } }', { id }))));
 
 const archived = await asOwner('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id });
 check('archiving hides the design', archived.data?.archiveStudioDesign?.status === 'archived' && !(await asOwner('{ studioDesigns { id } }')).data?.studioDesigns?.some(item => item.id === id));

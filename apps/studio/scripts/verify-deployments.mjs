@@ -179,14 +179,6 @@ await renderedAfter(mark);
 const gone = await page(`/products/${hat}`);
 check('a deleted product falls back to the app shell and leaves the sitemap', !gone.html.includes('"@type":"Product"') && !(await page('/sitemap.xml')).html.includes(`/products/${hat}</loc>`));
 
-mark = Date.now();
-const content = (await admin('query($id: String!) { studioDesignContent(design: $id) { draftRevision } }', { id: design.id })).data?.studioDesignContent;
-await admin('mutation($id: String!, $values: JSON!, $base: Int) { updateStudioDesignContent(design: $id, values: $values, baseRevision: $base) { draftRevision } }', { id: design.id, values: { hero: { headline: 'Rendered again on publish' } }, base: content?.draftRevision ?? 0 });
-await admin('mutation($id: String!) { publishStudioDesignContent(design: $id) { publishedRevision } }', { id: design.id });
-await renderNow();
-await renderedAfter(mark);
-check('publishing content renders the live pages again', (await page('/')).html.includes('Rendered again on publish'));
-
 const rolled = (await admin('mutation { rollBackStudioDeployment { live { id } canRollBack previous { id } } }')).data?.rollBackStudioDeployment;
 check('rolling back returns to the standard storefront', rolled?.live === null && rolled?.previous?.id === first?.id);
 check('and the address shows the standard storefront again', !(await fetch(`${edge(address)}/`)).headers.get('x-endofszn-file'));

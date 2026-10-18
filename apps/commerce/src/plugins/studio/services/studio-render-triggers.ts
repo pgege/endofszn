@@ -49,11 +49,6 @@ export class StudioRenderTriggers implements OnApplicationBootstrap {
         this.eventBus.ofType(StockMovementEvent).subscribe(handle(event => this.variants(event.ctx, event.stockMovements.map(movement => movement.productVariant?.productId).filter((id): id is ID => id != null), 'hourly')));
         this.eventBus.ofType(CollectionModificationEvent).subscribe(handle(async event => this.add(event.ctx, { paths: this.slugs(event.ctx, [event.collection]).map(slug => `/collections/${slug}`) }, 'soon')));
         this.eventBus.ofType(CollectionEvent).subscribe(handle(async event => this.add(event.ctx, { all: true }, 'soon')));
-        this.eventBus.ofType(StudioDesignEvent).subscribe(
-            handle(async event => {
-                if (event.action === 'content-published') await this.client.rerender(event.store.code, { all: true, design: event.design.id, urgency: 'soon' });
-            }),
-        );
         this.eventBus.ofType(StoreEvent).subscribe(
             handle(async event => {
                 if (event.type !== 'updated' || !Object.keys(event.changes).some(key => STORE_WIDE.includes(key))) return;

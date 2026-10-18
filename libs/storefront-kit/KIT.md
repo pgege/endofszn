@@ -1,6 +1,6 @@
 # @endofszn/storefront-kit
 
-The kit connects a storefront design to the store: products and collections, the cart, the checkout hand-off, consent and analytics, SEO tags, responsive images and the content merchants edit. It draws almost nothing itself, so every visible part of the site is the design's own code.
+The kit connects a storefront design to the store: products and collections, the cart, the checkout hand-off, consent and analytics, SEO tags and responsive images. It draws almost nothing itself, so every visible part of the site is the design's own code.
 
 Everything is imported from `@endofszn/storefront-kit`.
 
@@ -47,7 +47,15 @@ const checkout = useCheckout();
 <Image asset={product.featuredAsset} alt={product.name} sizes="(min-width: 768px) 50vw, 100vw" priority />
 ```
 
-`Image` asks the asset server for the sizes each screen needs in WebP, sets width and height so nothing jumps, lazy-loads unless `priority` is set (use it for the hero only), and follows the image's focal point. Photos always come from the store's media library or the catalog, never from files in the code.
+`Image` asks the asset server for the sizes each screen needs in WebP, sets width and height so nothing jumps, lazy-loads unless `priority` is set (use it for the hero only), and follows the image's focal point. Photos always come from the store's Assets (the media library) or the catalog, never from files in the code.
+
+For a picture chosen from Assets, such as a hero photo, use `Picture` with the asset's preview path:
+
+```tsx
+<Picture src="/media/preview/4f/harbor-tote__preview.jpg" alt="Waxed canvas tote on a dock" aspect={4 / 5} sizes="100vw" priority />
+```
+
+With `src=""` it draws an empty box, so the owner can pick the picture on the preview. Image URLs are always same-origin `/media/...` paths, so they load on every host the site is served from.
 
 ## SEO
 
@@ -58,21 +66,11 @@ const checkout = useCheckout();
 
 `Seo` adds the page's canonical URL on live sites, from the store's address; pass `canonical` only to point somewhere else. Live sites also get a `sitemap.xml` and `robots.txt` when they're deployed.
 
-`react-router.config.ts` prerenders `prerenderPaths()`: the home page, the cart, every collection and every product. After a catalog or content change, only the pages it affects are rendered again: the studio names them in `ENDOFSZN_PRERENDER_PATHS` and `prerenderPaths()` keeps those, plus one page of every other route so the build stays valid. Always build the list with it.
+`react-router.config.ts` prerenders `prerenderPaths()`: the home page, the cart, every collection and every product. After a catalog change, only the pages it affects are rendered again: the studio names them in `ENDOFSZN_PRERENDER_PATHS` and `prerenderPaths()` keeps those, plus one page of every other route so the build stays valid. Always build the list with it.
 
-## Content merchants edit
+## Copy
 
-Words, pictures and links a merchant might change are declared in `app/content.ts` and read with the kit:
-
-```tsx
-<Text field="hero.headline" as="h1" className="text-5xl" />
-<ContentImage field="hero.image" className="aspect-[4/5] w-full object-cover" sizes="100vw" priority />
-<ContentLink field="hero.button" className="btn" />
-const { announcement } = useContent();
-```
-
-- Field types: `text`, `longText`, `image`, `link`, `toggle` and `list`. Every field has a default.
-- Use the components for anything a merchant edits, so they can click it on the preview and change it.
+Words live in the code, as plain JSX text in the blocks and routes. There are no content fields: the owner edits text on the preview, which changes the code, or asks the assistant. Keep each piece of copy as static text inside its element (`<h1 className="…">Made in small runs</h1>`), so it can be edited in place.
 
 ## Consent and analytics
 

@@ -110,9 +110,6 @@ export class StudioClient {
         return this.request(store, 'POST', `/designs/${encodeURIComponent(id)}/preview-link`, previewLinkSchema, body);
     }
 
-    previewContent(store: string, id: string, values: unknown): Promise<unknown> {
-        return this.request(store, 'POST', `/designs/${encodeURIComponent(id)}/preview-content`, null, { values });
-    }
 
     async format(store: string, id: string, path: string, text: string): Promise<string> {
         return (await this.request(store, 'POST', `/designs/${encodeURIComponent(id)}/format`, formatResponseSchema, { path, text }, 120_000)).text;

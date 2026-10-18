@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clientLoaderFor, defineContent, list, longText, prerenderPaths, text } from '../dist/index.js';
+import { clientLoaderFor, prerenderPaths } from '../dist/index.js';
 
 test('a client loader uses prerendered data and falls back to loading in the browser', async () => {
   const load = async ({ params }) => ({ slug: params.slug, from: 'live' });
@@ -24,7 +24,6 @@ test('prerender paths list every product and collection from the Shop API', asyn
   globalThis.fetch = async (url, init) => {
     const body = JSON.parse(init.body);
     calls.push({ url, token: init.headers['vendure-token'] });
-    if (body.query.includes('KitContent')) return Response.json({ data: { storefrontContent: { pages: { items: [{ slug: 'returns', title: 'Returns', body: '' }] } } } });
     if (body.query.includes('KitSearch')) {
       return Response.json({ data: { search: { totalItems: 2, items: [{ slug: 'tee', productName: 'Tee', productAsset: null }, { slug: 'hoodie', productName: 'Hoodie', productAsset: null }] } } });
     }
@@ -35,12 +34,11 @@ test('prerender paths list every product and collection from the Shop API', asyn
   assert.ok(calls.every(call => call.url === 'https://shop.example.com/shop-api' && call.token === 'northside'));
   const sample = await prerenderPaths({ sample: true });
   assert.deepEqual(sample, ['/', '/cart', '/collections/all', '/collections/new-arrivals', '/products/tee']);
-  const schema = defineContent({ pages: { items: list({ slug: text(), title: text(), body: longText() }, { default: [{ slug: 'shipping', title: 'Shipping', body: '' }] }) } });
-  assert.deepEqual((await prerenderPaths({ content: schema, sample: true })).slice(0, 4), ['/', '/cart', '/collections/all', '/pages/returns']);
+  assert.deepEqual((await prerenderPaths({ extra: ['/about'], sample: true })).slice(0, 4), ['/', '/cart', '/collections/all', '/about']);
   process.env.ENDOFSZN_PRERENDER_PATHS = JSON.stringify(['/products/hoodie', '/products/gone', '/']);
   assert.deepEqual(await prerenderPaths({}), ['/', '/products/hoodie', '/cart', '/collections/all']);
   delete process.env.ENDOFSZN_PRERENDER_PATHS;
   delete process.env.ENDOFSZN_CHANNEL_TOKEN;
   assert.deepEqual(await prerenderPaths(), ['/', '/cart', '/collections/all', '/products/example']);
-  assert.deepEqual(await prerenderPaths({ content: schema }), ['/', '/cart', '/collections/all', '/pages/shipping', '/products/example']);
+  assert.deepEqual(await prerenderPaths({ pages: ['shipping'] }), ['/', '/cart', '/collections/all', '/pages/shipping', '/products/example']);
 });

@@ -1,12 +1,12 @@
-import { Text, useContent } from '@endofszn/storefront-kit';
+export type Review = { quote: string; name: string };
 
-export function Reviews() {
-  const { reviews } = useContent();
-  const items = reviews.items.filter(item => item.quote && item.name);
+const REVIEWS: Review[] = [];
+
+export function Reviews({ items = REVIEWS }: { items?: Review[] }) {
   if (!items.length) return null;
   return (
     <section className="site py-16">
-      <Text field="reviews.heading" as="h2" className="text-2xl tracking-tight md:text-3xl" />
+      <h2 className="text-2xl tracking-tight md:text-3xl">What shoppers say</h2>
       <ul className="mt-8 grid gap-6 md:grid-cols-3">
         {items.map(item => (
           <li key={`${item.name}-${item.quote.slice(0, 20)}`} className="rounded-xl border p-6">

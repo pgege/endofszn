@@ -95,7 +95,7 @@ export class CommerceEventPublisher implements OnApplicationBootstrap {
         this.eventBus
             .ofType(StudioDesignEvent)
             .subscribe(event =>
-                this.toTeam(event.ctx, event.store.code, 'design.updated', { design: event.design.id, change: event.action, version: event.details.version ?? null, revision: event.details.revision ?? null }),
+                this.toTeam(event.ctx, event.store.code, 'design.updated', { design: event.design.id, change: event.action, version: event.details.version ?? null }),
             );
         this.eventBus
             .ofType(StoreInvitationEvent)

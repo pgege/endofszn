@@ -13,7 +13,7 @@ export type KitConfig = {
   preview: { token: string } | null;
 };
 
-type KitGlobal = typeof globalThis & { __ENDOFSZN__?: Partial<KitConfig> & { content?: unknown } };
+type KitGlobal = typeof globalThis & { __ENDOFSZN__?: Partial<KitConfig> };
 
 const DEFAULTS: KitConfig = {
   store: '',
@@ -86,10 +86,6 @@ export function publicConfig(config: KitConfig = getKitConfig()): Partial<KitCon
 
 export function isPreview(): boolean {
   return getKitConfig().preview !== null;
-}
-
-export function injectedContent(): unknown {
-  return (globalThis as KitGlobal).__ENDOFSZN__?.content;
 }
 
 export function apiUrl(path: string): string {

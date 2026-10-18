@@ -9,7 +9,6 @@ import {
   type FileTree,
   kitUpgradeRequestSchema,
   type PreviewLink,
-  previewContentRequestSchema,
   previewLinkRequestSchema,
   rerenderRequestSchema,
   restoreRequestSchema,
@@ -33,7 +32,6 @@ import { RoutingService } from '../deployments/routing.service';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
 import { EditorService } from '../editor/editor.service';
-import { PreviewChannel } from '../preview/preview-channel.service';
 import { PreviewTokens } from '../preview/preview-tokens';
 import { StudioQueue } from '../queue/studio-queue';
 import { TemplateService } from '../templates/template.service';
@@ -63,7 +61,6 @@ export class InternalController {
     private readonly versions: VersionStore,
     private readonly templates: TemplateService,
     private readonly tokens: PreviewTokens,
-    private readonly channel: PreviewChannel,
     private readonly checks: VersionChecks,
     private readonly workspaces: WorkspaceService,
     private readonly browsers: BrowserSessions,
@@ -287,14 +284,6 @@ export class InternalController {
     const tree = version?.tree ?? null;
     const { token, expiresAt } = this.tokens.sign({ design: id, store, tree, agent: input.agent ?? false }, input.ttlSeconds ?? 4 * 3600);
     return { url: this.tokens.url(id, token, input.path), token, expiresAt, tree };
-  }
-
-  @Post('designs/:id/preview-content')
-  async previewContent(@StoreCode() store: string, @Param('id') id: string, @Body() body: unknown) {
-    const input = parse(previewContentRequestSchema, body);
-    await this.designs.get(id, store);
-    await this.channel.publishContent(id, input.values);
-    return { ok: true };
   }
 
   @Get('designs/:id/archive')

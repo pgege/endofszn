@@ -56,10 +56,6 @@ export class PreviewChannel implements OnModuleDestroy {
     await this.live.publish(this.scope(design), 'update', update);
   }
 
-  async publishContent(design: string, values: unknown): Promise<void> {
-    await this.live.publish(this.scope(design), 'content', { values });
-  }
-
   async publishError(design: string, tree: string, errors: Array<{ file: string; line: number | null; message: string }>): Promise<void> {
     await this.live.publish(this.scope(design), 'compile-error', { tree, errors });
   }
