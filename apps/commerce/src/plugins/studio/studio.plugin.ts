@@ -32,6 +32,7 @@ const removePreviewCarts = new ScheduledTask({
     providers: [StudioClient, StudioAccessService, StudioDesignService, DesignContentService, PreviewCartService],
     exports: [StudioClient, StudioAccessService, StudioDesignService, DesignContentService],
     adminApiExtensions: { schema: studioAdminApiExtensions, resolvers: [StudioAdminResolver] },
+    dashboard: './dashboard/index.tsx',
     shopApiExtensions: { schema: studioShopApiExtensions, resolvers: [StudioShopResolver] },
     configuration: config => {
         config.schedulerOptions.tasks.push(removePreviewCarts);

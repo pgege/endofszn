@@ -485,7 +485,7 @@ function AssistantSurface({ layout, setLayout, route, status, onStatus, mounted,
                     </div>
                 </section>
             </Rnd>
-            {!layout.open && mounted && onScreen && (
+            {!layout.open && mounted && onScreen && !route?.pathname.startsWith('/studio') && (
                 <button
                     type="button"
                     onClick={() => setOpen(true)}
@@ -548,7 +548,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
             {children}
             {available && layout && (
                 <AssistantSurface
-                    layout={layout}
+                    layout={route?.pathname.startsWith('/studio') ? { ...layout, open: false } : layout}
                     setLayout={setLayout}
                     route={route}
                     status={status}

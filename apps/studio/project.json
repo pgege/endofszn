@@ -144,6 +144,12 @@
       "options": {
         "cwd": "apps/studio"
       }
+    },
+    "verify-page": {
+      "command": "node ./scripts/verify-studio-page.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
     }
   }
 }

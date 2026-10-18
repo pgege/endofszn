@@ -149,9 +149,9 @@ try {
     await host.evaluate(() => window.send({ type: 'select-mode', on: true }));
     await frame.locator('main section').first().click({ position: { x: 5, y: 5 } });
     const selected = await host.waitForFunction(() => window.messages.find(message => message.type === 'select')).then(handle => handle.jsonValue());
-    assert.match(selected.source, /^app\/blocks\/Hero\.tsx:\d+:\d+$/);
+    assert.match(selected.at, /^app\/blocks\/Hero\.tsx:\d+:\d+$/);
     await host.close();
-    return { edited: edit.value, selected: selected.source };
+    return { edited: edit.value, selected: selected.at };
   });
 
   assert.deepEqual(pageErrors.filter(message => !/Hero exploded/.test(message)), []);

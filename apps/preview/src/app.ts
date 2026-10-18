@@ -41,6 +41,7 @@ export class PreviewApp {
   private routes: RouteEntry[] = [];
   private shapes = new Map<string, string>();
   private version = 0;
+  private contentSchema: string | null = null;
   private generation = 0;
   private listeners = new Set<() => void>();
   private seq: number | null;
@@ -100,7 +101,24 @@ export class PreviewApp {
     await this.mount(this.boot.manifest);
     await nextPaint();
     await this.acknowledge(this.boot.manifest.tree, this.seq, started);
-    this.bridge.post('ready', { tree: this.boot.manifest.tree, agent: this.boot.agent });
+    this.bridge.post('ready', { tree: this.boot.manifest.tree, agent: this.boot.agent, contentSchema: this.schemaOfContent() });
+  }
+
+  private schemaOfContent(): unknown {
+    try {
+      const schema = (this.registry.exportsOf('app/content.ts') as { content?: unknown }).content;
+      return schema ? JSON.parse(JSON.stringify(schema)) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private announceContentSchema() {
+    const schema = this.schemaOfContent();
+    const serialized = JSON.stringify(schema);
+    if (serialized === this.contentSchema) return;
+    this.contentSchema = serialized;
+    this.bridge.post('content-schema', { schema });
   }
 
   update(update: Update): Promise<void> {
@@ -166,6 +184,7 @@ export class PreviewApp {
     this.applyCss(boot.manifest);
     this.updatedAt = Date.now();
     this.bump();
+    this.announceContentSchema();
     if (changed.some(file => routeFiles(this.routes).includes(file.replace(/^app\//, '')))) await this.router.revalidate();
     await nextPaint();
     await this.acknowledge(update.tree, update.seq, started);
@@ -234,6 +253,7 @@ export class PreviewApp {
     await this.mount(manifest);
     if (location) await this.router.navigate(location, { replace: true });
     this.hidePill();
+    this.announceContentSchema();
   }
 
   private createRoutes(entries: RouteEntry[]) {

@@ -54,7 +54,7 @@ export class EditMode {
       if (!element) return;
       event.preventDefault();
       event.stopPropagation();
-      this.bridge.post('select', { source: element.dataset.studioSource, ...describe(element) });
+      this.bridge.post('select', { at: element.dataset.studioSource, ...describe(element) });
       return;
     }
     if (body.studioEdit === undefined) return;
@@ -64,7 +64,7 @@ export class EditMode {
       if (coded) {
         event.preventDefault();
         event.stopPropagation();
-        this.bridge.post('select', { source: coded.dataset.studioSource, editable: false, ...describe(coded) });
+        this.bridge.post('select', { at: coded.dataset.studioSource, editable: false, ...describe(coded) });
       }
       return;
     }
@@ -73,7 +73,7 @@ export class EditMode {
     const field = element.dataset.contentField!;
     const kind = element.dataset.contentKind;
     if (kind === 'text' || kind === 'longText') this.begin(element, field, kind, event);
-    else this.bridge.post('content-pick', { field, kind, source: element.dataset.studioSource ?? null, href: element.getAttribute('href'), ...describe(element) });
+    else this.bridge.post('content-pick', { field, kind, at: element.dataset.studioSource ?? null, href: element.getAttribute('href'), ...describe(element) });
   }
 
   private begin(element: HTMLElement, field: string, kind: string, event: MouseEvent) {

@@ -20,7 +20,7 @@ export class StudioClient {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '', 'x-studio-store': end.store },
       body: JSON.stringify({
-        actor: { kind: 'builder', name: 'Builder', personId: end.owner, chatId: end.chat, runId: end.run },
+        actor: { kind: 'builder', name: 'Builder', personId: end.owner.replace(/^admin:/, ''), chatId: end.chat, runId: end.run },
         summary: end.summary,
         outcome: end.outcome,
       }),

@@ -92,9 +92,11 @@ export class StudioQueue implements OnApplicationBootstrap, OnModuleDestroy {
     for (const [name, value] of Object.entries(await this.depth())) metrics.count('QueueDepth', value, { Queue: name });
   }
 
-  async onModuleDestroy() {
-    clearInterval(this.timer);
-    await Promise.all(this.workers.map(worker => worker.close()));
+    async onModuleDestroy() {
+        clearInterval(this.timer);
+        await Promise.all(
+            this.workers.map(worker => Promise.race([worker.close(), new Promise(resolve => setTimeout(resolve, 10_000))]).then(() => worker.close(true))),
+        );
     await Promise.all([...this.queues.values()].map(queue => queue.close()));
     await this.locks.quit().catch(() => undefined);
   }

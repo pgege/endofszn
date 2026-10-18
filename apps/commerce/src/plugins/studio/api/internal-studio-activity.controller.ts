@@ -21,9 +21,10 @@ export class InternalStudioActivityController {
         const activity = parsed.data;
         const store = await this.connection.rawConnection.getRepository(Channel).findOne({ where: { code: activity.store } });
         if (!store) throw new BadRequestException(`There is no store ${activity.store}`);
-        const administrator = activity.actor.personId
-            ? await this.connection.rawConnection.getRepository(Administrator).findOne({ where: { id: activity.actor.personId }, relations: { user: true } })
-            : null;
+        const administrator =
+            activity.actor.personId && /^\d+$/.test(activity.actor.personId)
+                ? await this.connection.rawConnection.getRepository(Administrator).findOne({ where: { id: activity.actor.personId }, relations: { user: true } })
+                : null;
         const ctx = await this.requestContexts.create({ apiType: 'admin', channelOrToken: store });
         await this.eventBus.publish(
             new StudioDesignEvent(

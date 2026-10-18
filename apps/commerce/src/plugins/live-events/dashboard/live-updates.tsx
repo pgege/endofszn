@@ -25,8 +25,11 @@ const AFFECTS: Record<string, RegExp> = {
     'customer.updated': /customer/i,
     'store.updated': /storeProfile|channel|activeChannel/i,
     'team.updated': /storeTeam|administrator/i,
-    'design.updated': /storeDesign|designPreview|designChanges|assistantDesign/i,
+    'design.updated': /storeDesign|designPreview|designChanges|assistantDesign|studioDesign/i,
+    'studio.draft': /storeDesignFile|studioDesignPreview|studioDesignCheck/i,
 };
+
+const QUIET = new Set(['studio.draft']);
 
 const DESIGN_CHANGES: Record<string, string> = {
     draft: 'Design draft saved',
@@ -104,6 +107,8 @@ export function LiveUpdates({ children }: { children: ReactNode }) {
                     } catch {
                         return;
                     }
+                    window.dispatchEvent(new CustomEvent('endofszn:live', { detail: { type, data: event } }));
+                    if (QUIET.has(type)) return;
                     const actor = event.actor;
                     if (actor?.kind === 'assistant') {
                         toast(`${describe(type, event)} by the assistant${actor.name ? ` for ${actor.name}` : ''}`);

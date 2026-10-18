@@ -121,7 +121,7 @@ export class DraftService {
     if (tree !== draft.tree) {
       await this.designs.touch(design.id);
       void this.live
-        .publish(`${store}:admin`, 'studio.draft', { design: design.id, draft: tree, previousDraft: draft.tree, changed: sync.changed.map(entry => entry.path), deleted: sync.deleted, actor })
+        .publishAs('commerce', `${store}:admin`, 'studio.draft', { design: design.id, draft: tree, previousDraft: draft.tree, changed: sync.changed.map(entry => entry.path), deleted: sync.deleted, actor })
         .catch(error => this.logger.warn(`Announcing the draft of ${design.id} failed: ${String(error)}`));
     }
     const saved = { ...draft, tree };

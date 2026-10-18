@@ -53,6 +53,11 @@ export class LiveEventsService implements OnModuleDestroy {
     }
 
     async publish<T>(scope: string, type: string, data: T): Promise<LiveEvent<T>> {
+        return this.publishAs(this.options.service, scope, type, data);
+    }
+
+    /** Publishes on another service's streams, for events its browsers follow, such as the studio's draft changes on commerce's dashboard stream. */
+    async publishAs<T>(service: string, scope: string, type: string, data: T): Promise<LiveEvent<T>> {
         const event: LiveEvent<T> = {
             id: randomUUID(),
             type,
@@ -60,7 +65,7 @@ export class LiveEventsService implements OnModuleDestroy {
             data,
             ts: new Date().toISOString(),
         };
-        await this.publisher.publish(this.key(scope), JSON.stringify(event));
+        await this.publisher.publish(`live:${service}:${scope}`, JSON.stringify(event));
         return event;
     }
 
