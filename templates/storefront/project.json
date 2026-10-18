@@ -24,8 +24,16 @@
       "command": "node ./scripts/check-template.mjs",
       "options": { "cwd": "apps/studio" }
     },
+    "ci": {
+      "command": "node ./scripts/template-ci.mjs --store=northside",
+      "options": { "cwd": "apps/studio" }
+    },
     "bundle": {
-      "command": "node tools/studio-toolchain/bundle.mjs --design=templates/storefront --cache=apps/studio/static/toolchains",
+      "command": "node tools/studio-toolchain/bundle.mjs --design=templates/storefront",
+      "options": { "cwd": "." }
+    },
+    "release": {
+      "command": "node tools/studio-toolchain/release.mjs",
       "options": { "cwd": "." }
     }
   }

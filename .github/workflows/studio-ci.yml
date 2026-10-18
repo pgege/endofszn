@@ -1,0 +1,54 @@
+name: Studio CI
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - prod
+    paths:
+      - 'apps/studio/**'
+      - 'libs/studio-contract/**'
+      - 'libs/service-kit/**'
+      - 'tools/studio-toolchain/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/studio-ci.yml'
+
+concurrency:
+  group: ci-studio-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Build the shared libraries
+        run: yarn workspace @endofszn/service-kit build && yarn workspace @endofszn/studio-contract build && yarn workspace @endofszn/studio-contract test
+
+      - name: Generate the Prisma client
+        working-directory: apps/studio
+        run: yarn prisma generate --config=prisma.config.ts
+
+      - name: Type check
+        run: npx nx run studio:typecheck
+
+      - name: Build and unit tests
+        working-directory: apps/studio
+        run: yarn build && yarn test
+
+      - name: Build Docker image
+        run: docker build -t endofszn-studio-test -f apps/studio/Dockerfile .

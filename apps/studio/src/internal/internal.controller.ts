@@ -4,10 +4,12 @@ import {
   createDesignRequestSchema,
   type Design,
   type FileTree,
+  kitUpgradeRequestSchema,
   restoreRequestSchema,
   runEndedRequestSchema,
   saveFilesRequestSchema,
   type SaveFilesResponse,
+  type TemplateRelease,
   type Version,
 } from '@endofszn/studio-contract';
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Res, UseFilters, UseGuards } from '@nestjs/common';
@@ -16,6 +18,7 @@ import { z } from 'zod';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
 import { EditorService } from '../editor/editor.service';
+import { TemplateService } from '../templates/template.service';
 import { VersionStore } from '../versions/version-store.service';
 import { InternalKeyGuard, parse, StoreCode } from './internal-key.guard';
 import { StudioErrorsFilter } from './studio-errors.filter';
@@ -38,6 +41,7 @@ export class InternalController {
     private readonly drafts: DraftService,
     private readonly editor: EditorService,
     private readonly versions: VersionStore,
+    private readonly templates: TemplateService,
   ) {}
 
   @Get('designs')
@@ -59,9 +63,30 @@ export class InternalController {
       files = await this.versions.files(store, draft.tree);
       message = `Copied from ${design.name}`;
     } else {
-      throw new BadRequestException('Designs from the template are created by the template service');
+      return this.templates.create({ store, name: input.name, actor: input.actor, brand: input.from.brand });
     }
     return this.designs.create({ store, name: input.name, actor: input.actor, files, ...manifestOf(files), message });
+  }
+
+  @Get('template')
+  template(): Promise<TemplateRelease> {
+    return this.templates.latest();
+  }
+
+  @Post('kit-upgrades')
+  async kitUpgrades(@Body() body: unknown) {
+    const input = parse(kitUpgradeRequestSchema, body);
+    return { results: await this.templates.upgradeStores(input.version, input.stores, input.designs) };
+  }
+
+  @Post('designs/:id/template-merge')
+  templateMerge(@StoreCode() store: string, @Param('id') id: string) {
+    return this.templates.stageMerge(id, store);
+  }
+
+  @Post('designs/:id/template-merge/finish')
+  finishTemplateMerge(@StoreCode() store: string, @Param('id') id: string): Promise<Design> {
+    return this.templates.finishMerge(id, store);
   }
 
   @Get('designs/:id')

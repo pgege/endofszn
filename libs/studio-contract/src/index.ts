@@ -11,6 +11,9 @@ export const actorSchema = z.object({
 });
 export type Actor = z.infer<typeof actorSchema>;
 
+export const designFlagSchema = z.object({ kind: z.enum(['kit-upgrade-failed', 'checks-failed']), message: z.string(), details: z.array(z.string()), at: z.string() });
+export type DesignFlag = z.infer<typeof designFlagSchema>;
+
 export const designSchema = z.object({
   id: z.string(),
   store: z.string(),
@@ -20,10 +23,38 @@ export const designSchema = z.object({
   headVersion: z.number().int().nullable(),
   templateVersion: z.string(),
   kitVersion: z.string(),
+  flags: z.array(designFlagSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type Design = z.infer<typeof designSchema>;
+
+export const FONT_NAMES = ['Inter', 'System UI', 'Georgia', 'Rounded', 'Monospace'] as const;
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a six-digit hex colour such as #EA580C');
+export const brandSchema = z.object({
+  primary: hex.optional(),
+  accent: hex.optional(),
+  background: hex.optional(),
+  foreground: hex.optional(),
+  headingFont: z.enum(FONT_NAMES).optional(),
+  bodyFont: z.enum(FONT_NAMES).optional(),
+  radius: z.string().regex(/^\d{1,2}px$/).optional(),
+});
+export type Brand = z.infer<typeof brandSchema>;
+
+const semver = z.string().regex(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/);
+export const kitUpgradeRequestSchema = z.object({ version: semver, stores: z.array(z.string()).max(500).optional(), designs: z.array(z.string()).max(500).optional() });
+export const kitUpgradeResultSchema = z.object({
+  designId: z.string(),
+  store: z.string(),
+  outcome: z.enum(['upgraded', 'current', 'skipped', 'failed']),
+  message: z.string(),
+  version: z.number().int().nullable(),
+});
+export type KitUpgradeResult = z.infer<typeof kitUpgradeResultSchema>;
+
+export const templateReleaseSchema = z.object({ template: z.string(), version: semver, kitVersion: semver, lockfileHash: z.string(), publishedAt: z.string() });
+export type TemplateRelease = z.infer<typeof templateReleaseSchema>;
 
 export const versionSchema = z.object({
   id: z.string(),
@@ -85,7 +116,7 @@ export const createDesignRequestSchema = z.object({
   name: z.string().min(1).max(80),
   actor: actorSchema,
   from: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('template'), brand: z.record(z.string(), z.unknown()).nullish() }),
+    z.object({ kind: z.literal('template'), brand: brandSchema.nullish() }),
     z.object({ kind: z.literal('copy'), designId: z.string() }),
     z.object({ kind: z.literal('files'), files: z.record(z.string(), z.string()) }),
   ]),

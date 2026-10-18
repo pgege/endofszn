@@ -4,6 +4,7 @@ import { BusyError } from '../drafts/writers.service';
 import { OutOfSyncError } from '../drafts/draft.service';
 import { SandboxError } from '../drafts/sync-result';
 import { logLine } from '../logging';
+import { TemplateMissingError } from '../templates/template.service';
 import { StaleDraftError } from '../versions/version-store.service';
 import { ToolchainError } from '../workspaces/toolchain.service';
 
@@ -25,7 +26,9 @@ export class StudioErrorsFilter implements ExceptionFilter {
             ? [503, 'WORKSPACE']
             : error instanceof ToolchainError
               ? [502, 'TOOLCHAIN']
-              : [500, 'INTERNAL'];
+              : error instanceof TemplateMissingError
+                ? [503, 'TEMPLATE']
+                : [500, 'INTERNAL'];
     if (status === 500) logLine('error', { context: 'studio', message: `Unhandled error: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}` });
     response.status(status).json({ statusCode: status, code, message: status === 500 ? 'The studio hit an unexpected error.' : (error as Error).message });
   }

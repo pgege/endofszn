@@ -1,0 +1,66 @@
+name: Release the storefront kit and template
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release-storefront-kit-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Read the studio and packages stacks
+        id: stacks
+        run: |
+          ENV="${{ github.ref_name }}"
+          out() { aws cloudformation describe-stacks --stack-name "$1" --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text; }
+          echo "bucket=$(out "endofszn-studio-$ENV" StudioBucketName)" >> "$GITHUB_OUTPUT"
+          echo "domain=$(out "endofszn-packages-$ENV" CodeArtifactDomain)" >> "$GITHUB_OUTPUT"
+          echo "repository=$(out "endofszn-packages-$ENV" CodeArtifactRepository)" >> "$GITHUB_OUTPUT"
+
+      - name: Sign in to CodeArtifact
+        id: registry
+        run: |
+          DOMAIN="${{ steps.stacks.outputs.domain }}"
+          REPOSITORY="${{ steps.stacks.outputs.repository }}"
+          URL=$(aws codeartifact get-repository-endpoint --domain "$DOMAIN" --repository "$REPOSITORY" --format npm --query repositoryEndpoint --output text)
+          TOKEN=$(aws codeartifact get-authorization-token --domain "$DOMAIN" --query authorizationToken --output text)
+          echo "::add-mask::$TOKEN"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "NPM_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          HOST="${URL#https://}"
+          npm config set "//${HOST}:_authToken" "$TOKEN"
+
+      - name: Build the sandbox image for the toolchain bundle
+        run: docker build -t endofszn/studio-sandbox:local tools/studio-toolchain
+
+      - name: Publish the kit, the template and the bundles
+        run: |
+          node tools/studio-toolchain/release.mjs \
+            --registry="${{ steps.registry.outputs.url }}" \
+            --sandbox-registry="${{ steps.registry.outputs.url }}" \
+            --s3="s3://${{ steps.stacks.outputs.bucket }}"

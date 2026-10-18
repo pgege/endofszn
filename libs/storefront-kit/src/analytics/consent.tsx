@@ -58,7 +58,9 @@ export function useConsent(): ConsentValue {
 
 export function usePrivacyChoices() {
   const { reopen } = useConsent();
-  return { available: typeof window !== 'undefined' && !notCounted(), reopen };
+  const [available, setAvailable] = useState(false);
+  useEffect(() => setAvailable(!notCounted()), []);
+  return { available, reopen };
 }
 
 export function PageViews() {

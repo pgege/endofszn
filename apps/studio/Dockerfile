@@ -32,6 +32,10 @@ FROM node:24-bookworm-slim
 
 ENV NODE_ENV=production
 
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/*
+
 COPY --from=builder /app /app
 COPY tools/studio-toolchain /app/tools/studio-toolchain
 

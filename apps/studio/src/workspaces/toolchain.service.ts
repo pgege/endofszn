@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { existsSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config';
 import { Storage } from '../storage/storage';
@@ -9,6 +9,8 @@ import type { Workspace, WorkspaceFile } from './workspace';
 
 export class ToolchainError extends Error {}
 
+const SESSION_SCRIPTS = ['sync.mjs'];
+
 @Injectable()
 export class ToolchainService {
   private cachedScripts?: WorkspaceFile[];
@@ -16,11 +18,7 @@ export class ToolchainService {
   constructor(private readonly storage: Storage) {}
 
   async files(): Promise<WorkspaceFile[]> {
-    this.cachedScripts ??= await Promise.all(
-      (await readdir(config.toolchainScripts))
-        .filter(name => name.endsWith('.mjs'))
-        .map(async name => ({ path: `.studio/toolchain/${name}`, bytes: await readFile(path.join(config.toolchainScripts, name)) })),
-    );
+    this.cachedScripts ??= await Promise.all(SESSION_SCRIPTS.map(async name => ({ path: `.studio/toolchain/${name}`, bytes: await readFile(path.join(config.toolchainScripts, name)) })));
     const npmrc = [`registry=${config.npmRegistry}`, `@endofszn:registry=${config.npmRegistry}`, 'replace-registry-host=always', 'audit=false', 'fund=false', ''].join('\n');
     return [...this.cachedScripts, { path: '.npmrc', bytes: Buffer.from(npmrc) }];
   }

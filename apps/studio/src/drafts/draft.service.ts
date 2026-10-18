@@ -162,6 +162,7 @@ export class DraftService {
     const fence = `__STUDIO_${randomBytes(6).toString('hex')}__`;
     const script = [
       'mkdir -p .studio/state',
+      'set -a; [ -f .studio/state/env.sh ] && . .studio/state/env.sh; set +a',
       `cat > .studio/state/step.json <<'${fence}'`,
       JSON.stringify(payload),
       fence,

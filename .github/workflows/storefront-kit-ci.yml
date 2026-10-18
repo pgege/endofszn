@@ -1,0 +1,99 @@
+name: Storefront kit CI
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - prod
+    paths:
+      - 'libs/storefront-kit/**'
+      - 'templates/storefront/**'
+      - 'tools/studio-toolchain/**'
+      - 'apps/studio/scripts/check-template.mjs'
+      - 'apps/studio/scripts/template-ci.mjs'
+      - 'infrastructure/verdaccio/**'
+      - '.github/workflows/storefront-kit-ci.yml'
+
+concurrency:
+  group: ci-storefront-kit-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  kit-and-template:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: commerce
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+
+    env:
+      COMMERCE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/commerce
+      REDIS_URL: redis://localhost:6379
+      COMMERCE_PORT: '3101'
+      COMMERCE_PUBLIC_URL: http://localhost:3101
+      COMMERCE_INTERNAL_KEY: ci-internal-key
+      VENDURE_COOKIE_SECRET: ci-cookie-secret
+      VENDURE_SUPERADMIN_USERNAME: superadmin
+      VENDURE_SUPERADMIN_PASSWORD: ci-superadmin-password
+      VENDURE_DISABLE_TELEMETRY: 'true'
+      APP_ENV: ci
+      TZ: UTC
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Start the local npm registry
+        run: |
+          docker run -d --name verdaccio -p 4873:4873 \
+            -v "$PWD/infrastructure/verdaccio/config.yaml:/verdaccio/conf/config.yaml:ro" verdaccio/verdaccio:6.10.5
+          for i in $(seq 1 30); do curl -sf http://localhost:4873/-/ping && break; sleep 1; done
+
+      - name: Build and publish the kit to the local registry
+        working-directory: libs/storefront-kit
+        run: yarn build && npm publish --registry=http://localhost:4873 --//localhost:4873/:_authToken=ci
+
+      - name: Start commerce with a seeded store
+        run: |
+          yarn workspace @endofszn/service-kit build
+          yarn workspace @endofszn/storefront-design build
+          yarn workspace @endofszn/commerce build
+          npx nx run commerce:migrate
+          npx nx run commerce:seed
+          (cd apps/commerce && nohup node ./dist/index.js > /tmp/commerce.log 2>&1 &)
+          for i in $(seq 1 90); do curl -sf "http://localhost:3101/api/commerce/storefront?store=northside" > /dev/null && break; sleep 2; done
+          curl -sf "http://localhost:3101/api/commerce/storefront?store=northside" > /dev/null || (tail -n 100 /tmp/commerce.log; exit 1)
+
+      - name: Install Chromium
+        working-directory: apps/studio
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Test the kit against the template
+        working-directory: apps/studio
+        run: node ./scripts/template-ci.mjs --store=northside --commerce=http://localhost:3101
+
+      - name: Commerce log
+        if: failure()
+        run: tail -n 200 /tmp/commerce.log || true

@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { Design, Draft, Session } from '@prisma/client';
+import { CommerceClient } from '../access/commerce.client';
 import { config } from '../config';
 import { PrismaService } from '../prisma/prisma.service';
 import { VersionStore } from '../versions/version-store.service';
@@ -27,6 +28,7 @@ export class WorkspaceService implements OnModuleInit, OnModuleDestroy {
     private readonly provider: WorkspaceProvider,
     private readonly versions: VersionStore,
     private readonly toolchain: ToolchainService,
+    private readonly commerce: CommerceClient,
   ) {}
 
   onModuleInit() {
@@ -90,11 +92,19 @@ export class WorkspaceService implements OnModuleInit, OnModuleDestroy {
       const started = Date.now();
       workspace = await this.provider.start(`studio-${design.store}`);
       await this.prisma.session.update({ where: { id: record.id }, data: { externalId: workspace.id } });
-      const [files, tree] = await Promise.all([this.versions.files(design.store, draft.tree), this.versions.tree(design.store, draft.tree)]);
+      const [files, tree, env] = await Promise.all([
+        this.versions.files(design.store, draft.tree),
+        this.versions.tree(design.store, draft.tree),
+        this.commerce.sessionEnv(design.store, design.id).catch(error => {
+          this.logger.warn(`No store settings for the session: ${String(error)}`);
+          return '';
+        }),
+      ]);
       await workspace.write([
         ...[...files].map(([file, bytes]) => ({ path: file, bytes })),
         ...(await this.toolchain.files()),
         { path: '.studio/state/known.json', bytes: Buffer.from(JSON.stringify({ tree: draft.tree, files: tree })) },
+        { path: '.studio/state/env.sh', bytes: Buffer.from(env) },
       ]);
       const source = await this.toolchain.install(workspace, files.get('package-lock.json') ?? null);
       await this.prisma.session.update({ where: { id: record.id }, data: { status: 'ready', lastUsedAt: new Date() } });

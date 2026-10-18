@@ -31,12 +31,14 @@ async function main() {
     const work = await mkdtemp(path.join(os.tmpdir(), 'studio-toolchain-'));
     await copyFile(path.join(design, 'package.json'), path.join(work, 'package.json'));
     await copyFile(path.join(design, 'package-lock.json'), path.join(work, 'package-lock.json'));
+    const auth = process.env.NPM_TOKEN ? ` "--//${new URL(registry).host}${new URL(registry).pathname}:_authToken=$NPM_TOKEN"` : '';
     const script = [
       'cd /work',
-      `npm ci --no-audit --no-fund --loglevel=error --registry=${registry} --replace-registry-host=always`,
+      `npm ci --no-audit --no-fund --loglevel=error --registry=${registry} --replace-registry-host=always${auth}`,
       'tar -czf /work/bundle.tar.gz node_modules',
     ].join(' && ');
-    await run('docker', ['run', '--rm', '--add-host=host.docker.internal:host-gateway', '-v', `${work}:/work`, image, 'bash', '-lc', script], { maxBuffer: 64 * 1024 * 1024 });
+    const env = process.env.NPM_TOKEN ? ['-e', 'NPM_TOKEN'] : [];
+    await run('docker', ['run', '--rm', '--add-host=host.docker.internal:host-gateway', ...env, '-v', `${work}:/work`, image, 'bash', '-lc', script], { maxBuffer: 64 * 1024 * 1024 });
     await mkdir(cacheDir, { recursive: true });
     await rename(path.join(work, 'bundle.tar.gz'), target);
     await rm(work, { recursive: true, force: true });

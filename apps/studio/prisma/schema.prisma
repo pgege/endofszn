@@ -13,6 +13,7 @@ model Design {
   status          String    @default("active")
   templateVersion String
   kitVersion      String
+  flags           Json      @default("[]")
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   drafts          Draft[]

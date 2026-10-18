@@ -1,5 +1,6 @@
 import { HealthModule } from '@endofszn/service-kit';
 import { Module } from '@nestjs/common';
+import { CommerceClient } from './access/commerce.client';
 import { config } from './config';
 import { DesignService } from './designs/design.service';
 import { DraftService } from './drafts/draft.service';
@@ -9,6 +10,7 @@ import { InternalController } from './internal/internal.controller';
 import { PreviewService } from './preview/preview.service';
 import { PrismaService } from './prisma/prisma.service';
 import { LocalStorage, S3Storage, Storage } from './storage/storage';
+import { TemplateService } from './templates/template.service';
 import { VersionStore } from './versions/version-store.service';
 import { CodeInterpreterProvider } from './workspaces/code-interpreter.provider';
 import { DockerProvider } from './workspaces/docker.provider';
@@ -31,6 +33,8 @@ import { WorkspaceService } from './workspaces/workspace.service';
     PreviewService,
     DraftService,
     EditorService,
+    CommerceClient,
+    TemplateService,
   ],
 })
 export class AppModule {}

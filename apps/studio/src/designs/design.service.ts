@@ -1,4 +1,4 @@
-import type { Actor, Design as DesignView } from '@endofszn/studio-contract';
+import type { Actor, DesignFlag, Design as DesignView } from '@endofszn/studio-contract';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Design, Draft } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -68,6 +68,7 @@ export class DesignService {
       headVersion: draft?.headVersion ?? null,
       templateVersion: design.templateVersion,
       kitVersion: design.kitVersion,
+      flags: (design.flags as DesignFlag[] | null) ?? [],
       createdAt: design.createdAt.toISOString(),
       updatedAt: design.updatedAt.toISOString(),
     };
