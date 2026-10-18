@@ -1,10 +1,13 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { config } from '../config';
 import { PreviewChannel } from '../preview/preview-channel.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { metrics } from './metrics';
 
 export class CapacityError extends Error {}
+
+export const callWait = new AsyncLocalStorage<number>();
 
 const ACTIVE = { status: { in: ['starting', 'ready'] } };
 
@@ -36,6 +39,7 @@ export class SessionAdmission implements OnModuleInit, OnModuleDestroy {
   async admit(kind: 'sandbox' | 'browser', designId: string | null): Promise<void> {
     const limit = kind === 'sandbox' ? config.maxSessions : config.maxBrowsers;
     const started = Date.now();
+    const waitMs = callWait.getStore() ?? config.sessionWaitMs;
     let waiting = false;
     while ((await this.inUse(kind)) >= limit) {
       if (!waiting) {
@@ -43,7 +47,7 @@ export class SessionAdmission implements OnModuleInit, OnModuleDestroy {
         metrics.count('SessionsWaiting', 1, { Kind: kind });
         if (designId) await this.channel.publishSession(designId, 'waiting').catch(() => undefined);
       }
-      if (Date.now() - started > config.sessionWaitMs) throw new CapacityError('Every workspace is busy right now. Try again in a few minutes.');
+      if (Date.now() - started > waitMs) throw new CapacityError(waitMs < config.sessionWaitMs ? 'Every workspace is busy, try again in a minute.' : 'Every workspace is busy right now. Try again in a few minutes.');
       await new Promise(resolve => setTimeout(resolve, config.sessionPollMs * (1 + Math.random() / 2)));
     }
     if (waiting) metrics.stage(`${kind}-queue`, Date.now() - started);

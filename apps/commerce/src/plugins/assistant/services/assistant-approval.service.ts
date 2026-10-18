@@ -114,6 +114,16 @@ function rootFieldNodes(document: DocumentNode): FieldNode[] {
     return nodes;
 }
 
+function designOf(field: FieldNode, variables: Record<string, unknown>): string | null {
+    const value = field.arguments?.find(argument => argument.name.value === 'design')?.value;
+    if (value?.kind === Kind.STRING) return value.value;
+    if (value?.kind === Kind.VARIABLE) {
+        const variable = variables?.[value.name.value];
+        return typeof variable === 'string' ? variable : null;
+    }
+    return null;
+}
+
 function collectIds(value: unknown, type: GraphQLInputType, name: string, out: IdArgument[]): void {
     if (value == null) return;
     if (isNonNullType(type)) return collectIds(value, type.ofType, name, out);
@@ -155,6 +165,13 @@ export class AssistantApprovalService {
         if (kind && sameKind && kind.scopes !== 'never') {
             if (kind.per === 'store') {
                 return { needsApproval: true, key: `${prefix}/${kind.kind}`, label: `${kind.label} in ${storeName}`, scopes: kind.scopes, message, mutation };
+            }
+            if (kind.per === 'design') {
+                const designs = [...new Set(fields.map(field => designOf(field, call.variables)))];
+                if (designs.length === 1 && designs[0]) {
+                    return { needsApproval: true, key: `${prefix}/${kind.kind}/${designs[0]}`, label: `${kind.label} in ${storeName}`, scopes: kind.scopes, message, mutation };
+                }
+                return { needsApproval: true, key: `${prefix}/call/${mutation}`, label: message, scopes: ['once'], message, mutation };
             }
             const orders = await this.ordersOf(call, fields);
             const codes = orders.map(order => `#${order.code}`).join(', ');

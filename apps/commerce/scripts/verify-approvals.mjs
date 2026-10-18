@@ -200,6 +200,20 @@ check(
     (await mutate(tools, PRICE, price(v1, 8888))).body?.data?.updateProductVariants?.[0]?.price === 8888,
 );
 
+const COMMAND = 'mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { exitCode } }';
+const designA = (await own(first)('mutation { createStudioDesign(name: "Approvals A") { id } }')).data?.createStudioDesign?.id;
+const designB = (await own(first)('mutation { createStudioDesign(name: "Approvals B") { id } }')).data?.createStudioDesign?.id;
+const codeAsk = await ask({ design: designA, command: 'ls app' }, undefined, COMMAND);
+check(
+    'a studio command asks to edit that design’s code, for the chat',
+    codeAsk?.subject?.key === `store:${first.code}/design-code/${designA}` && codeAsk.scopes.length === 1 && codeAsk.scopes[0] === 'thread',
+    JSON.stringify(codeAsk?.subject),
+);
+await decide(codeAsk.request, { owner, conversation, decision: 'approved', scope: 'thread' });
+check('once allowed, commands on that design run', (await mutate(tools, COMMAND, { design: designA, command: 'ls app' })).body?.data?.runStudioCommand?.exitCode === 0);
+check('another design still asks', (await ask({ design: designB, command: 'ls app' }, undefined, COMMAND))?.subject?.key === `store:${first.code}/design-code/${designB}`);
+for (const id of [designA, designB]) await own(first)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id });
+
 const north = await (await fetch(`${base}/api/commerce/storefront?store=northside`)).json();
 const shopper = await signInWithTestIssuer({ channelToken: north.token, email: `approvals-shopper-${stamp}@example.com` });
 const shopTools = await connect('shopper', await exchange(shopper.token, 'shopper-assistant', `northside:approvals-${stamp}`, 'northside'));

@@ -57,7 +57,7 @@ export const checkDocument = graphql(`
 
 export const filesDocument = graphql(`
     query EndofsznStudioFiles($design: String!) {
-        storeDesignFiles(design: $design) {
+        studioDesignFiles(design: $design) {
             tree
             files {
                 path
@@ -70,7 +70,7 @@ export const filesDocument = graphql(`
 
 export const fileDocument = graphql(`
     query EndofsznStudioFile($design: String!, $path: String!, $version: Int) {
-        storeDesignFile(design: $design, path: $path, version: $version) {
+        studioDesignFile(design: $design, path: $path, version: $version) {
             path
             hash
             text
@@ -81,7 +81,7 @@ export const fileDocument = graphql(`
 
 export const archiveDocument = graphql(`
     query EndofsznStudioArchive($design: String!) {
-        storeDesignCodeArchive(design: $design) {
+        studioDesignCodeArchive(design: $design) {
             filename
             base64
         }
@@ -130,8 +130,8 @@ export const restoreDocument = graphql(`
 `);
 
 export const saveFilesDocument = graphql(`
-    mutation EndofsznStudioSaveFiles($design: String!, $files: [StoreDesignFileInput!]!, $message: String) {
-        saveStoreDesignFiles(design: $design, files: $files, message: $message) {
+    mutation EndofsznStudioSaveFiles($design: String!, $files: [StudioDesignFileInput!]!, $message: String) {
+        saveStudioDesignFiles(design: $design, files: $files, message: $message) {
             version {
                 number
             }
@@ -161,7 +161,7 @@ export const saveFilesDocument = graphql(`
 
 export const formatDocument = graphql(`
     mutation EndofsznStudioFormat($design: String!, $path: String!, $text: String!) {
-        formatStoreDesignFile(design: $design, path: $path, text: $text)
+        formatStudioDesignFile(design: $design, path: $path, text: $text)
     }
 `);
 
@@ -179,7 +179,7 @@ export const runCheckDocument = graphql(`
 
 export type StudioDesign = ResultOf<typeof designsDocument>['studioDesigns'][number];
 export type StudioVersion = ResultOf<typeof versionsDocument>['studioDesignVersions'][number];
-export type SaveResult = ResultOf<typeof saveFilesDocument>['saveStoreDesignFiles'];
+export type SaveResult = ResultOf<typeof saveFilesDocument>['saveStudioDesignFiles'];
 
 
 export const deploymentsDocument = graphql(`

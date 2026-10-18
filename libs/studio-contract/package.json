@@ -8,7 +8,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.lib.json",
+    "build": "tsc -p tsconfig.lib.json && mkdir -p dist/schema && cp src/schema/studio.graphql dist/schema/",
     "typecheck": "tsc -p tsconfig.lib.json --noEmit",
     "test": "node --test test/*.test.mjs"
   },
@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@types/node": "24.19.2",
+    "graphql": "16.14.2",
     "typescript": "6.0.3",
     "zod": "4.6.7"
   },

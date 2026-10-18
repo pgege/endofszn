@@ -89,8 +89,8 @@ for (let attempt = 0; attempt < 20 && !summaries.length; attempt++) {
 check('the activity log records brand changes', summaries.some(summary => /^Changed the store's brand: .*primary colour.*heading font.*corner radius.*logo/.test(summary)), summaries.join(' | '));
 
 const design = (await asOwner('mutation { createStudioDesign(name: "From the brand") { id } }')).data?.createStudioDesign;
-const notes = (await asOwner('query($id: String!) { storeDesignFile(design: $id, path: "DESIGN.md") { text } }', { id: design?.id })).data?.storeDesignFile?.text ?? '';
-const css = (await asOwner('query($id: String!) { storeDesignFile(design: $id, path: "app/styles/app.css") { text } }', { id: design?.id })).data?.storeDesignFile?.text ?? '';
+const notes = (await asOwner('query($id: String!) { studioDesignFile(design: $id, path: "DESIGN.md") { text } }', { id: design?.id })).data?.studioDesignFile?.text ?? '';
+const css = (await asOwner('query($id: String!) { studioDesignFile(design: $id, path: "app/styles/app.css") { text } }', { id: design?.id })).data?.studioDesignFile?.text ?? '';
 check("a new studio design starts from the store's brand", /primary #1D4ED8/.test(notes) && /Georgia for headings/.test(notes) && /--radius:\s*0\.375rem/.test(css), notes.match(/Seeded[^\n]*/)?.[0]);
 if (design?.id) await asOwner('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id });
 

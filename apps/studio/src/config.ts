@@ -44,6 +44,7 @@ export const config = {
   maxSessions: Number(process.env.STUDIO_MAX_SESSIONS ?? 950),
   maxBrowsers: Number(process.env.STUDIO_MAX_BROWSERS ?? 950),
   sessionWaitMs: Number(process.env.STUDIO_SESSION_WAIT_MS ?? 10 * 60_000),
+  callWaitMs: Number(process.env.STUDIO_CALL_WAIT_MS ?? 45_000),
   sessionPollMs: Number(process.env.STUDIO_SESSION_POLL_MS ?? 2000),
   buildMemoryMb: Number(process.env.STUDIO_BUILD_MEMORY_MB ?? 3072),
   checkConcurrency: Number(process.env.STUDIO_CHECK_CONCURRENCY ?? 8),

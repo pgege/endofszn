@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
+import { studioGraph } from './studio-graph.mjs';
 
 const studio = process.env.STUDIO_URL ?? 'http://localhost:3105';
 const commerce = process.env.COMMERCE_URL ?? 'http://localhost:3101';
@@ -17,16 +18,11 @@ async function step(name, work) {
   console.log(`✓ ${name} (${steps.at(-1).ms} ms)${detail ? ` ${detail}` : ''}`);
 }
 
-async function internal(path, store, method = 'GET', body) {
-  const response = await fetch(`${studio}/internal/studio${path}`, {
-    method,
-    headers: { 'content-type': 'application/json', 'x-internal-key': key, 'x-studio-store': store },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(`${method} ${path} → ${response.status} ${JSON.stringify(data)}`);
-  return data;
-}
+const graph = studioGraph({ base: studio, key });
+const verifier = { kind: 'person', name: 'Verify Owner' };
+const createDesign = async (store, name) => (await graph('mutation($name: String!) { createStudioDesign(name: $name) { id } }', { name }, { store, actor: verifier })).createStudioDesign;
+const archive = (store, id) => graph('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id }, { store, actor: verifier });
+const endRun = (id, runId) => graph('mutation($design: String!) { endStudioRun(design: $design, outcome: "finished") { number } }', { design: id }, { store: 'northside', actor: { kind: 'builder', name: 'Builder', runId } });
 
 async function admin(token, storeToken, query, variables) {
   const response = await fetch(`${commerce}/admin-api`, {
@@ -62,7 +58,7 @@ const north = await (await fetch(`${commerce}/api/commerce/storefront?store=nort
 const me = await admin(owner.token, north.token, '{ activeAdministrator { id } }');
 const ownerKey = `admin:${me.data.activeAdministrator.id}`;
 const conversation = `${ownerKey}:builder-${stamp}`;
-const design = await internal('/designs', 'northside', 'POST', { store: 'northside', name: 'Builder check', actor: { kind: 'person', name: 'Verify Owner' }, from: { kind: 'template' } });
+const design = await createDesign('northside', 'Builder check');
 let session;
 
 try {
@@ -75,11 +71,11 @@ try {
   await step('a builder session needs a design from the same store', async () => {
     const none = await exchange(owner.token, north.token, `${conversation}-x`);
     assert.equal(none.status, 403);
-    const elsewhere = await internal('/designs', 'summit', 'POST', { store: 'summit', name: 'Other store', actor: { kind: 'person', name: 'Verify' }, from: { kind: 'template' } }).catch(() => null);
+    const elsewhere = await createDesign('summit', 'Other store').catch(() => null);
     if (elsewhere) {
       const crossed = await exchange(owner.token, north.token, `${conversation}-y`, elsewhere.id);
       assert.equal(crossed.status, 403);
-      await internal(`/designs/${elsewhere.id}`, 'summit', 'PATCH', { status: 'archived' });
+      await archive('summit', elsewhere.id);
     }
   });
 
@@ -128,20 +124,18 @@ try {
     assert.match(made.text, /^Variation bold is ready/);
     const helper = await tool(`${studio}/api/agent/studio/mcp`, 'terminal', { command: "sed -i 's/md:text-7xl/md:text-8xl/' app/blocks/Hero.tsx" }, session, { 'endofszn/runId': `helper-${stamp}`, 'endofszn/variation': 'bold' });
     assert.match(helper.text, /Changed: app\/blocks\/Hero\.tsx/);
-    const main = await internal(`/designs/${design.id}/tree`, 'northside');
-    const hero = main.files.find(file => file.path === 'app/blocks/Hero.tsx');
-    const { blobs } = await internal(`/designs/${design.id}/blobs`, 'northside', 'POST', { hashes: [hero.hash] });
-    assert.match(blobs[hero.hash].text, /md:text-7xl/);
-    await internal(`/designs/${design.id}/run-ended`, 'northside', 'POST', { actor: { kind: 'builder', name: 'Builder', runId: `builder-run-${stamp}` }, outcome: 'finished' });
+    const hero = (await graph('query($design: String!) { studioDesignFile(design: $design, path: "app/blocks/Hero.tsx") { text } }', { design: design.id }, { store: 'northside', actor: verifier })).studioDesignFile;
+    assert.match(hero.text, /md:text-7xl/);
+    await endRun(design.id, `builder-run-${stamp}`);
     const used = await tool(`${studio}/api/agent/studio/mcp`, 'terminal', { command: 'studio variation use bold' }, session, { 'endofszn/runId': `builder-run-2-${stamp}` });
     assert.match(used.text, /^The design now matches variation bold \(version \d+\)/);
     assert.match((await tool(`${studio}/api/agent/studio/mcp`, 'terminal', { command: 'studio variation list' }, session)).text, /^bold · draft/);
     await tool(`${studio}/api/agent/studio/mcp`, 'terminal', { command: 'studio variation drop bold' }, session);
-    assert.equal((await internal('/designs', 'northside')).some(entry => entry.name.endsWith('· bold')), false);
+    assert.equal((await graph('{ studioDesigns { name } }', {}, { store: 'northside', actor: verifier })).studioDesigns.some(entry => entry.name.endsWith('· bold')), false);
   });
 } finally {
-  await internal(`/designs/${design.id}/run-ended`, 'northside', 'POST', { actor: { kind: 'builder', name: 'Builder', runId: `builder-run-2-${stamp}` }, outcome: 'finished' }).catch(() => undefined);
-  await internal(`/designs/${design.id}`, 'northside', 'PATCH', { status: 'archived' }).catch(() => undefined);
+  await endRun(design.id, `builder-run-2-${stamp}`).catch(() => undefined);
+  await archive('northside', design.id).catch(() => undefined);
 }
 
 console.log(JSON.stringify({ ok: true, design: design.id, steps }, null, 2));

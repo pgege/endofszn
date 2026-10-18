@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { chromium } from 'playwright-core';
+import { studioGraph } from './studio-graph.mjs';
 
 const base = process.env.STUDIO_URL ?? `http://localhost:${process.env.STUDIO_PORT ?? 3105}`;
 const key = process.env.COMMERCE_INTERNAL_KEY;
@@ -11,16 +12,9 @@ const steps = [];
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
 
-async function call(method, route, body) {
-  const response = await fetch(`${base}/internal/studio${route}`, {
-    method,
-    headers: { 'content-type': 'application/json', 'x-internal-key': key, 'x-studio-store': store },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(`${method} ${route} → ${response.status} ${JSON.stringify(data)}`);
-  return data;
-}
+const graph = studioGraph({ base, key });
+const as = actor => (query, variables) => graph(query, variables, { store, actor });
+const previewLink = async version => (await as(owner)('query($design: String!, $version: Int) { studioDesignPreview(design: $design, version: $version) { url } }', { design: design.id, version })).studioDesignPreview;
 
 async function step(name, work) {
   const started = performance.now();
@@ -29,8 +23,13 @@ async function step(name, work) {
   console.log(`✓ ${name} (${steps.at(-1).ms} ms)${detail ? ` ${JSON.stringify(detail)}` : ''}`);
 }
 
-const design = await call('POST', '/designs', { store, name: 'Preview check', actor: owner, from: { kind: 'template', brand: { primary: '#1F4D3A' } } });
-const terminal = command => call('POST', `/designs/${design.id}/command`, { actor: builder, command });
+const design = (await as(owner)('mutation { createStudioDesign(name: "Preview check", brand: { primary: "#1F4D3A" }) { id } }')).createStudioDesign;
+const terminal = async command => {
+  const result = (
+    await as(builder)('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { changed draft preview { status tree ms errors } diagnostics { kind file } } }', { design: design.id, command })
+  ).runStudioCommand;
+  return { ...result, compileErrors: result.diagnostics.filter(item => item.kind === 'compile') };
+};
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const pageErrors = [];
@@ -39,7 +38,7 @@ const heading = () => page.locator('main h1').first();
 
 try {
   await step('the first preview of a new design compiles it and renders the home page', async () => {
-    const link = await call('POST', `/designs/${design.id}/preview-link`, {});
+    const link = await previewLink(null);
     assert.match(link.url, /^http:\/\/preview\.localhost:4300\/d\//);
     await page.goto(link.url);
     await heading().waitFor({ timeout: 60_000 });
@@ -108,8 +107,8 @@ try {
   });
 
   await step('a pinned version shows that version and ignores later edits', async () => {
-    await call('POST', `/designs/${design.id}/run-ended`, { actor: builder, outcome: 'finished', summary: 'Preview check edits' });
-    const pinned = await call('POST', `/designs/${design.id}/preview-link`, { version: 1 });
+    await as(builder)('mutation($design: String!) { endStudioRun(design: $design, summary: "Preview check edits", outcome: "finished") { number } }', { design: design.id });
+    const pinned = await previewLink(1);
     const second = await browser.newPage();
     await second.goto(pinned.url);
     await second.locator('main h1').first().waitFor({ timeout: 60_000 });
@@ -119,7 +118,7 @@ try {
   });
 
   await step('select mode in the studio page hands the clicked element and its source to the page', async () => {
-    const link = await call('POST', `/designs/${design.id}/preview-link`, {});
+    const link = await previewLink(null);
     const html = `<!doctype html><body style="margin:0"><iframe id="preview" src="${link.url}" style="width:1280px;height:900px;border:0"></iframe><script>
       window.messages = [];
       addEventListener('message', event => { if (event.origin === 'http://preview.localhost:4300') window.messages.push(event.data); });
@@ -144,7 +143,7 @@ try {
   assert.deepEqual(pageErrors.filter(message => !/Hero exploded/.test(message)), []);
 } finally {
   await browser.close();
-  await call('PATCH', `/designs/${design.id}`, { status: 'archived' }).catch(() => undefined);
+  await as(owner)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id }).catch(() => undefined);
 }
 
 console.log(JSON.stringify({ ok: true, design: design.id, steps }, null, 2));

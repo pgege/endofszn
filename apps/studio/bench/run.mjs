@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
+import { studioGraph } from '../scripts/studio-graph.mjs';
 import { assert, rubric, screenshots } from './grade.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -22,12 +23,9 @@ const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
 
-async function studioCall(method, route, store, body) {
-  const response = await fetch(`${studio}/internal/studio${route}`, { method, headers: { 'content-type': 'application/json', 'x-internal-key': key, 'x-studio-store': store }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const data = await response.json();
-  if (!response.ok) throw new Error(`${method} ${route} → ${response.status} ${JSON.stringify(data).slice(0, 300)}`);
-  return data;
-}
+const graph = studioGraph({ base: studio, key });
+const benchmark = { kind: 'platform', name: 'Benchmark' };
+const filesOf = async (store, design) => (await graph('query($design: String!) { studioDesignFiles(design: $design) { files { path hash } } }', { design }, { store, actor: benchmark })).studioDesignFiles;
 
 async function commerceInternal(route, body) {
   const response = await fetch(`${commerce}${route}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-key': key }, body: JSON.stringify(body) });
@@ -118,10 +116,10 @@ async function runTask(task, browser) {
   const owner = await signInWithTestIssuer({ api: 'admin-api', email: `admin@${task.store}.test` });
   const me = await fetch(`${commerce}/admin-api`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${owner.token}`, 'vendure-token': storefront.token }, body: JSON.stringify({ query: '{ activeAdministrator { id } }' }) }).then(response => response.json());
   const ownerKey = `admin:${me.data.activeAdministrator.id}`;
-  const design = await studioCall('POST', '/designs', task.store, { store: task.store, name: `Bench ${task.id}`, actor: { kind: 'platform', name: 'Benchmark' }, from: { kind: 'template', brand: task.brand ?? null } });
-  for (const command of task.setup ?? []) await studioCall('POST', `/designs/${design.id}/command`, task.store, { actor: { kind: 'platform', name: 'Benchmark' }, command });
-  if (task.setup?.length) await studioCall('POST', `/designs/${design.id}/run-ended`, task.store, { actor: { kind: 'platform', name: 'Benchmark' }, summary: 'Benchmark setup', outcome: 'finished' });
-  const setupTree = await studioCall('GET', `/designs/${design.id}/tree`, task.store);
+  const design = (await graph('mutation($name: String!, $brand: StudioBrandInput) { createStudioDesign(name: $name, brand: $brand) { id } }', { name: `Bench ${task.id}`, brand: task.brand ?? null }, { store: task.store, actor: benchmark })).createStudioDesign;
+  for (const command of task.setup ?? []) await graph('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { exitCode } }', { design: design.id, command }, { store: task.store, actor: benchmark });
+  if (task.setup?.length) await graph('mutation($design: String!) { endStudioRun(design: $design, summary: "Benchmark setup", outcome: "finished") { number } }', { design: design.id }, { store: task.store, actor: benchmark });
+  const setupTree = await filesOf(task.store, design.id);
   const conversation = `${ownerKey}:bench-${task.id}-${Date.now()}`;
   const issued = await commerceInternal('/internal/assistant-sessions', { session: owner.token, actor: 'builder-assistant', conversation, store: storefront.token, design: design.id });
   if (issued.status !== 200) throw new Error(`No builder session: ${JSON.stringify(issued.body)}`);
@@ -146,12 +144,18 @@ async function runTask(task, browser) {
     },
     config.timeoutMinutes * 60_000,
   ).catch(error => ({ finished: false, error: String(error), steps: 0, tools: {}, text: '', usage: null }));
-  await studioCall('POST', `/designs/${design.id}/run-ended`, task.store, { actor: { kind: 'builder', name: 'Builder', runId, chatId: conversation }, summary: run.text.split('\n')[0]?.slice(0, 200) || null, outcome: run.finished ? 'finished' : run.error ? 'failed' : 'stopped' });
-  const finalTree = await studioCall('GET', `/designs/${design.id}/tree`, task.store);
+  await graph(
+    'mutation($design: String!, $summary: String, $outcome: String!) { endStudioRun(design: $design, summary: $summary, outcome: $outcome) { number } }',
+    { design: design.id, summary: run.text.split('\n')[0]?.slice(0, 200) || null, outcome: run.finished ? 'finished' : run.error ? 'failed' : 'stopped' },
+    { store: task.store, actor: { kind: 'builder', name: 'Builder', runId, chatId: conversation } },
+  );
+  const finalTree = await filesOf(task.store, design.id);
   const before = Object.fromEntries(setupTree.files.map(file => [file.path, file.hash]));
   const changedFiles = finalTree.files.filter(file => before[file.path] !== file.hash).map(file => file.path);
-  const checks = await studioCall('POST', `/designs/${design.id}/check`, task.store, {}).catch(error => ({ status: 'failed', summary: String(error) }));
-  const link = await studioCall('POST', `/designs/${design.id}/preview-link`, task.store, { ttlSeconds: 3600 });
+  const checks = await graph('mutation($design: String!) { runStudioDesignCheck(design: $design) }', { design: design.id }, { store: task.store, actor: benchmark })
+    .then(data => data.runStudioDesignCheck)
+    .catch(error => ({ status: 'failed', summary: String(error) }));
+  const link = (await graph('query($design: String!) { studioDesignPreview(design: $design) { url } }', { design: design.id }, { store: task.store, actor: benchmark })).studioDesignPreview;
   const base = link.url.replace(/\/$/, '');
   const product = await fetch(`${commerce}/shop-api`, { method: 'POST', headers: { 'content-type': 'application/json', 'vendure-token': storefront.token }, body: JSON.stringify({ query: '{ products(options: { take: 1 }) { items { slug } } }' }) })
     .then(response => response.json())

@@ -5,7 +5,7 @@ export interface ChangeKind {
     label: string;
     api: 'admin' | 'shop';
     mutations: Array<string | RegExp>;
-    per: 'store' | 'item';
+    per: 'store' | 'item' | 'design';
     scopes: ApprovalScope[] | 'never';
 }
 
@@ -80,13 +80,20 @@ export const APPROVAL_POLICY: ChangeKind[] = [
             'archiveStudioDesign',
             'unarchiveStudioDesign',
             'restoreStudioDesignVersion',
-            'saveStoreDesignFiles',
-            'formatStoreDesignFile',
+            'formatStudioDesignFile',
             'warmStudioDesign',
             'runStudioDesignCheck',
         ],
         per: 'store',
         scopes: ['once', 'thread'],
+    },
+    {
+        kind: 'design-code',
+        label: "editing this design's code",
+        api: 'admin',
+        mutations: ['runStudioCommand', 'saveStudioDesignFiles'],
+        per: 'design',
+        scopes: ['thread'],
     },
     {
         kind: 'design-publish',

@@ -238,9 +238,9 @@ const asNewMerchant = (store, query) => gql('admin-api', query, { token: store?.
 check("another merchant can't find a store's studio design", (await asNewMerchant(newStore, `{ studioDesign(id: "${studioDesign?.id}") { id } }`)).body.data?.studioDesign === null);
 check(
     "another merchant can't read a store's design code through their own store",
-    !(await asNewMerchant(newStore, `{ storeDesignFiles(design: "${studioDesign?.id}") { tree } }`)).body.data?.storeDesignFiles,
+    !(await asNewMerchant(newStore, `{ studioDesignFiles(design: "${studioDesign?.id}") { tree } }`)).body.data?.studioDesignFiles,
 );
-check("another merchant is refused the design code in that store", forbidden((await asNewMerchant(north, `{ storeDesignFiles(design: "${studioDesign?.id}") { tree } }`)).body));
+check("another merchant is refused the design code in that store", forbidden((await asNewMerchant(north, `{ studioDesignFiles(design: "${studioDesign?.id}") { tree } }`)).body));
 await adminQuery(north, `mutation { archiveStudioDesign(id: "${studioDesign?.id}") { status } }`);
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll tenancy checks passed');

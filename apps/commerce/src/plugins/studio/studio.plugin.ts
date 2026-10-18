@@ -1,13 +1,10 @@
 import { LanguageCode, PluginCommonModule, ScheduledTask, VendurePlugin } from '@vendure/core';
 import { BrandPlugin } from '../brand/brand.plugin';
-import { studioAdminApiExtensions } from './api/api-extensions';
 import { InternalStudioActivityController } from './api/internal-studio-activity.controller';
-import { StudioAdminResolver } from './api/studio-admin.resolver';
+import { StudioForwarder, studioMountExtensions, StudioMountResolver } from './api/studio-mount';
 import { PreviewCartService, previewCartProcess } from './services/preview-carts';
 import { StudioAccessService } from './services/studio-access.service';
 import { StudioClient } from './services/studio-client';
-import { StudioDeploymentService } from './services/studio-deployment.service';
-import { StudioDesignService } from './services/studio-design.service';
 import { StudioRenderTriggers } from './services/studio-render-triggers';
 
 const removePreviewCarts = new ScheduledTask({
@@ -20,16 +17,17 @@ const removePreviewCarts = new ScheduledTask({
 });
 
 /**
- * The Storefront studio in commerce: the GraphQL facade over the studio service (designs, versions, previews,
- * the Code tab, checks and deployments), preview carts, and the activity of the builder's versions.
- * The studio decides nothing about people: StudioAccessService does, for the resolvers and the builder's terminal.
+ * The Storefront studio in commerce: the studio's own schema mounted into the Admin API (designs, versions,
+ * previews, code, checks, commands and deployments, forwarded by one generic resolver), preview carts, and the
+ * activity of the builder's versions. The studio decides nothing about people: StudioAccessService does, for the
+ * mounted fields and the builder's terminal.
  */
 @VendurePlugin({
     imports: [PluginCommonModule, BrandPlugin],
     controllers: [InternalStudioActivityController],
-    providers: [StudioClient, StudioAccessService, StudioDesignService, StudioDeploymentService, PreviewCartService, StudioRenderTriggers],
-    exports: [StudioClient, StudioAccessService, StudioDesignService, StudioDeploymentService],
-    adminApiExtensions: { schema: studioAdminApiExtensions, resolvers: [StudioAdminResolver] },
+    providers: [StudioClient, StudioAccessService, StudioForwarder, PreviewCartService, StudioRenderTriggers],
+    exports: [StudioClient, StudioAccessService],
+    adminApiExtensions: { schema: studioMountExtensions, resolvers: [StudioMountResolver] },
     dashboard: './dashboard/index.tsx',
     configuration: config => {
         config.schedulerOptions.tasks.push(removePreviewCarts);

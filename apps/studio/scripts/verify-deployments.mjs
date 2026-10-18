@@ -185,13 +185,13 @@ check('and the address shows the standard storefront again', !(await fetch(`${ed
 const again = (await admin('mutation { rollBackStudioDeployment { live { id } } }')).data?.rollBackStudioDeployment;
 check('rolling back again brings the deployment back', again?.live?.id === first?.id && (await page('/')).file?.includes(first?.id));
 
-const files = (await admin('query($id: String!) { storeDesignFiles(design: $id) { files { path hash } } }', { id: design.id })).data?.storeDesignFiles?.files ?? [];
+const files = (await admin('query($id: String!) { studioDesignFiles(design: $id) { files { path hash } } }', { id: design.id })).data?.studioDesignFiles?.files ?? [];
 const homeFile = files.find(file => file.path === 'app/routes/home.tsx');
-const homeText = (await admin('query($id: String!, $path: String!) { storeDesignFile(design: $id, path: $path) { text } }', { id: design.id, path: 'app/routes/home.tsx' })).data?.storeDesignFile?.text ?? '';
-const saved = (await admin('mutation($id: String!, $files: [StoreDesignFileInput!]!) { saveStoreDesignFiles(design: $id, files: $files, message: "A second version") { version { number } } }', {
+const homeText = (await admin('query($id: String!, $path: String!) { studioDesignFile(design: $id, path: $path) { text } }', { id: design.id, path: 'app/routes/home.tsx' })).data?.studioDesignFile?.text ?? '';
+const saved = (await admin('mutation($id: String!, $files: [StudioDesignFileInput!]!) { saveStudioDesignFiles(design: $id, files: $files, message: "A second version") { version { number } } }', {
     id: design.id,
     files: [{ path: 'app/routes/home.tsx', contents: `${homeText}\n`, baseHash: homeFile?.hash }],
-})).data?.saveStoreDesignFiles?.version?.number;
+})).data?.saveStudioDesignFiles?.version?.number;
 const second = await settled((await admin('mutation($id: String!, $version: Int) { deployStudioDesign(design: $id, version: $version) { id } }', { id: design.id, version: saved })).data?.deployStudioDesign?.id);
 check('a second version deploys', second?.status === 'ready' && second.version === saved, JSON.stringify(second)?.slice(0, 200));
 await admin('mutation($id: String!) { setLiveStudioDeployment(deployment: $id) { revision } }', { id: second?.id });

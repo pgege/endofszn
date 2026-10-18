@@ -47,32 +47,32 @@ check('the store lists the design', (await asOwner(`{ studioDesigns { ${DESIGN_F
 const renamed = await asOwner(`mutation($id: String!) { renameStudioDesign(id: $id, name: "Main site") { name } }`, { id });
 check('the design is renamed', renamed.data?.renameStudioDesign?.name === 'Main site', errorOf(renamed));
 
-const files = (await asOwner('query($id: String!) { storeDesignFiles(design: $id) { tree files { path hash } protected } }', { id })).data?.storeDesignFiles;
+const files = (await asOwner('query($id: String!) { studioDesignFiles(design: $id) { tree files { path hash } protected } }', { id })).data?.studioDesignFiles;
 const hero = files?.files.find(file => file.path === 'app/blocks/Hero.tsx');
 check('the Code tab lists the files and the protected ones', !!hero && files.protected.length > 0, `${files?.files.length} files, ${files?.protected.length} protected`);
-const heroFile = (await asOwner('query($id: String!, $path: String!) { storeDesignFile(design: $id, path: $path) { hash text } }', { id, path: hero?.path })).data?.storeDesignFile;
+const heroFile = (await asOwner('query($id: String!, $path: String!) { studioDesignFile(design: $id, path: $path) { hash text } }', { id, path: hero?.path })).data?.studioDesignFile;
 check('a file opens with its text', heroFile?.hash === hero?.hash && heroFile.text.includes('export'));
 
-const SAVE = `mutation($id: String!, $files: [StoreDesignFileInput!]!, $message: String) {
-    saveStoreDesignFiles(design: $id, files: $files, message: $message) {
+const SAVE = `mutation($id: String!, $files: [StudioDesignFileInput!]!, $message: String) {
+    saveStudioDesignFiles(design: $id, files: $files, message: $message) {
         version { number author { kind name } } conflicts changed deleted diagnostics { kind file message } preview { status } draftTree
     }
 }`;
 const edited = heroFile.text.replace('tracking-tight', 'tracking-tighter');
 const saved = await asOwner(SAVE, { id, files: [{ path: hero.path, contents: edited, baseHash: hero.hash }], message: 'Tighter hero heading' });
-const save = saved.data?.saveStoreDesignFiles;
+const save = saved.data?.saveStudioDesignFiles;
 check('a save makes a version, as the owner', save?.version?.number === 2 && save.version.author.kind === 'person' && save.version.author.name.startsWith('Olive'), errorOf(saved) || JSON.stringify(save?.version));
 check('the save reports the changed file and no errors', save?.changed?.includes(hero.path) && save.diagnostics.length === 0, JSON.stringify(save?.diagnostics));
-const stale = (await asOwner(SAVE, { id, files: [{ path: hero.path, contents: `${edited}\n`, baseHash: hero.hash }] })).data?.saveStoreDesignFiles;
+const stale = (await asOwner(SAVE, { id, files: [{ path: hero.path, contents: `${edited}\n`, baseHash: hero.hash }] })).data?.saveStudioDesignFiles;
 check('a save over a newer change is refused for that file', stale?.conflicts?.includes(hero.path) && !stale.version, JSON.stringify(stale));
-const broken = (await asOwner(SAVE, { id, files: [{ path: 'app/lib/price-check.ts', contents: 'export const price: number = "free";\n', baseHash: null }] })).data?.saveStoreDesignFiles;
+const broken = (await asOwner(SAVE, { id, files: [{ path: 'app/lib/price-check.ts', contents: 'export const price: number = "free";\n', baseHash: null }] })).data?.saveStudioDesignFiles;
 check('type errors come back with the save', broken?.diagnostics?.some(item => item.kind === 'types' && item.file === 'app/lib/price-check.ts'), JSON.stringify(broken?.diagnostics));
-const priceCheck = (await asOwner('query($id: String!) { storeDesignFiles(design: $id) { files { path hash } } }', { id })).data?.storeDesignFiles?.files.find(file => file.path === 'app/lib/price-check.ts');
-const removed = (await asOwner(SAVE, { id, files: [{ path: 'app/lib/price-check.ts', contents: null, baseHash: priceCheck?.hash }] })).data?.saveStoreDesignFiles;
+const priceCheck = (await asOwner('query($id: String!) { studioDesignFiles(design: $id) { files { path hash } } }', { id })).data?.studioDesignFiles?.files.find(file => file.path === 'app/lib/price-check.ts');
+const removed = (await asOwner(SAVE, { id, files: [{ path: 'app/lib/price-check.ts', contents: null, baseHash: priceCheck?.hash }] })).data?.saveStudioDesignFiles;
 check('a save can delete a file', removed?.deleted?.includes('app/lib/price-check.ts') && removed.version?.number === 4, JSON.stringify(removed));
 
-const formatted = await asOwner('mutation($id: String!) { formatStoreDesignFile(design: $id, path: "app/lib/x.ts", text: "const  a = {b:1}") }', { id });
-check('format runs the design’s Prettier', formatted.data?.formatStoreDesignFile === 'const a = { b: 1 };\n', errorOf(formatted) || JSON.stringify(formatted.data));
+const formatted = await asOwner('mutation($id: String!) { formatStudioDesignFile(design: $id, path: "app/lib/x.ts", text: "const  a = {b:1}") }', { id });
+check('format runs the design’s Prettier', formatted.data?.formatStudioDesignFile === 'const a = { b: 1 };\n', errorOf(formatted) || JSON.stringify(formatted.data));
 
 const versions = (await asOwner('query($id: String!) { studioDesignVersions(design: $id) { number message author { kind name } } }', { id })).data?.studioDesignVersions;
 check('versions list newest first with their authors', versions?.[0]?.number === 4 && versions.at(-1)?.number === 1 && versions[0].author.kind === 'person', versions?.map(version => version.number).join(','));
@@ -113,7 +113,7 @@ const recorded = await previewShop('mutation($events: [StorefrontEventInput!]!) 
 });
 check('previews are left out of analytics', recorded.data?.recordStorefrontEvents === true && psql(`SELECT count(*) FROM storefront_event WHERE "channelId" = ${Number(store.id)}`) === eventsBefore, errorOf(recorded));
 
-const archive = (await asOwner('query($id: String!) { storeDesignCodeArchive(design: $id) { filename base64 } }', { id })).data?.storeDesignCodeArchive;
+const archive = (await asOwner('query($id: String!) { studioDesignCodeArchive(design: $id) { filename base64 } }', { id })).data?.studioDesignCodeArchive;
 check('the code downloads as a zip', archive?.filename === 'main-site.zip' && archive.base64.startsWith('UEsDB'), archive?.filename);
 check('the workspace warms up ahead of an edit', (await asOwner('mutation($id: String!) { warmStudioDesign(design: $id, for: code) }', { id })).data?.warmStudioDesign === true);
 
@@ -146,10 +146,10 @@ check('staff see the designs', (await asStaff(`{ studioDesigns { id } }`)).data?
 check('staff see the versions', (await asStaff('query($id: String!) { studioDesignVersions(design: $id) { number } }', { id })).data?.studioDesignVersions?.length > 0);
 check('staff see the preview', !!(await asStaff('query($id: String!) { studioDesignPreview(design: $id) { url } }', { id })).data?.studioDesignPreview?.url);
 for (const [label, query] of [
-    ['the file list', 'query($id: String!) { storeDesignFiles(design: $id) { tree } }'],
-    ['a file', 'query($id: String!) { storeDesignFile(design: $id, path: "app/root.tsx") { text } }'],
-    ['the code download', 'query($id: String!) { storeDesignCodeArchive(design: $id) { filename } }'],
-    ['saving files', 'mutation($id: String!) { saveStoreDesignFiles(design: $id, files: [{ path: "app/x.ts", contents: "x" }]) { conflicts } }'],
+    ['the file list', 'query($id: String!) { studioDesignFiles(design: $id) { tree } }'],
+    ['a file', 'query($id: String!) { studioDesignFile(design: $id, path: "app/root.tsx") { text } }'],
+    ['the code download', 'query($id: String!) { studioDesignCodeArchive(design: $id) { filename } }'],
+    ['saving files', 'mutation($id: String!) { saveStudioDesignFiles(design: $id, files: [{ path: "app/x.ts", contents: "x" }]) { conflicts } }'],
     ['renaming', 'mutation($id: String!) { renameStudioDesign(id: $id, name: "Mine") { name } }'],
     ['restoring', 'mutation($id: String!) { restoreStudioDesignVersion(design: $id, version: 1) { number } }'],
 ]) {
@@ -161,8 +161,8 @@ const stranger = await signInWithTestIssuer({ api: 'admin-api', email: `studio-s
 const elsewhere = await createStore(stranger.token, `Elsewhere ${stamp % 10000}`);
 const asStranger = (query, variables) => gql('admin-api', query, { token: elsewhere.token, bearer: stranger.token, variables }).then(result => result.body);
 check("another store's owner can't find the design", (await asStranger('query($id: String!) { studioDesign(id: $id) { id } }', { id })).data?.studioDesign === null);
-check("another store's owner can't read its code", /no such design|not found/i.test(errorOf(await asStranger('query($id: String!) { storeDesignFiles(design: $id) { tree } }', { id }))));
-check("another store's owner can't save its files", /no such design|not found/i.test(errorOf(await asStranger('mutation($id: String!) { saveStoreDesignFiles(design: $id, files: [{ path: "app/x.ts", contents: "x" }]) { conflicts } }', { id }))));
+check("another store's owner can't read its code", /no such design|not found/i.test(errorOf(await asStranger('query($id: String!) { studioDesignFiles(design: $id) { tree } }', { id }))));
+check("another store's owner can't save its files", /no such design|not found/i.test(errorOf(await asStranger('mutation($id: String!) { saveStudioDesignFiles(design: $id, files: [{ path: "app/x.ts", contents: "x" }]) { conflicts } }', { id }))));
 
 const archived = await asOwner('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id });
 check('archiving hides the design', archived.data?.archiveStudioDesign?.status === 'archived' && !(await asOwner('{ studioDesigns { id } }')).data?.studioDesigns?.some(item => item.id === id));

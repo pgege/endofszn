@@ -16,20 +16,27 @@ export class StudioClient {
   private readonly base = (process.env.STUDIO_INTERNAL_URL ?? 'http://localhost:3105').replace(/\/+$/, '');
 
   async runEnded(end: RunEnd): Promise<void> {
-    const response = await fetch(`${this.base}/internal/studio/designs/${encodeURIComponent(end.design)}/run-ended`, {
+    const principal = { kind: 'builder', name: 'Builder', personId: end.owner.replace(/^admin:/, ''), chatId: end.chat, runId: end.run };
+    const response = await fetch(`${this.base}/internal/studio/graphql`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '', 'x-studio-store': end.store },
+      headers: {
+        'content-type': 'application/json',
+        'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '',
+        'x-studio-store': end.store,
+        'x-studio-principal': Buffer.from(JSON.stringify(principal)).toString('base64url'),
+      },
       body: JSON.stringify({
-        actor: { kind: 'builder', name: 'Builder', personId: end.owner.replace(/^admin:/, ''), chatId: end.chat, runId: end.run },
-        summary: end.summary,
-        outcome: end.outcome,
+        query: 'mutation($design: String!, $summary: String, $outcome: String!) { endStudioRun(design: $design, summary: $summary, outcome: $outcome) { number } }',
+        variables: { design: end.design, summary: end.summary, outcome: end.outcome },
       }),
       signal: AbortSignal.timeout(30_000),
     }).catch(error => {
       this.logger.warn(`The studio didn't hear that run ${end.run} ended: ${String(error)}`);
       return null;
     });
-    if (response && !response.ok) this.logger.warn(`The studio answered ${response.status} when run ${end.run} ended`);
+    if (!response) return;
+    const body = (await response.json().catch(() => null)) as { errors?: Array<{ message: string }> } | null;
+    if (!response.ok || body?.errors?.length) this.logger.warn(`The studio couldn't end run ${end.run}: ${body?.errors?.[0]?.message ?? response.status}`);
   }
 }
 

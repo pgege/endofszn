@@ -89,15 +89,23 @@ try {
     await page.getByText(/Saved as version \d+/).waitFor({ timeout: 120_000 });
     const versions = (await asOwner('query($id: String!) { studioDesignVersions(design: $id, take: 1) { number author { kind name } } }', { id: design.id })).data.studioDesignVersions;
     check('the save makes a version by the owner', versions[0]?.number === 2 && versions[0].author.kind === 'person', JSON.stringify(versions[0]));
-    const file = (await asOwner('query($id: String!) { storeDesignFile(design: $id, path: "app/blocks/Hero.tsx") { text } }', { id: design.id })).data.storeDesignFile;
+    const file = (await asOwner('query($id: String!) { studioDesignFile(design: $id, path: "app/blocks/Hero.tsx") { text } }', { id: design.id })).data.studioDesignFile;
     check('the file in the store has the edit', file.text.startsWith('// Saved from the Code tab\n'));
     check('the preview still renders after the save', (await previewHeading(page).textContent())?.includes('Made in small runs'));
-    const command = await fetch(`http://localhost:3105/internal/studio/designs/${design.id}/command`, {
+    const command = await fetch('http://localhost:3105/internal/studio/graphql', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '', 'x-studio-store': store.code },
-        body: JSON.stringify({ actor: { kind: 'platform', name: 'Page check' }, command: "sed -i 's#// Saved from the Code tab#// Changed in the workspace#' app/blocks/Hero.tsx" }),
-    });
-    check('a change made in the workspace is saved', command.ok, String(command.status));
+        headers: {
+            'content-type': 'application/json',
+            'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '',
+            'x-studio-store': store.code,
+            'x-studio-principal': Buffer.from(JSON.stringify({ kind: 'platform', name: 'Page check' })).toString('base64url'),
+        },
+        body: JSON.stringify({
+            query: 'mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { changed } }',
+            variables: { design: design.id, command: "sed -i 's#// Saved from the Code tab#// Changed in the workspace#' app/blocks/Hero.tsx" },
+        }),
+    }).then(response => response.json());
+    check('a change made in the workspace is saved', command.data?.runStudioCommand?.changed?.includes('app/blocks/Hero.tsx'), JSON.stringify(command.errors ?? ''));
     const reloaded = await page.locator('.monaco-editor .view-line', { hasText: '// Changed in the workspace' }).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
     check('the open file reloads when it changes in the workspace', reloaded);
 

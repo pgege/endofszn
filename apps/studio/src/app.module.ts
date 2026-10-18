@@ -20,7 +20,8 @@ import { DesignService } from './designs/design.service';
 import { DraftService } from './drafts/draft.service';
 import { WritersService } from './drafts/writers.service';
 import { EditorService } from './editor/editor.service';
-import { InternalController } from './internal/internal.controller';
+import { GraphController } from './graph/graph.controller';
+import { StudioGraph } from './graph/graph.service';
 import { PreviewChannel } from './preview/preview-channel.service';
 import { PreviewController } from './preview/preview.controller';
 import { PreviewService } from './preview/preview.service';
@@ -45,7 +46,7 @@ import { RateLimitedProvider, SandboxRateLimiter } from './scaling/rate-limiter'
 
 @Module({
   imports: [HealthModule.register('studio'), LiveEventsModule.forRoot({ service: 'studio', redis: config.redis })],
-  controllers: [InternalController, PreviewController, TerminalController, CheckController, ReviewController, DeploymentFilesController],
+  controllers: [GraphController, PreviewController, TerminalController, CheckController, ReviewController, DeploymentFilesController],
   providers: [
     PrismaService,
     { provide: BrowserProvider, useFactory: () => (config.browsers === 'agentcore' ? new AgentCoreBrowserProvider() : new LocalChromiumProvider()) },
@@ -57,6 +58,7 @@ import { RateLimitedProvider, SandboxRateLimiter } from './scaling/rate-limiter'
     CommerceAccess,
     StudioCommands,
     TerminalService,
+    StudioGraph,
     TerminalMcpService,
     { provide: Storage, useFactory: () => (config.storage === 's3' ? new S3Storage(config.bucket, config.region) : new LocalStorage(config.storageDir)) },
     { provide: DeployStorage, useFactory: () => (config.deployStorage === 's3' ? new S3Storage(config.deployBucket, config.region) : new LocalStorage(config.deployDir)) },

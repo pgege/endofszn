@@ -26,7 +26,7 @@ const AFFECTS: Record<string, RegExp> = {
     'store.updated': /storeProfile|channel|activeChannel/i,
     'team.updated': /storeTeam|administrator/i,
     'design.updated': /studioDesign/i,
-    'studio.draft': /storeDesignFile|studioDesignPreview|studioDesignCheck/i,
+    'studio.draft': /studioDesignFile|studioDesignPreview|studioDesignCheck/i,
     'studio.deployment': /studioDeployments|studioRouting/i,
     'studio.routing': /studioDeployments|studioRouting/i,
 };

@@ -64,6 +64,8 @@ const found = await call(tools1, 'search_schema', { terms: 'store profile' });
 check('search_schema finds our extensions', /storeProfile/.test(found.text) && /updateStoreProfile/.test(found.text) && /input UpdateStoreProfileInput/.test(found.text));
 const prices = await call(tools1, 'search_schema', { terms: 'product variant price' });
 check('search_schema finds Vendure operations', /updateProductVariants/.test(prices.text));
+const studio = await call(tools1, 'search_schema', { terms: 'studio design command files' });
+check('search_schema finds the mounted studio fields', /runStudioCommand/.test(studio.text) && /studioDesignFiles/.test(studio.text) && /type StudioCommandResult/.test(studio.text), studio.text.slice(0, 300));
 const described = await call(tools1, 'describe_types', { names: ['StoreProfile', 'NoSuchType'] });
 check('describe_types returns SDL with descriptions', /type StoreProfile/.test(described.text) && /redirect/i.test(described.text) && /Unknown type NoSuchType/.test(described.text));
 check('validate accepts a valid query', (await call(tools1, 'validate', { document: '{ products(options: { take: 5 }) { totalItems } }' })).text.startsWith('Valid query'));

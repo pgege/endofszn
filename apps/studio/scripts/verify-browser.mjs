@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { studioGraph } from './studio-graph.mjs';
 
 const base = process.env.STUDIO_URL ?? `http://localhost:${process.env.STUDIO_PORT ?? 3105}`;
 const key = process.env.COMMERCE_INTERNAL_KEY;
@@ -10,16 +11,8 @@ let id = 0;
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
 
-async function call(method, route, body) {
-  const response = await fetch(`${base}/internal/studio${route}`, {
-    method,
-    headers: { 'content-type': 'application/json', 'x-internal-key': key, 'x-studio-store': store },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(`${method} ${route} → ${response.status} ${JSON.stringify(data)}`);
-  return data;
-}
+const graph = studioGraph({ base, key });
+const as = actor => (query, variables) => graph(query, variables, { store, actor });
 
 async function step(name, work) {
   const started = performance.now();
@@ -28,7 +21,7 @@ async function step(name, work) {
   console.log(`✓ ${name} (${steps.at(-1).ms} ms)${detail ? ` ${detail}` : ''}`);
 }
 
-const design = await call('POST', '/designs', { store, name: 'Browser check', actor: owner, from: { kind: 'template', brand: { primary: '#14532D' } } });
+const design = (await as(owner)('mutation { createStudioDesign(name: "Browser check", brand: { primary: "#14532D" }) { id } }')).createStudioDesign;
 
 async function rpc(path, method, params, headers = {}) {
   const response = await fetch(`${base}${path}`, {
@@ -52,7 +45,7 @@ try {
     assert.match(answer.text, /^Opened \//);
     assert.match(answer.text, /e\d+ heading h1 "Made in small runs"\s+app\/blocks\/Hero\.tsx:\d+/);
     assert.match(answer.text, /--- end of the screen on this phone ---/);
-    assert.match(answer.text, /link "Shop new arrivals" → \/collections\/new-arrivals/);
+    assert.match(answer.text, /link "Shop new arrivals" → \/collections\/all/);
     assert.doesNotMatch(answer.text, /eyJ/);
     return `${answer.text.split('\n').length} lines`;
   });
@@ -60,7 +53,7 @@ try {
   await step('a click by visible name follows the link, and back returns', async () => {
     const answer = await terminal('studio click "Shop new arrivals"');
     assert.match(answer.text, /^Clicked e\d+ link "Shop new arrivals"/);
-    assert.match(answer.text, /Settled in \d+ ms · \/collections\/new-arrivals on a phone/);
+    assert.match(answer.text, /Settled in \d+ ms · \/collections\/all on a phone/);
     assert.match((await terminal('studio back')).text, /· \/ on a phone/);
   });
 
@@ -119,14 +112,14 @@ try {
     assert.match(checked.text, /^Checks passed for [0-9a-f]{8}: Built \d+ pages/, checked.text);
     assert.match(checked.text, /✓ adding to the cart works/);
     assert.match(checked.text, /✓ flow add-to-cart/);
-    const versions = await call('GET', `/designs/${design.id}/versions?take=1`);
+    const versions = (await as(owner)('query($design: String!) { studioDesignVersions(design: $design, take: 1) { number checks { status } } }', { design: design.id })).studioDesignVersions;
     return checked.text.split('\n')[1] + ` · version checks ${versions[0].checks?.status ?? 'running'}`;
   });
 
   await step('the review tools run in the studio and accept preview links', async () => {
     const { tools } = await rpc('/api/agent/review/mcp', 'tools/list', {});
     assert.deepEqual(tools.map(tool => tool.name).sort(), ['audit_page', 'capture_page']);
-    const link = await call('POST', `/designs/${design.id}/preview-link`, {});
+    const link = (await as(owner)('query($design: String!) { studioDesignPreview(design: $design) { url } }', { design: design.id })).studioDesignPreview;
     const shot = await rpc('/api/agent/review/mcp', 'tools/call', { name: 'capture_page', arguments: { url: link.url, devices: ['mobile'] } });
     assert.equal(shot.content.filter(item => item.type === 'image').length, 1);
     assert.doesNotMatch(shot.content[0].text, /eyJ/);
@@ -136,8 +129,8 @@ try {
     assert.ok(Array.isArray(report.devices[0].accessibility));
   });
 } finally {
-  await call('POST', `/designs/${design.id}/run-ended`, { actor: { kind: 'builder', name: 'Builder', runId }, outcome: 'finished' }).catch(() => undefined);
-  await call('PATCH', `/designs/${design.id}`, { status: 'archived' }).catch(() => undefined);
+  await as({ kind: 'builder', name: 'Builder', runId })('mutation($design: String!) { endStudioRun(design: $design, outcome: "finished") { number } }', { design: design.id }).catch(() => undefined);
+  await as(owner)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id }).catch(() => undefined);
 }
 
 console.log(JSON.stringify({ ok: true, design: design.id, steps }, null, 2));

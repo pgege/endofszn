@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { studioGraph } from './studio-graph.mjs';
 
 const run = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -21,16 +22,13 @@ const steps = [];
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
 
-async function call(method, route, body) {
-  const response = await fetch(`${base}/internal/studio${route}`, {
-    method,
-    headers: { 'content-type': 'application/json', 'x-internal-key': key, 'x-studio-store': store },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(`${method} ${route} → ${response.status} ${JSON.stringify(data)}`);
-  return data;
-}
+const graph = studioGraph({ base, key });
+const as = actor => (query, variables) => graph(query, variables, { store, actor });
+const builder = runId => ({ kind: 'builder', name: 'Builder', runId, actingFor: 'verify-1' });
+const command = async (actor, line) => (await as(actor)('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { output changed } }', { design: design.id, command: line })).runStudioCommand;
+const endRun = (actor, summary) => as(actor)('mutation($design: String!, $summary: String) { endStudioRun(design: $design, summary: $summary, outcome: "finished") { number } }', { design: design.id, summary });
+const designNow = async () => (await as(owner)('query($id: String!) { studioDesign(id: $id) { kitVersion draftTree flags { kind details } } }', { id: design.id })).studioDesign;
+const upgrade = async version => (await graph('mutation($version: String!, $designs: [String!]) { upgradeStudioKit(version: $version, designs: $designs) }', { version, designs: [design.id] })).upgradeStudioKit;
 
 async function step(name, work) {
   const started = performance.now();
@@ -40,10 +38,7 @@ async function step(name, work) {
 }
 
 async function fileOf(design, file) {
-  const tree = await call('GET', `/designs/${design.id}/tree`);
-  const entry = tree.files.find(item => item.path === file);
-  const { blobs } = await call('POST', `/designs/${design.id}/blobs`, { hashes: [entry.hash] });
-  return blobs[entry.hash].text;
+  return (await as(owner)('query($design: String!, $path: String!) { studioDesignFile(design: $design, path: $path) { text } }', { design: design.id, path: file })).studioDesignFile.text;
 }
 
 async function publishKit(version, change) {
@@ -61,16 +56,15 @@ async function publishKit(version, change) {
   }
 }
 
-const release = await call('GET', '/template');
+const release = (await graph('{ studioTemplate { version kitVersion template publishedAt } }')).studioTemplate;
 let design;
 
 await step('a new design is the latest template with the store’s brand', async () => {
-  design = await call('POST', '/designs', {
-    store,
-    name: 'Brand seeded',
-    actor: owner,
-    from: { kind: 'template', brand: { primary: '#1F4D3A', accent: '#C97836', headingFont: 'Georgia', bodyFont: 'Inter', radius: '4px' } },
-  });
+  design = (
+    await as(owner)('mutation($brand: StudioBrandInput) { createStudioDesign(name: "Brand seeded", brand: $brand) { id templateVersion kitVersion } }', {
+      brand: { primary: '#1F4D3A', accent: '#C97836', headingFont: 'Georgia', bodyFont: 'Inter', radius: '4px' },
+    })
+  ).createStudioDesign;
   assert.equal(design.templateVersion, release.version);
   assert.equal(design.kitVersion, release.kitVersion);
   const css = await fileOf(design, 'app/styles/app.css');
@@ -91,24 +85,21 @@ await step('a template update is staged in the session for a three-way merge', a
     await writeFile(faq, `${await readFile(faq, 'utf8')}\nexport const faqVersion = 2;\n`);
     await writeFile(path.join(work, 'app/blocks/Banner.tsx'), 'export function Banner() {\n  return null;\n}\n');
     await run('tar', ['-czf', path.join(storage, 'templates/storefront-9.9.9.tar.gz'), '-C', work, '.']);
-    await writeFile(pointer, JSON.stringify({ ...release, version: '9.9.9' }));
-    await call('POST', `/designs/${design.id}/command`, {
-      actor: { kind: 'builder', name: 'Builder', runId: 'verify-edit', actingFor: 'verify-1' },
-      command: "sed -i '1s/^/\\/\\/ Our own FAQ\\n/' app/blocks/Faq.tsx",
-    });
-    await call('POST', `/designs/${design.id}/run-ended`, { actor: { kind: 'builder', name: 'Builder', runId: 'verify-edit', actingFor: 'verify-1' }, outcome: 'finished' });
-    const staged = await call('POST', `/designs/${design.id}/template-merge`);
+    await writeFile(pointer, JSON.stringify({ ...JSON.parse(original.toString('utf8')), version: '9.9.9' }));
+    await command(builder('verify-edit'), "sed -i '1s/^/\\/\\/ Our own FAQ\\n/' app/blocks/Faq.tsx");
+    await endRun(builder('verify-edit'), null);
+    const staged = (await as(owner)('mutation($design: String!) { stageStudioTemplateMerge(design: $design) }', { design: design.id })).stageStudioTemplateMerge;
     assert.deepEqual(staged.changed, ['app/blocks/Faq.tsx']);
     assert.deepEqual(staged.added, ['app/blocks/Banner.tsx']);
     assert.deepEqual(staged.conflicts, []);
-    const merge = await call('POST', `/designs/${design.id}/command`, {
-      actor: { kind: 'builder', name: 'Builder', runId: 'verify-merge', actingFor: 'verify-1', recipe: 'update-from-template' },
-      command: `cp ${staged.folder}/merged/app/blocks/Faq.tsx app/blocks/Faq.tsx && cp ${staged.folder}/latest/app/blocks/Banner.tsx app/blocks/ && head -n 1 app/blocks/Faq.tsx && tail -n 1 app/blocks/Faq.tsx`,
-    });
+    const merge = await command(
+      { ...builder('verify-merge'), recipe: 'update-from-template' },
+      `cp ${staged.folder}/merged/app/blocks/Faq.tsx app/blocks/Faq.tsx && cp ${staged.folder}/latest/app/blocks/Banner.tsx app/blocks/ && head -n 1 app/blocks/Faq.tsx && tail -n 1 app/blocks/Faq.tsx`,
+    );
     assert.deepEqual(merge.changed.sort(), ['app/blocks/Banner.tsx', 'app/blocks/Faq.tsx']);
-    assert.match(merge.command.output, /Our own FAQ[\s\S]*faqVersion = 2/);
-    await call('POST', `/designs/${design.id}/run-ended`, { actor: { kind: 'builder', name: 'Builder', runId: 'verify-merge', actingFor: 'verify-1' }, summary: 'Brought in template 9.9.9', outcome: 'finished' });
-    const finished = await call('POST', `/designs/${design.id}/template-merge/finish`);
+    assert.match(merge.output, /Our own FAQ[\s\S]*faqVersion = 2/);
+    await endRun(builder('verify-merge'), 'Brought in template 9.9.9');
+    const finished = (await as(owner)('mutation($design: String!) { finishStudioTemplateMerge(design: $design) { templateVersion } }', { design: design.id })).finishStudioTemplateMerge;
     assert.equal(finished.templateVersion, '9.9.9');
   } finally {
     await writeFile(pointer, original);
@@ -120,37 +111,37 @@ await step('a template update is staged in the session for a three-way merge', a
 if (kitUpgrades) {
   try {
     await step('a minor kit release passes its checks and is saved as a version', async () => {
-      await publishKit('1.0.1');
-      const { results } = await call('POST', '/kit-upgrades', { version: '1.0.1', designs: [design.id] });
+      await publishKit('2.0.1');
+      const { results } = await upgrade('2.0.1');
       assert.equal(results[0].outcome, 'upgraded', JSON.stringify(results[0]));
-      const after = await call('GET', `/designs/${design.id}`);
-      assert.equal(after.kitVersion, '1.0.1');
-      assert.match(await fileOf(design, 'package.json'), /"@endofszn\/storefront-kit": "1\.0\.1"/);
-      const [latest] = await call('GET', `/designs/${design.id}/versions?take=1`);
-      assert.equal(latest.message, 'Updated the storefront kit to 1.0.1');
+      const after = await designNow();
+      assert.equal(after.kitVersion, '2.0.1');
+      assert.match(await fileOf(design, 'package.json'), /"@endofszn\/storefront-kit": "2\.0\.1"/);
+      const [latest] = (await as(owner)('query($design: String!) { studioDesignVersions(design: $design, take: 1) { message author { kind } } }', { design: design.id })).studioDesignVersions;
+      assert.equal(latest.message, 'Updated the storefront kit to 2.0.1');
       assert.equal(latest.author.kind, 'platform');
     });
 
     await step('a kit release that breaks the design is undone and flagged for the builder', async () => {
-      await publishKit('1.0.2', work => writeFile(path.join(work, 'dist/index.d.ts'), 'export {};\n'));
-      const before = await call('GET', `/designs/${design.id}`);
-      const { results } = await call('POST', '/kit-upgrades', { version: '1.0.2', designs: [design.id] });
+      await publishKit('2.0.2', work => writeFile(path.join(work, 'dist/index.d.ts'), 'export {};\n'));
+      const before = await designNow();
+      const { results } = await upgrade('2.0.2');
       assert.equal(results[0].outcome, 'failed', JSON.stringify(results[0]));
-      const after = await call('GET', `/designs/${design.id}`);
-      assert.equal(after.kitVersion, '1.0.1');
+      const after = await designNow();
+      assert.equal(after.kitVersion, '2.0.1');
       assert.equal(after.draftTree, before.draftTree);
       assert.equal(after.flags[0].kind, 'kit-upgrade-failed');
       assert.ok(after.flags[0].details.length > 0);
     });
 
     await step('a major kit release is left to the builder', async () => {
-      const { results } = await call('POST', '/kit-upgrades', { version: '2.0.0', designs: [design.id] });
+      const { results } = await upgrade('3.0.0');
       assert.equal(results[0].outcome, 'skipped');
     });
   } finally {
-    for (const version of ['1.0.1', '1.0.2']) await run('npm', ['unpublish', `@endofszn/storefront-kit@${version}`, '--force', `--registry=${registry}`, auth]).catch(() => undefined);
+    for (const version of ['2.0.1', '2.0.2']) await run('npm', ['unpublish', `@endofszn/storefront-kit@${version}`, '--force', `--registry=${registry}`, auth]).catch(() => undefined);
   }
 }
 
-await call('PATCH', `/designs/${design.id}`, { status: 'archived' });
+await as(owner)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id });
 console.log(JSON.stringify({ ok: true, design: design.id, steps }, null, 2));

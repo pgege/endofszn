@@ -1,6 +1,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 
+export { studioSchemaSdl } from './schema';
+
 export const actorSchema = z.object({
   kind: z.enum(['builder', 'person', 'platform']),
   name: z.string().min(1),
@@ -43,7 +45,6 @@ export const brandSchema = z.object({
 export type Brand = z.infer<typeof brandSchema>;
 
 const semver = z.string().regex(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/);
-export const kitUpgradeRequestSchema = z.object({ version: semver, stores: z.array(z.string()).max(500).optional(), designs: z.array(z.string()).max(500).optional() });
 export const kitUpgradeResultSchema = z.object({
   designId: z.string(),
   store: z.string(),
@@ -72,9 +73,6 @@ export type Version = z.infer<typeof versionSchema>;
 export const treeEntrySchema = z.object({ path: z.string(), hash: z.string() });
 export const fileTreeSchema = z.object({ tree: z.string(), files: z.array(treeEntrySchema) });
 export type FileTree = z.infer<typeof fileTreeSchema>;
-
-export const blobsRequestSchema = z.object({ hashes: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(500) });
-export const blobsResponseSchema = z.object({ blobs: z.record(z.string(), z.object({ text: z.string().nullable(), base64: z.string().nullable() })) });
 
 export const diagnosticSchema = z.object({ file: z.string(), line: z.number().int().nullable(), column: z.number().int().nullable(), message: z.string(), rule: z.string().nullish() });
 export type Diagnostic = z.infer<typeof diagnosticSchema>;
@@ -106,43 +104,9 @@ export const editedFileSchema = z.object({
 });
 export type EditedFile = z.infer<typeof editedFileSchema>;
 
-export const saveFilesRequestSchema = z.object({ actor: actorSchema, message: z.string().max(300).nullish(), files: z.array(editedFileSchema).min(1).max(200) });
 export const saveFilesResponseSchema = z.object({ result: changeResultSchema, version: versionSchema.nullable(), conflicts: z.array(z.string()) });
 export type SaveFilesResponse = z.infer<typeof saveFilesResponseSchema>;
 
-export const restoreRequestSchema = z.object({ actor: actorSchema, version: z.number().int().positive() });
-export const runEndedRequestSchema = z.object({ actor: actorSchema, summary: z.string().max(500).nullish(), outcome: z.enum(['finished', 'stopped', 'failed']) });
-export const runEndedResponseSchema = z.object({ version: versionSchema.nullable() });
-
-export const createDesignRequestSchema = z.object({
-  store: z.string().min(1),
-  name: z.string().min(1).max(80),
-  actor: actorSchema,
-  from: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('template'), brand: brandSchema.nullish() }),
-    z.object({ kind: z.literal('copy'), designId: z.string() }),
-    z.object({ kind: z.literal('files'), files: z.record(z.string(), z.string()) }),
-  ]),
-});
-
-export const previewLinkRequestSchema = z.object({
-  version: z.number().int().positive().nullish(),
-  agent: z.boolean().optional(),
-  ttlSeconds: z.number().int().min(60).max(86_400).optional(),
-  path: z.string().max(300).regex(/^\//).optional(),
-});
-export const previewLinkSchema = z.object({ url: z.string(), token: z.string(), expiresAt: z.string(), tree: z.string().nullable() });
-export type PreviewLink = z.infer<typeof previewLinkSchema>;
-
-
-export const formatRequestSchema = z.object({ path: z.string().min(1).max(300), text: z.string().max(1024 * 1024) });
-export const formatResponseSchema = z.object({ text: z.string() });
-
-export const warmRequestSchema = z.object({ for: z.enum(['chat', 'code']) });
-
-export const deployRequestSchema = z.object({ actor: actorSchema, version: z.number().int().positive().nullish() });
-export const setLiveRequestSchema = z.object({ actor: actorSchema, deployment: z.string().uuid() });
-export const rollBackRequestSchema = z.object({ actor: actorSchema });
 export const rerenderRequestSchema = z.object({
   paths: z.array(z.string().max(300).regex(/^\//)).max(500).default([]),
   removed: z.array(z.string().max(300).regex(/^\//)).max(500).default([]),

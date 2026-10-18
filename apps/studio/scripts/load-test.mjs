@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { studioGraph } from './studio-graph.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const options = Object.fromEntries(
@@ -29,12 +30,8 @@ const sessions = await Promise.all(
 );
 if (!sessions.length) throw new Error(`No recorded sessions in ${sessionsDir}. Record some with: nx run studio:bench -- --save-sessions`);
 
-async function internal(method, route, store, body) {
-  const response = await fetch(`${studio}/internal/studio${route}`, { method, headers: { 'content-type': 'application/json', 'x-internal-key': key, 'x-studio-store': store }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`${method} ${route} → ${response.status} ${JSON.stringify(data).slice(0, 200)}`);
-  return data;
-}
+const graph = studioGraph({ base: studio, key });
+const platform = { kind: 'platform', name: 'Load test' };
 
 async function terminal(store, design, agent, runId, command) {
   const response = await fetch(`${studio}/api/agent/studio/mcp`, {
@@ -65,8 +62,8 @@ async function simulate(agent) {
   const started = performance.now();
   let design;
   try {
-    design = await internal('POST', '/designs', store, { store, name: `Load ${agent}`, actor: { kind: 'platform', name: 'Load test' }, from: { kind: 'template', brand: recording.brand ?? null } });
-    for (const command of recording.setup ?? []) await internal('POST', `/designs/${design.id}/command`, store, { actor: { kind: 'platform', name: 'Load test' }, command });
+    design = (await graph('mutation($name: String!, $brand: StudioBrandInput) { createStudioDesign(name: $name, brand: $brand) { id } }', { name: `Load ${agent}`, brand: recording.brand ?? null }, { store, actor: platform })).createStudioDesign;
+    for (const command of recording.setup ?? []) await graph('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { exitCode } }', { design: design.id, command }, { store, actor: platform });
     const runId = randomUUID();
     let previous = 0;
     for (const { at, command } of recording.commands) {
@@ -79,13 +76,13 @@ async function simulate(agent) {
       samples.push({ kind: kindOf(command), ms, ok: answer.status === 200 && !answer.error, first: samples.every(sample => sample.agent !== agent), agent });
       if (answer.status !== 200 || (answer.error && /busy|unavailable|stopped unexpectedly|too many|throttl/i.test(answer.error))) failures.push({ agent, command: command.slice(0, 80), status: answer.status, error: answer.error });
     }
-    await internal('POST', `/designs/${design.id}/run-ended`, store, { actor: { kind: 'builder', name: 'Builder', runId }, summary: 'Load test changes', outcome: 'finished' });
+    await graph('mutation($design: String!) { endStudioRun(design: $design, summary: "Load test changes", outcome: "finished") { number } }', { design: design.id }, { store, actor: { kind: 'builder', name: 'Builder', runId } });
   } catch (error) {
     failures.push({ agent, command: null, status: null, error: String(error.message ?? error) });
   } finally {
     if (design) {
-      await internal('POST', `/designs/${design.id}/sessions/stop`, store).catch(() => undefined);
-      await internal('PATCH', `/designs/${design.id}`, store, { status: 'archived' }).catch(() => undefined);
+      await graph('mutation($design: String!) { stopStudioSessions(design: $design) }', { design: design.id }, { store, actor: platform }).catch(() => undefined);
+      await graph('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id }, { store, actor: platform }).catch(() => undefined);
     }
   }
   return performance.now() - started;

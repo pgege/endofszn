@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { studioGraph } from './studio-graph.mjs';
 
 const base = process.env.STUDIO_URL ?? `http://localhost:${process.env.STUDIO_PORT ?? 3105}`;
 const key = process.env.COMMERCE_INTERNAL_KEY;
@@ -11,16 +12,11 @@ let id = 0;
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
 
-async function call(method, route, body) {
-  const response = await fetch(`${base}/internal/studio${route}`, {
-    method,
-    headers: { 'content-type': 'application/json', 'x-internal-key': key, 'x-studio-store': store },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(`${method} ${route} → ${response.status} ${JSON.stringify(data)}`);
-  return data;
-}
+const graph = studioGraph({ base, key });
+const as = actor => (query, variables) => graph(query, variables, { store, actor });
+const previewLink = async () => (await as(owner)('query($design: String!) { studioDesignPreview(design: $design) { url } }', { design: design.id })).studioDesignPreview;
+const endRun = () => as({ kind: 'builder', name: 'Builder', runId })('mutation($design: String!) { endStudioRun(design: $design, outcome: "finished") { number } }', { design: design.id });
+const archive = () => as(owner)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id });
 
 async function step(name, work) {
   const started = performance.now();
@@ -29,7 +25,7 @@ async function step(name, work) {
   console.log(`✓ ${name} (${steps.at(-1).ms} ms)${detail ? ` ${detail}` : ''}`);
 }
 
-const design = await call('POST', '/designs', { store, name: 'Terminal check', actor: owner, from: { kind: 'template', brand: { primary: '#7C2D12' } } });
+const design = (await as(owner)('mutation { createStudioDesign(name: "Terminal check", brand: { primary: "#7C2D12" }) { id } }')).createStudioDesign;
 
 async function rpc(method, params) {
   const response = await fetch(`${base}/api/agent/studio/mcp`, {
@@ -64,7 +60,7 @@ try {
   });
 
   const page = await browser.newPage();
-  await page.goto((await call('POST', `/designs/${design.id}/preview-link`, {})).url);
+  await page.goto((await previewLink()).url);
   await page.locator('main h1').first().waitFor({ timeout: 60_000 });
 
   await step('an edit comes back with the files, the draft, the rendered preview, types and lint', async () => {
@@ -157,8 +153,8 @@ try {
   });
 } finally {
   await browser.close();
-  await call('POST', `/designs/${design.id}/run-ended`, { actor: { kind: 'builder', name: 'Builder', runId }, outcome: 'finished' }).catch(() => undefined);
-  await call('PATCH', `/designs/${design.id}`, { status: 'archived' }).catch(() => undefined);
+  await endRun().catch(() => undefined);
+  await archive().catch(() => undefined);
 }
 
 console.log(JSON.stringify({ ok: true, design: design.id, steps }, null, 2));

@@ -6,7 +6,7 @@ process.env.STUDIO_SESSION_POLL_MS = '20';
 process.env.STUDIO_SESSION_WAIT_MS = '2000';
 
 const { GCRA } = await import('../dist/scaling/rate-limiter.js');
-const { SessionAdmission, CapacityError } = await import('../dist/scaling/admission.js');
+const { SessionAdmission, CapacityError, callWait } = await import('../dist/scaling/admission.js');
 const { compareVersions } = await import('../dist/templates/template.service.js');
 const { default: Redis } = await import('ioredis');
 
@@ -41,6 +41,16 @@ test('at the account limit a new session waits in line, says so, then starts', a
 test('a session that never gets a place gives up with a clear message', async () => {
   const admission = new SessionAdmission({ session: { count: async () => 5 } }, { publishSession: async () => undefined });
   await assert.rejects(admission.admit('sandbox', null), error => error instanceof CapacityError && /busy/.test(error.message));
+});
+
+test('a call waits only as long as its own limit, then says every workspace is busy', async () => {
+  const admission = new SessionAdmission({ session: { count: async () => 5 } }, { publishSession: async () => undefined });
+  const started = Date.now();
+  await assert.rejects(
+    callWait.run(150, () => admission.admit('sandbox', 'design-1')),
+    error => error instanceof CapacityError && error.message === 'Every workspace is busy, try again in a minute.',
+  );
+  assert.ok(Date.now() - started < 1000);
 });
 
 test('kit upgrades only move designs forward', () => {

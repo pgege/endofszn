@@ -112,9 +112,9 @@ function sortedChildren(node: TreeNode): TreeNode[] {
 
 export default function CodeTab({ designId, canEdit, builderBusy, reveal, onReference, onSaved, onFocus }: CodeTabProps) {
     const queryClient = useQueryClient();
-    const filesKey = ['endofszn', 'storeDesignFiles', designId];
+    const filesKey = ['endofszn', 'studioDesignFiles', designId];
     const { data } = useQuery({ queryKey: filesKey, queryFn: () => api.query(filesDocument, { design: designId }) });
-    const listing = data?.storeDesignFiles;
+    const listing = data?.studioDesignFiles;
     const hashes = useMemo(() => new Map(listing?.files.map(file => [file.path, file.hash]) ?? []), [listing]);
     const protectedFiles = useMemo(() => new Set(listing?.protected ?? []), [listing]);
     const [open, setOpen] = useState<OpenFile[]>([]);
@@ -137,7 +137,7 @@ export default function CodeTab({ designId, canEdit, builderBusy, reveal, onRefe
         async (path: string, hash: string | null) => {
             const cached = hash ? texts.current.get(hash) : undefined;
             if (cached) return cached;
-            const file = (await api.query(fileDocument, { design: designId, path })).storeDesignFile;
+            const file = (await api.query(fileDocument, { design: designId, path })).studioDesignFile;
             const value = { text: file?.text ?? null, base64: file?.base64 ?? null };
             if (file?.hash) texts.current.set(file.hash, value);
             return value;
@@ -245,12 +245,12 @@ export default function CodeTab({ designId, canEdit, builderBusy, reveal, onRefe
                         design: designId,
                         files: files.map(file => ({ path: file.path, contents: file.text, baseHash: options.overHash ?? file.hash })),
                     })
-                ).saveStoreDesignFiles;
+                ).saveStudioDesignFiles;
                 const byFile = new Map<string, SaveResult['diagnostics']>();
                 for (const item of result.diagnostics) byFile.set(item.file, [...(byFile.get(item.file) ?? []), item]);
                 setMarkers(byFile);
                 await queryClient.invalidateQueries({ queryKey: filesKey });
-                const fresh = (await queryClient.fetchQuery({ queryKey: filesKey, queryFn: () => api.query(filesDocument, { design: designId }) })).storeDesignFiles;
+                const fresh = (await queryClient.fetchQuery({ queryKey: filesKey, queryFn: () => api.query(filesDocument, { design: designId }) })).studioDesignFiles;
                 const latest = new Map(fresh.files.map(file => [file.path, file.hash]));
                 setOpen(list =>
                     list.map(item => (result.changed.includes(item.path) ? { ...item, original: item.text, hash: latest.get(item.path) ?? item.hash, changedElsewhere: false } : item)),
@@ -276,7 +276,7 @@ export default function CodeTab({ designId, canEdit, builderBusy, reveal, onRefe
     const format = useCallback(async () => {
         if (!current || current.binary) return;
         try {
-            const text = (await api.mutate(formatDocument, { design: designId, path: current.path, text: current.text })).formatStoreDesignFile;
+            const text = (await api.mutate(formatDocument, { design: designId, path: current.path, text: current.text })).formatStudioDesignFile;
             setOpen(list => list.map(item => (item.path === current.path ? { ...item, text } : item)));
         } catch (error) {
             toast.error(errorMessage(error, 'Something went wrong. Try again.'));
@@ -414,7 +414,7 @@ export default function CodeTab({ designId, canEdit, builderBusy, reveal, onRefe
                         className="flex-1"
                         onClick={async () => {
                             try {
-                                const archive = (await api.query(archiveDocument, { design: designId })).storeDesignCodeArchive;
+                                const archive = (await api.query(archiveDocument, { design: designId })).studioDesignCodeArchive;
                                 download(archive.filename, new Blob([Uint8Array.from(atob(archive.base64), char => char.charCodeAt(0))], { type: 'application/zip' }));
                             } catch (error) {
                                 toast.error(errorMessage(error, 'Something went wrong. Try again.'));
