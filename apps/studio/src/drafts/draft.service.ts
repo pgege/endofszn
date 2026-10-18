@@ -1,7 +1,9 @@
 import type { Actor, ChangeResult } from '@endofszn/studio-contract';
+import { LiveEventsService } from '@endofszn/service-kit';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Design, Draft } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
+import { CommerceClient } from '../access/commerce.client';
 import { VersionChecks } from '../checks/version-checks.service';
 import { metrics } from '../scaling/metrics';
 import { config } from '../config';
@@ -66,6 +68,8 @@ export class DraftService {
     private readonly writers: WritersService,
     private readonly preview: PreviewService,
     private readonly checks: VersionChecks,
+    private readonly commerce: CommerceClient,
+    private readonly live: LiveEventsService,
   ) {}
 
   async change(designId: string, store: string, actor: Actor, step: ChangeStep, options: ChangeOptions): Promise<ChangeOutcome> {
@@ -114,7 +118,12 @@ export class DraftService {
     const tree = treeId(next);
     await this.versions.advance(draft.id, draft.tree, tree);
     await this.workspaces.touch(session);
-    if (tree !== draft.tree) await this.designs.touch(design.id);
+    if (tree !== draft.tree) {
+      await this.designs.touch(design.id);
+      void this.live
+        .publish(`${store}:admin`, 'studio.draft', { design: design.id, draft: tree, previousDraft: draft.tree, changed: sync.changed.map(entry => entry.path), deleted: sync.deleted, actor })
+        .catch(error => this.logger.warn(`Announcing the draft of ${design.id} failed: ${String(error)}`));
+    }
     const saved = { ...draft, tree };
     const preview =
       tree !== draft.tree
@@ -235,6 +244,11 @@ export class DraftService {
     const { design, draft } = await this.designs.get(designId, store);
     const version = await this.versions.commit(draft.id, actor, message);
     if (version && actor.kind !== 'platform' && config.autoChecks) this.checks.schedule(design, draft, version.tree);
+    if (version && actor.kind !== 'person') {
+      void this.commerce
+        .recordActivity({ store, design: design.id, designName: design.name, version: { number: version.number, message: version.message }, actor })
+        .catch(error => this.logger.warn(`Recording version ${version.number} of ${design.id} failed: ${String(error)}`));
+    }
     return version ? (await this.versions.views([version]))[0] : null;
   }
 }

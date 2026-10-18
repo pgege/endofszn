@@ -40,6 +40,7 @@ import { FeeTerms, PlatformFeeEvent, StorePaymentsEvent } from '../../payments/p
 import { STOREFRONT_SETTING_LABELS, StorefrontSettingsEvent } from '../../checkout/checkout.events';
 import { StoreDesignEvent, StoreDesignReviewEvent } from '../../design/design.events';
 import { StoreEvent, StoreTaxEvent } from '../../stores/store.events';
+import { StudioDesignEvent, type StudioOrigin } from '../../studio/studio.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../../team/team.events';
 import { ActivitySource, StoreAuditEvent } from '../entities/store-audit-event.entity';
 import { takePreviousPrice } from '../previous-prices.subscriber';
@@ -75,6 +76,7 @@ export const RECORDED_EVENTS = [
     StorefrontSettingsEvent,
     StoreDesignEvent,
     StoreDesignReviewEvent,
+    StudioDesignEvent,
 ];
 
 export const SCHEDULED_TASK_EVENTS = [StoreDesignEvent, StoreDesignReviewEvent];
@@ -94,6 +96,7 @@ interface Entry {
     entityId?: ID | null;
     summary: string;
     changes?: Record<string, { before: unknown; after: unknown }> | null;
+    origin?: StudioOrigin;
 }
 
 export interface ActivityView {
@@ -203,9 +206,9 @@ export class StoreActivityService {
             return;
         }
         const req = ctx.req as AssistantRequest | undefined;
-        const info = req?.endofsznAssistant;
-        const assistant = ctx.session?.authenticationStrategy === ASSISTANT_STRATEGY;
-        const actorUserId = entry.actorUserId ?? (req ? ctx.activeUserId : undefined);
+        const info = entry.origin ? { actor: entry.origin.assistant ?? undefined, runId: entry.origin.runId ?? undefined, approvalId: undefined, turnId: undefined, toolCallId: undefined } : req?.endofsznAssistant;
+        const assistant = entry.origin ? entry.origin.source === 'assistant' : ctx.session?.authenticationStrategy === ASSISTANT_STRATEGY;
+        const actorUserId = entry.origin ? (entry.origin.actorUserId ?? undefined) : (entry.actorUserId ?? (req ? ctx.activeUserId : undefined));
         const source: ActivitySource = assistant ? 'assistant' : actorUserId != null ? 'dashboard' : 'system';
         const approval =
             assistant && info?.approvalId
@@ -373,6 +376,34 @@ export class StoreActivityService {
                     entityId: event.revision.id,
                     summary: summaries[event.action],
                     changes: event.details.previousNumber !== undefined ? { revision: { before: event.details.previousNumber, after: number } } : null,
+                },
+            ];
+        }
+        if (event instanceof StudioDesignEvent) {
+            const { name } = event.design;
+            const { version, files = [], previousName, revision, message } = event.details;
+            const listed = files.length > 5 ? `${files.slice(0, 5).join(', ')} and ${files.length - 5} more` : files.join(', ');
+            const summaries: Record<StudioDesignEvent['action'], string> = {
+                created: `Created the storefront design ${name}`,
+                duplicated: `Copied a storefront design as ${name}${message ? ` (${message.toLowerCase()})` : ''}`,
+                renamed: `Renamed the design ${previousName ?? ''} to ${name}`.replace('design  to', 'design to'),
+                archived: `Archived the design ${name}`,
+                unarchived: `Brought back the design ${name}`,
+                restored: `Restored an older version of ${name} as version ${version}${message ? `: ${message}` : ''}`,
+                saved: `Saved ${listed} in ${name}${version ? ` as version ${version}` : ''}`,
+                version: `Saved version ${version} of ${name}${message ? `: ${message}` : ''}`,
+                'content-saved': `Changed the words and pictures of ${name} (revision ${revision})`,
+                'content-published': `Published the words and pictures of ${name} (revision ${revision})`,
+            };
+            return [
+                {
+                    channelId: event.store.id,
+                    action: event.action,
+                    entity: 'StudioDesign',
+                    entityId: event.design.id,
+                    summary: summaries[event.action],
+                    changes: event.action === 'renamed' ? { name: { before: previousName ?? null, after: name } } : null,
+                    origin: event.details.origin,
                 },
             ];
         }

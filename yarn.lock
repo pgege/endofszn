@@ -3570,6 +3570,7 @@ __metadata:
     "@copilotkit/react-core": "npm:1.78.0"
     "@endofszn/service-kit": "workspace:*"
     "@endofszn/storefront-design": "workspace:*"
+    "@endofszn/studio-contract": "workspace:*"
     "@modelcontextprotocol/sdk": "npm:1.32.1"
     "@nestjs/common": "npm:12.1.2"
     "@nestjs/core": "npm:12.1.2"

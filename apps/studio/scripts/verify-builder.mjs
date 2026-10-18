@@ -110,7 +110,7 @@ try {
     });
     assert.equal(decided.status, 200);
     const status = await tool(`${studio}/api/agent/studio/mcp`, 'terminal', { command: 'studio status' }, session, { 'endofszn/runId': `builder-run-${stamp}` });
-    assert.match(status.text, /^Design "Builder check" in northside/);
+    assert.match(status.text, /^Design "Builder check" \(id [0-9a-f-]{36}\) in northside/);
     const edit = await tool(`${studio}/api/agent/studio/mcp`, 'terminal', { command: "sed -i 's/tracking-tight md:text-6xl/tracking-tight md:text-7xl/' app/blocks/Hero.tsx" }, session, { 'endofszn/runId': `builder-run-${stamp}` });
     assert.match(edit.text, /Changed: app\/blocks\/Hero\.tsx/);
   });

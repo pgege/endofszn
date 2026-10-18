@@ -113,7 +113,7 @@ try {
     const versions = (await terminal('studio versions')).text.split('\n');
     assert.match(versions[0], /^v2 · .* · Builder for Verify Owner · Tighter hero heading/);
     assert.match(versions[1], /^v1 · .* · Verify Owner · Created from the storefront template/);
-    assert.match((await terminal('studio status')).text, /Design "Terminal check" in northside \(active\)\nDraft [0-9a-f]{8}; latest version 2/);
+    assert.match((await terminal('studio status')).text, /Design "Terminal check" \(id [0-9a-f-]{36}\) in northside \(active\)\nDraft [0-9a-f]{8}; latest version 2/);
   });
 
   await step('long output keeps its head, tail and error lines', async () => {

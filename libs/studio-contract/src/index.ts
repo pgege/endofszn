@@ -1,3 +1,4 @@
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 
 export const actorSchema = z.object({
@@ -137,4 +138,56 @@ export type PreviewLink = z.infer<typeof previewLinkSchema>;
 
 export const previewContentRequestSchema = z.object({ values: z.unknown() });
 
+export const formatRequestSchema = z.object({ path: z.string().min(1).max(300), text: z.string().max(1024 * 1024) });
+export const formatResponseSchema = z.object({ text: z.string() });
+
+export const warmRequestSchema = z.object({ for: z.enum(['chat', 'code']) });
+
+export const studioActivitySchema = z.object({
+  store: z.string(),
+  design: z.string(),
+  designName: z.string(),
+  version: z.object({ number: z.number().int(), message: z.string() }),
+  actor: actorSchema,
+});
+export type StudioActivity = z.infer<typeof studioActivitySchema>;
+
 export const STUDIO_INTERNAL_HEADER = 'x-internal-key';
+export const STUDIO_PREVIEW_HEADER = 'x-endofszn-preview';
+
+export interface PreviewGrant {
+  design: string;
+  store: string;
+  tree: string | null;
+  agent: boolean;
+  exp: number;
+}
+
+export function previewSecret(internalKey: string, explicit?: string | null): string {
+  return explicit || createHash('sha256').update(`studio-preview:${internalKey}`).digest('hex');
+}
+
+function previewSignature(secret: string, payload: string): string {
+  return createHmac('sha256', secret).update(payload).digest('base64url');
+}
+
+export function signPreviewToken(secret: string, grant: Omit<PreviewGrant, 'exp'>, ttlSeconds: number): { token: string; exp: number } {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const payload = Buffer.from(JSON.stringify({ d: grant.design, s: grant.store, t: grant.tree, a: grant.agent ? 1 : 0, e: exp })).toString('base64url');
+  return { token: `${payload}.${previewSignature(secret, payload)}`, exp };
+}
+
+export function verifyPreviewToken(secret: string, token: string): PreviewGrant | 'invalid' | 'expired' {
+  const [payload, signature] = token.split('.');
+  if (!payload || !signature) return 'invalid';
+  const expected = Buffer.from(previewSignature(secret, payload));
+  const presented = Buffer.from(signature);
+  if (expected.length !== presented.length || !timingSafeEqual(expected, presented)) return 'invalid';
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { d: string; s: string; t: string | null; a?: number; e: number };
+    if (parsed.e * 1000 < Date.now()) return 'expired';
+    return { design: parsed.d, store: parsed.s, tree: parsed.t ?? null, agent: parsed.a === 1, exp: parsed.e };
+  } catch {
+    return 'invalid';
+  }
+}

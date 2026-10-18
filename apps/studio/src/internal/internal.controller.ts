@@ -2,6 +2,7 @@ import {
   actorSchema,
   blobsRequestSchema,
   createDesignRequestSchema,
+  formatRequestSchema,
   type Design,
   type FileTree,
   kitUpgradeRequestSchema,
@@ -29,6 +30,7 @@ import { StudioQueue } from '../queue/studio-queue';
 import { TemplateService } from '../templates/template.service';
 import { VersionStore } from '../versions/version-store.service';
 import { WorkspaceService } from '../workspaces/workspace.service';
+import { shellQuote } from '../workspaces/workspace';
 import { InternalKeyGuard, parse, StoreCode } from './internal-key.guard';
 import { StudioErrorsFilter } from './studio-errors.filter';
 
@@ -165,6 +167,26 @@ export class InternalController {
     } finally {
       if (input.actor.runId) await this.drafts.release(id, store, `run:${input.actor.runId}`);
     }
+  }
+
+  @Post('designs/:id/format')
+  async format(@StoreCode() store: string, @Param('id') id: string, @Body() body: unknown) {
+    const input = parse(formatRequestSchema, body);
+    const { design, draft } = await this.designs.get(id, store);
+    const session = await this.workspaces.forDraft(design, draft);
+    const encoded = Buffer.from(input.text).toString('base64');
+    const output = await session.workspace.exec(`printf '%s' ${shellQuote(encoded)} | base64 -d | npx --no-install prettier --stdin-filepath ${shellQuote(input.path)}`, 60_000);
+    await this.workspaces.touch(session);
+    if (output.exitCode !== 0) throw new BadRequestException(`Prettier couldn't format ${input.path}: ${(output.stderr || output.stdout).split('\n').find(line => line.trim()) ?? 'unknown error'}`);
+    return { text: output.stdout };
+  }
+
+  @Get('designs/:id/check-result')
+  async checkResult(@StoreCode() store: string, @Param('id') id: string, @Query('version') version?: string) {
+    const { draft } = await this.designs.get(id, store);
+    const row = version ? await this.versions.version(id, Number(version)) : null;
+    if (version && !row) throw new BadRequestException(`There is no version ${version} of this design.`);
+    return { result: await this.checks.result(store, row?.tree ?? draft.tree) };
   }
 
   @Post('designs/:id/warm')

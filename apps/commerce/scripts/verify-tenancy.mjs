@@ -232,5 +232,20 @@ const disguised = await attach(north, admin.token, 'not-a-picture.png', Buffer.f
 check('a file that only claims to be a picture is refused', !!disguised.errors?.length && !disguised.data?.uploadAssistantFile);
 check('chat files are refused outside a store', !!(await attach(undefined, admin.token, 'swatch.png', tinyPng)).errors?.length);
 
+const studioDesign = (await adminQuery(north, 'mutation { createStudioDesign(name: "Tenancy check") { id } }')).body.data?.createStudioDesign;
+check('a store admin starts a studio design', !!studioDesign?.id);
+const asNewMerchant = (store, query) => gql('admin-api', query, { token: store?.token, bearer: newMerchant.token });
+check("another merchant can't find a store's studio design", (await asNewMerchant(newStore, `{ studioDesign(id: "${studioDesign?.id}") { id } }`)).body.data?.studioDesign === null);
+check(
+    "another merchant can't read a store's design code through their own store",
+    !(await asNewMerchant(newStore, `{ storeDesignFiles(design: "${studioDesign?.id}") { tree } }`)).body.data?.storeDesignFiles,
+);
+check("another merchant is refused the design code in that store", forbidden((await asNewMerchant(north, `{ storeDesignFiles(design: "${studioDesign?.id}") { tree } }`)).body));
+check(
+    "another store's Shop API doesn't serve a design's content",
+    (await gql('shop-api', `{ storefrontContent(design: "${studioDesign?.id}") }`, { token: summit.token })).body.data?.storefrontContent === null,
+);
+await adminQuery(north, `mutation { archiveStudioDesign(id: "${studioDesign?.id}") { status } }`);
+
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll tenancy checks passed');
 process.exit(failures ? 1 : 0);

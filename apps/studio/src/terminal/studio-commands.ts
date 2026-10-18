@@ -136,7 +136,7 @@ export class StudioCommands {
     const view = await this.designs.view(caller.designId, caller.store);
     const holder = await this.drafts.heldBy(caller.designId, caller.store);
     const lines = [
-      `Design "${view.name}" in ${view.store} (${view.status})`,
+      `Design "${view.name}" (id ${view.id}) in ${view.store} (${view.status})`,
       `Draft ${view.draftTree.slice(0, 8)}; latest version ${view.headVersion ?? 'none'}`,
       `Template ${view.templateVersion}, storefront kit ${view.kitVersion}`,
       holder ? `Being written by ${holder.startsWith('run:') ? 'a builder run' : 'someone in the Code tab'}` : 'Nobody is writing to it right now',

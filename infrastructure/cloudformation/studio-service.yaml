@@ -4,7 +4,7 @@ Description: >-
   as two Fargate services from one image: the api role behind the ALB (/api/agent/studio/*, /api/agent/review/*,
   /_studio/*) and on Cloud Map for commerce and the api, and the worker role for queued checks and kit upgrades.
   Both scale out; sandboxes run in AgentCore Code Interpreter and browsers in AgentCore Browser, with alarms at
-  70% of each quota. Also the studio bucket, the preview signing secret and the ECR repository.
+  70% of each quota. Also the studio bucket and the ECR repository.
 
 Parameters:
   Environment:
@@ -161,15 +161,6 @@ Resources:
               Bool:
                 aws:SecureTransport: 'false'
 
-  PreviewSecret:
-    Type: AWS::SecretsManager::Secret
-    Properties:
-      Name: !Sub endofszn-studio-preview-secret-${Environment}
-      Description: Signs the studio's preview and check links
-      GenerateSecretString:
-        PasswordLength: 48
-        ExcludePunctuation: true
-
   ExecutionRole:
     Type: AWS::IAM::Role
     Properties:
@@ -203,7 +194,6 @@ Resources:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource:
-                  - !Ref PreviewSecret
                   - Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
                   - Fn::ImportValue: !Sub endofszn-${Environment}-gateway-api-key-secret-arn
                   - Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
@@ -403,8 +393,6 @@ Resources:
             - Name: GATEWAY_API_KEY
               ValueFrom:
                 Fn::ImportValue: !Sub endofszn-${Environment}-gateway-api-key-secret-arn
-            - Name: STUDIO_PREVIEW_SECRET
-              ValueFrom: !Ref PreviewSecret
           LogConfiguration:
             LogDriver: awslogs
             Options:
@@ -495,8 +483,6 @@ Resources:
             - Name: COMMERCE_INTERNAL_KEY
               ValueFrom:
                 Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
-            - Name: STUDIO_PREVIEW_SECRET
-              ValueFrom: !Ref PreviewSecret
           LogConfiguration:
             LogDriver: awslogs
             Options:

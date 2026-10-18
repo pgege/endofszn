@@ -3,7 +3,7 @@ import { shopRequest } from './shop/client.js';
 
 export type KitData = { config: Partial<KitConfig>; content: unknown };
 
-const STOREFRONT_CONTENT = 'query KitContent($design: ID) { storefrontContent(design: $design) }';
+const STOREFRONT_CONTENT = 'query KitContent($design: String) { storefrontContent(design: $design) }';
 
 export async function loadPublishedContent(): Promise<unknown> {
   const config = getKitConfig();

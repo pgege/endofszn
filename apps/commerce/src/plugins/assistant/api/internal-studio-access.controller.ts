@@ -1,10 +1,11 @@
 import { Body, Controller, ForbiddenException, Headers, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
-import { Administrator, Channel, SessionService, TransactionalConnection, User } from '@vendure/core';
+import { Administrator, Channel, SessionService, TransactionalConnection } from '@vendure/core';
 import { storeNameOf } from '../../stores/services/store-profile.service';
 import { DESIGN_CODE_APPROVAL } from '../approval-policy';
 import { matchesInternalKey } from '../internal-key';
 import { AssistantApprovalService } from '../services/assistant-approval.service';
-import { AssistantSessionService, managesStore } from '../services/assistant-session.service';
+import { StudioAccessService } from '../../studio/services/studio-access.service';
+import { AssistantSessionService } from '../services/assistant-session.service';
 
 @Controller('internal/studio/access')
 export class InternalStudioAccessController {
@@ -13,6 +14,7 @@ export class InternalStudioAccessController {
         private assistants: AssistantSessionService,
         private approvals: AssistantApprovalService,
         private connection: TransactionalConnection,
+        private studioAccess: StudioAccessService,
     ) {}
 
     @Post()
@@ -31,18 +33,16 @@ export class InternalStudioAccessController {
             throw new ForbiddenException("This chat isn't the builder's: open the Storefront studio on a design");
         }
         const store = await this.connection.rawConnection.getRepository(Channel).findOne({ where: { id: assistant.channelId } });
-        const user = await this.connection.rawConnection.getRepository(User).findOne({ where: { id: assistant.userId }, relations: { roles: { channels: true } } });
-        if (!store || !user) {
+        if (!store) {
             throw new UnauthorizedException('This assistant session has ended. Send the message again.');
         }
-        const channelPermissions = user.roles.flatMap(role => role.channels.map(channel => ({ id: channel.id, permissions: role.permissions as string[] })));
-        if (!managesStore({ channelPermissions }, store)) {
+        if (!(await this.studioAccess.ownerCanEdit(assistant.userId, store))) {
             throw new ForbiddenException("Only the store's owners can change its code, and this person no longer is one");
         }
-        const administrator = await this.connection.rawConnection.getRepository(Administrator).findOne({ where: { user: { id: user.id } } });
-        const name = administrator ? `${administrator.firstName} ${administrator.lastName}`.trim() || administrator.emailAddress : user.identifier;
+        const administrator = await this.connection.rawConnection.getRepository(Administrator).findOne({ where: { user: { id: assistant.userId } } });
+        const name = administrator ? `${administrator.firstName} ${administrator.lastName}`.trim() || administrator.emailAddress : 'Someone';
         const check = await this.approvals.checkSubject({
-            userId: user.id,
+            userId: assistant.userId,
             conversation: assistant.conversation,
             store,
             key: `store:${store.code}/design-code/${assistant.design}`,
@@ -54,7 +54,7 @@ export class InternalStudioAccessController {
         return {
             store: store.code,
             design: assistant.design,
-            person: { id: String(administrator?.id ?? user.id), name },
+            person: { id: String(administrator?.id ?? assistant.userId), name },
             actor: assistant.actor,
             chat: assistant.conversation,
             run: null,

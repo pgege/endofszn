@@ -1,3 +1,4 @@
+import { STUDIO_INTERNAL_HEADER, type StudioActivity } from '@endofszn/studio-contract';
 import { Injectable } from '@nestjs/common';
 import { config } from '../config';
 
@@ -23,6 +24,16 @@ export class CommerceClient {
     const value = (await response.json()) as Storefront;
     this.storefronts.set(store, { at: Date.now(), value });
     return value;
+  }
+
+  async recordActivity(activity: StudioActivity): Promise<void> {
+    const response = await fetch(`${config.commerceUrl}/internal/studio/activity`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [STUDIO_INTERNAL_HEADER]: config.internalKey },
+      body: JSON.stringify(activity),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`Commerce answered ${response.status}`);
   }
 
   async sessionEnv(store: string, designId: string): Promise<string> {

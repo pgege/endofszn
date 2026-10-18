@@ -10,6 +10,7 @@ import {
     SettingsStoreScopes,
     VendurePlugin,
 } from '@vendure/core';
+import { StudioPlugin } from '../studio/studio.plugin';
 import cookieSession from 'cookie-session';
 import { assistantAdminApiExtensions } from './api/api-extensions';
 import { AssistantAdminResolver } from './api/assistant-admin.resolver';
@@ -53,7 +54,7 @@ const endExpiredAssistantSessions = new ScheduledTask({
 });
 
 @VendurePlugin({
-    imports: [PluginCommonModule],
+    imports: [PluginCommonModule, StudioPlugin],
     entities: [AssistantSession, AssistantApproval, AssistantFile, AssistantSkillUse],
     providers: [
         AssistantSessionService,

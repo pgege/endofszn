@@ -23,6 +23,7 @@ import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
 import { CheckoutPlugin } from './plugins/checkout/checkout.plugin';
 import { orderConfirmationEmailHandler } from './plugins/checkout/email/order-confirmation.handler';
 import { DesignPlugin } from './plugins/design/design.plugin';
+import { StudioPlugin } from './plugins/studio/studio.plugin';
 import { designBriefEmailHandler } from './plugins/design/email/design-brief.handler';
 import { PaymentsPlugin } from './plugins/payments/payments.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
@@ -136,6 +137,7 @@ export const config: VendureConfig = {
         PaymentsPlugin,
         AnalyticsPlugin,
         DesignPlugin,
+        StudioPlugin,
         CheckoutPlugin,
         TeamPlugin,
         AssistantPlugin,

@@ -17,7 +17,7 @@ import {
 } from '@vendure/core';
 import { In, IsNull, LessThan, MoreThan } from 'typeorm';
 import { AssistantActor, AssistantSession } from '../entities/assistant-session.entity';
-import { designInStore } from '../studio-designs';
+import { StudioClient } from '../../studio/services/studio-client';
 
 export const ASSISTANT_STRATEGY = 'endofszn-assistant';
 const LIFETIME_MS = 15 * 60_000;
@@ -65,6 +65,7 @@ export class AssistantSessionService {
         private sessionService: SessionService,
         private requestContextService: RequestContextService,
         private configService: ConfigService,
+        private studio: StudioClient,
     ) {}
 
     async exchange(request: AssistantSessionRequest): Promise<IssuedAssistantSession> {
@@ -123,7 +124,7 @@ export class AssistantSessionService {
         if (!managesStore(parent.user!, store)) {
             throw new ForbiddenException("Only the store's owners can use the builder");
         }
-        if (!design || !(await designInStore(store.code, design))) {
+        if (!design || !(await this.studio.designInStore(store.code, design))) {
             throw new ForbiddenException('Open the Storefront studio on one of this store’s designs first');
         }
         return design;

@@ -227,6 +227,12 @@
       "options": {
         "cwd": "apps/commerce"
       }
+    },
+    "verify-studio": {
+      "command": "node ./scripts/verify-studio.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
     }
   }
 }

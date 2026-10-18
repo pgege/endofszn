@@ -1,6 +1,7 @@
 import { Args, Context, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Ctx, RequestContext } from '@vendure/core';
 import type { Request } from 'express';
+import { isPreviewRequest } from '../../studio/services/preview-carts';
 import { StorefrontAnalyticsService, StorefrontEventInput } from '../services/storefront-analytics.service';
 
 @Resolver()
@@ -17,6 +18,7 @@ export class AnalyticsShopResolver {
 
     @Mutation()
     recordStorefrontEvents(@Ctx() ctx: RequestContext, @Args() args: { events: StorefrontEventInput[] }) {
+        if (isPreviewRequest(ctx)) return true;
         return this.analytics.record(ctx, args.events);
     }
 }
