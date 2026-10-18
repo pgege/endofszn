@@ -1,0 +1,12 @@
+{
+  "id": "fashion-size-guide",
+  "storeType": "fashion",
+  "store": "northside",
+  "brief": "Add a size guide that opens from every product page, as a dialog or a sheet, with a table of chest and length in centimetres for S, M, L and XL. The words and numbers should be editable by me later. Don't ask me questions.",
+  "pages": ["/products/{product}"],
+  "assertions": [
+    { "path": "/products/{product}", "device": "phone", "kind": "opens", "name": "size guide", "shows": "table" },
+    { "path": "/products/{product}", "device": "phone", "kind": "content-field", "matches": "size" },
+    { "path": "/products/{product}", "device": "phone", "kind": "button", "name": "add to cart" }
+  ]
+}

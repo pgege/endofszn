@@ -1,0 +1,88 @@
+name: Builder benchmark
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - prod
+    paths:
+      - 'apps/agent/builder.yaml'
+      - 'apps/agent/*_tool.py'
+      - 'apps/skills/recipes/**'
+      - 'templates/storefront/**'
+      - 'libs/storefront-kit/**'
+      - 'apps/studio/src/**'
+      - 'apps/studio/bench/**'
+      - '.github/workflows/builder-bench.yml'
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: 'Task ids, comma separated (all if empty)'
+        required: false
+
+concurrency:
+  group: builder-bench-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: dev
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: yarn install --immutable && (cd apps/agent && uv sync)
+
+      - name: Configure AWS credentials for Bedrock
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Environment
+        run: |
+          ./scripts/setup-env.sh
+          echo "COMMERCE_INTERNAL_KEY=ci-$(openssl rand -hex 16)" >> .env
+          echo "STUDIO_AUTO_CHECKS=false" >> .env
+
+      - name: Build the sandbox image and Chromium
+        run: |
+          docker build -t endofszn/studio-sandbox:local tools/studio-toolchain
+          (cd apps/studio && npx playwright-core install --with-deps chromium)
+
+      - name: Start the stack with seeded stores
+        run: |
+          nohup yarn dev > /tmp/endofszn-dev.log 2>&1 &
+          for i in $(seq 1 180); do curl -sf http://localhost:3105/api/studio/health >/dev/null && curl -sf "http://localhost:3101/api/commerce/storefront?store=northside" >/dev/null && break; sleep 5; done
+          npx nx run commerce:seed || true
+          node tools/studio-toolchain/release.mjs --skip-kit
+
+      - name: Run the benchmark
+        working-directory: apps/studio
+        run: node --env-file=../../.env ./bench/run.mjs ${{ inputs.tasks && format('--tasks={0}', inputs.tasks) || '' }}
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: builder-bench
+          path: apps/studio/bench/results/
+
+      - name: Stack log
+        if: failure()
+        run: tail -n 300 /tmp/endofszn-dev.log || true

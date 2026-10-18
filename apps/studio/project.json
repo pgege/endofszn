@@ -126,6 +126,18 @@
       "options": {
         "cwd": "apps/studio"
       }
+    },
+    "bench": {
+      "command": "node ./bench/run.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
+    },
+    "bench:signals": {
+      "command": "node ./bench/signals.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
     }
   }
 }

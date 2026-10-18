@@ -91,3 +91,6 @@ __pycache__
 
 # Local dev keys (test token issuer)
 .dev/
+
+# Builder benchmark output
+apps/studio/bench/results/

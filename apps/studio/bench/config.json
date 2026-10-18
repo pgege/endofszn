@@ -1,0 +1,11 @@
+{
+  "builderModel": "us.anthropic.claude-opus-5-5",
+  "visionModel": "us.anthropic.claude-sonnet-5",
+  "pricesPerMillionTokens": {
+    "us.anthropic.claude-opus-5-5": { "input": 5, "output": 25, "cacheRead": 0.5, "cacheWrite": 6.25 },
+    "us.anthropic.claude-sonnet-5": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75 }
+  },
+  "noise": { "successRate": 0.15, "rubric": 0.4 },
+  "timeoutMinutes": 25,
+  "rubric": ["hierarchy", "spacing", "typography", "colour", "brandFit", "phones"]
+}

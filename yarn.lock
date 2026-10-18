@@ -715,6 +715,26 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@aws-sdk/client-bedrock-runtime@npm:3.1150.0":
+  version: 3.1150.0
+  resolution: "@aws-sdk/client-bedrock-runtime@npm:3.1150.0"
+  dependencies:
+    "@aws-sdk/core": "npm:^3.978.3"
+    "@aws-sdk/credential-provider-node": "npm:^3.972.86"
+    "@aws-sdk/eventstream-handler-node": "npm:^3.972.36"
+    "@aws-sdk/middleware-eventstream": "npm:^3.972.31"
+    "@aws-sdk/middleware-websocket": "npm:^3.972.56"
+    "@aws-sdk/token-providers": "npm:3.1150.0"
+    "@aws-sdk/types": "npm:^3.974.6"
+    "@smithy/core": "npm:^3.35.2"
+    "@smithy/fetch-http-handler": "npm:^5.8.0"
+    "@smithy/node-http-handler": "npm:^4.12.1"
+    "@smithy/types": "npm:^4.19.0"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/bfe9d52c0335fb5874482c9837170477799cb6c3228f2b615ea60a02ac45cb596c4df008becd2d93e9055ab1ad8b09021a233bbb1c71a14807b539474d56ec2a
+  languageName: node
+  linkType: hard
+
 "@aws-sdk/client-s3@npm:3.1150.0":
   version: 3.1150.0
   resolution: "@aws-sdk/client-s3@npm:3.1150.0"
@@ -928,6 +948,18 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@aws-sdk/eventstream-handler-node@npm:^3.972.36":
+  version: 3.972.36
+  resolution: "@aws-sdk/eventstream-handler-node@npm:3.972.36"
+  dependencies:
+    "@aws-sdk/types": "npm:^3.974.6"
+    "@smithy/core": "npm:^3.35.2"
+    "@smithy/types": "npm:^4.19.0"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/5fc7a94c08e6e47293d8ae4557725ad565727bf5152e27216d2154ae69bb084dedcc69c991c416f306e22bcbbe64fed1924449da06f46f1f1d214c9dcbd4b9e9
+  languageName: node
+  linkType: hard
+
 "@aws-sdk/lib-storage@npm:3.1150.0":
   version: 3.1150.0
   resolution: "@aws-sdk/lib-storage@npm:3.1150.0"
@@ -944,6 +976,18 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@aws-sdk/middleware-eventstream@npm:^3.972.31":
+  version: 3.972.31
+  resolution: "@aws-sdk/middleware-eventstream@npm:3.972.31"
+  dependencies:
+    "@aws-sdk/types": "npm:^3.974.6"
+    "@smithy/core": "npm:^3.35.2"
+    "@smithy/types": "npm:^4.19.0"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/ea95a93b3046b327f14e5cc82e0e8c5500b21f4cd318784835827e6955ed86b7fcb5b0c572a5b9a763740420c3dae97082b026fc28a0ee38b90123ba20f7e340
+  languageName: node
+  linkType: hard
+
 "@aws-sdk/middleware-sdk-s3@npm:^3.972.79":
   version: 3.972.79
   resolution: "@aws-sdk/middleware-sdk-s3@npm:3.972.79"
@@ -955,6 +999,21 @@ __metadata:
     "@smithy/types": "npm:^4.19.0"
     tslib: "npm:^2.6.2"
   checksum: 10c0/bcf6a328c6039b5c09dc654b8dc3022e31164280feb76520e55e89a01c352b423901b7617134251cc29e6daa37c05e8b5ee030ad480491df6c679460a777ad20
+  languageName: node
+  linkType: hard
+
+"@aws-sdk/middleware-websocket@npm:^3.972.56":
+  version: 3.972.56
+  resolution: "@aws-sdk/middleware-websocket@npm:3.972.56"
+  dependencies:
+    "@aws-sdk/core": "npm:^3.978.3"
+    "@aws-sdk/types": "npm:^3.974.6"
+    "@smithy/core": "npm:^3.35.2"
+    "@smithy/fetch-http-handler": "npm:^5.8.0"
+    "@smithy/signature-v4": "npm:^5.7.4"
+    "@smithy/types": "npm:^4.19.0"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/7261d69ab4c137b89ec5547daea3f0a738d688f9bbc27201a87997c796092736b600b35a54538116134445d5dbf3ea43dffa57f7838bd128b20298899f29453a
   languageName: node
   linkType: hard
 
@@ -3657,6 +3716,7 @@ __metadata:
   dependencies:
     "@aws-crypto/sha256-js": "npm:5.2.0"
     "@aws-sdk/client-bedrock-agentcore": "npm:3.1150.0"
+    "@aws-sdk/client-bedrock-runtime": "npm:3.1150.0"
     "@aws-sdk/client-s3": "npm:3.1150.0"
     "@aws-sdk/credential-providers": "npm:3.1150.0"
     "@aws-sdk/s3-request-presigner": "npm:3.1150.0"

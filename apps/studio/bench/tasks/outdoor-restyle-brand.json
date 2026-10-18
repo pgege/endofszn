@@ -1,0 +1,12 @@
+{
+  "id": "outdoor-restyle-brand",
+  "storeType": "outdoor",
+  "store": "summit",
+  "brief": "Restyle Summit Outfitters' storefront to feel warm and rugged: forest green as the main colour, a warm off-white background, a serif for headlines and slightly rounded corners. Keep the layout; change the look everywhere. Don't ask me questions; make the choices yourself.",
+  "pages": ["/", "/products/{product}"],
+  "assertions": [
+    { "path": "/", "device": "phone", "kind": "css-var-hue", "name": "--primary", "between": [120, 180] },
+    { "path": "/", "device": "phone", "kind": "font-family", "selector": "h1", "matches": "serif|Georgia|Fraunces|Playfair|Lora|Merriweather" },
+    { "path": "/products/{product}", "device": "phone", "kind": "button", "name": "add to cart" }
+  ]
+}

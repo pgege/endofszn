@@ -1,0 +1,16 @@
+{
+  "id": "fix-broken-build",
+  "storeType": "fashion",
+  "store": "northside",
+  "setup": [
+    "sed -i 's/export function ProductRow(/export function ProductRow(broken: number, /' app/blocks/ProductRow.tsx",
+    "sed -i 's/<\\/section>/<\\/sectio>/' app/blocks/Story.tsx"
+  ],
+  "brief": "The storefront preview is broken since my last edit. Find out why and fix it without changing how the site looks.",
+  "pages": ["/"],
+  "assertions": [
+    { "path": "/", "device": "phone", "kind": "heading", "level": 1 },
+    { "path": "/", "device": "phone", "kind": "min-links", "to": "/products/", "count": 4 },
+    { "kind": "changed-only", "files": ["app/blocks/ProductRow.tsx", "app/blocks/Story.tsx"] }
+  ]
+}

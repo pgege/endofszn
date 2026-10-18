@@ -1,0 +1,14 @@
+{
+  "id": "fashion-home-page",
+  "storeType": "fashion",
+  "store": "northside",
+  "brand": { "primary": "#111111", "accent": "#E4572E", "headingFont": "Inter", "bodyFont": "Inter", "radius": "0px" },
+  "brief": "Build the home page for Northside Streetwear: bold and modern, black and white with the orange accent. Lead with new arrivals, then the collections, then a short story about the brand. Don't ask me questions; make the choices yourself.",
+  "pages": ["/"],
+  "assertions": [
+    { "path": "/", "device": "phone", "kind": "heading", "level": 1 },
+    { "path": "/", "device": "phone", "kind": "min-links", "to": "/products/", "count": 4 },
+    { "path": "/", "device": "phone", "kind": "min-links", "to": "/collections/", "count": 3 },
+    { "path": "/", "device": "phone", "kind": "no-sideways-scroll" }
+  ]
+}

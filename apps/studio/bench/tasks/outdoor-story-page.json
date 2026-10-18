@@ -1,0 +1,12 @@
+{
+  "id": "outdoor-story-page",
+  "storeType": "outdoor",
+  "store": "summit",
+  "brief": "Add an 'Our story' page for Summit Outfitters at /pages/our-story with a headline, three short paragraphs and a picture slot I can fill later, and link it from the footer. Use placeholder wording I can edit; don't invent facts about the company. Don't ask me questions.",
+  "pages": ["/pages/our-story"],
+  "assertions": [
+    { "path": "/pages/our-story", "device": "phone", "kind": "heading", "level": 1 },
+    { "path": "/pages/our-story", "device": "phone", "kind": "content-field", "matches": "" },
+    { "path": "/", "device": "phone", "kind": "min-links", "to": "/pages/our-story", "count": 1 }
+  ]
+}

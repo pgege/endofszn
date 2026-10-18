@@ -18,6 +18,7 @@ import {
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Res, UseFilters, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
+import { VersionChecks } from '../checks/version-checks.service';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
 import { EditorService } from '../editor/editor.service';
@@ -49,6 +50,7 @@ export class InternalController {
     private readonly templates: TemplateService,
     private readonly tokens: PreviewTokens,
     private readonly channel: PreviewChannel,
+    private readonly checks: VersionChecks,
   ) {}
 
   @Get('designs')
@@ -155,6 +157,14 @@ export class InternalController {
     const owner = input.actor.runId ? `run:${input.actor.runId}` : `platform:${input.actor.name}`;
     const outcome = await this.drafts.change(id, store, input.actor, { kind: 'command', command: input.command, timeoutMs: input.timeoutMs }, { owner, ownerTtlMs: 10 * 60_000, releaseAfter: !input.actor.runId });
     return outcome.result;
+  }
+
+  @Post('designs/:id/check')
+  async check(@StoreCode() store: string, @Param('id') id: string, @Body() body: { version?: number }) {
+    const { design, draft } = await this.designs.get(id, store);
+    const version = body?.version ? await this.versions.version(id, body.version) : null;
+    if (body?.version && !version) throw new BadRequestException(`There is no version ${body.version} of this design.`);
+    return this.checks.check(design, draft, version?.tree ?? draft.tree, { retryFailed: true });
   }
 
   @Post('designs/:id/preview-link')
