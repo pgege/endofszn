@@ -42,8 +42,11 @@ export class WritersService implements OnModuleDestroy {
     return this.redis.get(`studio:writer:${draftId}`);
   }
 
-  async exclusive<T>(draftId: string, work: () => Promise<T>, waitMs = 60_000): Promise<T> {
-    const key = `studio:change:${draftId}`;
+  exclusive<T>(draftId: string, work: () => Promise<T>, waitMs = 60_000): Promise<T> {
+    return this.lock(`studio:change:${draftId}`, work, waitMs);
+  }
+
+  async lock<T>(key: string, work: () => Promise<T>, waitMs: number): Promise<T> {
     const token = randomUUID();
     const ttl = 120_000;
     const deadline = Date.now() + waitMs;

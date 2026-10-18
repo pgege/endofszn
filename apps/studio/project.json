@@ -138,6 +138,12 @@
       "options": {
         "cwd": "apps/studio"
       }
+    },
+    "load-test": {
+      "command": "node ./scripts/load-test.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
     }
   }
 }

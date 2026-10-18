@@ -2,8 +2,8 @@ import type { Actor, ChangeResult } from '@endofszn/studio-contract';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Design, Draft } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
-import { QualityGate } from '../checks/quality-gate';
 import { VersionChecks } from '../checks/version-checks.service';
+import { metrics } from '../scaling/metrics';
 import { config } from '../config';
 import { DesignService } from '../designs/design.service';
 import { PreviewService } from '../preview/preview.service';
@@ -42,6 +42,7 @@ interface StepPayload {
   replaceAll?: boolean;
   allowProtected?: boolean;
   compileAll?: boolean;
+  diagnose?: boolean;
 }
 
 export class OutOfSyncError extends Error {
@@ -64,7 +65,6 @@ export class DraftService {
     private readonly workspaces: WorkspaceService,
     private readonly writers: WritersService,
     private readonly preview: PreviewService,
-    private readonly gate: QualityGate,
     private readonly checks: VersionChecks,
   ) {}
 
@@ -72,21 +72,16 @@ export class DraftService {
     const { draft: initial } = await this.designs.get(designId, store);
     await this.writers.claim(initial.id, options.owner, options.ownerTtlMs ?? 120_000);
     try {
-      return await this.writers.exclusive(initial.id, async () => {
-        const outcome = await this.apply(designId, store, actor, step);
-        const touched = [...outcome.result.changed, ...outcome.result.deleted];
-        if (options.diagnose && touched.length) Object.assign(outcome.result, await this.gate.afterChange(outcome.session, outcome.result.changed, outcome.result.deleted));
-        return outcome;
-      });
+      return await this.writers.exclusive(initial.id, () => this.apply(designId, store, actor, step, options.diagnose ?? false));
     } finally {
       if (options.releaseAfter) await this.writers.release(initial.id, options.owner);
     }
   }
 
-  private async apply(designId: string, store: string, actor: Actor, step: ChangeStep): Promise<ChangeOutcome> {
+  private async apply(designId: string, store: string, actor: Actor, step: ChangeStep, diagnose: boolean): Promise<ChangeOutcome> {
     const { design, draft } = await this.designs.get(designId, store);
     const session = await this.workspaces.forDraft(design, draft);
-    const payload = await this.payload(store, draft, step);
+    const payload = { ...(await this.payload(store, draft, step)), diagnose };
     let sync = await this.run(session, payload);
     if (sync.previousTree !== draft.tree) {
       this.logger.warn(`Session ${session.id} knew ${sync.previousTree} but the draft is ${draft.tree}; restarting it`);
@@ -142,8 +137,8 @@ export class DraftService {
         previousDraft: draft.tree,
         refused: sync.refused,
         compileErrors: sync.compileErrors,
-        types: [],
-        lint: [],
+        types: sync.types ?? [],
+        lint: sync.lint ?? [],
         preview,
         command: sync.command,
       },
@@ -195,7 +190,7 @@ export class DraftService {
       'node .studio/toolchain/sync.mjs --step .studio/state/step.json',
     ].join('\n');
     const timeout = (payload.timeoutMs ?? 14 * 60_000) + 60_000;
-    const output = await session.workspace.exec(script, timeout);
+    const output = await metrics.time(payload.run ? 'command-sync' : 'sync', () => session.workspace.exec(script, timeout));
     if (output.exitCode !== 0 && !output.stdout.includes('@@STUDIO_RESULT@@') && !(await session.workspace.alive())) {
       await this.workspaces.discard(session.draftId);
       throw new SandboxError('The workspace stopped unexpectedly. Run the command again to start a fresh one.');

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma, type Design, type Draft } from '@prisma/client';
 import type { Page } from 'playwright-core';
 import type { TerminalCaller } from '../access/commerce-access';
@@ -9,8 +9,11 @@ import { WCAG_TAGS } from '../browser/page-audit';
 import { PageDriver } from '../browser/page-driver';
 import { config } from '../config';
 import { DesignService } from '../designs/design.service';
+import { WritersService } from '../drafts/writers.service';
 import { PreviewTokens } from '../preview/preview-tokens';
 import { PrismaService } from '../prisma/prisma.service';
+import { StudioQueue } from '../queue/studio-queue';
+import { metrics } from '../scaling/metrics';
 import { unpackToStorage } from '../storage/archives';
 import { Storage } from '../storage/storage';
 import { VersionStore } from '../versions/version-store.service';
@@ -37,7 +40,7 @@ function settleNetwork(page: Page) {
 }
 
 @Injectable()
-export class VersionChecks {
+export class VersionChecks implements OnModuleInit {
   private readonly logger = new Logger(VersionChecks.name);
   private readonly running = new Map<string, Promise<CheckResult>>();
 
@@ -49,19 +52,34 @@ export class VersionChecks {
     private readonly browsers: BrowserSessions,
     private readonly storage: Storage,
     private readonly tokens: PreviewTokens,
+    private readonly queue: StudioQueue,
+    private readonly writers: WritersService,
   ) {}
+
+  onModuleInit() {
+    this.queue.register('checks', {
+      concurrency: config.checkConcurrency,
+      process: async job => {
+        const { designId, store, tree } = job.data as { designId: string; store: string; tree: string };
+        const { design, draft } = await this.designs.get(designId, store);
+        return { status: (await this.check(design, draft, tree)).status };
+      },
+    });
+  }
 
   async runForDraft(caller: TerminalCaller): Promise<string> {
     const { design, draft } = await this.designs.get(caller.designId, caller.store);
     return formatCheck(await this.check(design, draft, draft.tree, { retryFailed: true }));
   }
 
-  schedule(design: Design, draft: Draft, tree: string): void {
-    void this.check(design, draft, tree).catch(error => this.logger.warn(`Checking ${tree.slice(0, 8)} failed: ${String(error)}`));
+  schedule(design: Design, _draft: Draft, tree: string): void {
+    void this.queue
+      .add('checks', 'check', { designId: design.id, store: design.store, tree }, { jobId: `check-${design.store}-${tree}` })
+      .catch(error => this.logger.warn(`Queueing the check of ${tree.slice(0, 8)} failed: ${String(error)}`));
   }
 
-  async result(tree: string): Promise<CheckResult | null> {
-    const row = await this.prisma.treeCheck.findUnique({ where: { tree } });
+  async result(store: string, tree: string): Promise<CheckResult | null> {
+    const row = await this.prisma.treeCheck.findUnique({ where: { store_tree: { store, tree } } });
     return row && row.status !== 'pending' ? (row.results as unknown as CheckResult) : null;
   }
 
@@ -75,17 +93,22 @@ export class VersionChecks {
     return pending;
   }
 
-  private async checkOnce(design: Design, draft: Draft, tree: string, retryFailed: boolean): Promise<CheckResult> {
-    const cached = await this.result(tree);
+  private checkOnce(design: Design, draft: Draft, tree: string, retryFailed: boolean): Promise<CheckResult> {
+    return this.writers.lock(`studio:check:${design.id}`, () => this.checkLocked(design, draft, tree, retryFailed), 30 * 60_000);
+  }
+
+  private async checkLocked(design: Design, draft: Draft, tree: string, retryFailed: boolean): Promise<CheckResult> {
+    const cached = await this.result(design.store, tree);
     if (cached && !(retryFailed && cached.status === 'failed')) return cached;
-    await this.prisma.treeCheck.upsert({ where: { tree }, create: { tree, status: 'pending', results: {} }, update: { status: 'pending' } });
+    const where = { store_tree: { store: design.store, tree } };
+    await this.prisma.treeCheck.upsert({ where, create: { store: design.store, tree, status: 'pending', results: {} }, update: { status: 'pending' } });
     let result: CheckResult;
     try {
-      result = await this.perform(design, draft, tree);
+      result = await metrics.time('check', () => this.perform(design, draft, tree));
     } catch (error) {
       result = { tree, status: 'failed', summary: `The check couldn't run: ${error instanceof Error ? error.message : String(error)}`, build: { ok: false, ms: 0, pages: 0, output: null }, routes: [], accessibility: [], contract: [], flows: [], ranAt: new Date().toISOString() };
     }
-    await this.prisma.treeCheck.update({ where: { tree }, data: { status: result.status, summary: result.summary, results: result as unknown as Prisma.InputJsonValue } });
+    await this.prisma.treeCheck.update({ where, data: { status: result.status, summary: result.summary, results: result as unknown as Prisma.InputJsonValue } });
     return result;
   }
 

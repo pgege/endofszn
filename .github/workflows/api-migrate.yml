@@ -8,6 +8,7 @@ on:
       - prod
     paths:
       - 'apps/api/prisma/**'
+      - 'apps/studio/prisma/**'
       - '.github/workflows/api-migrate.yml'
 
 concurrency:

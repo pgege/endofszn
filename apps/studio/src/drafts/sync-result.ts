@@ -14,6 +14,8 @@ export interface SyncResult {
   refused: Array<{ path: string; reason: string }>;
   modules: Record<string, CompiledModule>;
   compileErrors: Diagnostic[];
+  types?: Diagnostic[];
+  lint?: Diagnostic[];
   css: string | null;
   cssAssets: string[];
   command: { output: string; exitCode: number; durationMs: number } | null;

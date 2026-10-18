@@ -53,11 +53,14 @@ model Version {
 }
 
 model TreeCheck {
-  tree      String   @id
+  store     String
+  tree      String
   status    String
   summary   String?
   results   Json
   createdAt DateTime @default(now())
+
+  @@id([store, tree])
 }
 
 model BrowserSession {

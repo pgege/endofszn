@@ -54,10 +54,12 @@ async function runBuilder(input, timeoutMs) {
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok || !response.body) throw new Error(`The builder answered ${response.status}`);
-  const result = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, interrupted: false };
+  const result = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, interrupted: false, commands: [] };
   const texts = new Map();
   let last = '';
   const activity = {};
+  const calls = new Map();
+  const runStarted = Date.now();
   let buffer = '';
   const decoder = new TextDecoder();
   for await (const chunk of response.body) {
@@ -71,6 +73,16 @@ async function runBuilder(input, timeoutMs) {
       if (event.type === 'TOOL_CALL_START') {
         result.steps++;
         result.tools[event.toolCallName] = (result.tools[event.toolCallName] ?? 0) + 1;
+        calls.set(event.toolCallId, { name: event.toolCallName, args: '', at: Date.now() - runStarted });
+      } else if (event.type === 'TOOL_CALL_ARGS' && calls.has(event.toolCallId)) {
+        calls.get(event.toolCallId).args += event.delta;
+      } else if (event.type === 'TOOL_CALL_END' && calls.has(event.toolCallId)) {
+        const call = calls.get(event.toolCallId);
+        if (call.name.endsWith('terminal')) {
+          try {
+            result.commands.push({ at: call.at, command: JSON.parse(call.args).command });
+          } catch {}
+        }
       } else if (event.type === 'TEXT_MESSAGE_CONTENT') {
         last = event.messageId;
         texts.set(last, (texts.get(last) ?? '') + event.delta);
@@ -151,6 +163,12 @@ async function runTask(task, browser) {
   const shots = await screenshots(browser, base, pages);
   await mkdir(path.join(here, 'results', stamp, task.id), { recursive: true });
   for (const shot of shots) await writeFile(path.join(here, 'results', stamp, task.id, `${shot.path === '/' ? 'home' : shot.path.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '-')}-${shot.device}.jpg`), shot.jpeg);
+  const recording = { task: task.id, store: task.store, brand: task.brand ?? null, setup: task.setup ?? [], commands: run.commands ?? [] };
+  await writeFile(path.join(here, 'results', stamp, task.id, 'session.json'), JSON.stringify(recording, null, 2));
+  if (options['save-sessions'] && recording.commands.length) {
+    await mkdir(path.join(here, 'sessions'), { recursive: true });
+    await writeFile(path.join(here, 'sessions', `${task.id}.json`), JSON.stringify(recording, null, 2));
+  }
   const graded = options['no-rubric'] ? null : await rubric(config.visionModel, task, storefront, shots).catch(error => ({ error: String(error), mean: null }));
   const passed = run.finished && !run.error && checks.status === 'passed' && assertions.every(item => item.ok);
   return {

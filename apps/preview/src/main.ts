@@ -31,6 +31,7 @@ function connect(api: (path: string) => string, app: PreviewApp) {
     const detail = data(event) as { tree: string; errors: Array<{ file: string; line: number | null; message: string }> };
     app.compileError(detail.tree, detail.errors);
   });
+  source.addEventListener('session', event => app.bridge.post('session', data(event)));
 }
 
 async function main() {

@@ -4,6 +4,8 @@ import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { config } from '../config';
 import { PreviewTokens } from '../preview/preview-tokens';
 import { PrismaService } from '../prisma/prisma.service';
+import { SessionAdmission } from '../scaling/admission';
+import { metrics } from '../scaling/metrics';
 import { BrowserProvider } from './providers';
 
 export type Device = 'phone' | 'desktop';
@@ -37,6 +39,7 @@ export class BrowserSessions implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly provider: BrowserProvider,
     private readonly tokens: PreviewTokens,
+    private readonly admission: SessionAdmission,
   ) {}
 
   private readonly queues = new Map<string, Promise<unknown>>();
@@ -127,6 +130,7 @@ export class BrowserSessions implements OnModuleInit {
     if (!page) {
       page = await context.newPage();
       await page.goto('about:blank');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
     }
     await page.bringToFront();
     await this.emulate(page, device);
@@ -163,8 +167,10 @@ export class BrowserSessions implements OnModuleInit {
     const existing = await this.prisma.browserSession.findFirst({ where: { draftId, store, purpose, status: 'ready', provider: this.provider.name }, orderBy: { startedAt: 'desc' } });
     if (existing && (await this.provider.alive(existing.externalId, existing.endpoint))) return existing;
     if (existing) await this.markStopped(existing.id);
+    await this.admission.admit('browser', null);
     const started = Date.now();
     const browser = await this.provider.start(`studio-${store}`);
+    metrics.stage('browser-start', Date.now() - started);
     const session = await this.prisma.browserSession.create({ data: { draftId, store, purpose, provider: this.provider.name, externalId: browser.id, endpoint: browser.endpoint } });
     this.logger.log(`Started a ${this.provider.name} browser for ${purpose} in ${store} in ${Date.now() - started} ms`);
     return session;
@@ -173,6 +179,11 @@ export class BrowserSessions implements OnModuleInit {
   private async stopIdle(): Promise<void> {
     const idle = await this.prisma.browserSession.findMany({ where: { status: 'ready', lastUsedAt: { lt: new Date(Date.now() - config.sessionIdleMs) } } });
     await Promise.all(idle.map(session => this.stop(session)));
+  }
+
+  async discard(draftId: string): Promise<void> {
+    const sessions = await this.prisma.browserSession.findMany({ where: { draftId, status: 'ready' } });
+    await Promise.all(sessions.map(session => this.stop(session)));
   }
 
   private async stop(session: BrowserSession): Promise<void> {

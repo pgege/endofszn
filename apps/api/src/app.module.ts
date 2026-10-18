@@ -4,6 +4,7 @@ import { AuthController } from './auth/auth.controller';
 import { HandoffService } from './auth/handoff.service';
 import { OidcVerifiers } from './auth/oidc-verifiers';
 import { AssistantUsageService } from './chat/assistant-usage.service';
+import { ModelBudgetService } from './chat/model-budget.service';
 import { ChatRuntimeService } from './chat/chat-runtime.service';
 import { StudioClient } from './chat/studio.client';
 import { GatewayTokenService } from './chat/gateway-token.service';
@@ -18,6 +19,7 @@ import { PrismaService } from './prisma/prisma.service';
     CommerceClient,
     GatewayTokenService,
     AssistantUsageService,
+    ModelBudgetService,
     ChatRuntimeService,
     StudioClient,
     PrismaService,

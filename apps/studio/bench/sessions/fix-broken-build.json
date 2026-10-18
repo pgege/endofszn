@@ -1,0 +1,59 @@
+{
+  "task": "fix-broken-build",
+  "store": "northside",
+  "brand": null,
+  "setup": [
+    "sed -i 's/export function ProductRow(/export function ProductRow(broken: number, /' app/blocks/ProductRow.tsx",
+    "sed -i 's/<\\/section>/<\\/sectio>/' app/blocks/Story.tsx"
+  ],
+  "commands": [
+    {
+      "at": 1896,
+      "command": "cat STOREFRONT.md DESIGN.md; studio status"
+    },
+    {
+      "at": 3560,
+      "command": "studio status"
+    },
+    {
+      "at": 3806,
+      "command": "studio diff"
+    },
+    {
+      "at": 5824,
+      "command": "studio versions; studio diff --version 1"
+    },
+    {
+      "at": 6179,
+      "command": "npx react-router typegen && npx tsc --noEmit 2>&1 | head -30; npx eslint app 2>&1 | tail -20"
+    },
+    {
+      "at": 9928,
+      "command": "cat -n app/blocks/Story.tsx; studio diff --version 1 app/blocks/Story.tsx"
+    },
+    {
+      "at": 11889,
+      "command": "sed -i '20s#</sectio>#</section>#' app/blocks/Story.tsx && sed -n '20p' app/blocks/Story.tsx"
+    },
+    {
+      "at": 18138,
+      "command": "rg -ln \"ProductRow\" app; cat -n app/blocks/ProductRow.tsx 2>/dev/null || rg -n \"function ProductRow|const ProductRow\" -A40 app/blocks"
+    },
+    {
+      "at": 19977,
+      "command": "sed -i '5s/ProductRow(broken: number, { products }/ProductRow({ products }/' app/blocks/ProductRow.tsx && sed -n '5p' app/blocks/ProductRow.tsx"
+    },
+    {
+      "at": 22706,
+      "command": "studio open /"
+    },
+    {
+      "at": 25756,
+      "command": "cat -n app/routes/home.tsx; rg -n \"shop\\.\\w+\\(\" app | head -30"
+    },
+    {
+      "at": 28898,
+      "command": "studio check"
+    }
+  ]
+}

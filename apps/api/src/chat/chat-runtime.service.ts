@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { EventType, HttpAgent, type RunAgentInput, type RunErrorEvent, type TextMessageContentEvent } from '@ag-ui/client';
+import { type ActivityDeltaEvent, type ActivitySnapshotEvent, EventType, HttpAgent, type RunAgentInput, type RunErrorEvent, type TextMessageContentEvent } from '@ag-ui/client';
 import {
   CopilotRuntime,
   type AgentRunner,
@@ -24,6 +24,7 @@ import { logLine, requestFields } from '../logging';
 import { type AgentTarget, agentFetchFor, agentInvocationsUrl } from './agent-endpoint';
 import { AssistantUsageService } from './assistant-usage.service';
 import { GatewayTokenService } from './gateway-token.service';
+import { ModelBudgetService, type TokenUsage } from './model-budget.service';
 import { StudioClient, summaryOf } from './studio.client';
 
 export const COPILOTKIT_BASE_PATH = '/api/copilotkit';
@@ -43,6 +44,7 @@ interface Audience {
   actor: AssistantActor;
   sessionCookie: string;
   dailyLimit: number;
+  model: string;
   target: AgentTarget;
   signInMessage: string;
   verify(token: string, request: Request): Promise<Caller | null>;
@@ -66,7 +68,21 @@ function logAgentFailure(agentId: string | undefined, input: RunAgentInput, reas
   });
 }
 
-type RunEndHook = (input: RunAgentInput, outcome: 'finished' | 'stopped' | 'failed', text: string) => void;
+type RunEndHook = (input: RunAgentInput, outcome: 'finished' | 'stopped' | 'failed', text: string, usage: TokenUsage | null) => void;
+
+function applyPatch(target: Record<string, unknown>, operations: Array<{ op: string; path: string; value?: unknown }>) {
+  for (const operation of operations) {
+    const parts = operation.path.split('/').slice(1).map(part => part.replace(/~1/g, '/').replace(/~0/g, '~'));
+    const last = parts.pop() ?? '';
+    let node = target as Record<string, unknown>;
+    for (const part of parts) node = (node[part] ??= {}) as Record<string, unknown>;
+    if (operation.op === 'remove') {
+      if (Array.isArray(node)) node.splice(Number(last), 1);
+      else delete node[last];
+    } else if (Array.isArray(node) && last === '-') node.push(operation.value);
+    else node[last] = operation.value;
+  }
+}
 
 class MonitoredAgent extends HttpAgent {
   onEnd?: RunEndHook;
@@ -81,6 +97,7 @@ class MonitoredAgent extends HttpAgent {
     let outcome: 'finished' | 'failed' | null = null;
     const texts = new Map<string, string>();
     let last = '';
+    let activity: Record<string, unknown> = {};
     return super.run(input).pipe(
       tap({
         next: event => {
@@ -93,6 +110,10 @@ class MonitoredAgent extends HttpAgent {
             const content = event as TextMessageContentEvent;
             last = content.messageId;
             texts.set(last, (texts.get(last) ?? '') + content.delta);
+          } else if (event.type === EventType.ACTIVITY_SNAPSHOT && (event as ActivitySnapshotEvent).activityType === 'kaboo.activity') {
+            activity = structuredClone((event as ActivitySnapshotEvent).content as Record<string, unknown>);
+          } else if (event.type === EventType.ACTIVITY_DELTA && (event as ActivityDeltaEvent).activityType === 'kaboo.activity') {
+            applyPatch(activity, (event as ActivityDeltaEvent).patch as Array<{ op: string; path: string; value?: unknown }>);
           }
         },
         error: (error: unknown) => {
@@ -100,7 +121,7 @@ class MonitoredAgent extends HttpAgent {
           logAgentFailure(this.agentId, input, error instanceof Error ? error.message : String(error));
         },
       }),
-      finalize(() => this.onEnd?.(input, outcome ?? 'stopped', texts.get(last) ?? '')),
+      finalize(() => this.onEnd?.(input, outcome ?? 'stopped', texts.get(last) ?? '', (activity['usageByRun'] as Record<string, TokenUsage> | undefined)?.[input.runId] ?? null)),
     );
   }
 }
@@ -123,6 +144,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
     private gatewayTokens: GatewayTokenService,
     private usage: AssistantUsageService,
     private studio: StudioClient,
+    private budget: ModelBudgetService,
   ) {}
 
   private audiences(): Audience[] {
@@ -138,6 +160,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
         actor: 'builder-assistant',
         sessionCookie: process.env.ADMIN_SESSION_COOKIE ?? 'endofszn-admin-session',
         dailyLimit: limit('ASSISTANT_DAILY_LIMIT_BUILDER', 200),
+        model: process.env.BUILDER_MODEL_ID ?? 'us.anthropic.claude-opus-5-5',
         target: { runtimeArn: process.env.BUILDER_AGENT_RUNTIME_ARN || null, localUrl: process.env.BUILDER_AGENT_URL ?? 'http://localhost:8104' },
         signInMessage: 'Sign in to the dashboard to use the builder',
         verify: adminSession,
@@ -148,6 +171,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
         actor: 'merchant-assistant',
         sessionCookie: process.env.ADMIN_SESSION_COOKIE ?? 'endofszn-admin-session',
         dailyLimit: limit('ASSISTANT_DAILY_LIMIT_MERCHANT', 200),
+        model: process.env.BEDROCK_MODEL_ID ?? 'us.anthropic.claude-sonnet-5',
         target: { runtimeArn: process.env.MERCHANT_AGENT_RUNTIME_ARN || null, localUrl: process.env.MERCHANT_AGENT_URL ?? 'http://localhost:8102' },
         signInMessage: 'Sign in to the dashboard to chat with the assistant',
         verify: adminSession,
@@ -158,6 +182,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
         actor: 'shopper-assistant',
         sessionCookie: process.env.SHOP_SESSION_COOKIE ?? 'endofszn-shop-session',
         dailyLimit: limit('ASSISTANT_DAILY_LIMIT_SHOPPER', 50),
+        model: process.env.BEDROCK_MODEL_ID ?? 'us.anthropic.claude-sonnet-5',
         target: { runtimeArn: process.env.AGENT_RUNTIME_ARN || null, localUrl: process.env.AGENT_SERVICE_URL ?? 'http://localhost:8101' },
         signInMessage: 'Sign in to chat with the store assistant',
         verify: async token => {
@@ -191,7 +216,11 @@ export class ChatRuntimeService implements OnModuleDestroy {
   private agent(audience: Audience): HttpAgent {
     const agent = new MonitoredAgent({ url: agentInvocationsUrl(audience.target), fetch: agentFetchFor(audience.target) });
     agent.agentId = audience.agentId;
-    if (audience.actor === 'builder-assistant') agent.onEnd = (input, outcome, text) => this.builderRunEnded(input, outcome, text);
+    agent.onEnd = (input, outcome, text, usage) => {
+      const store = (input.forwardedProps as Record<string, unknown> | undefined)?.['store'];
+      if (usage && typeof store === 'string') void this.budget.record(store, audience.agentId, audience.model, usage);
+      if (audience.actor === 'builder-assistant') this.builderRunEnded(input, outcome, text);
+    };
     return agent;
   }
 
@@ -296,6 +325,10 @@ export class ChatRuntimeService implements OnModuleDestroy {
           throw jsonError(403, 'This conversation belongs to someone else');
         }
         if (route.method === 'agent/run' && owner && (await isNewMessage(request))) {
+          const store = this.callers.getStore()?.caller?.store;
+          if (store && !(await this.budget.withinBudget(store, audience.agentId))) {
+            throw jsonError(429, `This store has used this month's ${audience.agentId} assistant budget. It resets on the 1st (UTC).`);
+          }
           const used = await this.usage.countMessage(owner);
           if (used > audience.dailyLimit) {
             throw jsonError(429, `You've reached today's limit of ${audience.dailyLimit} assistant messages. It resets at midnight UTC.`);

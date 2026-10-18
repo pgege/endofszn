@@ -116,7 +116,9 @@ export class VersionStore {
   }
 
   async views(rows: Version[]): Promise<VersionView[]> {
-    const checks = await this.prisma.treeCheck.findMany({ where: { tree: { in: rows.map(row => row.tree) } } });
+    if (!rows.length) return [];
+    const design = await this.prisma.design.findUnique({ where: { id: rows[0].designId }, select: { store: true } });
+    const checks = design ? await this.prisma.treeCheck.findMany({ where: { store: design.store, tree: { in: rows.map(row => row.tree) } } }) : [];
     const byTree = new Map(checks.map(check => [check.tree, check]));
     return rows.map(row => {
       const check = byTree.get(row.tree);

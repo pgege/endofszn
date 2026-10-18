@@ -80,6 +80,14 @@ try {
     return answer.text.split('\n').slice(2, 4).join(' | ');
   });
 
+  await step('a shell line that also runs studio commands runs each part in order', async () => {
+    const answer = await terminal('head -1 STOREFRONT.md; studio status');
+    assert.equal(answer.isError, false);
+    assert.match(answer.text, /^\$ head -1 STOREFRONT\.md\n.+\n— exit 0/m);
+    assert.match(answer.text, /\$ studio status\n/);
+    assert.match(answer.text, /Template \d+\.\d+\.\d+, storefront kit/);
+  });
+
   await step('type errors anywhere in the project come back', async () => {
     const answer = await terminal("printf 'export const price: number = \"free\";\\n' > app/lib/price.ts");
     assert.match(answer.text, /Types: 1 error\n {2}app\/lib\/price\.ts:1:\d+ TS2322 /);

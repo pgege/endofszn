@@ -1,15 +1,18 @@
 import { type Actor, type Brand, type Design, type DesignFlag, type KitUpgradeResult, type TemplateRelease, templateReleaseSchema } from '@endofszn/studio-contract';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { config } from '../config';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
 import { BusyError } from '../drafts/writers.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { StudioQueue } from '../queue/studio-queue';
 import { Storage } from '../storage/storage';
 import { VersionStore } from '../versions/version-store.service';
 import { WorkspaceService } from '../workspaces/workspace.service';
@@ -29,6 +32,13 @@ export class TemplateMissingError extends Error {
 }
 
 const major = (version: string) => Number(version.replace(/^[^\d]*/, '').split('.')[0]);
+
+export function compareVersions(a: string, b: string): number {
+  const parts = (version: string) => version.replace(/^[^\d]*/, '').split(/[.-]/).slice(0, 3).map(Number);
+  const [left, right] = [parts(a), parts(b)];
+  for (let index = 0; index < 3; index++) if ((left[index] ?? 0) !== (right[index] ?? 0)) return (left[index] ?? 0) - (right[index] ?? 0);
+  return 0;
+}
 
 async function mergeFile(ours: Buffer, base: Buffer, theirs: Buffer, from: string, to: string): Promise<{ text: Buffer; conflicted: boolean }> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'studio-merge-'));
@@ -58,7 +68,7 @@ async function walk(dir: string, prefix = '', out = new Map<string, Buffer>()): 
 }
 
 @Injectable()
-export class TemplateService {
+export class TemplateService implements OnModuleInit {
   private readonly logger = new Logger(TemplateService.name);
   private readonly releases = new Map<string, Map<string, Buffer>>();
 
@@ -69,7 +79,37 @@ export class TemplateService {
     private readonly drafts: DraftService,
     private readonly versions: VersionStore,
     private readonly workspaces: WorkspaceService,
+    private readonly queue: StudioQueue,
   ) {}
+
+  async onModuleInit() {
+    this.queue.register('kit-upgrades', {
+      concurrency: config.kitUpgradeConcurrency,
+      oneAtATime: data => String(data.store ?? 'sweep'),
+      process: async job => {
+        if (job.name === 'sweep') return { queued: await this.queueNightlyUpgrades() };
+        const { store, version } = job.data as { store: string; version: string };
+        const results = await this.upgradeStores(version, [store]);
+        return { upgraded: results.filter(result => result.outcome === 'upgraded').length, failed: results.filter(result => result.outcome === 'failed').length };
+      },
+    });
+    if (config.role !== 'api')
+      await this.queue
+        .queue('kit-upgrades')
+        .upsertJobScheduler('nightly-kit-upgrades', { pattern: config.kitUpgradeSchedule, tz: 'UTC' }, { name: 'sweep', data: {} })
+        .catch(error => this.logger.warn(`Scheduling nightly kit upgrades failed: ${String(error)}`));
+  }
+
+  async queueNightlyUpgrades(): Promise<number> {
+    const release = await this.latest();
+    const behind = await this.prisma.design.findMany({ where: { status: 'active', kitVersion: { not: release.kitVersion } }, select: { store: true, kitVersion: true } });
+    const stores = [...new Set(behind.filter(design => compareVersions(design.kitVersion, release.kitVersion) < 0).map(design => design.store))].map(store => ({ store }));
+    for (const { store } of stores) {
+      const delay = parseInt(createHash('sha256').update(store).digest('hex').slice(0, 8), 16) % Math.max(1, config.kitUpgradeSpreadMs);
+      await this.queue.add('kit-upgrades', 'store', { store, version: release.kitVersion }, { jobId: `kit-${store}-${release.kitVersion}`, delay });
+    }
+    return stores.length;
+  }
 
   async latest(): Promise<TemplateRelease> {
     const pointer = await this.storage.get(`templates/${TEMPLATE}-latest.json`);
@@ -116,7 +156,7 @@ export class TemplateService {
   async upgradeKit(designId: string, store: string, version: string): Promise<KitUpgradeResult> {
     const { design, draft } = await this.designs.get(designId, store);
     const result = (outcome: KitUpgradeResult['outcome'], message: string, number: number | null = null): KitUpgradeResult => ({ designId, store, outcome, message, version: number });
-    if (design.kitVersion === version) return result('current', `Already on ${KIT} ${version}`);
+    if (compareVersions(design.kitVersion, version) >= 0) return result('current', `Already on ${KIT} ${design.kitVersion}`);
     if (major(version) !== major(design.kitVersion)) return result('skipped', `${version} is a major release: the builder moves designs to it with a migration recipe`);
     const head = draft.headVersion ? await this.versions.version(designId, draft.headVersion) : null;
     if (!head || head.tree !== draft.tree) return result('skipped', 'The design has changes that are not in a version yet');
@@ -148,11 +188,15 @@ export class TemplateService {
     });
     const results: KitUpgradeResult[] = [];
     for (const design of designs) {
+      const draft = await this.prisma.draft.findUnique({ where: { designId_ref: { designId: design.id, ref: 'main' } } });
+      const hadSession = draft ? await this.workspaces.has(draft.id) : true;
       try {
         results.push(await this.upgradeKit(design.id, design.store, version));
       } catch (error) {
         this.logger.warn(`Kit upgrade of ${design.id} failed: ${String(error)}`);
         results.push({ designId: design.id, store: design.store, outcome: 'failed', message: String((error as Error).message ?? error), version: null });
+      } finally {
+        if (draft && !hadSession) await this.workspaces.discard(draft.id).catch(() => undefined);
       }
     }
     return results;

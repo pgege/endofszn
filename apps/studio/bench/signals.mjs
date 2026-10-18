@@ -25,7 +25,7 @@ const fixedByPeople = await query(
   [since],
 );
 const failedChecks = await query(
-  `SELECT v."designId", d.store, v.number, c.summary FROM "Version" v JOIN "TreeCheck" c ON c.tree = v.tree JOIN "Design" d ON d.id = v."designId"
+  `SELECT v."designId", d.store, v.number, c.summary FROM "Version" v JOIN "Design" d ON d.id = v."designId" JOIN "TreeCheck" c ON c.tree = v.tree AND c.store = d.store
    WHERE c.status = 'failed' AND v.author->>'kind' = 'builder' AND v."createdAt" > $1 ORDER BY v."createdAt" DESC LIMIT 100`,
   [since],
 );

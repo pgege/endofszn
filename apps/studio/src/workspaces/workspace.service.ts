@@ -2,7 +2,11 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import type { Design, Draft, Session } from '@prisma/client';
 import { CommerceClient } from '../access/commerce.client';
 import { config } from '../config';
+import { WritersService } from '../drafts/writers.service';
+import { PreviewChannel } from '../preview/preview-channel.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { SessionAdmission } from '../scaling/admission';
+import { metrics } from '../scaling/metrics';
 import { VersionStore } from '../versions/version-store.service';
 import { ToolchainService } from './toolchain.service';
 import { type Workspace, WorkspaceProvider } from './workspace';
@@ -29,6 +33,9 @@ export class WorkspaceService implements OnModuleInit, OnModuleDestroy {
     private readonly versions: VersionStore,
     private readonly toolchain: ToolchainService,
     private readonly commerce: CommerceClient,
+    private readonly admission: SessionAdmission,
+    private readonly writers: WritersService,
+    private readonly channel: PreviewChannel,
   ) {}
 
   onModuleInit() {
@@ -74,18 +81,29 @@ export class WorkspaceService implements OnModuleInit, OnModuleDestroy {
     await Promise.all(idle.map(session => this.stopSession(session)));
   }
 
-  private async resolve(design: Design, draft: Draft): Promise<OpenSession> {
-    const existing = await this.prisma.session.findFirst({ where: { draftId: draft.id, status: 'ready', provider: this.provider.name }, orderBy: { startedAt: 'desc' } });
-    if (existing) {
-      const workspace = this.provider.attach(existing.externalId);
-      if (await workspace.alive()) return { id: existing.id, draftId: draft.id, store: design.store, workspace };
-      await this.markStopped(existing.id);
-    }
-    return this.start(design, draft);
+  async has(draftId: string): Promise<boolean> {
+    return (await this.prisma.session.count({ where: { draftId, status: 'ready', provider: this.provider.name } })) > 0;
+  }
+
+  private resolve(design: Design, draft: Draft): Promise<OpenSession> {
+    return this.writers.lock(
+      `studio:session:${draft.id}`,
+      async () => {
+        const existing = await this.prisma.session.findFirst({ where: { draftId: draft.id, status: 'ready', provider: this.provider.name }, orderBy: { startedAt: 'desc' } });
+        if (existing) {
+          const workspace = this.provider.attach(existing.externalId);
+          if (await workspace.alive()) return { id: existing.id, draftId: draft.id, store: design.store, workspace };
+          await this.markStopped(existing.id);
+        }
+        return this.start(design, draft);
+      },
+      config.sessionWaitMs + 5 * 60_000,
+    );
   }
 
   private async start(design: Design, draft: Draft): Promise<OpenSession> {
     await this.makeRoom(design.store);
+    await this.admission.admit('sandbox', design.id);
     const record = await this.prisma.session.create({ data: { draftId: draft.id, store: design.store, provider: this.provider.name, externalId: '' } });
     let workspace: Workspace | undefined;
     try {
@@ -104,10 +122,13 @@ export class WorkspaceService implements OnModuleInit, OnModuleDestroy {
         ...[...files].map(([file, bytes]) => ({ path: file, bytes })),
         ...(await this.toolchain.files()),
         { path: '.studio/state/known.json', bytes: Buffer.from(JSON.stringify({ tree: draft.tree, files: tree })) },
-        { path: '.studio/state/env.sh', bytes: Buffer.from(env) },
+        { path: '.studio/state/env.sh', bytes: Buffer.from(`${env}\nNODE_OPTIONS="--max-old-space-size=${config.buildMemoryMb}"\n`) },
       ]);
       const source = await this.toolchain.install(workspace, files.get('package-lock.json') ?? null);
+      await this.toolchain.startDaemons(workspace);
       await this.prisma.session.update({ where: { id: record.id }, data: { status: 'ready', lastUsedAt: new Date() } });
+      metrics.stage('session-start', Date.now() - started);
+      await this.channel.publishSession(design.id, 'ready').catch(() => undefined);
       this.logger.log(`Started a ${this.provider.name} session for design ${design.id} in ${Date.now() - started} ms (packages from ${source})`);
       return { id: record.id, draftId: draft.id, store: design.store, workspace };
     } catch (error) {

@@ -64,6 +64,10 @@ export class PreviewChannel implements OnModuleDestroy {
     await this.live.publish(this.scope(design), 'compile-error', { tree, errors });
   }
 
+  async publishSession(design: string, state: 'waiting' | 'starting' | 'ready' | 'stopped'): Promise<void> {
+    await this.live.publish(this.scope(design), 'session', { state });
+  }
+
   async join(design: string, agent: boolean): Promise<{ id: string; heartbeat: () => Promise<void>; leave: () => Promise<void> }> {
     const id = `${agent ? 'agent' : 'view'}:${randomUUID()}`;
     const key = `studio:preview:subs:${design}`;

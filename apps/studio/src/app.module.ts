@@ -9,7 +9,6 @@ import { PageInspector } from './browser/page-inspector';
 import { AgentCoreBrowserProvider, BrowserProvider, LocalChromiumProvider } from './browser/providers';
 import { ReviewMcpService } from './browser/review-mcp.service';
 import { ReviewController } from './browser/review.controller';
-import { QualityGate } from './checks/quality-gate';
 import { VersionChecks } from './checks/version-checks.service';
 import { config } from './config';
 import { DesignService } from './designs/design.service';
@@ -35,6 +34,9 @@ import { DockerProvider } from './workspaces/docker.provider';
 import { ToolchainService } from './workspaces/toolchain.service';
 import { WorkspaceProvider } from './workspaces/workspace';
 import { WorkspaceService } from './workspaces/workspace.service';
+import { StudioQueue } from './queue/studio-queue';
+import { SessionAdmission } from './scaling/admission';
+import { RateLimitedProvider, SandboxRateLimiter } from './scaling/rate-limiter';
 
 @Module({
   imports: [HealthModule.register('studio'), LiveEventsModule.forRoot({ service: 'studio', redis: config.redis })],
@@ -47,13 +49,19 @@ import { WorkspaceService } from './workspaces/workspace.service';
     BrowserCommands,
     ReviewMcpService,
     VersionChecks,
-    QualityGate,
     CommerceAccess,
     StudioCommands,
     TerminalService,
     TerminalMcpService,
     { provide: Storage, useFactory: () => (config.storage === 's3' ? new S3Storage(config.bucket, config.region) : new LocalStorage(config.storageDir)) },
-    { provide: WorkspaceProvider, useFactory: () => (config.workspaces === 'agentcore' ? new CodeInterpreterProvider() : new DockerProvider()) },
+    SandboxRateLimiter,
+    SessionAdmission,
+    StudioQueue,
+    {
+      provide: WorkspaceProvider,
+      useFactory: (limiter: SandboxRateLimiter) => new RateLimitedProvider(config.workspaces === 'agentcore' ? new CodeInterpreterProvider() : new DockerProvider(), limiter),
+      inject: [SandboxRateLimiter],
+    },
     VersionStore,
     ToolchainService,
     CommerceClient,

@@ -2,6 +2,7 @@ import type { PreviewResult } from '@endofszn/studio-contract';
 import { Injectable } from '@nestjs/common';
 import type { Design } from '@prisma/client';
 import type { SyncResult } from '../drafts/sync-result';
+import { metrics } from '../scaling/metrics';
 import { Storage } from '../storage/storage';
 import { sha256 } from '../versions/tree';
 import { VersionStore } from '../versions/version-store.service';
@@ -62,12 +63,16 @@ export class PreviewService {
       await this.channel.publishError(design.id, tree, sync.compileErrors);
       return compileErrors;
     }
+    const started = performance.now();
     const previous = sync.previousTree ? await this.manifest(design.store, sync.previousTree) : null;
     const update = previous ? await this.next(design, previous, tree, sync, session) : await this.full(design, tree, await compileAll(), session);
     if (!update) return compileErrors;
     const seq = await this.channel.nextSeq(design.id);
     await this.channel.publishUpdate(design.id, { tree, seq, manifest: tree, modules: update.changed, deleted: update.deleted, css: update.manifest.css, reload: update.reload });
-    return this.channel.result(design.id, tree);
+    metrics.stage('publish', performance.now() - started);
+    const result = await metrics.time('ack', () => this.channel.result(design.id, tree));
+    if (result.status === 'timeout') metrics.count('PreviewAckTimeouts');
+    return result;
   }
 
   async rebuild(design: Design, tree: string, sync: SyncResult, session: OpenSession): Promise<PreviewManifest | null> {

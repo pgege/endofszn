@@ -34,3 +34,15 @@ model AssistantUsage {
   @@id([owner, day])
 }
 
+model StoreModelUsage {
+  store        String
+  month        DateTime @db.Date
+  audience     String
+  inputTokens  BigInt   @default(0)
+  outputTokens BigInt   @default(0)
+  costMicros   BigInt   @default(0)
+  runs         Int      @default(0)
+
+  @@id([store, month, audience])
+}
+

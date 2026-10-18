@@ -1,7 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseDiagnostics } from '../dist/checks/quality-gate.js';
+import { lintErrors, typeErrors } from '../../../tools/studio-toolchain/sync.mjs';
 import { formatResult, splitArgs, summarize, trimOutput } from '../dist/terminal/output.js';
+import { splitStudioLine } from '../dist/terminal/split.js';
+
+test('shell lines that also run studio commands are split into their parts, in order', () => {
+  assert.deepEqual(splitStudioLine('cat STOREFRONT.md DESIGN.md; studio status'), [
+    { kind: 'shell', text: 'cat STOREFRONT.md DESIGN.md', then: ';' },
+    { kind: 'studio', text: 'studio status', then: null },
+  ]);
+  assert.deepEqual(splitStudioLine('studio versions; studio diff --version 1'), [
+    { kind: 'studio', text: 'studio versions', then: ';' },
+    { kind: 'studio', text: 'studio diff --version 1', then: null },
+  ]);
+  assert.deepEqual(splitStudioLine("npm run build && sed -i 's/a;b/c/' x.ts && studio check"), [
+    { kind: 'shell', text: "npm run build && sed -i 's/a;b/c/' x.ts", then: '&&' },
+    { kind: 'studio', text: 'studio check', then: null },
+  ]);
+  assert.equal(splitStudioLine('cat app/root.tsx; ls'), null);
+  assert.equal(splitStudioLine('studio status'), null);
+  assert.equal(splitStudioLine("cat > DESIGN.md <<'EOF'\nstudio status; done\nEOF"), null);
+  assert.equal(splitStudioLine('echo "studio; studio status"'), null);
+  assert.equal(splitStudioLine('ls; studio diff | head -5'), null);
+});
 
 const empty = { changed: [], deleted: [], draft: null, previousDraft: 'aaaaaaaa11', refused: [], compileErrors: [], types: [], lint: [], preview: null, command: null };
 
@@ -62,15 +83,16 @@ test('studio subcommands split like a shell, and steps get short labels', () => 
 });
 
 test('type and lint output is read into diagnostics with paths inside the design', () => {
-  const stdout = [
-    '@@PWD@@/workspace/design',
-    '@@TYPES@@',
-    "app/lib/price.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.",
-    'Found 1 error.',
-    '@@LINT@@',
-    JSON.stringify([{ filePath: '/workspace/design/app/blocks/Hero.tsx', messages: [{ ruleId: 'jsx-a11y/alt-text', severity: 2, message: 'img elements must have an alt prop', line: 4, column: 9 }, { ruleId: 'x', severity: 1, message: 'warn', line: 1, column: 1 }] }]),
-  ].join('\n');
-  const { types, lint } = parseDiagnostics(stdout);
-  assert.deepEqual(types, [{ file: 'app/lib/price.ts', line: 1, column: 14, rule: 'TS2322', message: "Type 'string' is not assignable to type 'number'." }]);
+  const watchCycle = "[10:01:02 AM] File change detected. Starting incremental compilation...\n\napp/lib/price.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.\n\n";
+  assert.deepEqual(typeErrors(watchCycle), [{ file: 'app/lib/price.ts', line: 1, column: 14, rule: 'TS2322', message: "Type 'string' is not assignable to type 'number'." }]);
+  const lint = lintErrors([
+    {
+      filePath: `${process.cwd()}/app/blocks/Hero.tsx`,
+      messages: [
+        { ruleId: 'jsx-a11y/alt-text', severity: 2, message: 'img elements must have an alt prop', line: 4, column: 9 },
+        { ruleId: 'x', severity: 1, message: 'warn', line: 1, column: 1 },
+      ],
+    },
+  ]);
   assert.deepEqual(lint, [{ file: 'app/blocks/Hero.tsx', line: 4, column: 9, rule: 'jsx-a11y/alt-text', message: 'img elements must have an alt prop' }]);
 });

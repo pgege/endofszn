@@ -9,7 +9,7 @@ import type { Workspace, WorkspaceFile } from './workspace';
 
 export class ToolchainError extends Error {}
 
-const SESSION_SCRIPTS = ['sync.mjs', 'vendor.mjs'];
+const SESSION_SCRIPTS = ['sync.mjs', 'vendor.mjs', 'lint-daemon.mjs'];
 
 @Injectable()
 export class ToolchainService {
@@ -21,6 +21,12 @@ export class ToolchainService {
     this.cachedScripts ??= await Promise.all(SESSION_SCRIPTS.map(async name => ({ path: `.studio/toolchain/${name}`, bytes: await readFile(path.join(config.toolchainScripts, name)) })));
     const npmrc = [`registry=${config.npmRegistry}`, `@endofszn:registry=${config.npmRegistry}`, 'replace-registry-host=always', 'audit=false', 'fund=false', ''].join('\n');
     return [...this.cachedScripts, { path: '.npmrc', bytes: Buffer.from(npmrc) }];
+  }
+
+  async startDaemons(workspace: Workspace): Promise<void> {
+    await workspace.exec('npx --no-install react-router typegen > /dev/null 2>&1; true', 120_000);
+    await workspace.background('echo $$ > .studio/state/tsc.pid; NODE_OPTIONS=--max-old-space-size=1536 exec npx --no-install tsc --watch --noEmit --preserveWatchOutput --pretty false > .studio/state/tsc.log 2>&1');
+    await workspace.background('exec node --max-old-space-size=1024 .studio/toolchain/lint-daemon.mjs > .studio/state/lint-daemon.log 2>&1');
   }
 
   key(lockfile: Buffer): string {

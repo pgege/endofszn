@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -154,6 +154,107 @@ async function moduleSources(files) {
   return sources;
 }
 
+const TS_LINE = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.+)$/;
+const LINTABLE = /^app\/.*\.(tsx?|jsx?|mjs)$/;
+const TYPED = /^(app\/.*\.(tsx?|jsx?|mjs)|tsconfig\.json)$/;
+const ROUTE_SHAPE = /^app\/(routes\.ts|root\.tsx|routes\/)/;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+export function typeErrors(text) {
+  const out = [];
+  for (const line of text.split('\n')) {
+    const match = line.trim().match(TS_LINE);
+    if (match) out.push({ file: match[1], line: Number(match[2]), column: Number(match[3]), rule: match[4], message: match[5] });
+  }
+  return out;
+}
+
+export function lintErrors(reports) {
+  const out = [];
+  for (const report of reports) {
+    const file = report.filePath.startsWith(`${root}/`) ? report.filePath.slice(root.length + 1) : report.filePath;
+    for (const message of report.messages) if (message.severity === 2) out.push({ file, line: message.line ?? null, column: message.column ?? null, rule: message.ruleId, message: message.message });
+  }
+  return out;
+}
+
+function alive(pidFile) {
+  try {
+    process.kill(Number(readFileSyncSafe(pidFile)), 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readFileSyncSafe(file) {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function tscLogSize() {
+  return readFileSyncSafe(path.join(stateDir, 'tsc.log')).length;
+}
+
+async function waitForTypes(offset, timeoutMs) {
+  const started = performance.now();
+  while (performance.now() - started < timeoutMs) {
+    const log = readFileSyncSafe(path.join(stateDir, 'tsc.log'));
+    const fresh = log.slice(offset);
+    const found = fresh.lastIndexOf('Found ');
+    if (found >= 0 && /Found \d+ errors?\. Watching for file changes/.test(fresh.slice(found))) {
+      const cycle = fresh.slice(0, found);
+      const start = Math.max(cycle.lastIndexOf('Starting incremental compilation'), cycle.lastIndexOf('Starting compilation in watch mode'));
+      return typeErrors(start >= 0 ? cycle.slice(start) : cycle);
+    }
+    await sleep(40);
+  }
+  return null;
+}
+
+async function diagnose(touched, offset) {
+  const started = performance.now();
+  const packagesChanged = touched.includes('package-lock.json');
+  const typedChange = packagesChanged || touched.some(file => TYPED.test(file));
+  if (touched.some(file => ROUTE_SHAPE.test(file))) spawnSync('npx', ['--no-install', 'react-router', 'typegen'], { cwd: root, encoding: 'utf8', timeout: 60_000 });
+  let types = [];
+  if (typedChange) {
+    const watching = !packagesChanged && existsSync(path.join(stateDir, 'tsc.log')) && alive(path.join(stateDir, 'tsc.pid'));
+    types = (watching ? await waitForTypes(offset, 8000) : null) ?? typeErrors(spawnSync('npx', ['--no-install', 'tsc', '--noEmit', '--pretty', 'false'], { cwd: root, encoding: 'utf8', timeout: 300_000 }).stdout ?? '');
+  }
+  timings.typesMs = Math.round(performance.now() - started);
+  const lintStarted = performance.now();
+  const lintable = touched.filter(file => LINTABLE.test(file) && existsSync(path.join(root, file)));
+  let lint = [];
+  if (lintable.length) {
+    let reports = null;
+    if (alive(path.join(stateDir, 'lint-daemon.pid'))) {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      await writeFile(path.join(stateDir, 'lint-request.json'), JSON.stringify({ id, files: lintable }));
+      const answer = path.join(stateDir, `lint-${id}.json`);
+      for (let waited = 0; waited < 8000 && !existsSync(answer); waited += 40) await sleep(40);
+      if (existsSync(answer)) {
+        reports = JSON.parse(await readFile(answer, 'utf8'));
+        await rm(answer, { force: true });
+      }
+    }
+    if (!reports) {
+      const cold = spawnSync('npx', ['--no-install', 'eslint', '--format', 'json', ...lintable], { cwd: root, encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
+      try {
+        reports = JSON.parse(cold.stdout || '[]');
+      } catch {
+        reports = [];
+      }
+    }
+    lint = lintErrors(reports);
+  }
+  timings.lintMs = Math.round(performance.now() - lintStarted);
+  return { types, lint };
+}
+
 async function promote(expected) {
   const pending = await readJson(path.join(stateDir, 'pending.json'), null);
   if (pending && pending.tree === expected) await rename(path.join(stateDir, 'pending.json'), path.join(stateDir, 'known.json'));
@@ -184,6 +285,7 @@ async function main() {
   const started = performance.now();
   const step = option('--step') ? await readJson(path.resolve(root, option('--step')), {}) : {};
   await mkdir(stateDir, { recursive: true });
+  const tscOffset = tscLogSize();
   if (step.promote) await promote(step.promote);
   if (step.replaceAll) {
     const existing = await walk(root, '', []);
@@ -264,6 +366,10 @@ async function main() {
       timings.cssMs = Math.round(performance.now() - cssStarted);
     }
   }
+  result.types = [];
+  result.lint = [];
+  const touched = [...changed.map(entry => entry.path), ...deleted];
+  if (step.diagnose && touched.length) Object.assign(result, await diagnose(touched, tscOffset));
   if (flag('--promote') || step.promoteNow) await writeFile(path.join(stateDir, 'known.json'), JSON.stringify({ tree, files: current }));
   timings.totalMs = Math.round(performance.now() - started);
   result.timings = timings;

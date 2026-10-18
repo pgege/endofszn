@@ -1,0 +1,60 @@
+{
+  "task": "outdoor-restyle-brand",
+  "store": "summit",
+  "brand": null,
+  "setup": [],
+  "commands": [
+    {
+      "at": 1962,
+      "command": "cat STOREFRONT.md DESIGN.md; studio status"
+    },
+    {
+      "at": 7483,
+      "command": "studio status"
+    },
+    {
+      "at": 7660,
+      "command": "cat app/styles/app.css; ls node_modules/@fontsource-variable; cat package.json | head -40"
+    },
+    {
+      "at": 10589,
+      "command": "rg -n \"rounded-(none|full|\\[)|#[0-9a-fA-F]{3,6}\\b|rgb\\(|bg-(white|black|gray|zinc|neutral|stone)|text-(white|black|gray|zinc|neutral|stone)|font-(sans|mono)\" app --glob '!*.css' | head -60"
+    },
+    {
+      "at": 12604,
+      "command": "npm view @fontsource-variable/fraunces version dist.unpackedSize time.modified; rg -n \"rounded\" app/blocks app/components/ProductCard.tsx app/components/*.tsx | rg -v \"rounded-(md|lg|xl|sm)\\b\" | head -40; cat app/layout.tsx | head -40; ls app/blocks; cat app/routes/home.tsx 2>/dev/null | head -40"
+    },
+    {
+      "at": 16323,
+      "command": "npm install @fontsource-variable/fraunces@5.3.0 --save-exact 2>&1 | tail -3; sed -n 60,80p app/styles/app.css; rg -n \"rounded-full|rounded-none|rounded-2xl|rounded-3xl\" app"
+    },
+    {
+      "at": 27537,
+      "command": "cd app/styles && perl -0pi -e \"s/\\@import '\\@fontsource-variable\\/space-grotesk';/\\@import '\\@fontsource-variable\\/fraunces';/; s/:root \\{.*?\\n\\}/:root {\\n  --radius: 0.375rem;\\n  --background: oklch(0.965 0.014 85);\\n  --foreground: oklch(0.24 0.02 75);\\n  --card: oklch(0.985 0.01 85);\\n  --card-foreground: oklch(0.24 0.02 75);\\n  --popover: oklch(0.985 0.01 85);\\n  --popover-foreground: oklch(0.24 0.02 75);\\n  --primary: oklch(0.38 0.07 152);\\n  --primary-hover: oklch(0.32 0.065 152);\\n  --primary-foreground: oklch(0.97 0.014 85);\\n  --secondary: oklch(0.93 0.018 85);\\n  --secondary-foreground: oklch(0.26 0.03 120);\\n  --muted: oklch(0.93 0.018 85);\\n  --muted-foreground: oklch(0.44 0.02 75);\\n  --accent: oklch(0.9 0.035 135);\\n  --accent-foreground: oklch(0.3 0.06 152);\\n  --highlight: oklch(0.5 0.14 45);\\n  --destructive: oklch(0.55 0.2 27);\\n  --border: oklch(0.87 0.02 85);\\n  --input: oklch(0.84 0.02 85);\\n  --ring: oklch(0.45 0.07 152);\\n  --inverse: oklch(0.26 0.045 155);\\n  --inverse-foreground: oklch(0.96 0.014 85);\\n}/s; s/'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif/'Fraunces Variable', ui-serif, Georgia, serif/; s/--text-display--letter-spacing: -0.03em/--text-display--letter-spacing: -0.02em/\" app.css && cd ../blocks && sed -i 's/rounded-full bg-white px-7 py-3 text-sm font-medium text-black/rounded-md bg-background px-7 py-3 text-sm font-medium text-foreground/' HeroFullBleed.tsx && sed -i 's/bg-highlight text-sm text-white/bg-primary text-primary-foreground text-sm/' AnnouncementBar.tsx && sed -i 's/bg-foreground text-background absolute/bg-primary text-primary-foreground absolute/' Header.tsx && sed -i 's/rounded bg-black\\/60/rounded-sm bg-black\\/60/' Lookbook.tsx && cd ../.. && head -30 app/styles/app.css && rg -n \"font-display|<h[123]\" app | head -30"
+    },
+    {
+      "at": 38604,
+      "command": "sed -i 's/@apply font-display text-balance;/@apply font-display font-medium text-balance;/' app/styles/app.css && grep -n \"font-display font-medium\" app/styles/app.css"
+    },
+    {
+      "at": 39471,
+      "command": "studio screenshot /"
+    },
+    {
+      "at": 39472,
+      "command": "studio screenshot / --phone"
+    },
+    {
+      "at": 42907,
+      "command": "studio inspect e20"
+    },
+    {
+      "at": 43065,
+      "command": "studio check"
+    },
+    {
+      "at": 50659,
+      "command": "cat > DESIGN.md <<'EOF'\n# Design notes\n\nThe builder keeps this file up to date: the direction this design follows, and what the merchant has asked for. Read it at the start of every turn.\n\n## Direction\n\nWarm and rugged outdoor outfitter. Template layout kept as-is; only the look changed.\n\n## Type and colour\n\n- Headlines: Fraunces Variable (serif, weight 500), via `@fontsource-variable/fraunces`. Body: Inter Variable.\n- Background warm off-white `oklch(0.965 0.014 85)`, text dark bark brown `oklch(0.24 0.02 75)`.\n- Primary forest green `oklch(0.38 0.07 152)` (hover a bit darker), cream text on top. Announcement bar and cart count use the primary colour.\n- Dark sections (`--inverse`): deep forest `oklch(0.26 0.045 155)`.\n- Accent: pale sage. Highlight (sale badges): rust `oklch(0.5 0.14 45)`.\n- Radius `0.375rem`: slightly rounded everywhere, pill buttons removed (count badges stay round).\n\n## The merchant's preferences\n\n- Wants it warm and rugged: forest green main colour, warm off-white background, serif headlines, slightly rounded corners.\n- Keep the existing layout; restyle without asking questions.\nEOF\nstudio check"
+    }
+  ]
+}

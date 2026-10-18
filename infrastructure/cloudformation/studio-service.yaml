@@ -1,0 +1,878 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn studio - the storefront studio (designs, versions, previews, the terminal and review MCP servers)
+  as two Fargate services from one image: the api role behind the ALB (/api/agent/studio/*, /api/agent/review/*,
+  /_studio/*) and on Cloud Map for commerce and the api, and the worker role for queued checks and kit upgrades.
+  Both scale out; sandboxes run in AgentCore Code Interpreter and browsers in AgentCore Browser, with alarms at
+  70% of each quota. Also the studio bucket, the preview signing secret and the ECR repository.
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Default: dev
+
+  PlatformDomain:
+    Type: String
+    AllowedPattern: '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
+    Description: Platform domain, such as endofszn.com; previews are served from preview.<domain>
+
+  ImageTag:
+    Type: String
+    Default: latest
+    Description: Tag in the endofszn-<env>-studio repository
+
+  Cpu:
+    Type: String
+    Default: '1024'
+    AllowedValues: ['512', '1024', '2048', '4096']
+
+  Memory:
+    Type: String
+    Default: '2048'
+    Description: MiB, valid for Cpu on Fargate
+
+  WorkerCpu:
+    Type: String
+    Default: '1024'
+    AllowedValues: ['512', '1024', '2048', '4096']
+
+  WorkerMemory:
+    Type: String
+    Default: '2048'
+
+  DesiredCount:
+    Type: Number
+    Default: 1
+    MinValue: 0
+
+  MaxCount:
+    Type: Number
+    Default: 10
+    MinValue: 1
+
+  WorkerDesiredCount:
+    Type: Number
+    Default: 1
+    MinValue: 0
+
+  WorkerMaxCount:
+    Type: Number
+    Default: 6
+    MinValue: 1
+
+  NpmRegistry:
+    Type: String
+    Default: https://registry.npmjs.org/
+    Description: Registry the sandboxes install packages from
+
+  CodeInterpreterId:
+    Type: String
+    Default: aws.codeinterpreter.v1
+
+  BrowserId:
+    Type: String
+    Default: aws.browser.v1
+
+  SandboxCallsPerSecond:
+    Type: Number
+    Default: 25
+    Description: Pace for Code Interpreter calls across all tasks, under the account quota (30 a second by default)
+
+  SandboxCallAlarmPerMinute:
+    Type: Number
+    Default: 1260
+    Description: 70% of the Code Interpreter call quota, as calls a minute
+
+  MaxSandboxSessions:
+    Type: Number
+    Default: 950
+    Description: New sandboxes wait in line above this; the account quota is 1,000 by default
+
+  MaxBrowserSessions:
+    Type: Number
+    Default: 950
+
+  SessionAlarmThreshold:
+    Type: Number
+    Default: 700
+    Description: 70% of the 1,000 concurrent sandbox and browser sessions an account gets by default
+
+Resources:
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub endofszn-${Environment}-studio
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EmptyOnDelete: true
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep last 30","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/endofszn-studio-${Environment}
+      RetentionInDays: 30
+
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub endofszn-studio-${Environment}-${AWS::AccountId}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 2
+
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt Bucket.Arn
+              - !Sub ${Bucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  PreviewSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub endofszn-studio-preview-secret-${Environment}
+      Description: Signs the studio's preview and check links
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-studio-execution-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: pull-log-secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !GetAtt Repository.Arn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt LogGroup.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref PreviewSecret
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-gateway-api-key-secret-arn
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-studio-task-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:*
+      Policies:
+        - PolicyName: studio
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: StudioBucket
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: !Sub ${Bucket.Arn}/*
+              - Sid: StudioBucketList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+              - Sid: Sandboxes
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:StartCodeInterpreterSession
+                  - bedrock-agentcore:InvokeCodeInterpreter
+                  - bedrock-agentcore:StopCodeInterpreterSession
+                  - bedrock-agentcore:GetCodeInterpreterSession
+                  - bedrock-agentcore:ListCodeInterpreterSessions
+                Resource:
+                  - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:aws:code-interpreter/${CodeInterpreterId}
+                  - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:code-interpreter-custom/*
+              - Sid: Browsers
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:StartBrowserSession
+                  - bedrock-agentcore:StopBrowserSession
+                  - bedrock-agentcore:GetBrowserSession
+                  - bedrock-agentcore:ListBrowserSessions
+                  - bedrock-agentcore:ConnectBrowserAutomationStream
+                  - bedrock-agentcore:UpdateBrowserStream
+                Resource:
+                  - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:aws:browser/${BrowserId}
+                  - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:browser-custom/*
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub endofszn-studio-${Environment}
+      VpcId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
+      Port: 3105
+      Protocol: HTTP
+      TargetType: ip
+      HealthCheckPath: /api/studio/health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: '120'
+
+  ListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn:
+        Fn::ImportValue: !Sub endofszn-${Environment}-alb-listener-arn
+      Priority: 6
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values:
+              - /api/agent/studio/*
+              - /api/agent/review/*
+              - /_studio/*
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  DiscoveryService:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: studio
+      NamespaceId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-sd-namespace-id
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 10
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub endofszn-studio-${Environment}
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      Cpu: !Ref Cpu
+      Memory: !Ref Memory
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: studio
+          Image: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          Essential: true
+          Command:
+            - node
+            - dist/main.js
+          PortMappings:
+            - ContainerPort: 3105
+              Protocol: tcp
+          Environment:
+            - Name: NODE_ENV
+              Value: production
+            - Name: STUDIO_ROLE
+              Value: api
+            - Name: STUDIO_PORT
+              Value: '3105'
+            - Name: STUDIO_TRUST_PROXY_HOPS
+              Value: '2'
+            - Name: STUDIO_ENVIRONMENT
+              Value: !Ref Environment
+            - Name: STUDIO_METRICS
+              Value: emf
+            - Name: AWS_REGION
+              Value: !Ref AWS::Region
+            - Name: STUDIO_STORAGE
+              Value: s3
+            - Name: STUDIO_BUCKET
+              Value: !Ref Bucket
+            - Name: STUDIO_WORKSPACES
+              Value: agentcore
+            - Name: STUDIO_CODE_INTERPRETER
+              Value: !Ref CodeInterpreterId
+            - Name: STUDIO_BROWSERS
+              Value: agentcore
+            - Name: STUDIO_BROWSER
+              Value: !Ref BrowserId
+            - Name: STUDIO_SANDBOX_TPS
+              Value: !Ref SandboxCallsPerSecond
+            - Name: STUDIO_MAX_SESSIONS
+              Value: !Ref MaxSandboxSessions
+            - Name: STUDIO_MAX_BROWSERS
+              Value: !Ref MaxBrowserSessions
+            - Name: STUDIO_NPM_REGISTRY
+              Value: !Ref NpmRegistry
+            - Name: STUDIO_PREVIEW_ORIGIN
+              Value: !Sub https://preview.${PlatformDomain}
+            - Name: STUDIO_PREVIEW_PARENT_ORIGINS
+              Value: !Sub https://admin.${PlatformDomain}
+            - Name: STUDIO_SANDBOX_COMMERCE_URL
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+            - Name: STUDIO_ASSET_ORIGIN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+            - Name: STOREFRONT_URL_TEMPLATE
+              Value: !Sub https://{code}.${PlatformDomain}
+            - Name: COMMERCE_INTERNAL_URL
+              Value: !Sub http://commerce.endofszn-${Environment}.local:3101
+            - Name: REDIS_HOST
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-cache-endpoint
+            - Name: REDIS_PORT
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-cache-port
+            - Name: REDIS_TLS
+              Value: 'true'
+          Secrets:
+            - Name: DATABASE_URL
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
+            - Name: COMMERCE_INTERNAL_KEY
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+            - Name: GATEWAY_API_KEY
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-gateway-api-key-secret-arn
+            - Name: STUDIO_PREVIEW_SECRET
+              ValueFrom: !Ref PreviewSecret
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: studio
+
+  WorkerTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub endofszn-studio-worker-${Environment}
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      Cpu: !Ref WorkerCpu
+      Memory: !Ref WorkerMemory
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: studio-worker
+          Image: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          Essential: true
+          Command:
+            - node
+            - dist/main.js
+          Environment:
+            - Name: NODE_ENV
+              Value: production
+            - Name: STUDIO_ROLE
+              Value: worker
+            - Name: STUDIO_PORT
+              Value: '3105'
+            - Name: STUDIO_ENVIRONMENT
+              Value: !Ref Environment
+            - Name: STUDIO_METRICS
+              Value: emf
+            - Name: AWS_REGION
+              Value: !Ref AWS::Region
+            - Name: STUDIO_STORAGE
+              Value: s3
+            - Name: STUDIO_BUCKET
+              Value: !Ref Bucket
+            - Name: STUDIO_WORKSPACES
+              Value: agentcore
+            - Name: STUDIO_CODE_INTERPRETER
+              Value: !Ref CodeInterpreterId
+            - Name: STUDIO_BROWSERS
+              Value: agentcore
+            - Name: STUDIO_BROWSER
+              Value: !Ref BrowserId
+            - Name: STUDIO_SANDBOX_TPS
+              Value: !Ref SandboxCallsPerSecond
+            - Name: STUDIO_MAX_SESSIONS
+              Value: !Ref MaxSandboxSessions
+            - Name: STUDIO_MAX_BROWSERS
+              Value: !Ref MaxBrowserSessions
+            - Name: STUDIO_NPM_REGISTRY
+              Value: !Ref NpmRegistry
+            - Name: STUDIO_PREVIEW_ORIGIN
+              Value: !Sub https://preview.${PlatformDomain}
+            - Name: STUDIO_PREVIEW_PARENT_ORIGINS
+              Value: !Sub https://admin.${PlatformDomain}
+            - Name: STUDIO_SANDBOX_COMMERCE_URL
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+            - Name: STUDIO_ASSET_ORIGIN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+            - Name: STOREFRONT_URL_TEMPLATE
+              Value: !Sub https://{code}.${PlatformDomain}
+            - Name: COMMERCE_INTERNAL_URL
+              Value: !Sub http://commerce.endofszn-${Environment}.local:3101
+            - Name: REDIS_HOST
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-cache-endpoint
+            - Name: REDIS_PORT
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-cache-port
+            - Name: REDIS_TLS
+              Value: 'true'
+          Secrets:
+            - Name: DATABASE_URL
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
+            - Name: COMMERCE_INTERNAL_KEY
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+            - Name: STUDIO_PREVIEW_SECRET
+              ValueFrom: !Ref PreviewSecret
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: studio-worker
+
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: ListenerRule
+    Properties:
+      ServiceName: !Sub endofszn-studio-${Environment}
+      Cluster:
+        Fn::ImportValue: !Sub endofszn-${Environment}-cluster-name
+      TaskDefinition: !Ref TaskDefinition
+      DesiredCount: !Ref DesiredCount
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
+          SecurityGroups:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
+      LoadBalancers:
+        - ContainerName: studio
+          ContainerPort: 3105
+          TargetGroupArn: !Ref TargetGroup
+      ServiceRegistries:
+        - RegistryArn: !GetAtt DiscoveryService.Arn
+
+  WorkerService:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: !Sub endofszn-studio-worker-${Environment}
+      Cluster:
+        Fn::ImportValue: !Sub endofszn-${Environment}-cluster-name
+      TaskDefinition: !Ref WorkerTaskDefinition
+      DesiredCount: !Ref WorkerDesiredCount
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
+          SecurityGroups:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
+
+  ScalableTarget:
+    Type: AWS::ApplicationAutoScaling::ScalableTarget
+    Properties:
+      ServiceNamespace: ecs
+      ScalableDimension: ecs:service:DesiredCount
+      ResourceId: !Sub
+        - service/${Cluster}/${Service.Name}
+        - Cluster:
+            Fn::ImportValue: !Sub endofszn-${Environment}-cluster-name
+      MinCapacity: !Ref DesiredCount
+      MaxCapacity: !Ref MaxCount
+
+  CpuScaling:
+    Type: AWS::ApplicationAutoScaling::ScalingPolicy
+    Properties:
+      PolicyName: !Sub endofszn-studio-${Environment}-cpu
+      PolicyType: TargetTrackingScaling
+      ScalingTargetId: !Ref ScalableTarget
+      TargetTrackingScalingPolicyConfiguration:
+        TargetValue: 60
+        ScaleInCooldown: 300
+        ScaleOutCooldown: 60
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ECSServiceAverageCPUUtilization
+
+  RequestScaling:
+    Type: AWS::ApplicationAutoScaling::ScalingPolicy
+    Properties:
+      PolicyName: !Sub endofszn-studio-${Environment}-requests
+      PolicyType: TargetTrackingScaling
+      ScalingTargetId: !Ref ScalableTarget
+      TargetTrackingScalingPolicyConfiguration:
+        TargetValue: 1200
+        ScaleInCooldown: 300
+        ScaleOutCooldown: 60
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ALBRequestCountPerTarget
+          ResourceLabel: !Join
+            - /
+            - - Fn::ImportValue: !Sub endofszn-${Environment}-alb-full-name
+              - !GetAtt TargetGroup.TargetGroupFullName
+
+  WorkerScalableTarget:
+    Type: AWS::ApplicationAutoScaling::ScalableTarget
+    Properties:
+      ServiceNamespace: ecs
+      ScalableDimension: ecs:service:DesiredCount
+      ResourceId: !Sub
+        - service/${Cluster}/${WorkerService.Name}
+        - Cluster:
+            Fn::ImportValue: !Sub endofszn-${Environment}-cluster-name
+      MinCapacity: !Ref WorkerDesiredCount
+      MaxCapacity: !Ref WorkerMaxCount
+
+  WorkerCpuScaling:
+    Type: AWS::ApplicationAutoScaling::ScalingPolicy
+    Properties:
+      PolicyName: !Sub endofszn-studio-worker-${Environment}-cpu
+      PolicyType: TargetTrackingScaling
+      ScalingTargetId: !Ref WorkerScalableTarget
+      TargetTrackingScalingPolicyConfiguration:
+        TargetValue: 60
+        ScaleInCooldown: 600
+        ScaleOutCooldown: 60
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ECSServiceAverageCPUUtilization
+
+  WorkerBacklogScaling:
+    Type: AWS::ApplicationAutoScaling::ScalingPolicy
+    Properties:
+      PolicyName: !Sub endofszn-studio-worker-${Environment}-backlog
+      PolicyType: StepScaling
+      ScalingTargetId: !Ref WorkerScalableTarget
+      StepScalingPolicyConfiguration:
+        AdjustmentType: ChangeInCapacity
+        Cooldown: 300
+        MetricAggregationType: Maximum
+        StepAdjustments:
+          - MetricIntervalLowerBound: 0
+            MetricIntervalUpperBound: 200
+            ScalingAdjustment: 1
+          - MetricIntervalLowerBound: 200
+            ScalingAdjustment: 2
+
+  CheckBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-studio-${Environment}-check-backlog
+      AlarmDescription: More than 50 version checks have been waiting for 5 minutes; adds workers
+      Namespace: EndofSzn/Studio
+      MetricName: QueueDepth
+      Dimensions:
+        - Name: Environment
+          Value: !Ref Environment
+        - Name: Queue
+          Value: checks
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: 50
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref WorkerBacklogScaling
+
+  SandboxCallsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-studio-${Environment}-sandbox-calls
+      AlarmDescription: Code Interpreter calls passed 70% of the account quota for 3 minutes; raise the quota or add a cell
+      Namespace: EndofSzn/Studio
+      MetricName: SandboxCalls
+      Dimensions:
+        - Name: Environment
+          Value: !Ref Environment
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: !Ref SandboxCallAlarmPerMinute
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  SandboxThrottledAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-studio-${Environment}-sandbox-throttled
+      AlarmDescription: Sandbox calls have been waiting for the shared rate limit for 5 minutes, so commands are slower
+      Namespace: EndofSzn/Studio
+      MetricName: SandboxThrottled
+      Dimensions:
+        - Name: Environment
+          Value: !Ref Environment
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 300
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  SandboxSessionsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-studio-${Environment}-sandbox-sessions
+      AlarmDescription: Open Code Interpreter sessions passed 70% of the account quota
+      Namespace: EndofSzn/Studio
+      MetricName: SessionsInUse
+      Dimensions:
+        - Name: Environment
+          Value: !Ref Environment
+        - Name: Kind
+          Value: sandbox
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: !Ref SessionAlarmThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  BrowserSessionsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-studio-${Environment}-browser-sessions
+      AlarmDescription: Open AgentCore Browser sessions passed 70% of the account quota
+      Namespace: EndofSzn/Studio
+      MetricName: SessionsInUse
+      Dimensions:
+        - Name: Environment
+          Value: !Ref Environment
+        - Name: Kind
+          Value: browser
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: !Ref SessionAlarmThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  SessionsWaitingAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-studio-${Environment}-sessions-waiting
+      AlarmDescription: People are waiting in line for a sandbox because the account is at its session limit
+      Namespace: EndofSzn/Studio
+      MetricName: SessionsWaiting
+      Dimensions:
+        - Name: Environment
+          Value: !Ref Environment
+        - Name: Kind
+          Value: sandbox
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  SlowCommandsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-studio-${Environment}-slow-commands
+      AlarmDescription: The slowest 5% of terminal commands took over 30 seconds for 15 minutes
+      Namespace: EndofSzn/Studio
+      MetricName: StageDuration
+      Dimensions:
+        - Name: Environment
+          Value: !Ref Environment
+        - Name: Stage
+          Value: command
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 30000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  PreviewAckAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-studio-${Environment}-preview-timeouts
+      AlarmDescription: Previews stopped acknowledging updates; check the preview origin and the Redis channel
+      Namespace: EndofSzn/Studio
+      MetricName: PreviewAckTimeouts
+      Dimensions:
+        - Name: Environment
+          Value: !Ref Environment
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      Threshold: 20
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  FailedChecksAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-studio-${Environment}-failed-jobs
+      AlarmDescription: Ten or more queued checks errored in 15 minutes (not design failures, the jobs themselves)
+      Namespace: EndofSzn/Studio
+      MetricName: JobsFailed
+      Dimensions:
+        - Name: Environment
+          Value: !Ref Environment
+        - Name: Queue
+          Value: checks
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  ServerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-studio-${Environment}-5xx
+      AlarmDescription: The studio answered 10 or more requests with a 5xx in 5 minutes
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - Name: LoadBalancer
+          Value:
+            Fn::ImportValue: !Sub endofszn-${Environment}-alb-full-name
+        - Name: TargetGroup
+          Value: !GetAtt TargetGroup.TargetGroupFullName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+Outputs:
+  RepositoryUri:
+    Value: !GetAtt Repository.RepositoryUri
+    Export:
+      Name: !Sub endofszn-${Environment}-studio-repo-uri
+
+  ServiceName:
+    Value: !GetAtt Service.Name
+    Export:
+      Name: !Sub endofszn-${Environment}-studio-service-name
+
+  WorkerServiceName:
+    Value: !GetAtt WorkerService.Name
+    Export:
+      Name: !Sub endofszn-${Environment}-studio-worker-service-name
+
+  StudioBucketName:
+    Value: !Ref Bucket
+    Export:
+      Name: !Sub endofszn-${Environment}-studio-bucket-name
+
+  StudioBucketArn:
+    Value: !GetAtt Bucket.Arn
+    Export:
+      Name: !Sub endofszn-${Environment}-studio-bucket-arn

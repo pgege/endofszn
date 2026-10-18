@@ -12,16 +12,34 @@ from strands import tool
 
 BUILDER_URL = os.environ.get("BUILDER_URL", "http://localhost:8104/invocations")
 BUILDER_RUNTIME_ARN = os.environ.get("BUILDER_RUNTIME_ARN")
+BUILDER_RUNTIME_NAME = os.environ.get("BUILDER_RUNTIME_NAME")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+_runtime_arn: str | None = BUILDER_RUNTIME_ARN
+
+
+def _builder_arn() -> str | None:
+    global _runtime_arn
+    if _runtime_arn or not BUILDER_RUNTIME_NAME:
+        return _runtime_arn
+    import boto3
+
+    control = boto3.client("bedrock-agentcore-control", region_name=os.environ.get("BEDROCK_REGION"))
+    for page in control.get_paginator("list_agent_runtimes").paginate():
+        for runtime in page.get("agentRuntimes", []):
+            if runtime.get("agentRuntimeName") == BUILDER_RUNTIME_NAME:
+                _runtime_arn = runtime["agentRuntimeArn"]
+                return _runtime_arn
+    raise RuntimeError(f"There is no {BUILDER_RUNTIME_NAME} runtime to run variations on")
 
 
 def _lines(body: dict, headers: dict[str, str]):
-    if BUILDER_RUNTIME_ARN:
+    arn = _builder_arn()
+    if arn:
         import boto3
 
         client = boto3.client("bedrock-agentcore", region_name=os.environ.get("BEDROCK_REGION"))
         response = client.invoke_agent_runtime(
-            agentRuntimeArn=BUILDER_RUNTIME_ARN,
+            agentRuntimeArn=arn,
             runtimeSessionId=headers["x-amzn-bedrock-agentcore-runtime-session-id"],
             payload=json.dumps(body).encode(),
             contentType="application/json",

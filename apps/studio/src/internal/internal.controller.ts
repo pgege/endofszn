@@ -18,14 +18,17 @@ import {
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Res, UseFilters, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
+import { BrowserSessions } from '../browser/browser-sessions.service';
 import { VersionChecks } from '../checks/version-checks.service';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
 import { EditorService } from '../editor/editor.service';
 import { PreviewChannel } from '../preview/preview-channel.service';
 import { PreviewTokens } from '../preview/preview-tokens';
+import { StudioQueue } from '../queue/studio-queue';
 import { TemplateService } from '../templates/template.service';
 import { VersionStore } from '../versions/version-store.service';
+import { WorkspaceService } from '../workspaces/workspace.service';
 import { InternalKeyGuard, parse, StoreCode } from './internal-key.guard';
 import { StudioErrorsFilter } from './studio-errors.filter';
 
@@ -51,6 +54,9 @@ export class InternalController {
     private readonly tokens: PreviewTokens,
     private readonly channel: PreviewChannel,
     private readonly checks: VersionChecks,
+    private readonly workspaces: WorkspaceService,
+    private readonly browsers: BrowserSessions,
+    private readonly queue: StudioQueue,
   ) {}
 
   @Get('designs')
@@ -90,6 +96,16 @@ export class InternalController {
   async kitUpgrades(@Body() body: unknown) {
     const input = parse(kitUpgradeRequestSchema, body);
     return { results: await this.templates.upgradeStores(input.version, input.stores, input.designs) };
+  }
+
+  @Post('kit-upgrades/nightly')
+  async nightlyKitUpgrades() {
+    return { stores: await this.templates.queueNightlyUpgrades() };
+  }
+
+  @Get('queues')
+  queues() {
+    return this.queue.depth();
   }
 
   @Post('designs/:id/template-merge')
@@ -149,6 +165,21 @@ export class InternalController {
     } finally {
       if (input.actor.runId) await this.drafts.release(id, store, `run:${input.actor.runId}`);
     }
+  }
+
+  @Post('designs/:id/warm')
+  async warm(@StoreCode() store: string, @Param('id') id: string, @Body() body: { for?: 'chat' | 'code' }) {
+    const { design, draft } = await this.designs.get(id, store);
+    void this.workspaces.forDraft(design, draft).catch(() => undefined);
+    if (body?.for === 'chat') void this.browsers.openAgentPreview(design, draft).catch(() => undefined);
+    return { warming: true };
+  }
+
+  @Post('designs/:id/sessions/stop')
+  async stopSessions(@StoreCode() store: string, @Param('id') id: string) {
+    const { draft } = await this.designs.get(id, store);
+    await Promise.all([this.workspaces.discard(draft.id), this.browsers.discard(draft.id)]);
+    return { stopped: true };
   }
 
   @Post('designs/:id/command')

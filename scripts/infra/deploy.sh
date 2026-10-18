@@ -160,10 +160,11 @@ run_stack() {
       ensure_image skills-service skills DesiredCount=0
       deploy skills-service "ImageTag=$IMAGE_TAG" "DesiredCount=${SKILLS_DESIRED_COUNT:-1}"
       ;;
-    review-service)
+    studio-service)
       domain="$(platform_domain)"
-      ensure_image review-service review "$domain" DesiredCount=0
-      deploy review-service "ImageTag=$IMAGE_TAG" "$domain" "DesiredCount=${REVIEW_DESIRED_COUNT:-1}"
+      ensure_image studio-service studio "$domain" DesiredCount=0 WorkerDesiredCount=0
+      deploy studio-service "ImageTag=$IMAGE_TAG" "$domain" \
+        "DesiredCount=${STUDIO_DESIRED_COUNT:-1}" "WorkerDesiredCount=${STUDIO_WORKER_DESIRED_COUNT:-1}"
       ;;
     agent-gateway)
       deploy agent-gateway "GatewayApiKey=$(gateway_api_key)"
