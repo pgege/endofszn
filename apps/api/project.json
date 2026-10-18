@@ -66,6 +66,21 @@
       "options": {
         "cwd": "apps/api"
       }
+    },
+    "test": {
+      "command": "node --test test/*.test.mjs",
+      "options": {
+        "cwd": "apps/api"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "verify-runs": {
+      "command": "node ./scripts/verify-runs.mjs",
+      "options": {
+        "cwd": "apps/api"
+      }
     }
   }
 }

@@ -9,9 +9,13 @@ const email = `admin@${store}.test`;
 const WAIT = 240_000;
 let failures = 0;
 
-function check(name, ok, detail = '') {
+let panelText = async () => '';
+
+async function check(name, ok, detail = '') {
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
-    if (!ok) failures++;
+    if (ok) return;
+    failures++;
+    console.log(`      the panel ends with: ${(await panelText()).slice(-600).replace(/\n+/g, ' | ')}`);
 }
 
 const storefront = await (await fetch(`${base}/api/commerce/storefront?store=${store}`)).json();
@@ -52,13 +56,25 @@ try {
     );
     await page.goto(`${admin}/dashboard/`);
     const panel = page.getByRole('region', { name: 'Assistant' }).or(page.getByRole('dialog', { name: 'Assistant' }));
-    await page.getByRole('button', { name: /^Assistant/ }).first().waitFor({ timeout: 30_000 });
-    if (!(await panel.isVisible())) await page.getByRole('button', { name: /^Assistant/ }).first().click();
-    await panel.waitFor({ timeout: 30_000 });
+    panelText = () => panel.innerText().catch(() => '');
+    async function openPanel() {
+        await page.getByRole('button', { name: /^Assistant/ }).first().waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(1500);
+        if (!(await panel.isVisible())) await page.getByRole('button', { name: /^Assistant/ }).first().click();
+        await panel.waitFor({ timeout: 30_000 });
+    }
+    await openPanel();
     await panel.getByRole('button', { name: 'New conversation' }).click();
     const composer = panel.locator('[contenteditable="true"], textarea').first();
 
+    const sendButton = panel.locator('[data-testid="copilot-send-button"]');
+    const running = sendButton.locator('svg.lucide-square');
+    async function idle() {
+        for (const started = Date.now(); Date.now() - started < WAIT && (await running.count()) > 0; ) await page.waitForTimeout(1000);
+    }
+
     async function send(text) {
+        await idle();
         await composer.waitFor({ timeout: 30_000 });
         await composer.click();
         await page.keyboard.type(text);
@@ -68,27 +84,55 @@ try {
     await send('Ask me with ask_user whether I prefer red or blue, offering exactly those two options. After I answer, reply with the word CONFIRMED and the colour I chose, nothing else.');
     const blue = panel.getByRole('button', { name: /^blue$/i }).or(panel.getByRole('radio', { name: /^blue$/i })).or(panel.getByText(/^blue$/i)).first();
     const asked = await blue.waitFor({ timeout: WAIT }).then(() => true, () => false);
-    check('the assistant asks a multiple-choice question in the panel', asked);
+    await check('the assistant asks a multiple-choice question in the panel', asked);
     if (asked) {
         await blue.click();
         const sendAnswer = panel.getByRole('button', { name: /^(send|submit)$/i });
         if (await sendAnswer.count()) await sendAnswer.first().click().catch(() => undefined);
         const continued = await panel.getByText(/CONFIRMED\s+blue/i).first().waitFor({ timeout: WAIT }).then(() => true, () => false);
-        check('after the answer, the run continues with it', continued);
+        await check('after the answer, the run continues with it', continued);
     }
 
     await send('Set the sales tax rate for New York State to 7.5%.');
     const step = await panel.getByText(/Setting store tax rate|Looking up store tax|Reading a recipe/).first().waitFor({ timeout: WAIT }).then(() => true, () => false);
-    check('steps show in the panel while the run works', step);
+    await check('steps show in the panel while the run works', step);
     const approve = panel.getByRole('button', { name: /^Approve$/ }).first();
     const waiting = await approve.waitFor({ timeout: WAIT }).then(() => true, () => false);
-    check('the change waits for approval in the panel', waiting && (await newYork()) !== 7.5);
+    await check('the change waits for approval in the panel', waiting && (await newYork()) !== 7.5);
     if (waiting) {
         await approve.click();
         let rate = await newYork();
         for (const started = Date.now(); rate !== 7.5 && Date.now() - started < WAIT; rate = await newYork()) await page.waitForTimeout(2000);
-        check('after approving, the run continues and the change is made', rate === 7.5, String(rate));
+        await check('after approving, the run continues and the change is made', rate === 7.5, String(rate));
     }
+
+    await send('List every product with each of its variants and their stock, one line per variant, then end with the words END OF LIST.');
+    await panel.getByText(/Looking up product/).first().waitFor({ timeout: WAIT }).catch(() => undefined);
+    await page.reload();
+    await openPanel();
+    let replayed = false;
+    for (const started = Date.now(); !replayed && Date.now() - started < WAIT; replayed = (await panel.getByText(/END OF LIST/).count()) >= 2) await page.waitForTimeout(2000);
+    await check('a run keeps going when the page reloads, and the panel replays it to the end', replayed);
+
+    await send('Look up every product with its variants, then write a two-sentence description of each product, then end with the words ALL DESCRIBED.');
+    await running.first().waitFor({ timeout: 60_000 }).catch(() => undefined);
+    await panel.getByRole('button', { name: 'Minimize the assistant' }).click();
+    await page.waitForTimeout(5000);
+    await openPanel();
+    let carriedOn = false;
+    for (const started = Date.now(); !carriedOn && Date.now() - started < WAIT; carriedOn = (await panel.getByText(/ALL DESCRIBED/).count()) >= 2) await page.waitForTimeout(2000);
+    await check('a run keeps going when the panel is closed and reopened', carriedOn);
+
+    await send('Look up every order in the store and summarise each one in a sentence.');
+    await panel.getByText(/Looking up orders/).first().waitFor({ timeout: WAIT }).catch(() => undefined);
+    if (await running.count()) await sendButton.first().click();
+    let stopped = await panel.getByText('Stopped. Anything the assistant changed so far is kept.').first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    if (!stopped) {
+        await page.reload();
+        await openPanel();
+        stopped = await panel.getByText('Stopped. Anything the assistant changed so far is kept.').first().waitFor({ timeout: 60_000 }).then(() => true, () => false);
+    }
+    await check('a stopped run ends with a message in the panel', stopped);
 
     const design = (await asOwner('mutation { createStudioDesign(name: "Panel check") { id } }')).data?.createStudioDesign;
     designId = design?.id;
@@ -101,8 +145,8 @@ try {
     const shot = panel.locator('img[alt="Screenshot of the preview"]').first();
     const shown = await shot.waitFor({ timeout: WAIT }).then(() => true, () => false);
     const loaded = shown && (await shot.evaluate(image => image.complete && image.naturalWidth > 0).catch(() => false));
-    check('a studio command step shows its screenshot in the panel', loaded);
-    check('the step shows the command and its output', shown && (await panel.getByText('studio screenshot / --phone').count()) > 0 && (await panel.getByText('Output', { exact: true }).count()) > 0);
+    await check('a studio command step shows its screenshot in the panel', loaded);
+    await check('the step shows the command and its output', shown && (await panel.getByText('studio screenshot / --phone').count()) > 0 && (await panel.getByText('Output', { exact: true }).count()) > 0);
 } finally {
     await asOwner('mutation { removeStoreTaxRate(regionCode: "US-NY") { homeRate } }').catch(() => undefined);
     if (designId) await asOwner('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: designId }).catch(() => undefined);

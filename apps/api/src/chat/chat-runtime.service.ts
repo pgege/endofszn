@@ -19,6 +19,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ServerResponse } from 'node:http';
 import { Pool } from 'pg';
 import { finalize, tap } from 'rxjs';
+import { endWithNotice, isStop } from './run-notices';
 import { type AssistantActor, CommerceClient } from '../commerce/commerce.client';
 import { logLine, requestFields } from '../logging';
 import { type AgentTarget, agentFetchFor, agentInvocationsUrl } from './agent-endpoint';
@@ -101,6 +102,7 @@ class MonitoredAgent extends HttpAgent {
       tap({
         next: event => {
           if (event.type === EventType.RUN_ERROR) {
+            if (isStop((event as RunErrorEvent).message)) return;
             outcome = 'failed';
             logAgentFailure(this.agentId, input, (event as RunErrorEvent).message);
           } else if (event.type === EventType.RUN_FINISHED) {
@@ -116,10 +118,12 @@ class MonitoredAgent extends HttpAgent {
           }
         },
         error: (error: unknown) => {
+          if (isStop(error)) return;
           outcome = 'failed';
           logAgentFailure(this.agentId, input, error instanceof Error ? error.message : String(error));
         },
       }),
+      endWithNotice(),
       finalize(() => this.onEnd?.(input, outcome ?? 'stopped', texts.get(last) ?? '', (activity['usageByRun'] as Record<string, TokenUsage> | undefined)?.[input.runId] ?? null)),
     );
   }

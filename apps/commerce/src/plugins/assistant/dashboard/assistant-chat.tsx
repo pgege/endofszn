@@ -79,6 +79,33 @@ function useFileUploads(conversation: string): AttachmentsConfig {
     );
 }
 
+const DROPPED = /network|fetch|load failed|terminated|connection|offline/i;
+
+function ReconnectOnDrop() {
+    const { agent } = useAgent({ agentId: 'merchant' });
+    const { copilotkit } = useCopilotKit();
+    useEffect(() => {
+        let cancelled = false;
+        const reconnect = async (attempt: number) => {
+            if (cancelled || attempt > 5) return;
+            if (!navigator.onLine) await new Promise(resolve => window.addEventListener('online', resolve, { once: true }));
+            await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+            if (cancelled) return;
+            await copilotkit.connectAgent({ agent }).catch(() => reconnect(attempt + 1));
+        };
+        const subscription = agent.subscribe({
+            onRunFailed: ({ error }) => {
+                if (!navigator.onLine || DROPPED.test(error instanceof Error ? error.message : String(error))) void reconnect(1);
+            },
+        });
+        return () => {
+            cancelled = true;
+            subscription.unsubscribe();
+        };
+    }, [agent, copilotkit]);
+    return null;
+}
+
 function ReferenceTray() {
     const { pending, removeReference, clearReferences } = useReferences();
     const { agent } = useAgent({ agentId: 'merchant' });
@@ -190,6 +217,7 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
                     studio={studio}
                 />
                 <OutboxSync outbox={outbox} onTaken={onOutboxTaken} />
+                <ReconnectOnDrop />
                 <div className="flex h-full flex-col">
                     <ReferenceTray />
                     <CopilotChat
