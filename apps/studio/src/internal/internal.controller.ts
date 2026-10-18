@@ -2,6 +2,8 @@ import {
   actorSchema,
   blobsRequestSchema,
   createDesignRequestSchema,
+  deployRequestSchema,
+  type Deployment as DeploymentView,
   formatRequestSchema,
   type Design,
   type FileTree,
@@ -9,8 +11,12 @@ import {
   type PreviewLink,
   previewContentRequestSchema,
   previewLinkRequestSchema,
+  rerenderRequestSchema,
   restoreRequestSchema,
+  rollBackRequestSchema,
+  type Routing,
   runEndedRequestSchema,
+  setLiveRequestSchema,
   saveFilesRequestSchema,
   type SaveFilesResponse,
   type TemplateRelease,
@@ -21,6 +27,9 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { BrowserSessions } from '../browser/browser-sessions.service';
 import { VersionChecks } from '../checks/version-checks.service';
+import { DeploymentService } from '../deployments/deployment.service';
+import { RerenderService } from '../deployments/rerender.service';
+import { RoutingService } from '../deployments/routing.service';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
 import { EditorService } from '../editor/editor.service';
@@ -59,7 +68,56 @@ export class InternalController {
     private readonly workspaces: WorkspaceService,
     private readonly browsers: BrowserSessions,
     private readonly queue: StudioQueue,
+    private readonly deployments: DeploymentService,
+    private readonly routing: RoutingService,
+    private readonly rerenders: RerenderService,
   ) {}
+
+  @Post('designs/:id/deployments')
+  async deploy(@StoreCode() store: string, @Param('id') id: string, @Body() body: unknown): Promise<DeploymentView> {
+    const input = parse(deployRequestSchema, body);
+    const row = await this.deployments.deploy(id, store, input.version, input.actor);
+    return this.deployments.view(row, await this.routing.liveId(store));
+  }
+
+  @Get('deployments')
+  async deploymentList(@StoreCode() store: string, @Query('design') design?: string, @Query('take') take?: string): Promise<DeploymentView[]> {
+    const [rows, liveId] = await Promise.all([this.deployments.list(store, design || undefined, take ? Number(take) : 20), this.routing.liveId(store)]);
+    return rows.map(row => this.deployments.view(row, liveId));
+  }
+
+  @Get('deployments/:id')
+  async deployment(@StoreCode() store: string, @Param('id') id: string): Promise<DeploymentView | null> {
+    const row = await this.deployments.row(store, id);
+    return row ? this.deployments.view(row, await this.routing.liveId(store)) : null;
+  }
+
+  @Get('routing')
+  routingView(@StoreCode() store: string): Promise<Routing> {
+    return this.routing.view(store);
+  }
+
+  @Post('routing/live')
+  setLive(@StoreCode() store: string, @Body() body: unknown): Promise<Routing> {
+    const input = parse(setLiveRequestSchema, body);
+    return this.routing.setLive(store, input.deployment, input.actor);
+  }
+
+  @Post('routing/roll-back')
+  rollBack(@StoreCode() store: string, @Body() body: unknown): Promise<Routing> {
+    return this.routing.rollBack(store, parse(rollBackRequestSchema, body).actor);
+  }
+
+  @Post('routing/sync')
+  async syncRouting(@StoreCode() store: string) {
+    await this.routing.sync(store);
+    return { ok: true };
+  }
+
+  @Post('rerender')
+  rerender(@StoreCode() store: string, @Body() body: unknown) {
+    return this.rerenders.request(store, parse(rerenderRequestSchema, body));
+  }
 
   @Get('designs')
   list(@StoreCode() store: string, @Query('archived') archived?: string): Promise<Design[]> {

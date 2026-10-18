@@ -143,6 +143,49 @@ export const formatResponseSchema = z.object({ text: z.string() });
 
 export const warmRequestSchema = z.object({ for: z.enum(['chat', 'code']) });
 
+export const deployRequestSchema = z.object({ actor: actorSchema, version: z.number().int().positive().nullish() });
+export const setLiveRequestSchema = z.object({ actor: actorSchema, deployment: z.string().uuid() });
+export const rollBackRequestSchema = z.object({ actor: actorSchema });
+export const rerenderRequestSchema = z.object({
+  paths: z.array(z.string().max(300).regex(/^\//)).max(500).default([]),
+  removed: z.array(z.string().max(300).regex(/^\//)).max(500).default([]),
+  all: z.boolean().default(false),
+  design: z.string().nullish(),
+  urgency: z.enum(['soon', 'hourly']).default('soon'),
+});
+
+export const deploymentStatusSchema = z.enum(['queued', 'building', 'ready', 'failed', 'removed']);
+export const deploymentFindingSchema = z.object({ path: z.string(), problem: z.string() });
+export const deploymentSchema = z.object({
+  id: z.string(),
+  store: z.string(),
+  designId: z.string(),
+  designName: z.string(),
+  version: z.number().int(),
+  tree: z.string(),
+  status: deploymentStatusSchema,
+  summary: z.string().nullable(),
+  pages: z.number().int(),
+  checks: z.object({ status: z.string(), summary: z.string().nullable() }).nullable(),
+  problems: z.array(deploymentFindingSchema),
+  warnings: z.array(deploymentFindingSchema),
+  live: z.boolean(),
+  actor: actorSchema,
+  createdAt: z.string(),
+  finishedAt: z.string().nullable(),
+  renderedAt: z.string().nullable(),
+});
+export type Deployment = z.infer<typeof deploymentSchema>;
+export const routingSchema = z.object({
+  revision: z.number().int(),
+  live: deploymentSchema.nullable(),
+  canRollBack: z.boolean(),
+  previous: deploymentSchema.nullable(),
+  url: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+});
+export type Routing = z.infer<typeof routingSchema>;
+
 export const studioActivitySchema = z.object({
   store: z.string(),
   design: z.string(),

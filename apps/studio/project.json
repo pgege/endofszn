@@ -150,6 +150,12 @@
       "options": {
         "cwd": "apps/studio"
       }
+    },
+    "verify-deployments": {
+      "command": "node ./scripts/verify-deployments.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
     }
   }
 }

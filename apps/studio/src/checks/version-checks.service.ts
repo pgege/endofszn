@@ -118,7 +118,7 @@ export class VersionChecks implements OnModuleInit {
     const draftLock = (await this.versions.tree(design.store, draft.tree))['package-lock.json'];
     const treeLock = (await this.versions.tree(design.store, tree))['package-lock.json'];
     const { token } = this.tokens.sign({ design: design.id, store: design.store, tree, agent: false }, 2 * 3600);
-    const base = `/_studio/check/${token}/`;
+    const base = this.tokens.checkBase(design.store, tree);
     const copy: Array<{ path: string; bytes: Buffer }> = [];
     for (const [file, bytes] of files) {
       if (file === 'react-router.config.ts' || file === 'vite.config.ts') copy.push({ path: `.studio/cache/check/${file.replace(/\.ts$/, '.original.ts')}`, bytes });
@@ -137,7 +137,7 @@ export class VersionChecks implements OnModuleInit {
         `STUDIO_BASE='${base}' STUDIO_PRERENDER=sample NODE_ENV=production npx --no-install react-router build > ../build.log 2>&1; code=$?`,
         'tail -c 5000 ../build.log',
         'echo "@@EXIT@@$code"',
-        'if [ "$code" = 0 ] && [ -d build/client/_studio/check ]; then cp -R build/client/_studio/check/*/. build/client/ && rm -rf build/client/_studio; fi',
+        `if [ "$code" = 0 ] && [ -d "build/client${base}" ]; then cp -R "build/client${base}." build/client/ && rm -rf build/client/_studio; fi`,
         '[ "$code" = 0 ] && tar -czf ../check.tgz -C build/client . && echo "@@PACKED@@"',
       ].join('\n'),
       15 * 60_000,

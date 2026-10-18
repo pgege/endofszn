@@ -1,5 +1,7 @@
 import {
     type Actor,
+    type Deployment,
+    deploymentSchema,
     type Design,
     designSchema,
     type FileTree,
@@ -7,6 +9,8 @@ import {
     formatResponseSchema,
     type PreviewLink,
     previewLinkSchema,
+    type Routing,
+    routingSchema,
     type SaveFilesResponse,
     saveFilesResponseSchema,
     STUDIO_INTERNAL_HEADER,
@@ -120,6 +124,37 @@ export class StudioClient {
 
     check(store: string, id: string, version?: number | null): Promise<unknown> {
         return this.request(store, 'POST', `/designs/${encodeURIComponent(id)}/check`, null, version ? { version } : {}, 15 * 60_000);
+    }
+
+    deploy(store: string, id: string, body: { actor: Actor; version?: number | null }): Promise<Deployment> {
+        return this.request(store, 'POST', `/designs/${encodeURIComponent(id)}/deployments`, deploymentSchema, body);
+    }
+
+    deployments(store: string, design?: string | null, take?: number | null): Promise<Deployment[]> {
+        const query = new URLSearchParams();
+        if (design) query.set('design', design);
+        if (take) query.set('take', String(take));
+        return this.request(store, 'GET', `/deployments${query.size ? `?${query}` : ''}`, z.array(deploymentSchema));
+    }
+
+    routing(store: string): Promise<Routing> {
+        return this.request(store, 'GET', '/routing', routingSchema);
+    }
+
+    setLive(store: string, body: { actor: Actor; deployment: string }): Promise<Routing> {
+        return this.request(store, 'POST', '/routing/live', routingSchema, body);
+    }
+
+    rollBack(store: string, body: { actor: Actor }): Promise<Routing> {
+        return this.request(store, 'POST', '/routing/roll-back', routingSchema, body);
+    }
+
+    syncRouting(store: string): Promise<unknown> {
+        return this.request(store, 'POST', '/routing/sync', null, {});
+    }
+
+    rerender(store: string, body: { paths?: string[]; removed?: string[]; all?: boolean; design?: string | null; urgency: 'soon' | 'hourly' }): Promise<unknown> {
+        return this.request(store, 'POST', '/rerender', null, body, 15_000);
     }
 
     async archive(store: string, id: string): Promise<Buffer> {

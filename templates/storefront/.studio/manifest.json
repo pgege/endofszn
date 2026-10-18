@@ -1,6 +1,6 @@
 {
   "template": "storefront",
-  "templateVersion": "1.0.0",
+  "templateVersion": "1.1.1",
   "kit": "@endofszn/storefront-kit",
   "cssEntry": "app/styles/app.css",
   "contentEntry": "app/content.ts",

@@ -8,7 +8,7 @@ const REDIRECT_DAYS = 90;
 const ADDRESS_PATTERN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 
 export const RESERVED_ADDRESSES = new Set(
-    'accounts admin api app assets auth cdn dashboard default help internal mail media shop static status store support www'.split(' '),
+    'accounts admin api app assets auth cdn checkout dashboard default help internal mail media preview shop static status store support www'.split(' '),
 );
 
 export interface StoreLookup {

@@ -212,3 +212,100 @@ export const publishContentDocument = graphql(`
 export type StudioDesign = ResultOf<typeof designsDocument>['studioDesigns'][number];
 export type StudioVersion = ResultOf<typeof versionsDocument>['studioDesignVersions'][number];
 export type SaveResult = ResultOf<typeof saveFilesDocument>['saveStoreDesignFiles'];
+
+
+export const deploymentsDocument = graphql(`
+    query EndofsznStudioDeployments($design: String, $take: Int) {
+        studioDeployments(design: $design, take: $take) {
+            id
+            design
+            designName
+            version
+            status
+            summary
+            pages
+            live
+            createdAt
+            finishedAt
+            renderedAt
+            checks {
+                status
+                summary
+            }
+            problems {
+                path
+                problem
+            }
+            warnings {
+                path
+                problem
+            }
+            author {
+                kind
+                name
+                actingFor
+            }
+        }
+    }
+`);
+
+export const routingDocument = graphql(`
+    query EndofsznStudioRouting {
+        studioRouting {
+            revision
+            canRollBack
+            url
+            updatedAt
+            live {
+                id
+                design
+                designName
+                version
+            }
+            previous {
+                id
+                design
+                designName
+                version
+            }
+        }
+    }
+`);
+
+export const deployDocument = graphql(`
+    mutation EndofsznStudioDeploy($design: String!, $version: Int) {
+        deployStudioDesign(design: $design, version: $version) {
+            id
+            status
+            version
+        }
+    }
+`);
+
+export const setLiveDocument = graphql(`
+    mutation EndofsznStudioSetLive($deployment: String!) {
+        setLiveStudioDeployment(deployment: $deployment) {
+            revision
+            live {
+                id
+                version
+                designName
+            }
+        }
+    }
+`);
+
+export const rollBackDocument = graphql(`
+    mutation EndofsznStudioRollBack {
+        rollBackStudioDeployment {
+            revision
+            live {
+                id
+                version
+                designName
+            }
+        }
+    }
+`);
+
+export type StudioDeploymentView = ResultOf<typeof deploymentsDocument>['studioDeployments'][number];

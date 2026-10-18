@@ -2,7 +2,8 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   EndofSzn studio - the storefront studio (designs, versions, previews, the terminal and review MCP servers)
   as two Fargate services from one image: the api role behind the ALB (/api/agent/studio/*, /api/agent/review/*,
-  /_studio/*) and on Cloud Map for commerce and the api, and the worker role for queued checks and kit upgrades.
+  /_studio/*, and /d/* for pages a live deployment hasn't rendered yet) and on Cloud Map for commerce and the api,
+  and the worker role for queued checks, kit upgrades, deployments and re-renders.
   Both scale out; sandboxes run in AgentCore Code Interpreter and browsers in AgentCore Browser, with alarms at
   70% of each quota. Also the studio bucket and the ECR repository.
 
@@ -230,6 +231,42 @@ Resources:
                 Effect: Allow
                 Action: s3:ListBucket
                 Resource: !GetAtt Bucket.Arn
+              - Sid: Deployments
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: !Sub
+                  - arn:${AWS::Partition}:s3:::${WebBucket}/d/*
+                  - WebBucket:
+                      Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-name
+              - Sid: DeploymentsList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub
+                  - arn:${AWS::Partition}:s3:::${WebBucket}
+                  - WebBucket:
+                      Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-name
+                Condition:
+                  StringLike:
+                    s3:prefix: d/*
+              - Sid: Routing
+                Effect: Allow
+                Action:
+                  - cloudfront-keyvaluestore:DescribeKeyValueStore
+                  - cloudfront-keyvaluestore:GetKey
+                  - cloudfront-keyvaluestore:PutKey
+                  - cloudfront-keyvaluestore:DeleteKey
+                Resource:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-routing-store-arn
+              - Sid: Invalidations
+                Effect: Allow
+                Action: cloudfront:CreateInvalidation
+                Resource: !Sub
+                  - arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${DistributionId}
+                  - DistributionId:
+                      Fn::ImportValue: !Sub endofszn-${Environment}-distribution-id
               - Sid: Sandboxes
                 Effect: Allow
                 Action:
@@ -284,6 +321,7 @@ Resources:
               - /api/agent/studio/*
               - /api/agent/review/*
               - /_studio/*
+              - /d/*
       Actions:
         - Type: forward
           TargetGroupArn: !Ref TargetGroup
@@ -345,6 +383,21 @@ Resources:
               Value: s3
             - Name: STUDIO_BUCKET
               Value: !Ref Bucket
+            - Name: STUDIO_DEPLOY_STORAGE
+              Value: s3
+            - Name: STUDIO_DEPLOY_BUCKET
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-name
+            - Name: STUDIO_ROUTING_STORE_ARN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-routing-store-arn
+            - Name: STUDIO_DISTRIBUTION_ID
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-distribution-id
+            - Name: STUDIO_LIVE_URL_TEMPLATE
+              Value: !Sub https://{address}.${PlatformDomain}
+            - Name: CHECKOUT_ORIGIN
+              Value: !Sub https://checkout.${PlatformDomain}
             - Name: STUDIO_WORKSPACES
               Value: agentcore
             - Name: STUDIO_CODE_INTERPRETER
@@ -438,6 +491,21 @@ Resources:
               Value: s3
             - Name: STUDIO_BUCKET
               Value: !Ref Bucket
+            - Name: STUDIO_DEPLOY_STORAGE
+              Value: s3
+            - Name: STUDIO_DEPLOY_BUCKET
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-name
+            - Name: STUDIO_ROUTING_STORE_ARN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-routing-store-arn
+            - Name: STUDIO_DISTRIBUTION_ID
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-distribution-id
+            - Name: STUDIO_LIVE_URL_TEMPLATE
+              Value: !Sub https://{address}.${PlatformDomain}
+            - Name: CHECKOUT_ORIGIN
+              Value: !Sub https://checkout.${PlatformDomain}
             - Name: STUDIO_WORKSPACES
               Value: agentcore
             - Name: STUDIO_CODE_INTERPRETER

@@ -57,4 +57,7 @@ export class StorefrontEvent extends VendureEntity {
 
     @Column({ type: 'varchar', length: 1, nullable: true })
     variant: 'a' | 'b' | null;
+
+    @Column({ type: 'varchar', length: 36, nullable: true })
+    deploymentId: string | null;
 }

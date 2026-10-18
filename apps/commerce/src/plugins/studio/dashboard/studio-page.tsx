@@ -35,7 +35,7 @@ import {
     useNavigate,
     usePermissions,
 } from '@vendure/dashboard';
-import { ChevronDownIcon, ExternalLinkIcon, HistoryIcon, MonitorIcon, MousePointerClickIcon, PencilIcon, PlusIcon, SmartphoneIcon, MoreHorizontalIcon } from 'lucide-react';
+import { ChevronDownIcon, ExternalLinkIcon, HistoryIcon, MonitorIcon, MousePointerClickIcon, PencilIcon, PlusIcon, RocketIcon, SmartphoneIcon, MoreHorizontalIcon } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { storeNameOf } from '../../assistant/dashboard/approval-card';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
@@ -56,6 +56,7 @@ import {
     warmDocument,
 } from './operations';
 import { type Device, type PreviewHandle, PreviewFrame, type PreviewSelection } from './preview-frame';
+import { PublishDialog, useRouting } from './publish-dialog';
 
 const BuilderChat = lazy(() => import('./builder-chat'));
 const CodeTab = lazy(() => import('./code-tab'));
@@ -206,6 +207,8 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
     const [reveal, setReveal] = useState<{ path: string; line: number; at: number } | null>(null);
     const [dialog, setDialog] = useState<'rename' | 'duplicate' | 'archive' | 'create' | null>(null);
     const [restoring, setRestoring] = useState<number | null>(null);
+    const [publishing, setPublishing] = useState(false);
+    const routing = useRouting();
     const send = useRef<(text: string) => void>(() => undefined);
     const frame = useRef<PreviewHandle>(null);
     const warmed = useRef<Record<string, number>>({});
@@ -236,8 +239,14 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
 
     useEffect(() => {
         const onLive = (event: Event) => {
-            const detail = (event as CustomEvent<{ type: string; data: { design?: string; actor?: { kind?: string; name?: string } } }>).detail;
+            const detail = (event as CustomEvent<{ type: string; data: { design?: string; status?: string; version?: number; actor?: { kind?: string; name?: string } } }>).detail;
+            if (detail.type === 'studio.routing' || detail.type === 'studio.deployment') {
+                void queryClient.invalidateQueries({ queryKey: ['endofszn', 'studioRouting'] });
+                void queryClient.invalidateQueries({ queryKey: ['endofszn', 'studioDeployments'] });
+            }
             if (detail.data.design !== design.id) return;
+            if (detail.type === 'studio.deployment' && detail.data.status === 'ready') toast.success(`Version ${detail.data.version} is deployed and ready to go live`);
+            if (detail.type === 'studio.deployment' && detail.data.status === 'failed') toast.error(`Deploying version ${detail.data.version} failed. Open Publish to see why.`);
             if (detail.type === 'design.updated') {
                 void queryClient.invalidateQueries({ queryKey: ['endofszn', 'studioDesignVersions', design.id] });
                 void queryClient.invalidateQueries({ queryKey: ['endofszn', 'studioDesigns'] });
@@ -330,6 +339,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                 <DropdownMenuRadioItem key={item.id} value={item.id}>
                                     <span className="truncate">{item.name}</span>
                                     {item.status === 'scratch' && <Badge variant="outline">Variation</Badge>}
+                                    {routing?.live?.design === item.id && <Badge variant="success">Live</Badge>}
                                 </DropdownMenuRadioItem>
                             ))}
                         </DropdownMenuRadioGroup>
@@ -380,9 +390,13 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                         ))}
                     </DropdownMenuContent>
                 </DropdownMenu>
+                {routing?.live?.design === design.id && <Badge variant="success">Live · v{routing.live.version}</Badge>}
                 {session === 'waiting' && <Badge variant="warning">Waiting for a free workspace…</Badge>}
                 {session === 'starting' && <Badge variant="outline">Starting the workspace…</Badge>}
                 <div className="ml-auto flex items-center gap-1">
+                    <Button size="sm" variant={canEdit ? 'default' : 'outline'} onClick={() => setPublishing(true)}>
+                        <RocketIcon /> {canEdit ? 'Publish' : 'Deployments'}
+                    </Button>
                     {canEdit && (
                         <DropdownMenu>
                             <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Design actions" />}>
@@ -392,12 +406,15 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                 <DropdownMenuItem onClick={() => setDialog('rename')}>Rename</DropdownMenuItem>
                                 <DropdownMenuItem onClick={() => setDialog('duplicate')}>Duplicate</DropdownMenuItem>
                                 <DropdownMenuSeparator />
+                                <DropdownMenuItem onClick={() => setPublishing(true)}>Set live or roll back…</DropdownMenuItem>
+                                <DropdownMenuSeparator />
                                 <DropdownMenuItem onClick={() => setDialog('archive')}>Archive</DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )}
                 </div>
             </header>
+            <PublishDialog open={publishing} onOpenChange={setPublishing} design={design} versions={versions} canEdit={canEdit} />
             {(pinned !== null || builderElsewhere || design.flags.length > 0) && (
                 <div className="space-y-1 border-b bg-amber-50 px-3 py-1.5 text-sm dark:bg-amber-950">
                     {pinned !== null && (

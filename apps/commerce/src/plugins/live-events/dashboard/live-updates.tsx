@@ -27,9 +27,11 @@ const AFFECTS: Record<string, RegExp> = {
     'team.updated': /storeTeam|administrator/i,
     'design.updated': /storeDesign|designPreview|designChanges|assistantDesign|studioDesign/i,
     'studio.draft': /storeDesignFile|studioDesignPreview|studioDesignCheck/i,
+    'studio.deployment': /studioDeployments|studioRouting/i,
+    'studio.routing': /studioDeployments|studioRouting/i,
 };
 
-const QUIET = new Set(['studio.draft']);
+const QUIET = new Set(['studio.draft', 'studio.deployment', 'studio.routing']);
 
 const DESIGN_CHANGES: Record<string, string> = {
     draft: 'Design draft saved',

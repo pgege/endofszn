@@ -1,6 +1,6 @@
 {
   "name": "@endofszn/storefront-kit",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "description": "Plumbing for EndofSzn storefront designs: the Shop API, cart, checkout hand-off, consent and analytics, SEO, images and content fields",
   "type": "module",
   "main": "./dist/index.js",

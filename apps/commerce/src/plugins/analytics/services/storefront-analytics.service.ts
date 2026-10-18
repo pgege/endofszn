@@ -36,6 +36,7 @@ export interface StorefrontEventInput {
     value?: number | null;
     experimentId?: ID | null;
     variant?: string | null;
+    deploymentId?: string | null;
 }
 
 export interface Traffic {
@@ -85,6 +86,7 @@ function rowOf(channelId: ID, input: StorefrontEventInput): Partial<StorefrontEv
         value,
         experimentId,
         variant,
+        deploymentId: input.deploymentId && ID_PATTERN.test(input.deploymentId) ? input.deploymentId.toLowerCase() : null,
     };
 }
 

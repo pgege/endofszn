@@ -56,7 +56,9 @@ const checkout = useCheckout();
 <ProductJsonLd product={product} />
 ```
 
-`react-router.config.ts` prerenders `prerenderPaths()`: the home page, the cart, every collection and every product.
+`Seo` adds the page's canonical URL on live sites, from the store's address; pass `canonical` only to point somewhere else. Live sites also get a `sitemap.xml` and `robots.txt` when they're deployed.
+
+`react-router.config.ts` prerenders `prerenderPaths()`: the home page, the cart, every collection and every product. After a catalog or content change, only the pages it affects are rendered again: the studio names them in `ENDOFSZN_PRERENDER_PATHS` and `prerenderPaths()` keeps those, plus one page of every other route so the build stays valid. Always build the list with it.
 
 ## Content merchants edit
 

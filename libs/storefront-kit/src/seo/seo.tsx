@@ -1,16 +1,26 @@
+import { useContext } from 'react';
+import { UNSAFE_LocationContext } from 'react-router';
 import { getKitConfig } from '../config.js';
 import { assetUrl } from '../image/image.js';
 import type { Asset, Product } from '../shop/types.js';
 
 export type SeoProps = { title: string; description?: string; image?: Asset | null; canonical?: string; noindex?: boolean };
 
+export function canonicalUrl(pathname: string): string | null {
+  const site = getKitConfig().siteUrl?.replace(/\/+$/, '');
+  if (!site) return null;
+  return `${site}${pathname === '/' ? '/' : pathname.replace(/\/+$/, '')}`;
+}
+
 export function Seo({ title, description, image, canonical, noindex }: SeoProps) {
+  const pathname = useContext(UNSAFE_LocationContext)?.location?.pathname;
+  const href = canonical ?? (!noindex && pathname ? canonicalUrl(pathname) : null);
   const imageUrl = image ? assetUrl(image, 1200, 630) : null;
   return (
     <>
       <title>{title}</title>
       {description ? <meta name="description" content={description} /> : null}
-      {canonical ? <link rel="canonical" href={canonical} /> : null}
+      {href ? <link rel="canonical" href={href} /> : null}
       {noindex ? <meta name="robots" content="noindex" /> : null}
       <meta property="og:title" content={title} />
       {description ? <meta property="og:description" content={description} /> : null}

@@ -9,6 +9,27 @@ const run = promisify(execFile);
 
 const TYPES: Record<string, string> = { js: 'text/javascript', css: 'text/css', html: 'text/html', json: 'application/json', woff2: 'font/woff2', svg: 'image/svg+xml', data: 'text/x-script' };
 
+export async function readArchive(archive: Buffer): Promise<Map<string, Buffer>> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'studio-read-'));
+  try {
+    await writeFile(path.join(dir, 'archive.tgz'), archive);
+    await run('tar', ['-xzf', 'archive.tgz', '--no-same-owner'], { cwd: dir });
+    await rm(path.join(dir, 'archive.tgz'));
+    const files = new Map<string, Buffer>();
+    const walk = async (relative: string) => {
+      for (const entry of await readdir(path.join(dir, relative), { withFileTypes: true })) {
+        const child = path.posix.join(relative, entry.name);
+        if (entry.isDirectory()) await walk(child);
+        else if (entry.isFile()) files.set(child, await readFile(path.join(dir, child)));
+      }
+    };
+    await walk('');
+    return files;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 export async function unpackToStorage(storage: Storage, archive: Buffer, prefix: string, last?: string): Promise<string[]> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'studio-unpack-'));
   try {

@@ -16,9 +16,9 @@ const CACHE_MS = 5 * 60_000;
 export class CommerceClient {
   private readonly storefronts = new Map<string, { at: number; value: Storefront }>();
 
-  async storefront(store: string): Promise<Storefront> {
+  async storefront(store: string, fresh = false): Promise<Storefront> {
     const cached = this.storefronts.get(store);
-    if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+    if (!fresh && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
     const response = await fetch(`${config.commerceUrl}/api/commerce/storefront?store=${encodeURIComponent(store)}`, { signal: AbortSignal.timeout(10_000) });
     if (!response.ok) throw new Error(`Commerce could not find the store ${store} (${response.status})`);
     const value = (await response.json()) as Storefront;

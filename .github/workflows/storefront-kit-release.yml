@@ -38,7 +38,7 @@ jobs:
         run: |
           ENV="${{ github.ref_name }}"
           out() { aws cloudformation describe-stacks --stack-name "$1" --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text; }
-          echo "bucket=$(out "endofszn-studio-$ENV" StudioBucketName)" >> "$GITHUB_OUTPUT"
+          echo "bucket=$(out "endofszn-studio-service-$ENV" StudioBucketName)" >> "$GITHUB_OUTPUT"
           echo "domain=$(out "endofszn-packages-$ENV" CodeArtifactDomain)" >> "$GITHUB_OUTPUT"
           echo "repository=$(out "endofszn-packages-$ENV" CodeArtifactRepository)" >> "$GITHUB_OUTPUT"
 

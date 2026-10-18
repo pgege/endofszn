@@ -11,7 +11,7 @@ export { CartDrawer, type CartDrawerClassNames } from './cart/cart-drawer.js';
 export { checkoutUrl, useCheckout } from './checkout/use-checkout.js';
 export { signInUrl, useSignIn } from './sign-in/use-sign-in.js';
 export { assetSrcSet, assetUrl, DEFAULT_WIDTHS, Image, type ImageProps } from './image/image.js';
-export { ProductJsonLd, productJsonLd, Seo, type SeoProps } from './seo/seo.js';
+export { canonicalUrl, ProductJsonLd, productJsonLd, Seo, type SeoProps } from './seo/seo.js';
 export { prerenderPaths, type PrerenderOptions } from './seo/prerender.js';
 export { ConsentProvider, useConsent, usePrivacyChoices, useTrack } from './analytics/consent.js';
 export { flush, notCounted, setExperiment, track, visitorId, type ConsentChoice, type FunnelEvent } from './analytics/tracker.js';

@@ -9,7 +9,9 @@ import { DesignContentService } from './services/design-content.service';
 import { PreviewCartService, previewCartProcess } from './services/preview-carts';
 import { StudioAccessService } from './services/studio-access.service';
 import { StudioClient } from './services/studio-client';
+import { StudioDeploymentService } from './services/studio-deployment.service';
 import { StudioDesignService } from './services/studio-design.service';
+import { StudioRenderTriggers } from './services/studio-render-triggers';
 
 const removePreviewCarts = new ScheduledTask({
     id: 'endofszn-remove-preview-carts',
@@ -29,8 +31,8 @@ const removePreviewCarts = new ScheduledTask({
     imports: [PluginCommonModule],
     entities: [StudioDesignContent, StudioDesignContentRevision],
     controllers: [InternalStudioActivityController],
-    providers: [StudioClient, StudioAccessService, StudioDesignService, DesignContentService, PreviewCartService],
-    exports: [StudioClient, StudioAccessService, StudioDesignService, DesignContentService],
+    providers: [StudioClient, StudioAccessService, StudioDesignService, StudioDeploymentService, DesignContentService, PreviewCartService, StudioRenderTriggers],
+    exports: [StudioClient, StudioAccessService, StudioDesignService, StudioDeploymentService, DesignContentService],
     adminApiExtensions: { schema: studioAdminApiExtensions, resolvers: [StudioAdminResolver] },
     dashboard: './dashboard/index.tsx',
     shopApiExtensions: { schema: studioShopApiExtensions, resolvers: [StudioShopResolver] },

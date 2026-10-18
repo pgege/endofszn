@@ -1,17 +1,20 @@
-import { DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export abstract class Storage {
   abstract get(key: string): Promise<Buffer | null>;
-  abstract put(key: string, body: Buffer | string, contentType?: string): Promise<void>;
+  abstract put(key: string, body: Buffer | string, contentType?: string, cacheControl?: string): Promise<void>;
   abstract has(key: string): Promise<boolean>;
   abstract delete(keys: string[]): Promise<void>;
+  abstract deletePrefix(prefix: string): Promise<void>;
   abstract signedUrl(key: string, seconds: number): Promise<string | null>;
   abstract signedPutUrl(key: string, seconds: number): Promise<string | null>;
   abstract localPath(key: string): string | null;
 }
+
+export abstract class DeployStorage extends Storage {}
 
 function checkKey(key: string): string {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._\-/@+]*$/.test(key) || key.includes('..')) throw new Error(`Invalid storage key: ${key}`);
@@ -57,6 +60,10 @@ export class LocalStorage extends Storage {
     await Promise.all(keys.map(key => rm(this.localPath(key), { force: true })));
   }
 
+  async deletePrefix(prefix: string): Promise<void> {
+    await rm(this.localPath(prefix.replace(/\/+$/, '')), { recursive: true, force: true });
+  }
+
   async signedUrl(): Promise<string | null> {
     return null;
   }
@@ -91,8 +98,8 @@ export class S3Storage extends Storage {
     }
   }
 
-  async put(key: string, body: Buffer | string, contentType?: string): Promise<void> {
-    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: checkKey(key), Body: body, ContentType: contentType }));
+  async put(key: string, body: Buffer | string, contentType?: string, cacheControl?: string): Promise<void> {
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: checkKey(key), Body: body, ContentType: contentType, CacheControl: cacheControl }));
   }
 
   async has(key: string): Promise<boolean> {
@@ -110,6 +117,15 @@ export class S3Storage extends Storage {
       const batch = keys.slice(index, index + 1000).map(key => ({ Key: checkKey(key) }));
       if (batch.length) await this.client.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: batch, Quiet: true } }));
     }
+  }
+
+  async deletePrefix(prefix: string): Promise<void> {
+    let token: string | undefined;
+    do {
+      const page = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: checkKey(prefix), ContinuationToken: token }));
+      await this.delete((page.Contents ?? []).map(object => object.Key!).filter(Boolean));
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
   }
 
   signedUrl(key: string, seconds: number): Promise<string> {

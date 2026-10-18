@@ -9,6 +9,7 @@ export type KitConfig = {
   checkoutOrigin: string | null;
   deployment: string | null;
   design: string | null;
+  siteUrl: string | null;
   preview: { token: string } | null;
 };
 
@@ -25,10 +26,11 @@ const DEFAULTS: KitConfig = {
   checkoutOrigin: null,
   deployment: null,
   design: null,
+  siteUrl: null,
   preview: null,
 };
 
-const PUBLIC_KEYS = ['store', 'channelToken', 'storeName', 'currencyCode', 'checkoutOrigin', 'deployment', 'design'] as const;
+const PUBLIC_KEYS = ['store', 'channelToken', 'storeName', 'currencyCode', 'checkoutOrigin', 'deployment', 'design', 'siteUrl'] as const;
 
 export const CONFIG_META = 'endofszn-config';
 
@@ -49,6 +51,7 @@ function fromEnvironment(): Partial<KitConfig> {
     checkoutOrigin: value('ENDOFSZN_CHECKOUT_ORIGIN') ?? null,
     deployment: value('ENDOFSZN_DEPLOYMENT') ?? null,
     design: value('ENDOFSZN_DESIGN') ?? null,
+    siteUrl: value('ENDOFSZN_SITE_URL') ?? null,
   };
   return Object.fromEntries(Object.entries(entries).filter(([, entry]) => entry !== undefined && entry !== null));
 }

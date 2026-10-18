@@ -20,7 +20,8 @@ function designFiles(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? '/_preview/' : '/',
   plugins: [designFiles()],
   appType: 'spa',
   server: {
@@ -35,4 +36,4 @@ export default defineConfig({
     },
   },
   build: { outDir: 'dist', assetsDir: '_runtime', target: 'es2022' },
-});
+}));

@@ -19,7 +19,7 @@ const TYPES: Record<string, string> = {
   xml: 'application/xml',
 };
 
-@Controller('_studio/check/:token')
+@Controller('_studio/check/:store/:tree/:key')
 export class CheckController {
   constructor(
     private readonly tokens: PreviewTokens,
@@ -27,19 +27,18 @@ export class CheckController {
   ) {}
 
   @Get()
-  root(@Param('token') token: string, @Res() res: Response) {
-    return this.serve(token, '', res);
+  root(@Param('store') store: string, @Param('tree') tree: string, @Param('key') key: string, @Res() res: Response) {
+    return this.serve(store, tree, key, '', res);
   }
 
   @Get('*file')
-  file(@Param('token') token: string, @Param('file') file: string | string[], @Res() res: Response) {
-    return this.serve(token, Array.isArray(file) ? file.join('/') : file, res);
+  file(@Param('store') store: string, @Param('tree') tree: string, @Param('key') key: string, @Param('file') file: string | string[], @Res() res: Response) {
+    return this.serve(store, tree, key, Array.isArray(file) ? file.join('/') : file, res);
   }
 
-  private async serve(token: string, requested: string, res: Response) {
-    const grant = this.tokens.verify(token);
-    if (!grant.tree || requested.includes('..')) throw new NotFoundException();
-    const prefix = `stores/${grant.store}/checks/${grant.tree}/client`;
+  private async serve(store: string, tree: string, key: string, requested: string, res: Response) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(store) || !/^[0-9a-f]{64}$/.test(tree) || !this.tokens.verifyCheck(store, tree, key) || requested.includes('..')) throw new NotFoundException();
+    const prefix = `stores/${store}/checks/${tree}/client`;
     const name = requested.replace(/\/+$/, '');
     const hasExtension = /\.[a-z0-9]+$/i.test(name);
     const candidates = hasExtension ? [name] : [name ? `${name}/index.html` : 'index.html', '__spa-fallback.html', 'index.html'];

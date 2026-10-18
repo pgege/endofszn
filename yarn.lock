@@ -735,6 +735,39 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@aws-sdk/client-cloudfront-keyvaluestore@npm:3.1150.0":
+  version: 3.1150.0
+  resolution: "@aws-sdk/client-cloudfront-keyvaluestore@npm:3.1150.0"
+  dependencies:
+    "@aws-sdk/core": "npm:^3.978.3"
+    "@aws-sdk/credential-provider-node": "npm:^3.972.86"
+    "@aws-sdk/signature-v4-multi-region": "npm:^3.996.48"
+    "@aws-sdk/types": "npm:^3.974.6"
+    "@smithy/core": "npm:^3.35.2"
+    "@smithy/fetch-http-handler": "npm:^5.8.0"
+    "@smithy/node-http-handler": "npm:^4.12.1"
+    "@smithy/types": "npm:^4.19.0"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/c275231ae7611bdbddf472e00e637dbb71b45a9e6323031c704402ed814f4a04399ac866a8844a6b7a4044041e7b1e533edb70c403f058e0f050f7b0d9beed2b
+  languageName: node
+  linkType: hard
+
+"@aws-sdk/client-cloudfront@npm:3.1150.0":
+  version: 3.1150.0
+  resolution: "@aws-sdk/client-cloudfront@npm:3.1150.0"
+  dependencies:
+    "@aws-sdk/core": "npm:^3.978.3"
+    "@aws-sdk/credential-provider-node": "npm:^3.972.86"
+    "@aws-sdk/types": "npm:^3.974.6"
+    "@smithy/core": "npm:^3.35.2"
+    "@smithy/fetch-http-handler": "npm:^5.8.0"
+    "@smithy/node-http-handler": "npm:^4.12.1"
+    "@smithy/types": "npm:^4.19.0"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/e444a8b23ff30288812260a224698324f8999c279ab27767e3bca1d6ef3d1e6291bf7093e1e0ad1ad4ad6e7085eead7cca4746b6901a755b6ca65901ef04d257
+  languageName: node
+  linkType: hard
+
 "@aws-sdk/client-s3@npm:3.1150.0":
   version: 3.1150.0
   resolution: "@aws-sdk/client-s3@npm:3.1150.0"
@@ -1056,6 +1089,16 @@ __metadata:
     "@smithy/types": "npm:^4.19.0"
     tslib: "npm:^2.6.2"
   checksum: 10c0/1bb53a16f21bb83a9f989afd525862f2ace02f67e1556cc1c0991bf6132a45b30bfdd1bca1d47c600314f9be754ba429734aa59e94cfdea6bcb0b0c40c4890d3
+  languageName: node
+  linkType: hard
+
+"@aws-sdk/signature-v4a@npm:3.1138.0":
+  version: 3.1138.0
+  resolution: "@aws-sdk/signature-v4a@npm:3.1138.0"
+  dependencies:
+    "@smithy/signature-v4a": "npm:^3.6.2"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/874672a84534ee1cf836db68a893726db77ab52fd90f67320a70cc040461fe5a7d9bb046cf139de0ae8948ff015ab3ff32fe81ca5f00af77d820ccfcae75b7c0
   languageName: node
   linkType: hard
 
@@ -3720,9 +3763,12 @@ __metadata:
     "@aws-crypto/sha256-js": "npm:5.2.0"
     "@aws-sdk/client-bedrock-agentcore": "npm:3.1150.0"
     "@aws-sdk/client-bedrock-runtime": "npm:3.1150.0"
+    "@aws-sdk/client-cloudfront": "npm:3.1150.0"
+    "@aws-sdk/client-cloudfront-keyvaluestore": "npm:3.1150.0"
     "@aws-sdk/client-s3": "npm:3.1150.0"
     "@aws-sdk/credential-providers": "npm:3.1150.0"
     "@aws-sdk/s3-request-presigner": "npm:3.1150.0"
+    "@aws-sdk/signature-v4a": "npm:3.1138.0"
     "@axe-core/playwright": "npm:4.14.0"
     "@endofszn/service-kit": "workspace:*"
     "@endofszn/studio-contract": "workspace:*"
@@ -8972,7 +9018,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@smithy/signature-v4@npm:5.7.4, @smithy/signature-v4@npm:^5.7.4":
+"@smithy/signature-v4@npm:5.7.4, @smithy/signature-v4@npm:^5.7.2, @smithy/signature-v4@npm:^5.7.4":
   version: 5.7.4
   resolution: "@smithy/signature-v4@npm:5.7.4"
   dependencies:
@@ -8980,6 +9026,18 @@ __metadata:
     "@smithy/types": "npm:^4.19.0"
     tslib: "npm:^2.6.2"
   checksum: 10c0/4b8b00ea25122f4fe2233160f8b9e98841fbd1d91004d78e4dba58e34a31d741de0915e3108ef40f2130677fedb7b3a947a8a6d701b06c5117a6f8d05006de58
+  languageName: node
+  linkType: hard
+
+"@smithy/signature-v4a@npm:^3.6.2":
+  version: 3.6.2
+  resolution: "@smithy/signature-v4a@npm:3.6.2"
+  dependencies:
+    "@smithy/core": "npm:^3.33.2"
+    "@smithy/signature-v4": "npm:^5.7.2"
+    "@smithy/types": "npm:^4.17.2"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/0a592380a7c8583672c19eb5f33e0686392baa95ea96d6bb221131df9ff576a1f78ba7ff7a2a7c28055cd62f71c9b1a0a82fcd615fb17a9ca1cf14e1b6afba08
   languageName: node
   linkType: hard
 

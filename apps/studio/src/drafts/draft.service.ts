@@ -201,7 +201,7 @@ export class DraftService {
     const timeout = (payload.timeoutMs ?? 14 * 60_000) + 60_000;
     const output = await metrics.time(payload.run ? 'command-sync' : 'sync', () => session.workspace.exec(script, timeout));
     if (output.exitCode !== 0 && !output.stdout.includes('@@STUDIO_RESULT@@') && !(await session.workspace.alive())) {
-      await this.workspaces.discard(session.draftId);
+      if (session.draftId) await this.workspaces.discard(session.draftId);
       throw new SandboxError('The workspace stopped unexpectedly. Run the command again to start a fresh one.');
     }
     return parseSyncOutput(output.stdout, output.stderr);

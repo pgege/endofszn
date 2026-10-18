@@ -2,6 +2,7 @@ import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Ctx, Permission, RequestContext, Transaction } from '@vendure/core';
 import { manageStorePermission } from '../../tenancy/tenant-permissions';
 import { DesignContentService } from '../services/design-content.service';
+import { StudioDeploymentService } from '../services/studio-deployment.service';
 import { type StoreDesignFileInput, StudioDesignService } from '../services/studio-design.service';
 
 const OWNERS = manageStorePermission.Permission;
@@ -11,7 +12,38 @@ export class StudioAdminResolver {
     constructor(
         private designs: StudioDesignService,
         private content: DesignContentService,
+        private deployments: StudioDeploymentService,
     ) {}
+
+    @Query()
+    @Allow(Permission.ReadCatalog, OWNERS)
+    studioDeployments(@Ctx() ctx: RequestContext, @Args() args: { design?: string | null; take?: number | null }) {
+        return this.deployments.list(ctx, args.design, args.take);
+    }
+
+    @Query()
+    @Allow(Permission.ReadCatalog, OWNERS)
+    studioRouting(@Ctx() ctx: RequestContext) {
+        return this.deployments.routing(ctx);
+    }
+
+    @Mutation()
+    @Allow(OWNERS)
+    deployStudioDesign(@Ctx() ctx: RequestContext, @Args() args: { design: string; version?: number | null }) {
+        return this.deployments.deploy(ctx, args.design, args.version);
+    }
+
+    @Mutation()
+    @Allow(OWNERS)
+    setLiveStudioDeployment(@Ctx() ctx: RequestContext, @Args() args: { deployment: string }) {
+        return this.deployments.setLive(ctx, args.deployment);
+    }
+
+    @Mutation()
+    @Allow(OWNERS)
+    rollBackStudioDeployment(@Ctx() ctx: RequestContext) {
+        return this.deployments.rollBack(ctx);
+    }
 
     @Query()
     @Allow(Permission.ReadCatalog, OWNERS)

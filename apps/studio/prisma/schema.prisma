@@ -19,6 +19,7 @@ model Design {
   updatedAt       DateTime  @updatedAt
   drafts          Draft[]
   versions        Version[]
+  deployments     Deployment[]
 
   @@index([store, status])
 }
@@ -83,17 +84,56 @@ model BrowserSession {
 
 model Session {
   id         String    @id @default(uuid())
-  draftId    String
+  draftId    String?
   store      String
+  purpose    String    @default("edit")
   provider   String
   externalId String
   status     String    @default("starting")
   startedAt  DateTime  @default(now())
   lastUsedAt DateTime  @default(now())
   stoppedAt  DateTime?
-  draft      Draft     @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  draft      Draft?    @relation(fields: [draftId], references: [id], onDelete: Cascade)
 
   @@index([draftId, status])
+  @@index([store, purpose, status])
   @@index([store, status])
   @@index([status, lastUsedAt])
+}
+
+model Deployment {
+  id         String    @id @default(uuid())
+  store      String
+  designId   String
+  version    Int
+  tree       String
+  status     String    @default("queued")
+  summary    String?
+  pages      String[]  @default([])
+  results    Json      @default("{}")
+  actor      Json
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+  renderedAt DateTime?
+  design     Design    @relation(fields: [designId], references: [id], onDelete: Cascade)
+
+  @@index([store, createdAt])
+  @@index([designId, createdAt])
+}
+
+model StoreRouting {
+  store     String
+  revision  Int
+  config    Json
+  actor     Json
+  createdAt DateTime @default(now())
+
+  @@id([store, revision])
+}
+
+model StoreRoute {
+  store     String   @id
+  key       String
+  value     String?
+  updatedAt DateTime @updatedAt
 }

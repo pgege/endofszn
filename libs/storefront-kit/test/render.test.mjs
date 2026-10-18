@@ -43,3 +43,13 @@ test('Seo renders the title, description and robots', () => {
   assert.match(html, /<meta name="description" content="Streetwear"\/>/);
   assert.match(html, /<meta name="robots" content="noindex"\/>/);
 });
+
+test('Seo adds the canonical URL on live sites, and none on pages kept out of search', () => {
+  process.env.ENDOFSZN_SITE_URL = 'https://northside.endofszn.com';
+  const page = path => renderToStaticMarkup(h(MemoryRouter, { initialEntries: [path] }, h(Seo, { title: 'Tee', noindex: path === '/cart' })));
+  assert.match(page('/products/tee/'), /<link rel="canonical" href="https:\/\/northside\.endofszn\.com\/products\/tee"\/>/);
+  assert.match(page('/'), /href="https:\/\/northside\.endofszn\.com\/"/);
+  assert.doesNotMatch(page('/cart'), /canonical/);
+  delete process.env.ENDOFSZN_SITE_URL;
+  assert.doesNotMatch(page('/products/tee'), /canonical/);
+});

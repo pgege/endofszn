@@ -394,6 +394,9 @@ export class StoreActivityService {
                 version: `Saved version ${version} of ${name}${message ? `: ${message}` : ''}`,
                 'content-saved': `Changed the words and pictures of ${name} (revision ${revision})`,
                 'content-published': `Published the words and pictures of ${name} (revision ${revision})`,
+                deployed: `Started deploying version ${version} of ${name}`,
+                'set-live': `Put version ${version} of ${name} live`,
+                'rolled-back': `Rolled the storefront back to ${message ?? `version ${version} of ${name}`}`,
             };
             return [
                 {

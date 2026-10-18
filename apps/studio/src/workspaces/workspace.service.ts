@@ -7,13 +7,14 @@ import { PreviewChannel } from '../preview/preview-channel.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SessionAdmission } from '../scaling/admission';
 import { metrics } from '../scaling/metrics';
+import { sha256 } from '../versions/tree';
 import { VersionStore } from '../versions/version-store.service';
 import { ToolchainService } from './toolchain.service';
 import { type Workspace, WorkspaceProvider } from './workspace';
 
 export interface OpenSession {
   id: string;
-  draftId: string;
+  draftId: string | null;
   store: string;
   workspace: Workspace;
 }
@@ -81,6 +82,61 @@ export class WorkspaceService implements OnModuleInit, OnModuleDestroy {
     await Promise.all(idle.map(session => this.stopSession(session)));
   }
 
+  renderSession(store: string): Promise<OpenSession> {
+    const key = `render:${store}`;
+    let pending = this.open.get(key);
+    if (!pending) {
+      pending = this.writers
+        .lock(
+          `studio:session:${key}`,
+          async () => {
+            const existing = await this.prisma.session.findFirst({ where: { store, purpose: 'render', status: 'ready', provider: this.provider.name }, orderBy: { startedAt: 'desc' } });
+            if (existing) {
+              const workspace = this.provider.attach(existing.externalId);
+              if (await workspace.alive()) return { id: existing.id, draftId: null, store, workspace };
+              await this.markStopped(existing.id);
+            }
+            return this.startBuild(store, 'render');
+          },
+          config.sessionWaitMs + 5 * 60_000,
+        )
+        .catch(error => {
+          this.open.delete(key);
+          throw error;
+        });
+      this.open.set(key, pending);
+    }
+    return pending;
+  }
+
+  freshSession(store: string, purpose: 'deploy'): Promise<OpenSession> {
+    return this.startBuild(store, purpose);
+  }
+
+  async prepare(session: OpenSession, store: string, tree: string, env: string): Promise<void> {
+    const files = await this.versions.files(store, tree);
+    const lockfile = files.get('package-lock.json') ?? null;
+    const marker = lockfile ? sha256(lockfile) : 'none';
+    await session.workspace.exec('find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .studio -exec rm -rf {} + && mkdir -p .studio/state');
+    await session.workspace.write([
+      ...[...files].map(([file, bytes]) => ({ path: file, bytes })),
+      ...(await this.toolchain.files()),
+      { path: '.studio/state/env.sh', bytes: Buffer.from(`${env}\nNODE_OPTIONS="--max-old-space-size=${config.buildMemoryMb}"\n`) },
+    ]);
+    const installed = (await session.workspace.exec('cat .studio/state/lockfile.sha 2>/dev/null; true')).stdout.trim();
+    if (installed !== marker) {
+      await session.workspace.exec('rm -rf node_modules .studio/state/lockfile.sha', 120_000);
+      await this.toolchain.install(session.workspace, lockfile);
+      await session.workspace.exec(`echo ${marker} > .studio/state/lockfile.sha`);
+    }
+    await this.touch(session);
+  }
+
+  async stopFresh(session: OpenSession): Promise<void> {
+    await session.workspace.stop().catch(() => undefined);
+    await this.markStopped(session.id);
+  }
+
   async has(draftId: string): Promise<boolean> {
     return (await this.prisma.session.count({ where: { draftId, status: 'ready', provider: this.provider.name } })) > 0;
   }
@@ -138,13 +194,30 @@ export class WorkspaceService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private async startBuild(store: string, purpose: 'deploy' | 'render'): Promise<OpenSession> {
+    await this.admission.admit('sandbox', null);
+    const record = await this.prisma.session.create({ data: { store, purpose, provider: this.provider.name, externalId: '' } });
+    let workspace: Workspace | undefined;
+    try {
+      const started = Date.now();
+      workspace = await this.provider.start(`studio-${store}-${purpose}`);
+      await this.prisma.session.update({ where: { id: record.id }, data: { externalId: workspace.id, status: 'ready', lastUsedAt: new Date() } });
+      metrics.stage(`${purpose}-session-start`, Date.now() - started);
+      return { id: record.id, draftId: null, store, workspace };
+    } catch (error) {
+      await workspace?.stop();
+      await this.markStopped(record.id);
+      throw error;
+    }
+  }
+
   private async makeRoom(store: string): Promise<void> {
-    const active = await this.prisma.session.findMany({ where: { store, status: { in: ['starting', 'ready'] } }, orderBy: { lastUsedAt: 'asc' } });
+    const active = await this.prisma.session.findMany({ where: { store, purpose: 'edit', status: { in: ['starting', 'ready'] } }, orderBy: { lastUsedAt: 'asc' } });
     for (const session of active.slice(0, Math.max(0, active.length - config.sessionsPerStore + 1))) await this.stopSession(session);
   }
 
   private async stopSession(session: Session): Promise<void> {
-    this.open.delete(session.draftId);
+    this.open.delete(session.draftId ?? `render:${session.store}`);
     this.touched.delete(session.id);
     if (session.externalId && session.provider === this.provider.name) await this.provider.attach(session.externalId).stop();
     await this.markStopped(session.id);

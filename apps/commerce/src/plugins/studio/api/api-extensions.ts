@@ -196,6 +196,58 @@ export const studioAdminApiExtensions = gql`
         radius: String
     }
 
+    "A problem or a warning found while deploying, on a page or in a file."
+    type StudioDeploymentFinding {
+        "A page such as /products/tee, or a file and line such as app/blocks/Hero.tsx:12."
+        path: String!
+        problem: String!
+    }
+
+    """
+    A production build of one version of a design: every page rendered ahead of time, checked and stored. Shoppers
+    see it only once it's live (setLiveStudioDeployment). Its code never changes; its pages are rendered again when
+    the catalog or the design's published content changes.
+    """
+    type StudioDeployment {
+        id: String!
+        design: String!
+        designName: String!
+        version: Int!
+        "queued, building, ready, failed, or removed (an older deployment whose files were cleared; the newest 10 and any recently live are kept)."
+        status: String!
+        summary: String
+        "Pages in its sitemap."
+        pages: Int!
+        "The version's checks when it was deployed."
+        checks: StudioVersionChecks
+        "Why it failed: the version's checks, the security scan, the build or the SEO checks."
+        problems: [StudioDeploymentFinding!]!
+        "Worth fixing, but they didn't stop it: pages without a description, for example."
+        warnings: [StudioDeploymentFinding!]!
+        "Whether shoppers see it now."
+        live: Boolean!
+        author: StudioAuthor!
+        createdAt: DateTime!
+        finishedAt: DateTime
+        "When pages were last rendered again after catalog or content changes."
+        renderedAt: DateTime
+    }
+
+    "What shoppers see on the store's address."
+    type StudioRouting {
+        "The live deployment, or null while the store shows EndofSzn's standard storefront."
+        live: StudioDeployment
+        "Whether rollBackStudioDeployment has something to go back to."
+        canRollBack: Boolean!
+        "What rolling back returns to: a deployment, or null for the standard storefront."
+        previous: StudioDeployment
+        "The store's address, where shoppers see the live deployment."
+        url: String
+        "Goes up with every change to what's live."
+        revision: Int!
+        updatedAt: DateTime
+    }
+
     "What a person is about to do, so the studio can start the design's workspace before they need it."
     enum StudioWarmUp {
         chat
@@ -221,6 +273,10 @@ export const studioAdminApiExtensions = gql`
         storeDesignFile(design: String!, path: String!, version: Int): StoreDesignFile
         "Owners only: the design's code as a zip, to keep or to work on elsewhere."
         storeDesignCodeArchive(design: String!): StoreDesignCodeArchive!
+        "The store's deployments, newest first, or one design's (take, default 20)."
+        studioDeployments(design: String, take: Int): [StudioDeployment!]!
+        "What shoppers see on the store's address now, and what Roll back would return to."
+        studioRouting: StudioRouting!
     }
 
     extend type Mutation {
@@ -252,6 +308,16 @@ export const studioAdminApiExtensions = gql`
         updateStudioDesignContent(design: String!, values: JSON!, baseRevision: Int, message: String): StudioDesignContent!
         "Publishes the draft content, so the live site shows it."
         publishStudioDesignContent(design: String!): StudioDesignContent!
+        """
+        Owners only: builds a version (the latest by default) for shoppers in a fresh workspace, after its checks pass,
+        a security scan and SEO checks. Returns at once with status queued; watch studioDeployments for ready or failed.
+        Shoppers see it only after setLiveStudioDeployment.
+        """
+        deployStudioDesign(design: String!, version: Int): StudioDeployment!
+        "Owners only: makes a deployment that finished building the one shoppers see on the store's address."
+        setLiveStudioDeployment(deployment: String!): StudioRouting!
+        "Owners only: goes back to what was live before: the previous deployment, or the standard storefront."
+        rollBackStudioDeployment: StudioRouting!
     }
 `;
 
