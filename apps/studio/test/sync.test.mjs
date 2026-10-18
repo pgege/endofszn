@@ -7,8 +7,8 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { treeId as sandboxTreeId } from '../../../tools/studio-toolchain/sync.mjs';
-import { parseSyncOutput } from '../dist/drafts/sync-result.js';
-import { treeId } from '../dist/versions/tree.js';
+import { parseSyncOutput } from '../dist/engine/drafts/sync-result.js';
+import { treeId } from '../dist/engine/versions/tree.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sync = path.resolve(here, '../../../tools/studio-toolchain/sync.mjs');

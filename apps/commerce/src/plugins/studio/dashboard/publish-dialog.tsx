@@ -148,7 +148,7 @@ export function PublishDialog({
 
 function DeploymentRow({ deployment, canEdit, busy, onSetLive }: { deployment: StudioDeploymentView; canEdit: boolean; busy: boolean; onSetLive: () => void }) {
     const status = STATUS[deployment.status] ?? STATUS.queued;
-    const author = deployment.author.kind === 'builder' ? `Builder${deployment.author.actingFor ? ` for ${deployment.author.actingFor}` : ''}` : deployment.author.name;
+    const author = deployment.author.kind === 'assistant' && deployment.author.actingFor ? `${deployment.author.name} for ${deployment.author.actingFor}` : deployment.author.name;
     return (
         <div className="space-y-1 rounded-md border p-3 text-sm" data-deployment={deployment.id}>
             <div className="flex flex-wrap items-center gap-2">

@@ -156,6 +156,12 @@
       "options": {
         "cwd": "apps/studio"
       }
+    },
+    "lint": {
+      "command": "yarn lint",
+      "options": {
+        "cwd": "apps/studio"
+      }
     }
   }
 }

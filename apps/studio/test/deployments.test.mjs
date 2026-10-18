@@ -6,13 +6,13 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { loadRouter, deploymentFile } = await import('../dist/deployments/edge.js');
-const { seoReview, sitemapXml, pageFilesOf } = await import('../dist/deployments/seo.js');
-const { securityScan } = await import('../dist/checks/security-scan.js');
-const { LocalRoutingStore } = await import('../dist/deployments/routing-store.js');
-const { LocalStorage } = await import('../dist/storage/storage.js');
-const { rollBackTarget } = await import('../dist/deployments/routing.service.js');
-const { withConfigInShell } = await import('../dist/deployments/build.js');
+const { loadRouter, deploymentFile } = await import('../dist/engine/deployments/edge.js');
+const { seoReview, sitemapXml, pageFilesOf } = await import('../dist/engine/deployments/seo.js');
+const { securityScan } = await import('../dist/engine/checks/security-scan.js');
+const { LocalRoutingStore } = await import('../dist/engine/deployments/routing-store.js');
+const { LocalStorage } = await import('../dist/engine/storage/storage.js');
+const { rollBackTarget } = await import('../dist/engine/deployments/routing.service.js');
+const { withConfigInShell } = await import('../dist/engine/deployments/build.js');
 
 const DEPLOYMENT = '0f9c2a52-7a3e-4b8e-9d55-3c8f0e2b1a11';
 const source = await readFile(path.join(here, '../edge/router.js'), 'utf8');

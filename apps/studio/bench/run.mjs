@@ -147,7 +147,7 @@ async function runTask(task, browser) {
   await graph(
     'mutation($design: String!, $summary: String, $outcome: String!) { endStudioRun(design: $design, summary: $summary, outcome: $outcome) { number } }',
     { design: design.id, summary: run.text.split('\n')[0]?.slice(0, 200) || null, outcome: run.finished ? 'finished' : run.error ? 'failed' : 'stopped' },
-    { store: task.store, actor: { kind: 'builder', name: 'Builder', runId, chatId: conversation } },
+    { store: task.store, actor: { kind: 'assistant', name: 'Builder', runId, chatId: conversation } },
   );
   const finalTree = await filesOf(task.store, design.id);
   const before = Object.fromEntries(setupTree.files.map(file => [file.path, file.hash]));

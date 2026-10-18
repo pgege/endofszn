@@ -4,7 +4,7 @@ import { z } from 'zod';
 export { studioSchemaSdl } from './schema';
 
 export const actorSchema = z.object({
-  kind: z.enum(['builder', 'person', 'platform']),
+  kind: z.enum(['person', 'assistant', 'platform']),
   name: z.string().min(1),
   personId: z.string().nullish(),
   actingFor: z.string().nullish(),

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stableTarget } from '../dist/browser/flows.js';
-import { formatOutline, outlineChanges, parseSnapshot } from '../dist/browser/page-outline.js';
-import { withoutTokens } from '../dist/terminal/terminal-mcp.service.js';
+import { stableTarget } from '../dist/engine/browser/flows.js';
+import { formatOutline, outlineChanges, parseSnapshot } from '../dist/engine/browser/page-outline.js';
+import { withoutTokens } from '../dist/engine/terminal/terminal-mcp.service.js';
 
 const base = '/d/3f2a/eyJkIjoiMSJ9.c2lnbmF0dXJl';
 const snapshot = `- generic [ref=e3] [box=0,0,390,2694]:

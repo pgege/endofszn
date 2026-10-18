@@ -24,7 +24,7 @@ if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
 
 const graph = studioGraph({ base, key });
 const as = actor => (query, variables) => graph(query, variables, { store, actor });
-const builder = runId => ({ kind: 'builder', name: 'Builder', runId, actingFor: 'verify-1' });
+const builder = runId => ({ kind: 'assistant', name: 'Builder', runId, actingFor: 'verify-1' });
 const command = async (actor, line) => (await as(actor)('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { output changed } }', { design: design.id, command: line })).runStudioCommand;
 const endRun = (actor, summary) => as(actor)('mutation($design: String!, $summary: String) { endStudioRun(design: $design, summary: $summary, outcome: "finished") { number } }', { design: design.id, summary });
 const designNow = async () => (await as(owner)('query($id: String!) { studioDesign(id: $id) { kitVersion draftTree flags { kind details } } }', { id: design.id })).studioDesign;

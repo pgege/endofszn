@@ -121,7 +121,7 @@ const ownerId = (await asOwner('{ activeAdministrator { id } }')).data?.activeAd
 const internal = await fetch(`${base}/internal/studio/activity`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-internal-key': key },
-    body: JSON.stringify({ store: store.code, design: id, designName: 'Main site', version: { number: 9, message: 'Builder changes' }, actor: { kind: 'builder', name: 'Builder', personId: ownerId, runId: `run-${stamp}` } }),
+    body: JSON.stringify({ store: store.code, design: id, designName: 'Main site', version: { number: 9, message: 'Builder changes' }, actor: { kind: 'assistant', name: 'Builder', personId: ownerId, runId: `run-${stamp}` } }),
 });
 check('the studio reports the builder’s versions', internal.ok, String(internal.status));
 await new Promise(resolve => setTimeout(resolve, 1500));

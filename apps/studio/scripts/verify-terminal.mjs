@@ -15,7 +15,7 @@ if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
 const graph = studioGraph({ base, key });
 const as = actor => (query, variables) => graph(query, variables, { store, actor });
 const previewLink = async () => (await as(owner)('query($design: String!) { studioDesignPreview(design: $design) { url } }', { design: design.id })).studioDesignPreview;
-const endRun = () => as({ kind: 'builder', name: 'Builder', runId })('mutation($design: String!) { endStudioRun(design: $design, outcome: "finished") { number } }', { design: design.id });
+const endRun = () => as({ kind: 'assistant', name: 'Builder', runId })('mutation($design: String!) { endStudioRun(design: $design, outcome: "finished") { number } }', { design: design.id });
 const archive = () => as(owner)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id });
 
 async function step(name, work) {
@@ -107,7 +107,7 @@ try {
     assert.match((await terminal('studio save "Tighter hero heading"')).text, /^Saved version 2: Tighter hero heading$/);
     assert.match((await terminal('studio save')).text, /Nothing to save/);
     const versions = (await terminal('studio versions')).text.split('\n');
-    assert.match(versions[0], /^v2 · .* · Builder for Verify Owner · Tighter hero heading/);
+    assert.match(versions[0], /^v2 · .* · Assistant for Verify Owner · Tighter hero heading/);
     assert.match(versions[1], /^v1 · .* · Verify Owner · Created from the storefront template/);
     assert.match((await terminal('studio status')).text, /Design "Terminal check" \(id [0-9a-f-]{36}\) in northside \(active\)\nDraft [0-9a-f]{8}; latest version 2/);
   });

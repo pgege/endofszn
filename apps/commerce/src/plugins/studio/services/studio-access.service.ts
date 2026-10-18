@@ -63,7 +63,7 @@ export class StudioAccessService {
         if (ctx.session?.authenticationStrategy !== ASSISTANT_STRATEGY) return { kind: 'person', name: person.name, personId: person.id };
         const info = (ctx.req as AssistantRequest | undefined)?.endofsznAssistant;
         return {
-            kind: 'builder',
+            kind: 'assistant',
             name: info?.actor === 'builder-assistant' ? 'Builder' : 'Assistant',
             personId: person.id,
             actingFor: person.name,

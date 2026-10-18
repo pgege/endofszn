@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { contrast, hexToOklch, seedBrand } from '../dist/templates/brand.js';
+import { contrast, hexToOklch, seedBrand } from '../dist/engine/templates/brand.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const template = path.resolve(here, '../../../templates/storefront');

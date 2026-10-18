@@ -210,7 +210,8 @@ check(
     JSON.stringify(codeAsk?.subject),
 );
 await decide(codeAsk.request, { owner, conversation, decision: 'approved', scope: 'thread' });
-check('once allowed, commands on that design run', (await mutate(tools, COMMAND, { design: designA, command: 'ls app' })).body?.data?.runStudioCommand?.exitCode === 0);
+const allowed = await mutate(tools, COMMAND, { design: designA, command: 'ls app' });
+check('once allowed, commands on that design run', allowed.body?.data?.runStudioCommand?.exitCode === 0, JSON.stringify(allowed).slice(0, 300));
 check('another design still asks', (await ask({ design: designB, command: 'ls app' }, undefined, COMMAND))?.subject?.key === `store:${first.code}/design-code/${designB}`);
 for (const id of [designA, designB]) await own(first)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id });
 

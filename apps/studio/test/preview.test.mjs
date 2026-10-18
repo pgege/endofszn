@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import * as sandbox from '../../../tools/studio-toolchain/vendor.mjs';
-import { PreviewTokens } from '../dist/preview/preview-tokens.js';
-import { PreviewService } from '../dist/preview/preview.service.js';
-import { vendorEntries, vendorKey } from '../dist/preview/vendor.js';
+import { PreviewTokens } from '../dist/engine/preview/preview-tokens.js';
+import { PreviewService } from '../dist/engine/preview/preview.service.js';
+import { vendorEntries, vendorKey } from '../dist/engine/preview/vendor.js';
 
 const sha = text => createHash('sha256').update(text).digest('hex');
 

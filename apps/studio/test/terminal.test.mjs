@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lintErrors, typeErrors } from '../../../tools/studio-toolchain/sync.mjs';
-import { formatResult, splitArgs, summarize, trimOutput } from '../dist/terminal/output.js';
-import { splitStudioLine } from '../dist/terminal/split.js';
+import { formatResult, splitArgs, summarize, trimOutput } from '../dist/engine/terminal/output.js';
+import { splitStudioLine } from '../dist/engine/terminal/split.js';
 
 test('shell lines that also run studio commands are split into their parts, in order', () => {
   assert.deepEqual(splitStudioLine('cat STOREFRONT.md DESIGN.md; studio status'), [

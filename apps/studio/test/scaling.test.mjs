@@ -5,9 +5,9 @@ process.env.STUDIO_MAX_SESSIONS = '2';
 process.env.STUDIO_SESSION_POLL_MS = '20';
 process.env.STUDIO_SESSION_WAIT_MS = '2000';
 
-const { GCRA } = await import('../dist/scaling/rate-limiter.js');
-const { SessionAdmission, CapacityError, callWait } = await import('../dist/scaling/admission.js');
-const { compareVersions } = await import('../dist/templates/template.service.js');
+const { GCRA } = await import('../dist/engine/scaling/rate-limiter.js');
+const { SessionAdmission, CapacityError, callWait } = await import('../dist/engine/scaling/admission.js');
+const { compareVersions } = await import('../dist/engine/templates/template.service.js');
 const { default: Redis } = await import('ioredis');
 
 test('sandbox calls past the burst wait their turn instead of failing', async t => {

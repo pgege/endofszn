@@ -212,7 +212,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
     useEffect(() => {
         const top = versions[0];
         if (!top) return;
-        if (newest.current !== null && top.number > newest.current && top.author.kind === 'builder') toast.success(`Version ${top.number}: ${top.message}`);
+        if (newest.current !== null && top.number > newest.current && top.author.kind === 'assistant') toast.success(`Version ${top.number}: ${top.message}`);
         newest.current = Math.max(newest.current ?? 0, top.number);
     }, [versions[0]?.number]);
     const preview = useQuery({
@@ -245,7 +245,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                 void queryClient.invalidateQueries({ queryKey: ['endofszn', 'studioDesignVersions', design.id] });
                 void queryClient.invalidateQueries({ queryKey: ['endofszn', 'studioDesigns'] });
             }
-            if (detail.type === 'studio.draft' && detail.data.actor?.kind === 'builder') setElsewhere(Date.now());
+            if (detail.type === 'studio.draft' && detail.data.actor?.kind === 'assistant') setElsewhere(Date.now());
         };
         window.addEventListener('endofszn:live', onLive);
         return () => window.removeEventListener('endofszn:live', onLive);
@@ -365,7 +365,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                     {version.checks && <Badge variant={version.checks.status === 'passed' ? 'success' : version.checks.status === 'failed' ? 'destructive' : 'outline'}>{version.checks.status}</Badge>}
                                 </div>
                                 <p className="text-xs text-muted-foreground">
-                                    {version.author.kind === 'builder' ? `Builder${version.author.actingFor ? ` for ${version.author.actingFor}` : ''}` : version.author.name} · {new Date(version.createdAt).toLocaleString()}
+                                    {version.author.kind === 'assistant' && version.author.actingFor ? `${version.author.name} for ${version.author.actingFor}` : version.author.name} · {new Date(version.createdAt).toLocaleString()}
                                 </p>
                                 <div className="flex gap-1">
                                     <Button size="sm" variant="ghost" onClick={() => setPinned(version.number)}>

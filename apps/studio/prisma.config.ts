@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { config } from 'dotenv';
 import { defineConfig } from 'prisma/config';
-import { PRISMA_SCHEMA } from './src/prisma/prisma-schema';
+import { PRISMA_SCHEMA } from './src/engine/prisma/prisma-schema';
 
 config({ path: path.join(__dirname, '../../.env') });
 

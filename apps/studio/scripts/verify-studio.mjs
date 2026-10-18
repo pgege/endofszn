@@ -12,7 +12,7 @@ const base = process.env.STUDIO_URL ?? `http://localhost:${process.env.STUDIO_PO
 const key = process.env.COMMERCE_INTERNAL_KEY;
 const store = process.env.STUDIO_VERIFY_STORE ?? 'verify-studio';
 const person = { kind: 'person', name: 'Verify Owner', personId: 'verify-1' };
-const builder = { kind: 'builder', name: 'Builder', runId: 'verify-run-1', actingFor: 'verify-1' };
+const builder = { kind: 'assistant', name: 'Builder', runId: 'verify-run-1', actingFor: 'verify-1' };
 const steps = [];
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');

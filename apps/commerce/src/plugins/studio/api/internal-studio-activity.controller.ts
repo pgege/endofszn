@@ -38,7 +38,7 @@ export class InternalStudioActivityController {
                     origin: {
                         source: activity.actor.kind === 'platform' ? 'system' : 'assistant',
                         actorUserId: administrator?.user?.id ?? null,
-                        assistant: activity.actor.kind === 'builder' ? 'builder-assistant' : null,
+                        assistant: activity.actor.kind === 'assistant' ? (activity.actor.name === 'Builder' ? 'builder-assistant' : 'merchant-assistant') : null,
                         runId: activity.actor.runId ?? null,
                     },
                 },

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { EditorService } from '../dist/editor/editor.service.js';
+import { EditorService } from '../dist/engine/editor/editor.service.js';
 
 const sha = text => createHash('sha256').update(text).digest('hex');
 
@@ -47,9 +47,9 @@ test('a deleted file is sent as a delete, and a save of only conflicts changes n
   assert.equal(changes.length, 1);
 });
 
-test('a builder run owns its writes for the whole run, a person only for the save', async () => {
+test('an assistant run owns its writes for the whole run, a person only for the save', async () => {
   const { editor, changes } = fakes({ 'a.ts': sha('a') });
-  await editor.save('d1', 'north', { kind: 'builder', name: 'Builder', runId: 'run-7' }, [{ path: 'a.ts', contents: 'b', baseHash: sha('a') }]);
+  await editor.save('d1', 'north', { kind: 'assistant', name: 'Builder', runId: 'run-7' }, [{ path: 'a.ts', contents: 'b', baseHash: sha('a') }]);
   await editor.save('d1', 'north', person, [{ path: 'a.ts', contents: 'c', baseHash: sha('a') }]);
   assert.equal(changes[0].options.owner, 'run:run-7');
   assert.match(changes[1].options.owner, /^person:p1:/);
