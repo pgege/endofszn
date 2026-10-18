@@ -114,6 +114,12 @@
       "options": {
         "cwd": "apps/studio"
       }
+    },
+    "verify-browser": {
+      "command": "node ./scripts/verify-browser.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
     }
   }
 }

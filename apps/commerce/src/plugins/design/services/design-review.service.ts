@@ -173,7 +173,7 @@ export class DesignReviewService implements OnModuleInit {
     }
 
     private async audit(url: string): Promise<PageAudit> {
-        const base = (process.env.REVIEW_SERVICE_URL ?? 'http://localhost:3104').replace(/\/+$/, '');
+        const base = (process.env.STUDIO_INTERNAL_URL ?? 'http://localhost:3105').replace(/\/+$/, '');
         let response: Response;
         try {
             response = await fetch(`${base}/internal/review/audit`, {

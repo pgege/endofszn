@@ -18,6 +18,7 @@ export const config = {
     .map(origin => origin.trim())
     .filter(Boolean),
   previewAckMs: Number(process.env.STUDIO_PREVIEW_ACK_MS ?? 5000),
+  autoChecks: process.env.STUDIO_AUTO_CHECKS !== 'false',
   internalKey: process.env.COMMERCE_INTERNAL_KEY ?? '',
   commerceUrl: process.env.COMMERCE_INTERNAL_URL ?? 'http://localhost:3101',
   sandboxCommerceUrl: process.env.STUDIO_SANDBOX_COMMERCE_URL ?? 'http://host.docker.internal:3101',
@@ -29,6 +30,8 @@ export const config = {
   workspaces: process.env.STUDIO_WORKSPACES ?? 'docker',
   sandboxImage: process.env.STUDIO_SANDBOX_IMAGE ?? 'endofszn/studio-sandbox:local',
   codeInterpreter: process.env.STUDIO_CODE_INTERPRETER ?? 'aws.codeinterpreter.v1',
+  browsers: process.env.STUDIO_BROWSERS ?? 'local',
+  browser: process.env.STUDIO_BROWSER ?? 'aws.browser.v1',
   npmRegistry: process.env.STUDIO_NPM_REGISTRY ?? 'http://host.docker.internal:4873',
   toolchainScripts: process.env.STUDIO_TOOLCHAIN_SCRIPTS ?? path.join(repo, 'tools/studio-toolchain'),
   templateDir: process.env.STUDIO_TEMPLATE_DIR ?? path.join(repo, 'templates/storefront'),

@@ -11,7 +11,6 @@ COPY .yarn/patches ./.yarn/patches
 COPY apps/api/package.json ./apps/api/
 COPY apps/commerce/package.json ./apps/commerce/
 COPY apps/preview/package.json ./apps/preview/
-COPY apps/review/package.json ./apps/review/
 COPY apps/skills/package.json ./apps/skills/
 COPY apps/studio/package.json ./apps/studio/
 COPY apps/web/package.json ./apps/web/

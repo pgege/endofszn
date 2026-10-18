@@ -23,8 +23,14 @@ const DESCRIPTION = [
   'Protected files (the root, configs and STOREFRONT.md) are put back if changed. Photos belong in the media library, not the code.',
 ].join(' ');
 
+const PREVIEW_TOKEN = /\/(d|_studio\/(?:preview|check))\/([^/\s"']+\/)?[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/g;
+
+export function withoutTokens(value: string): string {
+  return value.replace(PREVIEW_TOKEN, (_match, kind: string, design?: string) => (kind === 'd' ? `/d/${design ?? ''}<preview>` : `/${kind}/<preview>`));
+}
+
 function text(value: string, isError = false): CallToolResult {
-  return { content: [{ type: 'text', text: value }], ...(isError ? { isError: true } : {}) };
+  return { content: [{ type: 'text', text: withoutTokens(value) }], ...(isError ? { isError: true } : {}) };
 }
 
 const header = (req: Request, name: string) => req.header(name) || null;
@@ -85,7 +91,10 @@ export class TerminalMcpService {
         try {
           caller = await this.caller(req, extra._meta as Record<string, unknown> | undefined);
           const answer = await this.terminal.run(caller, command);
-          return { ...text(answer.text), _meta: { 'endofszn/label': answer.summary, 'endofszn/changed': answer.result?.changed ?? [], 'endofszn/draft': answer.result?.draft ?? null } };
+          return {
+            content: [{ type: 'text', text: withoutTokens(answer.text) }, ...answer.images.map(image => ({ type: 'image' as const, data: image.toString('base64'), mimeType: 'image/jpeg' }))],
+            _meta: { 'endofszn/label': answer.summary, 'endofszn/changed': answer.result?.changed ?? [], 'endofszn/draft': answer.result?.draft ?? null },
+          };
         } catch (error) {
           if (error instanceof UsageError || error instanceof BusyError || error instanceof HttpException) return text(error.message, true);
           logLine('error', { context: 'terminal', message: `Terminal command failed: ${String(error)}`, design: caller?.designId });

@@ -3,6 +3,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Design, Draft } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { QualityGate } from '../checks/quality-gate';
+import { VersionChecks } from '../checks/version-checks.service';
+import { config } from '../config';
 import { DesignService } from '../designs/design.service';
 import { PreviewService } from '../preview/preview.service';
 import { treeId, type TreeFiles } from '../versions/tree';
@@ -63,6 +65,7 @@ export class DraftService {
     private readonly writers: WritersService,
     private readonly preview: PreviewService,
     private readonly gate: QualityGate,
+    private readonly checks: VersionChecks,
   ) {}
 
   async change(designId: string, store: string, actor: Actor, step: ChangeStep, options: ChangeOptions): Promise<ChangeOutcome> {
@@ -234,8 +237,9 @@ export class DraftService {
   }
 
   async commit(designId: string, store: string, actor: Actor, message: string) {
-    const { draft } = await this.designs.get(designId, store);
+    const { design, draft } = await this.designs.get(designId, store);
     const version = await this.versions.commit(draft.id, actor, message);
+    if (version && actor.kind !== 'platform' && config.autoChecks) this.checks.schedule(design, draft, version.tree);
     return version ? (await this.versions.views([version]))[0] : null;
   }
 }

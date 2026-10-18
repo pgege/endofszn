@@ -1,15 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { execFile } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { promisify } from 'node:util';
+import { unpackToStorage } from '../storage/archives';
 import { Storage } from '../storage/storage';
 import { shellQuote } from '../workspaces/workspace';
 import type { OpenSession } from '../workspaces/workspace.service';
 import { vendorKey } from './vendor';
 
-const run = promisify(execFile);
 const CACHE_LIMIT = 400;
 
 export class VendorBuildError extends Error {}
@@ -65,27 +60,6 @@ export class VendorService {
   async unpack(key: string, archiveKey: string): Promise<void> {
     const archive = await this.storage.get(archiveKey);
     if (!archive) throw new VendorBuildError('The package bundle did not reach storage');
-    const dir = await mkdtemp(path.join(os.tmpdir(), 'studio-vendor-'));
-    try {
-      await writeFile(path.join(dir, 'vendor.tgz'), archive);
-      await run('tar', ['-xzf', 'vendor.tgz', '--no-same-owner'], { cwd: dir });
-      await rm(path.join(dir, 'vendor.tgz'));
-      const files: string[] = [];
-      const walk = async (prefix: string) => {
-        for (const entry of await readdir(path.join(dir, prefix), { withFileTypes: true })) {
-          const relative = path.posix.join(prefix, entry.name);
-          if (entry.isDirectory()) await walk(relative);
-          else files.push(relative);
-        }
-      };
-      await walk('');
-      const ordered = [...files.filter(file => file !== 'vendor.json'), 'vendor.json'];
-      for (const file of ordered) {
-        const contentType = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.json') ? 'application/json' : file.endsWith('.woff2') ? 'font/woff2' : undefined;
-        await this.storage.put(`vendor/${key}/${file}`, await readFile(path.join(dir, file)), contentType);
-      }
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    await unpackToStorage(this.storage, archive, `vendor/${key}`, 'vendor.json');
   }
 }

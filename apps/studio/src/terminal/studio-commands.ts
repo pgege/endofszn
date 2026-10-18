@@ -3,6 +3,8 @@ import { Injectable } from '@nestjs/common';
 import { createTwoFilesPatch } from 'diff';
 import { randomBytes } from 'node:crypto';
 import type { TerminalCaller } from '../access/commerce-access';
+import { BrowserCommands } from '../browser/browser-commands';
+import { VersionChecks } from '../checks/version-checks.service';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
 import { EditorService } from '../editor/editor.service';
@@ -12,10 +14,12 @@ import { VersionStore } from '../versions/version-store.service';
 import { shellQuote } from '../workspaces/workspace';
 import { WorkspaceService } from '../workspaces/workspace.service';
 import { trimOutput } from './output';
+import { ownerOf } from './owner';
 
 export interface CommandAnswer {
   text: string;
   result: ChangeResult | null;
+  images?: Buffer[];
 }
 
 export class UsageError extends Error {}
@@ -57,6 +61,8 @@ export class StudioCommands {
     private readonly versions: VersionStore,
     private readonly templates: TemplateService,
     private readonly workspaces: WorkspaceService,
+    private readonly browser: BrowserCommands,
+    private readonly checks: VersionChecks,
   ) {}
 
   async run(caller: TerminalCaller, args: string[]): Promise<CommandAnswer> {
@@ -87,8 +93,10 @@ export class StudioCommands {
         return answer(await this.background(caller, rest));
       case 'bg-status':
         return answer(await this.backgroundStatus(caller, rest[0]));
+      case 'check':
+        return answer(await this.checks.runForDraft(caller));
       default:
-        if (BROWSER.has(name)) return answer(`studio ${name} needs the agent's browser, which isn't connected for this design yet.`);
+        if (BROWSER.has(name)) return this.browser.run(caller, name, rest, ownerOf(caller));
         throw new UsageError(`There is no studio ${name} command.\n\n${HELP}`);
     }
   }

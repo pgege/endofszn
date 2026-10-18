@@ -1,4 +1,5 @@
 import { type Boot, PreviewApp } from './app.ts';
+import { instrument } from './instrument.ts';
 import { parsePreviewPath } from './resolve.ts';
 
 function fatal(message: string) {
@@ -35,6 +36,7 @@ function connect(api: (path: string) => string, app: PreviewApp) {
 async function main() {
   const place = parsePreviewPath(location.pathname);
   if (!place) return fatal('This address is not a preview. Open the preview from the studio.');
+  instrument(place.basename);
   const api = (path: string) => `/_studio/preview/${place.token}/${path}`;
   const response = await fetch(api('manifest'));
   if (!response.ok) {

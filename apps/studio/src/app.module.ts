@@ -2,7 +2,15 @@ import { HealthModule, LiveEventsModule } from '@endofszn/service-kit';
 import { Module } from '@nestjs/common';
 import { CommerceAccess } from './access/commerce-access';
 import { CommerceClient } from './access/commerce.client';
+import { BrowserCommands } from './browser/browser-commands';
+import { BrowserSessions } from './browser/browser-sessions.service';
+import { CheckController } from './browser/check.controller';
+import { PageInspector } from './browser/page-inspector';
+import { AgentCoreBrowserProvider, BrowserProvider, LocalChromiumProvider } from './browser/providers';
+import { ReviewMcpService } from './browser/review-mcp.service';
+import { ReviewController } from './browser/review.controller';
 import { QualityGate } from './checks/quality-gate';
+import { VersionChecks } from './checks/version-checks.service';
 import { config } from './config';
 import { DesignService } from './designs/design.service';
 import { DraftService } from './drafts/draft.service';
@@ -30,9 +38,15 @@ import { WorkspaceService } from './workspaces/workspace.service';
 
 @Module({
   imports: [HealthModule.register('studio'), LiveEventsModule.forRoot({ service: 'studio', redis: config.redis })],
-  controllers: [InternalController, PreviewController, TerminalController],
+  controllers: [InternalController, PreviewController, TerminalController, CheckController, ReviewController],
   providers: [
     PrismaService,
+    { provide: BrowserProvider, useFactory: () => (config.browsers === 'agentcore' ? new AgentCoreBrowserProvider() : new LocalChromiumProvider()) },
+    BrowserSessions,
+    PageInspector,
+    BrowserCommands,
+    ReviewMcpService,
+    VersionChecks,
     QualityGate,
     CommerceAccess,
     StudioCommands,

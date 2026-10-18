@@ -59,6 +59,24 @@ model TreeCheck {
   createdAt DateTime @default(now())
 }
 
+model BrowserSession {
+  id         String    @id @default(uuid())
+  draftId    String?
+  store      String
+  purpose    String    @default("agent")
+  provider   String
+  externalId String
+  endpoint   String?
+  device     String    @default("phone")
+  status     String    @default("ready")
+  startedAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  stoppedAt  DateTime?
+
+  @@index([draftId, status])
+  @@index([status, lastUsedAt])
+}
+
 model Session {
   id         String    @id @default(uuid())
   draftId    String
