@@ -20,7 +20,7 @@ import { chromium } from 'playwright-core';
 const run = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../..');
-const templateDir = path.join(repo, 'templates/storefront');
+const templateDir = path.join(here, '../spike/template');
 const syncScript = path.join(repo, 'tools/studio-toolchain/sync.mjs');
 const region = process.env.AWS_REGION ?? 'us-east-1';
 const CODE_INTERPRETER = 'aws.codeinterpreter.v1';

@@ -3618,6 +3618,25 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@endofszn/storefront-kit@workspace:libs/storefront-kit":
+  version: 0.0.0-use.local
+  resolution: "@endofszn/storefront-kit@workspace:libs/storefront-kit"
+  dependencies:
+    "@types/node": "npm:24.19.2"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
+    react: "npm:19.3.0"
+    react-dom: "npm:19.3.0"
+    react-router: "npm:7.18.4"
+    typescript: "npm:6.0.3"
+    web-vitals: "npm:6.2.3"
+  peerDependencies:
+    react: ^19.0.0
+    react-dom: ^19.0.0
+    react-router: ^7.18.0
+  languageName: unknown
+  linkType: soft
+
 "@endofszn/studio@workspace:apps/studio":
   version: 0.0.0-use.local
   resolution: "@endofszn/studio@workspace:apps/studio"
@@ -3625,6 +3644,7 @@ __metadata:
     "@aws-crypto/sha256-js": "npm:5.2.0"
     "@aws-sdk/client-bedrock-agentcore": "npm:3.1150.0"
     "@aws-sdk/credential-providers": "npm:3.1150.0"
+    "@axe-core/playwright": "npm:4.14.0"
     "@smithy/signature-v4": "npm:5.7.4"
     "@types/node": "npm:24.19.2"
     playwright-core: "npm:1.61.1"

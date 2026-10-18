@@ -1,0 +1,36 @@
+{
+  "name": "storefront-kit",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/storefront-kit/src",
+  "targets": {
+    "build": {
+      "command": "yarn build",
+      "options": {
+        "cwd": "libs/storefront-kit"
+      },
+      "outputs": ["{projectRoot}/dist"],
+      "cache": true
+    },
+    "typecheck": {
+      "command": "yarn typecheck",
+      "options": {
+        "cwd": "libs/storefront-kit"
+      }
+    },
+    "test": {
+      "command": "yarn test",
+      "options": {
+        "cwd": "libs/storefront-kit"
+      },
+      "dependsOn": ["build"]
+    },
+    "publish-local": {
+      "command": "npm unpublish @endofszn/storefront-kit@$(node -p \"require('./package.json').version\") --force --registry http://localhost:4873 --//localhost:4873/:_authToken=local >/dev/null 2>&1; npm publish --registry http://localhost:4873 --//localhost:4873/:_authToken=local",
+      "options": {
+        "cwd": "libs/storefront-kit"
+      },
+      "dependsOn": ["build"]
+    }
+  }
+}

@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+
+const run = promisify(execFile);
+const options = Object.fromEntries(
+  process.argv.slice(2).map(arg => {
+    const [key, value] = arg.replace(/^--/, '').split('=');
+    return [key, value ?? 'true'];
+  }),
+);
+const design = path.resolve(options.design ?? 'templates/storefront');
+const cacheDir = path.resolve(options.cache ?? 'apps/studio/static/toolchains');
+const registry = options.registry ?? 'http://host.docker.internal:4873';
+const image = options.image ?? 'endofszn/studio-sandbox:local';
+
+export async function lockfileHash(dir) {
+  return createHash('sha256').update(await readFile(path.join(dir, 'package-lock.json'))).digest('hex');
+}
+
+async function main() {
+  const hash = await lockfileHash(design);
+  const target = path.join(cacheDir, `${hash}.tar.gz`);
+  let cached = existsSync(target);
+  if (!cached) {
+    const work = await mkdtemp(path.join(os.tmpdir(), 'studio-toolchain-'));
+    await copyFile(path.join(design, 'package.json'), path.join(work, 'package.json'));
+    await copyFile(path.join(design, 'package-lock.json'), path.join(work, 'package-lock.json'));
+    const script = [
+      'cd /work',
+      `npm ci --no-audit --no-fund --loglevel=error --registry=${registry} --replace-registry-host=always`,
+      'tar -czf /work/bundle.tar.gz node_modules',
+    ].join(' && ');
+    await run('docker', ['run', '--rm', '--add-host=host.docker.internal:host-gateway', '-v', `${work}:/work`, image, 'bash', '-lc', script], { maxBuffer: 64 * 1024 * 1024 });
+    await mkdir(cacheDir, { recursive: true });
+    await rename(path.join(work, 'bundle.tar.gz'), target);
+    await rm(work, { recursive: true, force: true });
+  }
+  if (options.s3) await run('aws', ['s3', 'cp', target, `${options.s3.replace(/\/$/, '')}/${hash}.tar.gz`, '--only-show-errors']);
+  const { size } = await stat(target);
+  process.stdout.write(`${JSON.stringify({ hash, path: path.relative(process.cwd(), target), bytes: size, cached, uploaded: options.s3 ? `${options.s3.replace(/\/$/, '')}/${hash}.tar.gz` : null })}\n`);
+  cached = true;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch(error => {
+    console.error(error.stderr || error.message);
+    process.exitCode = 1;
+  });
+}

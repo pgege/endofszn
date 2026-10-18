@@ -61,6 +61,25 @@ services:
       timeout: 5s
       retries: 5
 
+  verdaccio:
+    image: verdaccio/verdaccio:6.10.5
+    container_name: endofszn-verdaccio
+    restart: unless-stopped
+    labels:
+      com.endofszn.project: "endofszn"
+      com.endofszn.service: "verdaccio"
+      com.endofszn.type: "infrastructure"
+    ports:
+      - "${VERDACCIO_PORT:-4873}:4873"
+    volumes:
+      - ./infrastructure/verdaccio/config.yaml:/verdaccio/conf/config.yaml:ro
+      - verdaccio_storage:/verdaccio/storage
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4873/-/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   commerce:
     profiles: [apps]
     build: { context: ., dockerfile: apps/commerce/Dockerfile }
@@ -186,6 +205,10 @@ volumes:
       com.endofszn.project: "endofszn"
       com.endofszn.type: "data"
   redis_data:
+    labels:
+      com.endofszn.project: "endofszn"
+      com.endofszn.type: "data"
+  verdaccio_storage:
     labels:
       com.endofszn.project: "endofszn"
       com.endofszn.type: "data"

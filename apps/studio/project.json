@@ -9,6 +9,12 @@
       "options": {
         "cwd": "apps/studio"
       }
+    },
+    "check-template": {
+      "command": "node ./scripts/check-template.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
     }
   }
 }

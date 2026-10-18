@@ -15,6 +15,7 @@ COPY apps/skills/package.json ./apps/skills/
 COPY apps/studio/package.json ./apps/studio/
 COPY apps/web/package.json ./apps/web/
 COPY libs/service-kit/package.json ./libs/service-kit/
+COPY libs/storefront-kit/package.json ./libs/storefront-kit/
 COPY libs/storefront-design/package.json ./libs/storefront-design/
 RUN yarn workspaces focus @endofszn/skills @endofszn/service-kit
 

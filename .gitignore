@@ -82,6 +82,9 @@ storybook-static
 apps/commerce/static/
 apps/commerce/src/gql/
 
+# Studio
+apps/studio/static/
+
 # Python
 .venv
 __pycache__

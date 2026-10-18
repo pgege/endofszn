@@ -1,0 +1,32 @@
+{
+  "name": "storefront-template",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "templates/storefront/app",
+  "targets": {
+    "install": {
+      "command": "npm ci --@endofszn:registry=http://localhost:4873 --no-audit --no-fund",
+      "options": { "cwd": "templates/storefront" }
+    },
+    "typecheck": {
+      "command": "npx react-router typegen && npx tsc",
+      "options": { "cwd": "templates/storefront" }
+    },
+    "lint": {
+      "command": "npx eslint app",
+      "options": { "cwd": "templates/storefront" }
+    },
+    "build": {
+      "command": "npx react-router build",
+      "options": { "cwd": "templates/storefront" }
+    },
+    "check-blocks": {
+      "command": "node ./scripts/check-template.mjs",
+      "options": { "cwd": "apps/studio" }
+    },
+    "bundle": {
+      "command": "node tools/studio-toolchain/bundle.mjs --design=templates/storefront --cache=apps/studio/static/toolchains",
+      "options": { "cwd": "." }
+    }
+  }
+}
