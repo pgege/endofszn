@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { bearerToken } from '../../tenancy/shopper-session';
 import { AssistantSession } from '../entities/assistant-session.entity';
 import { AssistantSessionService } from '../services/assistant-session.service';
+import { AssistantFileService } from '../services/assistant-file.service';
 import { AssistantApi, AssistantSchemaService, ownApiUrl } from './assistant-schema.service';
 import { MERCHANT_GUIDE, SHOPPER_GUIDE } from './guides';
 import { capResponse, RUN_TIMEOUT_MS, withImages } from './limits';
@@ -93,6 +94,7 @@ export class AssistantMcpService {
         private sessionService: SessionService,
         private assistants: AssistantSessionService,
         private schemas: AssistantSchemaService,
+        private files: AssistantFileService,
     ) {}
 
     gatewayAllowed(req: Request): boolean {
@@ -281,7 +283,13 @@ export class AssistantMcpService {
                 return { content: [{ type: 'text', text: JSON.stringify({ kaboo_approval: approval }) }], structuredContent: { kaboo_approval: approval } };
             }
         }
-        const shown = withImages(body);
+        const found = withImages(body);
+        const kept = await Promise.all(
+            found.images.map((image, index) =>
+                this.files.keepImage(caller.assistant, image, `screenshot-${index + 1}.${image.mimeType === 'image/png' ? 'png' : image.mimeType === 'image/webp' ? 'webp' : 'jpg'}`).catch(() => null),
+            ),
+        );
+        const shown = kept.some(Boolean) ? withImages(body, kept) : found;
         return {
             content: [{ type: 'text', text: capResponse(JSON.stringify(shown.body)) }, ...shown.images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))],
             ...(!body.data && !!body.errors?.length ? { isError: true } : {}),

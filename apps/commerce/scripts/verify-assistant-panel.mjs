@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+import { chromium } from 'playwright-core';
+import { mintIdToken, signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
+
+const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
+const admin = process.env.ADMIN_URL ?? 'http://admin.localhost:4200';
+const store = 'northside';
+const email = `admin@${store}.test`;
+const WAIT = 240_000;
+let failures = 0;
+
+function check(name, ok, detail = '') {
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+    if (!ok) failures++;
+}
+
+const storefront = await (await fetch(`${base}/api/commerce/storefront?store=${store}`)).json();
+const owner = await signInWithTestIssuer({ api: 'admin-api', email });
+async function asOwner(query, variables) {
+    const response = await fetch(`${base}/admin-api`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${owner.token}`, 'vendure-token': storefront.token },
+        body: JSON.stringify({ query, variables }),
+    });
+    return response.json();
+}
+const newYork = async () => (await asOwner('{ storeTax { rates { region { code } percentage } } }')).data?.storeTax?.rates?.find(rate => rate.region.code === 'US-NY')?.percentage ?? null;
+
+const browser = await chromium.launch();
+let designId;
+try {
+    const context = await browser.newContext({ viewport: { width: 1500, height: 950 } });
+    const page = await context.newPage();
+    await page.goto(`${admin}/dashboard/open-source-licences.json`);
+    const idToken = await mintIdToken({ audience: 'merchant', email });
+    await page.evaluate(
+        async ({ idToken, code }) => {
+            const response = await fetch('/admin-api', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ query: 'mutation($t: String!) { authenticate(input: { oidc: { idToken: $t } }) { ... on CurrentUser { channels { id code token } } } }', variables: { t: idToken } }),
+            });
+            const found = (await response.json()).data?.authenticate?.channels?.find(item => item.code === code);
+            if (found) {
+                const settings = JSON.parse(localStorage.getItem('vendure-user-settings') || '{}');
+                localStorage.setItem('vendure-user-settings', JSON.stringify({ ...settings, activeChannelId: found.id }));
+                localStorage.setItem('vendure-selected-channel-token', found.token);
+            }
+        },
+        { idToken, code: store },
+    );
+    await page.goto(`${admin}/dashboard/`);
+    const panel = page.getByRole('region', { name: 'Assistant' }).or(page.getByRole('dialog', { name: 'Assistant' }));
+    await page.getByRole('button', { name: /^Assistant/ }).first().waitFor({ timeout: 30_000 });
+    if (!(await panel.isVisible())) await page.getByRole('button', { name: /^Assistant/ }).first().click();
+    await panel.waitFor({ timeout: 30_000 });
+    await panel.getByRole('button', { name: 'New conversation' }).click();
+    const composer = panel.locator('[contenteditable="true"], textarea').first();
+
+    async function send(text) {
+        await composer.waitFor({ timeout: 30_000 });
+        await composer.click();
+        await page.keyboard.type(text);
+        await page.keyboard.press('Enter');
+    }
+
+    await send('Ask me with ask_user whether I prefer red or blue, offering exactly those two options. After I answer, reply with the word CONFIRMED and the colour I chose, nothing else.');
+    const blue = panel.getByRole('button', { name: /^blue$/i }).or(panel.getByRole('radio', { name: /^blue$/i })).or(panel.getByText(/^blue$/i)).first();
+    const asked = await blue.waitFor({ timeout: WAIT }).then(() => true, () => false);
+    check('the assistant asks a multiple-choice question in the panel', asked);
+    if (asked) {
+        await blue.click();
+        const sendAnswer = panel.getByRole('button', { name: /^(send|submit)$/i });
+        if (await sendAnswer.count()) await sendAnswer.first().click().catch(() => undefined);
+        const continued = await panel.getByText(/CONFIRMED\s+blue/i).first().waitFor({ timeout: WAIT }).then(() => true, () => false);
+        check('after the answer, the run continues with it', continued);
+    }
+
+    await send('Set the sales tax rate for New York State to 7.5%.');
+    const step = await panel.getByText(/Setting store tax rate|Looking up store tax|Reading a recipe/).first().waitFor({ timeout: WAIT }).then(() => true, () => false);
+    check('steps show in the panel while the run works', step);
+    const approve = panel.getByRole('button', { name: /^Approve$/ }).first();
+    const waiting = await approve.waitFor({ timeout: WAIT }).then(() => true, () => false);
+    check('the change waits for approval in the panel', waiting && (await newYork()) !== 7.5);
+    if (waiting) {
+        await approve.click();
+        let rate = await newYork();
+        for (const started = Date.now(); rate !== 7.5 && Date.now() - started < WAIT; rate = await newYork()) await page.waitForTimeout(2000);
+        check('after approving, the run continues and the change is made', rate === 7.5, String(rate));
+    }
+
+    const design = (await asOwner('mutation { createStudioDesign(name: "Panel check") { id } }')).data?.createStudioDesign;
+    designId = design?.id;
+    await page.goto(`${admin}/dashboard/studio/${designId}`);
+    await panel.getByText('Design: Panel check').waitFor({ timeout: 60_000 });
+    await panel.getByRole('button', { name: 'New conversation' }).click();
+    await send('Take a phone screenshot of the home page with runStudioCommand (studio screenshot / --phone) and tell me in one sentence what it shows.');
+    const allow = panel.getByRole('button', { name: /^Allow for this chat$/ }).first();
+    if (await allow.waitFor({ timeout: WAIT }).then(() => true, () => false)) await allow.click();
+    const shot = panel.locator('img[alt="Screenshot of the preview"]').first();
+    const shown = await shot.waitFor({ timeout: WAIT }).then(() => true, () => false);
+    const loaded = shown && (await shot.evaluate(image => image.complete && image.naturalWidth > 0).catch(() => false));
+    check('a studio command step shows its screenshot in the panel', loaded);
+    check('the step shows the command and its output', shown && (await panel.getByText('studio screenshot / --phone').count()) > 0 && (await panel.getByText('Output', { exact: true }).count()) > 0);
+} finally {
+    await asOwner('mutation { removeStoreTaxRate(regionCode: "US-NY") { homeRate } }').catch(() => undefined);
+    if (designId) await asOwner('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: designId }).catch(() => undefined);
+    await browser.close();
+}
+
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll assistant panel checks passed');
+process.exitCode = failures ? 1 : 0;

@@ -16,7 +16,7 @@ export const RUN_TIMEOUT_MS = 55_000;
 const MAX_IMAGES = 4;
 const DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
-export function withImages(body: unknown): { body: unknown; images: Array<{ data: string; mimeType: string }> } {
+export function withImages(body: unknown, files: Array<string | null> = []): { body: unknown; images: Array<{ data: string; mimeType: string }> } {
     const images: Array<{ data: string; mimeType: string }> = [];
     const visit = (value: unknown): unknown => {
         if (Array.isArray(value)) return value.map(visit);
@@ -26,7 +26,8 @@ export function withImages(body: unknown): { body: unknown; images: Array<{ data
         const match = typeof url === 'string' ? DATA_URL.exec(url) : null;
         if (match && images.length < MAX_IMAGES) {
             images.push({ mimeType: match[1], data: match[2] });
-            return { ...Object.fromEntries(entries.map(([key, item]) => [key, visit(item)])), url: `(image ${images.length} below)` };
+            const file = files[images.length - 1];
+            return { ...Object.fromEntries(entries.map(([key, item]) => [key, visit(item)])), url: `(image ${images.length} below)`, ...(file ? { file } : {}) };
         }
         if (match) return { ...Object.fromEntries(entries.map(([key, item]) => [key, visit(item)])), url: '(image left out)' };
         return Object.fromEntries(entries.map(([key, item]) => [key, visit(item)]));

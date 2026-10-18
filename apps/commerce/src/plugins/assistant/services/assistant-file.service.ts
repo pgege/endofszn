@@ -127,6 +127,16 @@ export class AssistantFileService {
         }
     }
 
+    async keepImage(owner: { userId: ID; channelId: ID; conversation: string }, image: { data: string; mimeType: string }, name: string): Promise<string> {
+        const data = Buffer.from(image.data, 'base64');
+        const storage = this.configService.assetOptions.assetStorageStrategy;
+        const storageKey = await storage.writeFileFromBuffer(`assistant-files/${randomUUID()}`, data);
+        const saved = await this.connection.rawConnection
+            .getRepository(AssistantFile)
+            .save(new AssistantFile({ conversation: owner.conversation, channelId: owner.channelId, userId: owner.userId, name, mimeType: image.mimeType, size: data.length, storageKey }));
+        return assistantFileUrl(saved.id);
+    }
+
     async content(ctx: RequestContext, id: ID): Promise<{ file: AssistantFile; data: Buffer } | undefined> {
         const file = await this.accessible(ctx, id);
         if (!file) return undefined;

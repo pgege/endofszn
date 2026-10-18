@@ -69,13 +69,19 @@ try {
     check('the owner opens the studio in their store', channel === store.code);
     await previewHeading(page).waitFor({ timeout: 90_000 });
     check('the preview shows the draft', (await previewHeading(page).textContent())?.trim() === 'Made in small runs');
-    check('the assistant chat is there for owners', await page.getByPlaceholder(/Describe what Main site should look like/).isVisible());
+    const panel = page.getByRole('region', { name: 'Assistant' }).or(page.getByRole('dialog', { name: 'Assistant' }));
+    if (!(await panel.isVisible())) await page.getByRole('button', { name: /^Assistant/ }).first().click();
+    const sharing = await panel.getByText("Design: Main site").waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    check("the app's assistant panel opens on the studio page and shares the design", sharing);
 
     await page.getByRole('button', { name: 'Select', exact: true }).click();
     await previewHeading(page).click();
     const picked = page.locator('span.font-mono', { hasText: 'app/blocks/Hero.tsx' });
     await picked.waitFor({ timeout: 10_000 });
     check('select mode shows where the clicked element comes from', /app\/blocks\/Hero\.tsx:\d+/.test((await picked.textContent()) ?? ''), await picked.textContent());
+    const chip = await panel.getByText(/Hero\.tsx:\d+/).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    check('the picked element is added to the chat as a reference', chip);
+    await panel.getByRole('button', { name: 'Minimize the assistant' }).click();
     await page.getByRole('button', { name: 'Edit code' }).click();
     await page.locator('.monaco-editor .view-lines').waitFor({ timeout: 60_000 });
     check('Edit code opens the Code tab on that file', await page.getByRole('tab', { name: /Hero\.tsx/ }).isVisible());
@@ -120,7 +126,7 @@ try {
     const staff = await openStudio(staffEmail, 'Stella');
     const staffPreview = await previewHeading(staff.page).waitFor({ timeout: 60_000 }).then(() => true, () => false);
     check('staff see the preview', staffPreview, staffPreview ? '' : (await staff.page.locator('main').innerText().catch(() => '')).slice(0, 300).replace(/\s+/g, ' '));
-    check('staff have no assistant chat here', await staff.page.getByText("Only the store's owners build designs with the assistant").isVisible());
+    check('staff can ask the assistant about the design here', await staff.page.getByRole('button', { name: /^Assistant/ }).first().isVisible());
     check('staff have no Code tab', (await staff.page.getByRole('tab', { name: 'Code' }).count()) === 0);
 } finally {
     await browser.close();

@@ -13,7 +13,7 @@ export function AssistantButton() {
 
     useEffect(() => attach({ pathname, navigate: go }), [attach, pathname, go]);
 
-    if (!signedIn || pathname.startsWith('/studio')) return null;
+    if (!signedIn) return null;
     return (
         <Tooltip>
             <TooltipTrigger

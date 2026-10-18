@@ -234,6 +234,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-assistant-panel": {
+      "command": "node ./scripts/verify-assistant-panel.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "verify-checkout-handoff": {
       "command": "node ./scripts/verify-checkout-handoff.mjs",
       "options": {

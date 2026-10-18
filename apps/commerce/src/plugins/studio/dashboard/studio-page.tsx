@@ -30,7 +30,6 @@ import {
     TabsList,
     TabsTrigger,
     toast,
-    useAuth,
     useChannel,
     useNavigate,
     usePermissions,
@@ -38,8 +37,8 @@ import {
 import { ChevronDownIcon, ExternalLinkIcon, HistoryIcon, MonitorIcon, MousePointerClickIcon, PlusIcon, RocketIcon, SmartphoneIcon, MoreHorizontalIcon } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { storeNameOf } from '../../assistant/dashboard/approval-card';
+import { useAssistant } from '../../assistant/dashboard/assistant-provider';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
-import { BUILDER_RUNTIME_URL } from './builder-chat';
 import { ChecksTab } from './checks-tab';
 import {
     archiveDesignDocument,
@@ -57,7 +56,6 @@ import {
 import { type Device, type PreviewHandle, PreviewFrame, type PreviewSelection } from './preview-frame';
 import { PublishDialog, useRouting } from './publish-dialog';
 
-const BuilderChat = lazy(() => import('./builder-chat'));
 const CodeTab = lazy(() => import('./code-tab'));
 
 const DEFAULT_CHANNEL_CODE = '__default_channel__';
@@ -67,25 +65,6 @@ const PAGES = [
     { label: 'All products', path: '/collections/all' },
     { label: 'Cart', path: '/cart' },
 ];
-
-function useBuilderThread(owner: string | undefined, channelToken: string, designId: string) {
-    const prefix = owner ? `${owner}:studio:${designId}:` : '';
-    const [chosen, setChosen] = useState<string | null>(null);
-    const [fallback] = useState(() => `${prefix}${crypto.randomUUID()}`);
-    const { data, isFetched } = useQuery({
-        queryKey: ['endofszn', 'builderThreads', prefix],
-        enabled: !!owner && !!channelToken,
-        queryFn: async () => {
-            const response = await fetch(`${BUILDER_RUNTIME_URL}/threads?agentId=merchant`, { headers: { 'vendure-token': channelToken } });
-            if (!response.ok) return [];
-            const body = (await response.json()) as { threads?: Array<{ id: string; updatedAt: string; archived?: boolean }> };
-            return (body.threads ?? []).filter(thread => thread.id.startsWith(prefix) && !thread.archived).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        },
-        staleTime: 30_000,
-    });
-    const threadId = chosen ?? data?.[0]?.id ?? fallback;
-    return { threadId, ready: isFetched, startNew: () => setChosen(`${prefix}${crypto.randomUUID()}`) };
-}
 
 export default function StudioPage({ designId }: { designId?: string }) {
     const navigate = useNavigate();
@@ -180,12 +159,9 @@ interface WorkspaceProps {
 function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
-    const { user } = useAuth();
     const { activeChannel } = useChannel();
-    const owner = user ? `admin:${user.id}` : undefined;
-    const channelToken = activeChannel?.token ?? '';
+    const assistant = useAssistant();
     const storeName = storeNameOf(activeChannel) ?? '';
-    const thread = useBuilderThread(owner, channelToken, design.id);
     const [pinned, setPinned] = useState<number | null>(null);
     const [comparing, setComparing] = useState<number | null>(null);
     const [device, setDevice] = useState<Device>('desktop');
@@ -193,8 +169,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
     const [selecting, setSelecting] = useState(false);
     const [tab, setTab] = useState<'code' | 'checks'>(canEdit ? 'code' : 'checks');
     const [selection, setSelection] = useState<PreviewSelection | null>(null);
-    const [references, setReferences] = useState<PendingReference[]>([]);
-    const [running, setRunning] = useState(false);
+    const running = assistant.running;
     const [elsewhere, setElsewhere] = useState<number>(0);
     const [session, setSession] = useState<string>('');
     const [errors, setErrors] = useState<string[]>([]);
@@ -203,7 +178,6 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
     const [restoring, setRestoring] = useState<number | null>(null);
     const [publishing, setPublishing] = useState(false);
     const routing = useRouting();
-    const send = useRef<(text: string) => void>(() => undefined);
     const frame = useRef<PreviewHandle>(null);
     const warmed = useRef<Record<string, number>>({});
 
@@ -266,23 +240,39 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
         [canEdit, design.id],
     );
 
+    const { share, ask, refer } = assistant;
+    useEffect(() => {
+        share({ design: { id: design.id, name: design.name }, path, selection: selection ? { source: selection.source, text: selection.text, tag: selection.tag } : null });
+    }, [share, design.id, design.name, path, selection]);
+    useEffect(() => () => share(null), [share]);
+    useEffect(() => warm('chat'), [warm]);
+
     const builderElsewhere = !running && Date.now() - elsewhere < 60_000;
     const busy = running || builderElsewhere;
     const pinnedVersion = versions.find(version => version.number === pinned);
 
     const askBuilder = (text: string) => {
-        send.current(text);
+        ask(text);
         toast.success('Sent to the assistant');
-    };
-
-    const onSelect = (picked: PreviewSelection) => {
-        setSelection(picked);
-        setSelecting(false);
     };
 
     const sourceOf = (source: string) => {
         const [file, line] = source.split(':');
         return { file, line: Number(line) || 1 };
+    };
+
+    const onSelect = (picked: PreviewSelection) => {
+        setSelection(picked);
+        setSelecting(false);
+        const { file, line } = sourceOf(picked.source);
+        const reference: PendingReference = {
+            transport: 'object',
+            kind: 'code',
+            id: `${file}:${line}`,
+            name: `${picked.text.trim().slice(0, 40) || `<${picked.tag}>`} · ${file.split('/').pop()}:${line}`,
+            meta: { path: file, from: line, to: line, tag: picked.tag, text: picked.text.slice(0, 200) },
+        };
+        refer(reference);
     };
 
     const archive = useMutation({
@@ -426,39 +416,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                     ))}
                 </div>
             )}
-            <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-                <ResizablePanel defaultSize="34" minSize={300}>
-                    <div className="h-full" onFocusCapture={() => warm('chat')}>
-                        {canEdit ? (
-                            thread.ready && owner ? (
-                                <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading the assistant…</p>}>
-                                    <BuilderChat
-                                        threadId={thread.threadId}
-                                        designId={design.id}
-                                        designName={design.name}
-                                        channelToken={channelToken}
-                                        storeName={storeName}
-                                        storeCode={activeChannel?.code ?? ''}
-                                        firstName={user?.firstName}
-                                        previewPath={path}
-                                        selection={selection ? { source: selection.source, text: selection.text } : null}
-                                        references={references}
-                                        onReferencesTaken={() => setReferences([])}
-                                        onRunning={setRunning}
-                                        onSendReady={next => (send.current = next)}
-                                        navigate={to => void navigate({ to })}
-                                    />
-                                </Suspense>
-                            ) : (
-                                <p className="p-4 text-sm text-muted-foreground">Loading the assistant…</p>
-                            )
-                        ) : (
-                            <p className="p-6 text-sm text-muted-foreground">Only the store's owners build designs with the assistant. You can look at the preview, the versions and the checks.</p>
-                        )}
-                    </div>
-                </ResizablePanel>
-                <ResizableHandle withHandle />
-                <ResizablePanel minSize={420}>
+            <div className="min-h-0 flex-1">
                     <ResizablePanelGroup orientation="vertical">
                         <ResizablePanel defaultSize="58" minSize={240}>
                             <div className="flex h-full flex-col">
@@ -516,19 +474,6 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                                     }}
                                                 >
                                                     Edit code
-                                                </Button>
-                                            )}
-                                            {canEdit && (
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => {
-                                                        const { file, line } = sourceOf(selection.source);
-                                                        setReferences([{ transport: 'object', kind: 'code', id: `${file}:${line}`, name: `${file.split('/').pop()}:${line}`, meta: { path: file, from: line, to: line } }]);
-                                                        toast('Added to the chat: say what to change');
-                                                    }}
-                                                >
-                                                    Ask the assistant
                                                 </Button>
                                             )}
                                             <Button size="sm" variant="ghost" onClick={() => setSelection(null)}>
@@ -599,8 +544,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                                 onSaved={onSaved}
                                                 onReference={reference => {
                                                     const name = `${reference.path.split('/').pop()}:${reference.from}${reference.to > reference.from ? `-${reference.to}` : ''}`;
-                                                    setReferences([{ transport: 'object', kind: 'code', id: `${reference.path}:${reference.from}-${reference.to}`, name, meta: reference }]);
-                                                    toast(`Added ${name} to the chat`);
+                                                    refer({ transport: 'object', kind: 'code', id: `${reference.path}:${reference.from}-${reference.to}`, name, meta: reference });
                                                 }}
                                             />
                                         </Suspense>
@@ -610,8 +554,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                             </div>
                         </ResizablePanel>
                     </ResizablePanelGroup>
-                </ResizablePanel>
-            </ResizablePanelGroup>
+            </div>
 
             <NameDialog open={dialog === 'create'} title="New design" action="Start" initial="New design" kind="create" onClose={() => setDialog(null)} />
             <NameDialog open={dialog === 'rename'} title="Rename the design" action="Rename" initial={design.name} kind="rename" designId={design.id} onClose={() => setDialog(null)} />

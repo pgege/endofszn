@@ -23,6 +23,31 @@ const STEP_LABELS: Record<string, string> = {
     merchant___run_mutation: 'Making a change',
 };
 
+const IRREGULAR: Record<string, string> = { set: 'Setting', run: 'Running', get: 'Getting', cancel: 'Cancelling', stop: 'Stopping' };
+
+function gerund(verb: string): string {
+    const lower = verb.toLowerCase();
+    if (IRREGULAR[lower]) return IRREGULAR[lower];
+    const stem = /[^aeiou]e$/.test(lower) ? lower.slice(0, -1) : lower;
+    return `${stem.charAt(0).toUpperCase()}${stem.slice(1)}ing`;
+}
+
+function operationLabel(tool: string, document: string | undefined): string | undefined {
+    const field = rootFields(document)[0];
+    if (!field) return undefined;
+    const words = humanize(field);
+    if (tool.endsWith('run_query')) return `Looking up ${words.toLowerCase()}`;
+    const [verb, ...rest] = words.split(' ');
+    return [gerund(verb), ...rest].join(' ');
+}
+
+function commandOf(input: unknown): string {
+    const command = runInputOf(input).variables?.command;
+    return typeof command === 'string' ? command : '';
+}
+
+const isCommand = (input: unknown) => rootFields(runInputOf(input).document)[0] === 'runStudioCommand';
+
 const TOOLS = Object.keys(STEP_LABELS);
 
 const RECIPE_TOOL = 'skills___load_skill';
@@ -50,9 +75,52 @@ function stepOf(tool: ToolCall): ToolCall {
     const { document, description } = runInputOf(tool.toolInput);
     return {
         ...tool,
-        toolLabel: tool.toolLabel || STEP_LABELS[tool.toolName],
+        toolLabel: operationLabel(tool.toolName, document) ?? (tool.toolLabel || STEP_LABELS[tool.toolName]),
         toolInput: description || rootFields(document).map(humanize).join(', '),
     };
+}
+
+interface CommandOutcome {
+    output?: string;
+    summary?: string;
+    exitCode?: number | null;
+    screenshots?: Array<{ file?: unknown }>;
+}
+
+function CommandStep({ step, input, result, done }: { step: ToolCall; input: unknown; result: unknown; done: boolean }) {
+    const command = commandOf(input);
+    const outcome = resultData(result)?.runStudioCommand as CommandOutcome | undefined;
+    const error = resultError(result);
+    const failed = !!error || (typeof outcome?.exitCode === 'number' && outcome.exitCode !== 0);
+    const shots = (outcome?.screenshots ?? []).map(shot => shot.file).filter((file): file is string => typeof file === 'string');
+    const output = error ?? outcome?.output;
+    return (
+        <>
+            <ToolRow
+                tool={{
+                    ...step,
+                    toolLabel: outcome?.summary || (done ? 'Ran a command' : 'Running a command'),
+                    toolInput: command.split('\n')[0].slice(0, 160),
+                    status: !done ? 'running' : failed ? 'error' : 'success',
+                }}
+            />
+            {done && output && (
+                <details className="my-1 rounded-md border text-xs">
+                    <summary className="cursor-pointer px-2 py-1 text-muted-foreground">Output</summary>
+                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words px-2 py-1 font-mono">{output}</pre>
+                </details>
+            )}
+            {shots.length > 0 && (
+                <div className="my-1 flex gap-2 overflow-x-auto">
+                    {shots.map(file => (
+                        <a key={file} href={file} target="_blank" rel="noreferrer" className="shrink-0">
+                            <img src={file} alt="Screenshot of the preview" className="h-40 rounded border object-cover object-top" />
+                        </a>
+                    ))}
+                </div>
+            )}
+        </>
+    );
 }
 
 function EntityLink({ path, children }: { path: string; children: ReactNode }) {
@@ -228,11 +296,37 @@ function ChatToolCard({ tool, toolCallId, input, result, done }: { tool: string;
         toolResult: typeof result === 'string' ? result : undefined,
         status: done ? 'success' : 'running',
     };
+    if (isCommand(input) && !interrupt) {
+        return (
+            <div className="kaboo-inline-tool">
+                <CommandStep step={step} input={input} result={result} done={done} />
+            </div>
+        );
+    }
     return (
         <div className="kaboo-inline-tool">
             <ToolRow tool={stepOf(step)} />
             {!interrupt && <ToolCard tool={tool} input={input} result={result} done={done} />}
             <InlineGate toolCallId={toolCallId} />
+        </div>
+    );
+}
+
+function AnyStep({ name, toolCallId, result, done }: { name: string; toolCallId?: string; result: unknown; done: boolean }) {
+    const { groups } = useActivity();
+    const fromActivity = findTool(groups, toolCallId);
+    if (name === 'ask_user') return null;
+    return (
+        <div className="kaboo-inline-tool">
+            <ToolRow
+                tool={{
+                    toolUseId: toolCallId ?? name,
+                    toolName: name,
+                    toolLabel: fromActivity?.toolLabel || humanize(name.split('___').pop() ?? name),
+                    toolResult: fromActivity?.toolResult ?? (typeof result === 'string' ? result : undefined),
+                    status: fromActivity?.status ?? (done ? 'success' : 'running'),
+                }}
+            />
         </div>
     );
 }
@@ -292,6 +386,15 @@ export function MerchantToolCards() {
     useMerchantToolCard('merchant___run_mutation');
     useRenderTool(
         {
+            name: '*',
+            render: ({ name, status, result, toolCallId }: { name: string; status: string; result?: unknown; toolCallId?: string }) => (
+                <AnyStep name={name} toolCallId={toolCallId} result={result} done={status === 'complete'} />
+            ),
+        },
+        [],
+    );
+    useRenderTool(
+        {
             name: RECIPE_TOOL,
             parameters: anyParameters,
             render: ({ status, parameters, result, toolCallId }) => (
@@ -304,6 +407,7 @@ export function MerchantToolCards() {
 }
 
 function TimelineCard({ tool }: ToolRendererProps) {
+    if (isCommand(tool.toolInput)) return <CommandStep step={tool} input={tool.toolInput} result={tool.toolResult} done={tool.status !== 'running'} />;
     return (
         <>
             <ToolRow tool={stepOf(tool)} />

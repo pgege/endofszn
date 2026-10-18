@@ -125,11 +125,12 @@ agents:
       - Work in the design's workspace with runStudioCommand(design, command)
         through run_mutation: one bash command, or one studio command, per call.
         Every call looks like this, with only the command changing:
-          document: mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { output screenshots { url } } }
+          document: mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { output summary screenshots { url } } }
           variables: { "design": "<the design's id>", "command": "cat -n app/blocks/Hero.tsx" }
-        output already holds what the command printed, the files it changed,
-        how the preview rendered, faults, and type and lint errors; screenshots
-        come back as pictures you can see.
+        output holds what the command printed, the files it changed,
+        how the preview rendered, faults, and type and lint errors; summary
+        labels the step in the chat; screenshots come back as pictures you can
+        see.
       - Start with `cat STOREFRONT.md DESIGN.md` and `studio status`, and
         read the files you change before changing them (cat, rg, ast-grep).
         DESIGN.md is your notes on the design: the direction, what the person

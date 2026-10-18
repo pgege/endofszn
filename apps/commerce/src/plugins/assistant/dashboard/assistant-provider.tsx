@@ -31,9 +31,10 @@ import {
     useRef,
     useState,
 } from 'react';
+import type { PendingReference } from '@pgege/kaboo-react';
 import { Rnd } from 'react-rnd';
 import { storeNameOf } from './approval-card';
-import type { AssistantStatus } from './assistant-chat';
+import type { AssistantStatus, Outgoing, StudioShare } from './assistant-chat';
 import {
     type AssistantLayout,
     type AssistantMode,
@@ -80,8 +81,12 @@ interface AssistantContextValue {
     available: boolean;
     open: boolean;
     waiting: number;
+    running: boolean;
     toggle: () => void;
     attach: (route: RouteLink) => () => void;
+    share: (studio: StudioShare | null) => void;
+    ask: (text: string) => void;
+    refer: (reference: PendingReference) => void;
 }
 
 const AssistantContext = createContext<AssistantContextValue | null>(null);
@@ -189,6 +194,9 @@ function LayoutMenu({ mode, onChange }: { mode: AssistantMode; onChange: (mode: 
 }
 
 interface SurfaceProps {
+    studio: StudioShare | null;
+    outbox: Outgoing[];
+    onOutboxTaken: (count: number) => void;
     layout: AssistantLayout;
     setLayout: (update: (current: AssistantLayout | null) => AssistantLayout | null) => void;
     route: RouteLink | null;
@@ -199,7 +207,7 @@ interface SurfaceProps {
     toggle: () => void;
 }
 
-function AssistantSurface({ layout, setLayout, route, status, onStatus, mounted, setOpen, toggle }: SurfaceProps) {
+function AssistantSurface({ studio, outbox, onOutboxTaken, layout, setLayout, route, status, onStatus, mounted, setOpen, toggle }: SurfaceProps) {
     const { user } = useAuth();
     const { activeChannel } = useChannel();
     const { hasPermissions } = usePermissions();
@@ -218,7 +226,7 @@ function AssistantSurface({ layout, setLayout, route, status, onStatus, mounted,
     const storeName = storeNameOf(activeChannel) ?? '';
     const threads = useAssistantThreads(owner, channelToken);
     const { threadId, refetch: refetchThreads } = threads;
-    const page = usePageContext(route?.pathname, onScreen);
+    const page = usePageContext(route?.pathname, onScreen, studio);
     const shownPage = page && dismissedPage !== route?.pathname ? page : null;
 
     useEffect(() => setAnnouncement(''), [threadId]);
@@ -472,6 +480,9 @@ function AssistantSurface({ layout, setLayout, route, status, onStatus, mounted,
                                     role={hasPermissions([MANAGE_STORE]) ? 'owner' : 'staff'}
                                     pathname={dismissedPage === route?.pathname ? undefined : route?.pathname}
                                     page={shownPage}
+                                    studio={studio}
+                                    outbox={outbox}
+                                    onOutboxTaken={onOutboxTaken}
                                     navigate={navigate}
                                     onStatus={onStatus}
                                 />
@@ -485,7 +496,7 @@ function AssistantSurface({ layout, setLayout, route, status, onStatus, mounted,
                     </div>
                 </section>
             </Rnd>
-            {!layout.open && mounted && onScreen && !route?.pathname.startsWith('/studio') && (
+            {!layout.open && mounted && onScreen && (
                 <button
                     type="button"
                     onClick={() => setOpen(true)}
@@ -525,8 +536,25 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     const [route, setRoute] = useState<RouteLink | null>(null);
     const [status, setStatus] = useState<AssistantStatus>({ running: false, waiting: 0 });
     const [mounted, setMounted] = useState(false);
+    const [studio, setStudio] = useState<StudioShare | null>(null);
+    const [outbox, setOutbox] = useState<Outgoing[]>([]);
 
     const setOpen = useCallback((open: boolean) => setLayout(current => (current ? { ...current, open } : current)), [setLayout]);
+    const ask = useCallback(
+        (text: string) => {
+            setOutbox(items => [...items, { kind: 'message', text }]);
+            setOpen(true);
+        },
+        [setOpen],
+    );
+    const refer = useCallback(
+        (reference: PendingReference) => {
+            setOutbox(items => [...items, { kind: 'reference', reference }]);
+            setOpen(true);
+        },
+        [setOpen],
+    );
+    const takeOutbox = useCallback((count: number) => setOutbox(items => items.slice(count)), []);
     const toggle = useCallback(() => setLayout(current => (current ? { ...current, open: !current.open } : current)), [setLayout]);
     const attach = useCallback((next: RouteLink) => {
         setRoute(next);
@@ -539,8 +567,8 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
 
     const signedIn = isAuthenticated && !!user;
     const value = useMemo(
-        () => ({ signedIn, available: available && !!layout, open: !!layout?.open, waiting: status.waiting, toggle, attach }),
-        [signedIn, available, layout, status.waiting, toggle, attach],
+        () => ({ signedIn, available: available && !!layout, open: !!layout?.open, waiting: status.waiting, running: status.running, toggle, attach, share: setStudio, ask, refer }),
+        [signedIn, available, layout, status.waiting, status.running, toggle, attach, ask, refer],
     );
 
     return (
@@ -548,7 +576,10 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
             {children}
             {available && layout && (
                 <AssistantSurface
-                    layout={route?.pathname.startsWith('/studio') ? { ...layout, open: false } : layout}
+                    studio={route?.pathname.startsWith('/studio') ? studio : null}
+                    outbox={outbox}
+                    onOutboxTaken={takeOutbox}
+                    layout={layout}
                     setLayout={setLayout}
                     route={route}
                     status={status}

@@ -1,7 +1,8 @@
 import '@copilotkit/react-core/v2/styles.css';
 import '@pgege/kaboo-react/styles.css';
-import { type AttachmentsConfig, CopilotChat, useAgent, useAgentContext, UseAgentUpdate } from '@copilotkit/react-core/v2';
-import { type ApprovalScope, KabooProvider, useInterruptBridge } from '@pgege/kaboo-react';
+import { type AttachmentsConfig, CopilotChat, useAgent, useAgentContext, UseAgentUpdate, useCopilotKit } from '@copilotkit/react-core/v2';
+import { type ApprovalScope, KabooProvider, type PendingReference, useInterruptBridge, useReferences } from '@pgege/kaboo-react';
+import { X } from 'lucide-react';
 import { KabooMessageView } from '@pgege/kaboo-react/copilotkit';
 import { api, toast } from '@vendure/dashboard';
 import { useEffect, useMemo } from 'react';
@@ -23,6 +24,14 @@ export interface PageContext {
     label: string;
 }
 
+export interface StudioShare {
+    design: { id: string; name: string };
+    path: string;
+    selection: { source: string; text: string; tag: string } | null;
+}
+
+export type Outgoing = { kind: 'message'; text: string } | { kind: 'reference'; reference: PendingReference };
+
 export interface AssistantChatProps {
     threadId: string;
     channelToken: string;
@@ -33,6 +42,9 @@ export interface AssistantChatProps {
     role: 'owner' | 'staff';
     pathname?: string;
     page: PageContext | null;
+    studio: StudioShare | null;
+    outbox: Outgoing[];
+    onOutboxTaken: (count: number) => void;
     navigate: (path: string) => void;
     onStatus: (status: AssistantStatus) => void;
 }
@@ -67,6 +79,28 @@ function useFileUploads(conversation: string): AttachmentsConfig {
     );
 }
 
+function ReferenceTray() {
+    const { pending, removeReference, clearReferences } = useReferences();
+    const { agent } = useAgent({ agentId: 'merchant' });
+    useEffect(() => {
+        const subscription = agent.subscribe({ onRunStartedEvent: () => clearReferences() });
+        return () => subscription.unsubscribe();
+    }, [agent, clearReferences]);
+    if (!pending.length) return null;
+    return (
+        <div className="flex shrink-0 flex-wrap gap-1.5 border-b px-3 py-2 text-xs" aria-label="Added to your next message">
+            {pending.map(reference => (
+                <span key={reference.id} className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary/40 bg-primary/5 px-2 py-0.5">
+                    <span className="truncate font-mono">{reference.name}</span>
+                    <button type="button" className="rounded-full p-0.5 hover:bg-background" aria-label={`Remove ${reference.name}`} onClick={() => removeReference(reference.id)}>
+                        <X className="size-3" aria-hidden="true" />
+                    </button>
+                </span>
+            ))}
+        </div>
+    );
+}
+
 function lastReply(messages: ReadonlyArray<{ role: string; content?: unknown }>): string | undefined {
     for (let i = messages.length - 1; i >= 0; i--) {
         const message = messages[i];
@@ -91,22 +125,45 @@ function today() {
     return { date: now.toLocaleDateString('en-CA'), weekday: now.toLocaleDateString('en-US', { weekday: 'long' }), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
 }
 
-function ContextSync({ storeName, storeCode, currency, firstName, role, pathname, page }: Omit<AssistantChatProps, 'threadId' | 'channelToken' | 'navigate' | 'onStatus'>) {
+function ContextSync({ storeName, storeCode, currency, firstName, role, pathname, page, studio }: Omit<AssistantChatProps, 'threadId' | 'channelToken' | 'navigate' | 'onStatus' | 'outbox' | 'onOutboxTaken'>) {
     useAgentContext({
         description:
-            'Where the person is in the EndofSzn dashboard: the store they selected (work in it), who they are, today\'s date in their time zone, and the page they have open. "This product", "this order" or "this customer" means page.item',
+            'Where the person is in the EndofSzn dashboard: the store they selected (work in it), who they are, today\'s date in their time zone, and the page they have open. "This product", "this order" or "this customer" means page.item. In the Storefront studio, studio names the design they have open (its id, for GraphQL), the page its preview shows and the element they picked in it.',
         value: {
             store: { name: storeName, code: storeCode, currency },
             person: { firstName, role },
             today: today(),
             ...(pathname ? { page: { path: pathname, ...(page ? { item: { kind: page.kind, id: page.id, name: page.name } } : {}) } } : {}),
+            ...(studio
+                ? { studio: { design: studio.design, preview: { path: studio.path, ...(studio.selection ? { picked: { source: studio.selection.source, text: studio.selection.text } } : {}) } } }
+                : {}),
         },
     });
     return null;
 }
 
-export default function AssistantChat({ threadId, channelToken, storeName, storeCode, currency, firstName, role, pathname, page, navigate, onStatus }: AssistantChatProps) {
-    const copilotKitProps = useMemo(() => ({ headers: { 'vendure-token': channelToken } }), [channelToken]);
+function OutboxSync({ outbox, onTaken }: { outbox: Outgoing[]; onTaken: (count: number) => void }) {
+    const { addReference } = useReferences();
+    const { agent } = useAgent({ agentId: 'merchant' });
+    const { copilotkit } = useCopilotKit();
+    useEffect(() => {
+        if (!outbox.length) return;
+        for (const item of outbox) {
+            if (item.kind === 'reference') {
+                addReference(item.reference);
+            } else {
+                agent.addMessage({ id: crypto.randomUUID(), role: 'user', content: item.text });
+                void copilotkit.runAgent({ agent });
+            }
+        }
+        onTaken(outbox.length);
+    }, [outbox, addReference, agent, copilotkit, onTaken]);
+    return null;
+}
+
+export default function AssistantChat({ threadId, channelToken, storeName, storeCode, currency, firstName, role, pathname, page, studio, outbox, onOutboxTaken, navigate, onStatus }: AssistantChatProps) {
+    const design = studio?.design.id;
+    const copilotKitProps = useMemo(() => ({ headers: { 'vendure-token': channelToken }, ...(design ? { properties: { design } } : {}) }), [channelToken, design]);
     const attachments = useFileUploads(threadId);
 
     return (
@@ -130,18 +187,23 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
                     role={role}
                     pathname={pathname}
                     page={page}
+                    studio={studio}
                 />
-                <CopilotChat
-                    key={threadId}
-                    messageView={KabooMessageView}
-                    attachments={attachments}
-                    className="h-full"
-                    labels={{
-                        chatInputPlaceholder: `Ask about products, orders or customers in ${storeName}, or attach a file`,
-                        welcomeMessageText: `Hi ${firstName || 'there'}! I can look things up in ${storeName} and make changes once you approve them.`,
-                        chatDisclaimerText: 'The assistant can make mistakes. Every change waits for your approval.',
-                    }}
-                />
+                <OutboxSync outbox={outbox} onTaken={onOutboxTaken} />
+                <div className="flex h-full flex-col">
+                    <ReferenceTray />
+                    <CopilotChat
+                        key={threadId}
+                        messageView={KabooMessageView}
+                        attachments={attachments}
+                        className="min-h-0 flex-1"
+                        labels={{
+                            chatInputPlaceholder: `Ask about products, orders or customers in ${storeName}, or attach a file`,
+                            welcomeMessageText: `Hi ${firstName || 'there'}! I can look things up in ${storeName} and make changes once you approve them.`,
+                            chatDisclaimerText: 'The assistant can make mistakes. Every change waits for your approval.',
+                        }}
+                    />
+                </div>
             </KabooProvider>
         </NavigateContext.Provider>
     );
