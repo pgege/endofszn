@@ -60,14 +60,8 @@ Resources:
     Properties:
       ResponseHeadersPolicyConfig:
         Name: !Sub endofszn-web-${Environment}
-        Comment: CloudFront's managed security headers, with frame-ancestors instead of X-Frame-Options so the dashboard can preview storefronts
+        Comment: CloudFront's managed security headers; the Content-Security-Policy comes from SecurityHeadersFunction, which picks it by host
         SecurityHeadersConfig:
-          ContentSecurityPolicy:
-            ContentSecurityPolicy: !If
-              - HasPlatformDomain
-              - !Sub "frame-ancestors 'self' https://admin.${PlatformDomain}"
-              - "frame-ancestors 'self'"
-            Override: true
           ContentTypeOptions:
             Override: true
           ReferrerPolicy:
@@ -196,6 +190,29 @@ Resources:
           }
           return request;
         }
+
+  SecurityHeadersFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub endofszn-security-headers-${Environment}
+      AutoPublish: true
+      FunctionConfig:
+        Comment: A strict Content-Security-Policy on the checkout host, and frame-ancestors for the dashboard's previews everywhere else
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub
+        - |
+          var CHECKOUT = "default-src 'self'; script-src 'self' https://js.stripe.com https://*.js.stripe.com https://maps.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://${Domain} https://*.${Domain} https://*.stripe.com; font-src 'self' data:; connect-src 'self' https://api.stripe.com https://*.stripe.com https://maps.googleapis.com; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests";
+          var FRAMES = "${Frames}";
+          function handler(event) {
+            var host = event.request.headers.host ? event.request.headers.host.value : '';
+            event.response.headers['content-security-policy'] = { value: host === 'checkout.${Domain}' ? CHECKOUT : FRAMES };
+            return event.response;
+          }
+        - Domain: !If [HasPlatformDomain, !Ref PlatformDomain, 'checkout.invalid']
+          Frames: !If
+            - HasPlatformDomain
+            - !Sub "frame-ancestors 'self' https://admin.${PlatformDomain}"
+            - "frame-ancestors 'self'"
 
   AdminHostOnlyFunction:
     Type: AWS::CloudFront::Function
@@ -409,6 +426,8 @@ Resources:
           FunctionAssociations:
             - EventType: viewer-request
               FunctionARN: !GetAtt SpaRewriteFunction.FunctionARN
+            - EventType: viewer-response
+              FunctionARN: !GetAtt SecurityHeadersFunction.FunctionARN
         CacheBehaviors:
           - PathPattern: /api/copilotkit*
             TargetOriginId: alb-stream

@@ -196,7 +196,7 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
 3. **Create live keys, the two live event destinations and `endofszn-prod-stripe`** (step 6), then deploy.
 4. **Test once with a real card** and refund it.
 
-Not covered yet: Apple Pay, Google Pay and Link (each store's web address must be registered with Stripe), and a Content-Security-Policy on the checkout.
+Code storefronts send shoppers to checkout on its own host, `checkout.<platform domain>` (`CHECKOUT_ORIGIN`), with a one-time link that carries the cart and sign-in across. That host has a strict Content-Security-Policy that allows only our app, Stripe and the platform's images, and it is registered as a wallet domain on every connected account along with the store's own addresses.
 
 ## Troubleshooting
 

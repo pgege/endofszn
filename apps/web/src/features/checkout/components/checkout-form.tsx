@@ -1,5 +1,6 @@
 import { AddressElement, LinkAuthenticationElement, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { StripeAddressElementChangeEvent } from '@stripe/stripe-js'
+import { useAuthConfig } from '@/lib/accounts'
 import { Lock } from 'lucide-react'
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -264,7 +265,8 @@ function PaySection({ order, children }: { order: Order; children: ReactNode }) 
 
 function ContactHeading({ user }: { user: User | null }) {
   const signIn = useSignIn()
-  if (user) return null
+  const { checkoutOrigin } = useAuthConfig()
+  if (user || window.location.origin === checkoutOrigin) return null
   return (
     <button type="button" className="text-primary text-sm underline underline-offset-4" onClick={() => signIn()}>
       Sign in

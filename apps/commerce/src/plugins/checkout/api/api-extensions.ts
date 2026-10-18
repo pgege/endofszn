@@ -244,6 +244,20 @@ export const checkoutAdminApiExtensions = gql`
 `;
 
 export const checkoutShopApiExtensions = gql`
+    "A one-time link to EndofSzn's checkout for this cart, on the checkout host, so a store's own code never runs on payment pages."
+    type CheckoutLink {
+        url: String!
+        expiresAt: DateTime!
+    }
+
+    "A cart handed to the checkout host."
+    type CheckoutHandoff {
+        "Where Back to the store goes: the page the shopper came from, when it's on this store's address."
+        returnUrl: String
+        "Whether the cart was made in a design's preview, so checkout stops before payment."
+        preview: Boolean!
+    }
+
     ${checkoutSettingsTypes}
     ${cartSettingsTypes}
 
@@ -324,6 +338,8 @@ export const checkoutShopApiExtensions = gql`
     }
 
     extend type Query {
+        "Whether the active cart was made in a design's preview: its checkout stops before payment and nothing is charged."
+        checkoutPreview: Boolean!
         "Everything the store's checkout page needs besides the cart: its settings and how it takes payment."
         storefrontCheckout: StorefrontCheckout!
         "Everything the store's cart drawer and /cart page need besides the cart: settings, free shipping and add-ons."
@@ -348,5 +364,14 @@ export const checkoutShopApiExtensions = gql`
             "The email address the order was placed with."
             emailAddress: String!
         ): OrderStatusLink
+    }
+    extend type Mutation {
+        """
+        A one-time link for the active cart to EndofSzn's checkout host, valid ten minutes. returnUrl is where Back to the
+        store goes, and must be on this store's address.
+        """
+        createCheckoutLink(returnUrl: String): CheckoutLink!
+        "Redeems a checkout link on the checkout host: this session gets the cart (signed in, for shoppers who were)."
+        redeemCheckoutLink(code: String!): CheckoutHandoff!
     }
 `;

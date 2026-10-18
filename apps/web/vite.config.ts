@@ -1,4 +1,4 @@
-import { defineConfig, type ProxyOptions } from 'vite'
+import { defineConfig, type Plugin, type ProxyOptions } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
@@ -12,8 +12,34 @@ const adminHostOnly: ProxyOptions = {
   bypass: req => (req.headers.host?.startsWith('admin.') ? undefined : req.url),
 }
 
+const CHECKOUT_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://js.stripe.com https://*.js.stripe.com https://maps.googleapis.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: http://localhost:3101 http://*.localhost:4200 https://*.stripe.com",
+  "font-src 'self' data:",
+  "connect-src 'self' ws: https://api.stripe.com https://*.stripe.com https://maps.googleapis.com",
+  'frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com',
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join('; ')
+
+function checkoutSecurityHeaders(): Plugin {
+  return {
+    name: 'endofszn-checkout-headers',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.headers.host?.startsWith('checkout.')) res.setHeader('Content-Security-Policy', CHECKOUT_CSP)
+        next()
+      })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), checkoutSecurityHeaders()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

@@ -233,6 +233,12 @@
       "options": {
         "cwd": "apps/commerce"
       }
+    },
+    "verify-checkout-handoff": {
+      "command": "node ./scripts/verify-checkout-handoff.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
     }
   }
 }

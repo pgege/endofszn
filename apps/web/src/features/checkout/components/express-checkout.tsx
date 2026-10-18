@@ -1,7 +1,7 @@
 import { Elements, ExpressCheckoutElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { loadStripe, StripeExpressCheckoutElementConfirmEvent } from '@stripe/stripe-js'
 import { ReactNode, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useHref, useNavigate } from 'react-router-dom'
 import { paths } from '@/config/paths'
 import { Order } from '@/features/cart/api'
 import {
@@ -75,12 +75,13 @@ export function useFinishPayment(config: CheckoutConfig) {
   const elements = useElements()
   const record = useRecordPayment()
   const navigate = useNavigate()
+  const base = useHref('/').replace(/\/$/, '')
   const { payment } = config
   return async (code: string, intent: { clientSecret: string; paymentMethodCode: string } | null, billing: Billing | null) => {
     if (payment.canTakeCards) {
       if (!stripe || !elements) throw new Error('The payment form is still loading. Please try again.')
       if (!intent) throw new Error('Card payments aren’t available for this store right now. Please try again shortly.')
-      const returnUrl = new URL(paths.app.order.getHref(code), window.location.origin)
+      const returnUrl = new URL(base + paths.app.order.getHref(code), window.location.origin)
       returnUrl.searchParams.set('pay', intent.paymentMethodCode)
       const result = await stripe.confirmPayment({
         elements,

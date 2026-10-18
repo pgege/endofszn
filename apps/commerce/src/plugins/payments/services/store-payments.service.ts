@@ -20,6 +20,7 @@ import type Stripe from 'stripe';
 import { Not } from 'typeorm';
 import { StoreDomain } from '../../stores/entities/store-domain.entity';
 import { addressOf, storefrontUrlFor } from '../../stores/services/store-domain.service';
+import { checkoutOrigin } from '../../checkout/services/checkout-handoff.service';
 import { storeNameOf } from '../../stores/services/store-profile.service';
 import { PlatformContextService } from '../../tenancy/services/platform-context.service';
 import { CapabilityStatus, StorePaymentAccount } from '../entities/store-payment-account.entity';
@@ -89,6 +90,8 @@ function isUniqueViolation(error: unknown): boolean {
     const code = (error as { code?: string; driverError?: { code?: string } })?.driverError?.code ?? (error as { code?: string })?.code;
     return code === '23505';
 }
+
+const registeredDomains = new Set<string>();
 
 @Injectable()
 export class StorePaymentsService {
@@ -225,19 +228,28 @@ export class StorePaymentsService {
         if (!account || !url.startsWith('https://')) {
             return;
         }
+        await this.registerDomain(account.stripeAccountId, new URL(checkoutOrigin()));
         const hostname = new URL(url).hostname;
         if (account.walletDomain === hostname) {
             return;
         }
+        if (await this.registerDomain(account.stripeAccountId, new URL(url))) await repository.update({ id: account.id }, { walletDomain: hostname });
+    }
+
+    private async registerDomain(stripeAccount: string, url: URL): Promise<boolean> {
+        const key = `${stripeAccount}:${url.hostname}`;
+        if (url.protocol !== 'https:') return false;
+        if (registeredDomains.has(key)) return true;
         try {
-            await this.stripe.api().paymentMethodDomains.create({ domain_name: hostname, enabled: true }, { stripeAccount: account.stripeAccountId });
+            await this.stripe.api().paymentMethodDomains.create({ domain_name: url.hostname, enabled: true }, { stripeAccount });
         } catch (error) {
             if (!/already/i.test(stripeMessage(error))) {
-                Logger.warn(`Registering ${hostname} for wallets on ${account.stripeAccountId} failed: ${stripeMessage(error)}`, 'Payments');
-                return;
+                Logger.warn(`Registering ${url.hostname} for wallets on ${stripeAccount} failed: ${stripeMessage(error)}`, 'Payments');
+                return false;
             }
         }
-        await repository.update({ id: account.id }, { walletDomain: hostname });
+        registeredDomains.add(key);
+        return true;
     }
 
     async alignWallets(): Promise<void> {

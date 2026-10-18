@@ -15,6 +15,7 @@ const trimOrigin = (value: string) => new URL(value).origin;
 export class OidcVerifiers {
   readonly accountsOrigin = trimOrigin(process.env.ACCOUNTS_ORIGIN ?? 'http://localhost:4200');
   readonly adminOrigin = trimOrigin(process.env.ADMIN_ORIGIN ?? 'http://admin.localhost:4200');
+  readonly checkoutOrigin = trimOrigin(process.env.CHECKOUT_ORIGIN ?? 'http://checkout.localhost:4200');
   private readonly verifiers: Record<Audience, OidcVerifier> = {
     merchant: new OidcVerifier(oidcConfigFromEnv('MERCHANT')),
     shopper: new OidcVerifier(oidcConfigFromEnv('SHOPPER')),
@@ -30,6 +31,7 @@ export class OidcVerifiers {
     return {
       accountsOrigin: this.accountsOrigin,
       adminOrigin: this.adminOrigin,
+      checkoutOrigin: this.checkoutOrigin,
       audiences: {
         merchant: describe(this.verifiers.merchant.config),
         shopper: describe(this.verifiers.shopper.config),

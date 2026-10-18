@@ -7,7 +7,7 @@ import { AuthGuard } from '@/lib/auth'
 import { AppLayout } from '@/components/layouts/app-layout'
 import { CheckoutLayout } from '@/features/checkout/components/checkout-layout'
 
-const convert = (queryClient: QueryClient) => (m: any) => {
+export const convert = (queryClient: QueryClient) => (m: any) => {
   const { clientLoader, clientAction, default: Component, ...rest } = m
   return {
     ...rest,

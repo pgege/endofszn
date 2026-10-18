@@ -15,6 +15,7 @@ export type AudienceSettings = {
 export type AuthConfig = {
   accountsOrigin: string
   adminOrigin: string
+  checkoutOrigin: string
   audiences: Record<Audience, AudienceSettings>
 }
 

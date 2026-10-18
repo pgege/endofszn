@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ID, normalizeEmailAddress, Order, OrderService, RequestContext, TransactionalConnection } from '@vendure/core';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { StoreDomain } from '../../stores/entities/store-domain.entity';
-import { addressOf, storefrontUrlFor } from '../../stores/services/store-domain.service';
+import { checkoutOrigin } from './checkout-handoff.service';
 
 const LINK_DAYS = 30;
 
@@ -29,10 +28,8 @@ export class OrderStatusService {
     }
 
     async statusUrl(ctx: RequestContext, code: string): Promise<string> {
-        const domain = await this.connection.getRepository(ctx, StoreDomain).findOne({ where: { channelId: ctx.channelId, primary: true } });
-        const base = domain ? storefrontUrlFor(addressOf(domain.hostname)) : '';
         const { token } = this.linkFor(ctx.channelId, code);
-        return `${base}/orders/${encodeURIComponent(code)}?token=${encodeURIComponent(token)}`;
+        return `${checkoutOrigin()}/${encodeURIComponent(ctx.channel.code)}/orders/${encodeURIComponent(code)}?token=${encodeURIComponent(token)}`;
     }
 
     async orderByToken(ctx: RequestContext, code: string, token: string): Promise<Order | undefined> {

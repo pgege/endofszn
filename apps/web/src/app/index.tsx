@@ -9,6 +9,7 @@ import { AppProvider } from './provider'
 import { AppRouter } from './router'
 
 const AccountsApp = lazy(() => import('@/features/accounts/accounts-app').then(m => ({ default: m.AccountsApp })))
+const CheckoutHost = lazy(() => import('@/features/checkout/checkout-host').then(m => ({ default: m.CheckoutHost })))
 
 function Redirect({ to }: { to: string }) {
   useEffect(() => window.location.replace(to), [to])
@@ -28,6 +29,13 @@ function HostApp() {
   }
   if (origin === config.adminOrigin) {
     return <Redirect to="/dashboard/" />
+  }
+  if (origin === config.checkoutOrigin) {
+    return (
+      <Suspense fallback={<PageSpinner />}>
+        <CheckoutHost />
+      </Suspense>
+    )
   }
   return (
     <StoreProvider>

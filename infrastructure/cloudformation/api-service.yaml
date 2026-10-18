@@ -270,6 +270,8 @@ Resources:
                 Fn::ImportValue: !Sub endofszn-${Environment}-builder-agent-runtime-arn
             - Name: STUDIO_INTERNAL_URL
               Value: !Sub http://studio.endofszn-${Environment}.local:3105
+            - Name: CHECKOUT_ORIGIN
+              Value: !Sub https://checkout.${PlatformDomain}
             - Name: AWS_REGION
               Value: !Ref AWS::Region
             - Name: GATEWAY_M2M_TOKEN_URL

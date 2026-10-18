@@ -21,10 +21,10 @@ type StoreContextValue = {
 
 const StoreContext = createContext<StoreContextValue | null>(null)
 
-export function StoreProvider({ children }: { children: ReactNode }) {
+export function StoreProvider({ children, storeCode }: { children: ReactNode; storeCode?: string }) {
   const { data, error, refetch } = useQuery({
-    queryKey: ['storefront'],
-    queryFn: () => api.get<StorefrontResponse>('/api/storefront', undefined, { skipUnauthorizedCallback: true }),
+    queryKey: ['storefront', storeCode ?? null],
+    queryFn: () => api.get<StorefrontResponse>('/api/storefront', storeCode ? { store: storeCode } : undefined, { skipUnauthorizedCallback: true }),
     staleTime: Infinity,
     retry: 2,
   })

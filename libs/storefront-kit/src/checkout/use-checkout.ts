@@ -11,7 +11,7 @@ export async function checkoutUrl(returnUrl?: string): Promise<string> {
     return createCheckoutLink.url;
   } catch (error) {
     if (error instanceof ShopApiError && error.code !== 'GRAPHQL_VALIDATION_FAILED' && !/Cannot query field/.test(error.message)) throw error;
-    return config.checkoutOrigin ? `${config.checkoutOrigin}/checkout` : '/checkout';
+    return config.checkoutOrigin ? `${config.checkoutOrigin}/${config.store}/checkout` : '/checkout';
   }
 }
 

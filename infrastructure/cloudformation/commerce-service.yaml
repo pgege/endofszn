@@ -428,6 +428,8 @@ Resources:
               Value: !Sub https://{code}.${PlatformDomain}
             - Name: STUDIO_INTERNAL_URL
               Value: !Sub http://studio.endofszn-${Environment}.local:3105
+            - Name: CHECKOUT_ORIGIN
+              Value: !Sub https://checkout.${PlatformDomain}
             - Name: ADMIN_ORIGIN
               Value: !Sub https://admin.${PlatformDomain}
             - Name: MAX_STORES_PER_ACCOUNT
@@ -578,6 +580,8 @@ Resources:
               Value: !Sub https://{code}.${PlatformDomain}
             - Name: STUDIO_INTERNAL_URL
               Value: !Sub http://studio.endofszn-${Environment}.local:3105
+            - Name: CHECKOUT_ORIGIN
+              Value: !Sub https://checkout.${PlatformDomain}
             - Name: ADMIN_ORIGIN
               Value: !Sub https://admin.${PlatformDomain}
             - Name: MAX_STORES_PER_ACCOUNT

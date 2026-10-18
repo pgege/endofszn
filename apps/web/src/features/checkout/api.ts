@@ -168,6 +168,27 @@ const checkoutKeys = {
   options: [...cartKeys.all, 'checkout-options'] as const,
 }
 
+const CHECKOUT_PREVIEW = 'query CheckoutPreview { checkoutPreview }'
+const REDEEM_CHECKOUT_LINK = 'mutation RedeemCheckoutLink($code: String!) { redeemCheckoutLink(code: $code) { returnUrl preview } }'
+
+export function useCheckoutPreview() {
+  const { shop } = useStore()
+  return useQuery({
+    queryKey: ['checkout', 'preview'],
+    queryFn: async () => (await shop<{ checkoutPreview: boolean }>(CHECKOUT_PREVIEW)).checkoutPreview,
+    staleTime: 60_000,
+  })
+}
+
+export function useRedeemCheckoutLink() {
+  const { shop } = useStore()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (code: string) => (await shop<{ redeemCheckoutLink: { returnUrl: string | null; preview: boolean } }>(REDEEM_CHECKOUT_LINK, { code })).redeemCheckoutLink,
+    onSuccess: () => queryClient.invalidateQueries(),
+  })
+}
+
 export function useStorefrontCheckout() {
   const { shop } = useStore()
   return useQuery({

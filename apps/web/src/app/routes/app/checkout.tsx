@@ -3,7 +3,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { paths } from '@/config/paths'
 import { useTrack } from '@/features/analytics/analytics-provider'
 import { useCart } from '@/features/cart/api'
-import { useStorefrontCheckout } from '@/features/checkout/api'
+import { useCheckoutPreview, useStorefrontCheckout } from '@/features/checkout/api'
 import { PlainCheckout, StripeCheckout } from '@/features/checkout/components/checkout-form'
 import { useAuth } from '@/lib/auth'
 
@@ -25,6 +25,7 @@ export default function CheckoutPage() {
   const { user, isLoading } = useAuth()
   const cart = useCart()
   const config = useStorefrontCheckout()
+  const preview = useCheckoutPreview()
   useTrack('checkout_started', !!cart.data?.lines.length, cart.data?.code)
 
   if (isLoading || cart.isLoading || config.isLoading) {
@@ -49,6 +50,11 @@ export default function CheckoutPage() {
   return (
     <>
       <h1 className="sr-only">Checkout</h1>
+      {preview.data && (
+        <p role="status" className="mb-6 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          This is a preview of a design: checkout stops before payment, and nothing is charged.
+        </p>
+      )}
       {config.data.payment.publishableKey ? (
         <StripeCheckout order={order} config={config.data} user={user} />
       ) : (

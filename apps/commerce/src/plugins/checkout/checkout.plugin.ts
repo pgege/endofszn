@@ -12,6 +12,7 @@ import { StoreCartSettingsService } from './services/store-cart-settings.service
 import { StorefrontCartService } from './services/storefront-cart.service';
 import { OrderStatusService } from './services/order-status.service';
 import { ShopLimitsService } from './services/shop-limits.service';
+import { CheckoutHandoffService } from './services/checkout-handoff.service';
 import { StoreCheckoutSettingsService } from './services/store-checkout-settings.service';
 import { StorefrontCheckoutService } from './services/storefront-checkout.service';
 import { ShopLimitsInterceptor } from './shop-limits.interceptor';
@@ -38,6 +39,7 @@ const removeAbandonedCheckouts = new ScheduledTask({
         OrderStatusService,
         CheckoutCleanupService,
         ShopLimitsService,
+        CheckoutHandoffService,
         StoreCheckoutSettingsService,
         StorefrontCheckoutService,
         StoreCartSettingsService,

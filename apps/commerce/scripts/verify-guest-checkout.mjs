@@ -165,7 +165,7 @@ for (let attempt = 0; attempt < 40 && !confirmation; attempt++) {
 }
 check('the guest gets a confirmation email', confirmation?.recipient === normalized && confirmation.subject === `Your ${`Guest Goods ${stamp % 10000}`} order ${orderCode}`, confirmation?.subject);
 const statusUrl = confirmation?.body?.match(/href="([^"]*\/orders\/[^"]+)"/)?.[1]?.replace(/&amp;/g, '&');
-check('with a link to the order on the store', !!statusUrl && statusUrl.startsWith(`http://${storeA.code}.localhost:4200/orders/${orderCode}?token=`), statusUrl);
+check('with a link to the order on the checkout host', !!statusUrl && statusUrl.startsWith(`http://checkout.localhost:4200/${storeA.code}/orders/${orderCode}?token=`), statusUrl);
 check("and no Vendure branding", !!confirmation && !/vendure/i.test(confirmation.body));
 const emailToken = statusUrl ? new URL(statusUrl).searchParams.get('token') : null;
 check("the email's link opens the order", (await anonymous(storeA, ORDER_STATUS, { code: orderCode, token: emailToken })).body.data?.orderStatus?.code === orderCode);
