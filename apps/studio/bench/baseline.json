@@ -1,0 +1,40 @@
+{
+  "savedAt": "2026-10-18T11:13:52.965Z",
+  "builderModel": "us.anthropic.claude-opus-5-5",
+  "summary": {
+    "tasks": 5,
+    "skipped": 0,
+    "successRate": 1,
+    "rubric": 3.7,
+    "steps": 23.8,
+    "minutes": 1.7694833333333333,
+    "costUsd": 2.4379999999999997
+  },
+  "tasks": [
+    {
+      "id": "fashion-home-page",
+      "success": true,
+      "rubric": 3.8333333333333335
+    },
+    {
+      "id": "fashion-size-guide",
+      "success": true,
+      "rubric": 3.3333333333333335
+    },
+    {
+      "id": "fix-broken-build",
+      "success": true,
+      "rubric": 4
+    },
+    {
+      "id": "outdoor-restyle-brand",
+      "success": true,
+      "rubric": 3.8333333333333335
+    },
+    {
+      "id": "outdoor-story-page",
+      "success": true,
+      "rubric": 3.5
+    }
+  ]
+}

@@ -14,7 +14,7 @@ export abstract class Storage {
 }
 
 function checkKey(key: string): string {
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._\-/]*$/.test(key) || key.includes('..')) throw new Error(`Invalid storage key: ${key}`);
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._\-/@+]*$/.test(key) || key.includes('..')) throw new Error(`Invalid storage key: ${key}`);
   return key;
 }
 
