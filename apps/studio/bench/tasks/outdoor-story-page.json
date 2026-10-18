@@ -6,7 +6,7 @@
   "pages": ["/pages/our-story"],
   "assertions": [
     { "path": "/pages/our-story", "device": "phone", "kind": "heading", "level": 1 },
-    { "path": "/pages/our-story", "device": "phone", "kind": "content-field", "matches": "" },
+    { "path": "/pages/our-story", "device": "phone", "kind": "paragraphs", "count": 3 },
     { "path": "/", "device": "phone", "kind": "min-links", "to": "/pages/our-story", "count": 1 }
   ]
 }

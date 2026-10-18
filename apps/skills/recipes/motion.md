@@ -2,7 +2,7 @@
 name: motion
 title: Motion
 description: Use when adding or reviewing animation and transitions on the storefront - entrances, hovers, carousels and the cart - so motion helps rather than distracts.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Principles

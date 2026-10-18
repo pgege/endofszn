@@ -54,9 +54,9 @@ if (options.record) {
   </fieldset>
 </section>`);
   }
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Builder benchmark: compare</title>
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Storefront benchmark: compare</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:1400px;margin:2rem auto;padding:0 1rem}.pair{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1rem 0}.pair img{width:100%;border:1px solid #ddd}fieldset{margin:1rem 0 3rem}</style></head><body>
-<h1>Which builder made the better storefront?</h1><p>The sides are shuffled per task. Choose for each, then download your choices and record them with <code>node bench/pairs.mjs --record=choices.json</code>.</p>
+<h1>Which run made the better storefront?</h1><p>The sides are shuffled per task. Choose for each, then download your choices and record them with <code>node bench/pairs.mjs --record=choices.json</code>.</p>
 ${sections.join('\n')}
 <button type="button" id="save">Download choices</button>
 <script>

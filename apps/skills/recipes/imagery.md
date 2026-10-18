@@ -2,7 +2,7 @@
 name: imagery
 title: Imagery
 description: Use when deciding how the storefront uses pictures - product and lifestyle photos, the hero, crops and ratios, empty states - and when adding pictures for the person.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Where pictures come from

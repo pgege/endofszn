@@ -1,18 +1,10 @@
 import type { Actor } from '@endofszn/studio-contract';
 import type { Page } from 'playwright-core';
 
-export interface ApprovalRequest {
-  request: string;
-  subject: { key: string; label: string };
-  scopes: string[];
-  message: string;
-}
-
 export interface TerminalCaller {
   store: string;
   designId: string;
   actor: Actor;
-  approval?: ApprovalRequest | null;
 }
 
 export interface Site {
@@ -32,10 +24,6 @@ export interface CheckOutcome {
   check: string;
   ok: boolean;
   detail?: string;
-}
-
-export abstract class HostAccess {
-  abstract caller(token: string): Promise<TerminalCaller>;
 }
 
 export abstract class SiteDirectory {

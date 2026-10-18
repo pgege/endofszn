@@ -1,8 +1,8 @@
 ---
 name: storefront-code-rules
 title: Storefront code rules
-description: Use before writing or reviewing storefront code - the structure, the rules every design keeps, how routes load data and how to edit files safely from the terminal.
-audience: [builder]
+description: Use before writing or reviewing storefront code - the structure, the rules every design keeps, how routes load data and how to edit files safely with runStudioCommand.
+audience: [merchant]
 ---
 
 ## The codebase
@@ -27,7 +27,7 @@ Store data comes from `shop.*` in the kit (KIT.md lists it). Throw `new Response
 ## Not allowed
 `eval`, `new Function`, `dangerouslySetInnerHTML`, `document.cookie`, `document.write`, `<script>`, `<iframe>`, imports from URLs, payment pages. The checkout is EndofSzn's (`useCheckout().start()`).
 
-## Editing from the terminal
+## Editing with runStudioCommand
 - Read first: `cat -n app/blocks/Hero.tsx`, `rg -n "className" app/blocks/Hero.tsx`.
 - Small changes: `sed -i 's/old/new/' file` or `perl -0pi -e 's/old/new/s' file` for multi-line.
 - New or rewritten files: `cat > app/blocks/Banner.tsx <<'EOF' … EOF`.

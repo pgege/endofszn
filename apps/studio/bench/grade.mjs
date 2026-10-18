@@ -63,10 +63,9 @@ export async function assert(browser, base, assertion, context) {
         const shows = opened && (await dialog.locator(assertion.shows).count()) > 0;
         return { ok: opened && shows, detail: opened ? (shows ? undefined : `the dialog has no ${assertion.shows}`) : 'no dialog opened' };
       }
-      case 'content-field': {
-        const fields = await page.evaluate(() => [...document.querySelectorAll('[data-content-field]')].map(element => element.getAttribute('data-content-field')));
-        const matching = fields.filter(field => new RegExp(assertion.matches, 'i').test(field));
-        return { ok: matching.length > 0, detail: `${matching.length} editable fields` };
+      case 'paragraphs': {
+        const count = await page.locator('main p').evaluateAll(elements => elements.filter(element => (element.textContent ?? '').trim().split(/\s+/).length >= 8).length);
+        return { ok: count >= assertion.count, detail: `${count} paragraphs` };
       }
       default:
         return { ok: false, detail: `unknown assertion ${assertion.kind}` };
@@ -93,7 +92,7 @@ export async function screenshots(browser, base, pages) {
   return shots;
 }
 
-const RUBRIC = `You grade storefront designs built by an AI builder, as an experienced ecommerce art director would.
+const RUBRIC = `You grade storefront designs built by an AI assistant, as an experienced ecommerce art director would.
 You see screenshots of the same pages on a phone and on a desktop, the brief and the store.
 Score each criterion from 1 (poor) to 5 (excellent):
 - hierarchy: is it obvious what matters first, with a clear path to products?

@@ -1,5 +1,5 @@
 {
-  "builderModel": "us.anthropic.claude-opus-5-5",
+  "model": "us.anthropic.claude-opus-5-5",
   "visionModel": "us.anthropic.claude-sonnet-5",
   "pricesPerMillionTokens": {
     "us.anthropic.claude-opus-5-5": { "input": 5, "output": 25, "cacheRead": 0.5, "cacheWrite": 6.25 },

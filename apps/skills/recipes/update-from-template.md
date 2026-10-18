@@ -1,8 +1,8 @@
 ---
 name: update-from-template
 title: Bring in a template update
-description: Use when the studio status or the person says a newer storefront template is out, or a kit upgrade was flagged for the builder, to merge the template's changes into this design without losing its own.
-audience: [builder]
+description: Use when the studio status or the person says a newer storefront template is out, or a kit upgrade was flagged on the design, to merge the template's changes into this design without losing its own.
+audience: [merchant]
 ---
 
 ## Template updates

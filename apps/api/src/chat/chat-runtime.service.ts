@@ -29,7 +29,6 @@ import { StudioClient, summaryOf } from './studio.client';
 
 export const COPILOTKIT_BASE_PATH = '/api/copilotkit';
 export const MERCHANT_COPILOTKIT_BASE_PATH = '/api/copilotkit-merchant';
-export const BUILDER_COPILOTKIT_BASE_PATH = '/api/copilotkit-builder';
 const OWNER_HEADER = 'x-endofszn-verified-owner';
 
 interface Caller {
@@ -155,17 +154,6 @@ export class ChatRuntimeService implements OnModuleDestroy {
     };
     return [
       {
-        agentId: 'builder',
-        basePath: BUILDER_COPILOTKIT_BASE_PATH,
-        actor: 'builder-assistant',
-        sessionCookie: process.env.ADMIN_SESSION_COOKIE ?? 'endofszn-admin-session',
-        dailyLimit: limit('ASSISTANT_DAILY_LIMIT_BUILDER', 200),
-        model: process.env.BUILDER_MODEL_ID ?? 'us.anthropic.claude-opus-5-5',
-        target: { runtimeArn: process.env.BUILDER_AGENT_RUNTIME_ARN || null, localUrl: process.env.BUILDER_AGENT_URL ?? 'http://localhost:8104' },
-        signInMessage: 'Sign in to the dashboard to use the builder',
-        verify: adminSession,
-      },
-      {
         agentId: 'merchant',
         basePath: MERCHANT_COPILOTKIT_BASE_PATH,
         actor: 'merchant-assistant',
@@ -219,12 +207,12 @@ export class ChatRuntimeService implements OnModuleDestroy {
     agent.onEnd = (input, outcome, text, usage) => {
       const store = (input.forwardedProps as Record<string, unknown> | undefined)?.['store'];
       if (usage && typeof store === 'string') void this.budget.record(store, audience.agentId, audience.model, usage);
-      if (audience.actor === 'builder-assistant') this.builderRunEnded(input, outcome, text);
+      if (audience.actor === 'merchant-assistant') this.runEnded(input, outcome, text);
     };
     return agent;
   }
 
-  private builderRunEnded(input: RunAgentInput, outcome: 'finished' | 'stopped' | 'failed', text: string): void {
+  private runEnded(input: RunAgentInput, outcome: 'finished' | 'stopped' | 'failed', text: string): void {
     const props = (input.forwardedProps ?? {}) as Record<string, unknown>;
     const owner = threadOwner(input.threadId);
     if (typeof props['store'] !== 'string' || !owner) return;
@@ -252,19 +240,18 @@ export class ChatRuntimeService implements OnModuleDestroy {
       throw new Error('No verified session for this run');
     }
     const requested = (input.forwardedProps as Record<string, unknown> | undefined) ?? {};
-    const design = audience.actor === 'builder-assistant' && typeof requested['design'] === 'string' ? requested['design'] : undefined;
+    const design = audience.actor === 'merchant-assistant' && typeof requested['design'] === 'string' && /^[0-9a-f-]{36}$/.test(requested['design']) ? requested['design'] : undefined;
     const assistant = await this.commerce.assistantSession({
       session: caller.token,
       actor: audience.actor,
       conversation: input.threadId,
       store: caller.store,
       runtime: audience.target.runtimeArn ?? agentInvocationsUrl(audience.target),
-      ...(design ? { design } : {}),
     });
     const props: Record<string, unknown> = { ...requested };
     delete props['workflow_config'];
-    delete props['variation'];
     delete props['helper'];
+    delete props['design'];
     props['store'] = caller.store;
     if (design) props['design'] = design;
     props['assistantSession'] = assistant.token;

@@ -34,21 +34,14 @@ const graph = studioGraph({ base: studio, key });
 const platform = { kind: 'platform', name: 'Load test' };
 
 async function terminal(store, design, agent, runId, command) {
-  const response = await fetch(`${studio}/api/agent/studio/mcp`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      accept: 'application/json, text/event-stream',
-      'x-internal-key': key,
-      'x-studio-store': store,
-      'x-studio-design': design,
-      'x-studio-person': `load-${agent}`,
-      'x-studio-person-name': `Load agent ${agent}`,
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'terminal', arguments: { command }, _meta: { 'endofszn/runId': runId } } }),
-  });
-  const json = await response.json().catch(() => ({}));
-  return { status: response.status, error: json.error?.message ?? (json.result?.isError ? json.result.content?.[0]?.text?.split('\n')[0] : null) };
+  const actor = { kind: 'assistant', name: 'Assistant', personId: `load-${agent}`, actingFor: `Load agent ${agent}`, runId };
+  try {
+    await graph('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { exitCode } }', { design, command }, { store, actor });
+    return { status: 200, error: null };
+  } catch (error) {
+    if (!error.code) throw error;
+    return { status: ['BUSY', 'INTERNAL', 'WORKSPACE', 'TOOLCHAIN'].includes(error.code) ? 503 : 200, error: error.message.split('\n')[0] };
+  }
 }
 
 const kindOf = command => (command.startsWith('studio ') ? `studio ${command.split(/[\s;&|]+/)[1]}` : 'shell');
@@ -76,7 +69,7 @@ async function simulate(agent) {
       samples.push({ kind: kindOf(command), ms, ok: answer.status === 200 && !answer.error, first: samples.every(sample => sample.agent !== agent), agent });
       if (answer.status !== 200 || (answer.error && /busy|unavailable|stopped unexpectedly|too many|throttl/i.test(answer.error))) failures.push({ agent, command: command.slice(0, 80), status: answer.status, error: answer.error });
     }
-    await graph('mutation { endStudioRun(summary: "Load test changes", outcome: "finished") { version { number } } }', {}, { store, actor: { kind: 'assistant', name: 'Builder', runId } });
+    await graph('mutation { endStudioRun(summary: "Load test changes", outcome: "finished") { version { number } } }', {}, { store, actor: { kind: 'assistant', name: 'Assistant', runId } });
   } catch (error) {
     failures.push({ agent, command: null, status: null, error: String(error.message ?? error) });
   } finally {

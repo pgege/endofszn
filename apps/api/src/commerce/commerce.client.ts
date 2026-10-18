@@ -16,7 +16,7 @@ export interface AdminSession {
   store: string;
 }
 
-export type AssistantActor = 'merchant-assistant' | 'shopper-assistant' | 'builder-assistant';
+export type AssistantActor = 'merchant-assistant' | 'shopper-assistant';
 
 export interface AssistantSessionRequest {
   session: string;
@@ -24,7 +24,6 @@ export interface AssistantSessionRequest {
   conversation: string;
   store: string;
   runtime?: string;
-  design?: string;
 }
 
 export interface AssistantSession {
@@ -74,7 +73,7 @@ export class CommerceClient {
 
   async assistantSession(request: AssistantSessionRequest): Promise<AssistantSession> {
     const key = createHash('sha256')
-      .update(JSON.stringify([request.session, request.actor, request.conversation, request.store, request.design ?? null]))
+      .update(JSON.stringify([request.session, request.actor, request.conversation, request.store]))
       .digest('hex');
     const cached = this.assistants.get(key);
     if (cached && cached.expiresAt - Date.now() > ASSISTANT_REUSE_MARGIN_MS) {

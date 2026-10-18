@@ -75,6 +75,9 @@ export class AssistantGuardPlugin implements ApolloServerPlugin {
                         document,
                         variables: (request.variables as Record<string, unknown> | undefined) ?? {},
                     });
+                    if ('refused' in result) {
+                        throw new GraphQLError(result.refused, { extensions: { code: 'FORBIDDEN' } });
+                    }
                     if (!result.allowed) {
                         throw new GraphQLError(`This change needs the person's approval: ${result.request.message}`, {
                             extensions: { code: 'APPROVAL_REQUIRED', approval: result.request },

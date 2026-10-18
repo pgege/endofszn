@@ -1,6 +1,6 @@
 {
   "savedAt": "2026-10-18T11:13:52.965Z",
-  "builderModel": "us.anthropic.claude-opus-5-5",
+  "model": "us.anthropic.claude-opus-5-5",
   "summary": {
     "tasks": 5,
     "skipped": 0,

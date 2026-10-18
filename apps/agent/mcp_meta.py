@@ -15,7 +15,6 @@ from kaboo_workflows import get_forwarded_props, get_run_id, get_turn_id
 ASSISTANT_SESSION_META = "endofszn/assistantSession"
 RUN_META = "endofszn/runId"
 TURN_META = "endofszn/turnId"
-VARIATION_META = "endofszn/variation"
 
 
 def assistant_session(tool_use: Any) -> dict[str, str] | None:
@@ -24,9 +23,6 @@ def assistant_session(tool_use: Any) -> dict[str, str] | None:
     token = props.get("assistantSession")
     if isinstance(token, str) and token:
         meta[ASSISTANT_SESSION_META] = token
-    variation = props.get("variation")
-    if isinstance(variation, str) and variation:
-        meta[VARIATION_META] = variation
     for key, value in ((RUN_META, get_run_id()), (TURN_META, get_turn_id())):
         if value:
             meta[key] = value

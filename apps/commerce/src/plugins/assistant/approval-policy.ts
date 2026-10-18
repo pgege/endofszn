@@ -7,6 +7,7 @@ export interface ChangeKind {
     mutations: Array<string | RegExp>;
     per: 'store' | 'item' | 'design';
     scopes: ApprovalScope[] | 'never';
+    permission?: string;
 }
 
 export const THREAD_APPROVAL_HOURS = 12;
@@ -86,6 +87,7 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         ],
         per: 'store',
         scopes: ['once', 'thread'],
+        permission: 'ManageStore',
     },
     {
         kind: 'design-code',
@@ -94,6 +96,7 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         mutations: ['runStudioCommand', 'saveStudioDesignFiles'],
         per: 'design',
         scopes: ['thread'],
+        permission: 'ManageStore',
     },
     {
         kind: 'design-publish',
@@ -106,6 +109,7 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         ],
         per: 'store',
         scopes: ['once'],
+        permission: 'ManageStore',
     },
     {
         kind: 'cart',
@@ -116,16 +120,6 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         scopes: 'never',
     },
 ];
-
-export const BUILDER_MUTATIONS = new Set([
-    'saveAssistantFileAsAsset',
-    'importAssetFromUrl',
-    'deployStudioDesign',
-    'setLiveStudioDeployment',
-    'rollBackStudioDeployment',
-]);
-
-export const DESIGN_CODE_APPROVAL = { label: "editing this design's code", scopes: ['thread'] as ApprovalScope[] };
 
 export function kindOf(api: 'admin' | 'shop', mutation: string): ChangeKind | undefined {
     return APPROVAL_POLICY.find(

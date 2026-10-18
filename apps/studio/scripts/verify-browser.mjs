@@ -6,8 +6,8 @@ const key = process.env.COMMERCE_INTERNAL_KEY;
 const store = process.env.STUDIO_VERIFY_STORE ?? 'northside';
 const owner = { kind: 'person', name: 'Verify Owner', personId: 'verify-1' };
 const runId = `verify-browser-${Date.now()}`;
+const assistant = { kind: 'assistant', name: 'Assistant', personId: 'verify-1', actingFor: 'Verify Owner', runId };
 const steps = [];
-let id = 0;
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
 
@@ -23,20 +23,14 @@ async function step(name, work) {
 
 const design = (await as(owner)('mutation { createStudioDesign(name: "Browser check", brand: { primary: "#14532D" }) { id } }')).createStudioDesign;
 
-async function rpc(path, method, params, headers = {}) {
-  const response = await fetch(`${base}${path}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers },
-    body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
-  });
-  const json = await response.json();
-  if (json.error) throw new Error(JSON.stringify(json.error));
-  return json.result;
-}
-
 async function terminal(command) {
-  const result = await rpc('/api/agent/studio/mcp', 'tools/call', { name: 'terminal', arguments: { command }, _meta: { 'endofszn/runId': runId } }, { 'x-internal-key': key, 'x-studio-store': store, 'x-studio-design': design.id, 'x-studio-person-name': 'Verify Owner' });
-  return { text: result.content.find(item => item.type === 'text')?.text ?? '', images: result.content.filter(item => item.type === 'image'), isError: Boolean(result.isError) };
+  try {
+    const { runStudioCommand } = await as(assistant)('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { output screenshots { url mimeType } } }', { design: design.id, command });
+    return { text: runStudioCommand.output, images: runStudioCommand.screenshots, isError: false };
+  } catch (error) {
+    if (!error.code) throw error;
+    return { text: error.message, images: [], isError: true };
+  }
 }
 
 try {
@@ -125,7 +119,7 @@ try {
     assert.ok(Array.isArray(view.audit.devices[0].accessibility));
   });
 } finally {
-  await as({ kind: 'assistant', name: 'Builder', runId })('mutation { endStudioRun(outcome: "finished") { version { number } } }').catch(() => undefined);
+  await as(assistant)('mutation { endStudioRun(outcome: "finished") { version { number } } }').catch(() => undefined);
   await as(owner)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id }).catch(() => undefined);
 }
 

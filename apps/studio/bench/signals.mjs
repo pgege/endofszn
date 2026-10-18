@@ -18,15 +18,15 @@ const restores = await query(
   [since],
 );
 const fixedByPeople = await query(
-  `SELECT b."designId", d.store, b.number AS "builderVersion", p.number AS "personVersion", b.author->>'recipe' AS recipe
+  `SELECT b."designId", d.store, b.number AS "assistantVersion", p.number AS "personVersion", b.author->>'recipe' AS recipe
    FROM "Version" b JOIN "Version" p ON p."designId" = b."designId" AND p.number = b.number + 1 JOIN "Design" d ON d.id = b."designId"
-   WHERE b.author->>'kind' = 'builder' AND p.author->>'kind' = 'person' AND p.message NOT LIKE 'Restored version %'
+   WHERE b.author->>'kind' = 'assistant' AND p.author->>'kind' = 'person' AND p.message NOT LIKE 'Restored version %'
      AND p."createdAt" - b."createdAt" < interval '1 hour' AND b."createdAt" > $1 ORDER BY b."createdAt" DESC LIMIT 100`,
   [since],
 );
 const failedChecks = await query(
   `SELECT v."designId", d.store, v.number, c.summary FROM "Version" v JOIN "Design" d ON d.id = v."designId" JOIN "TreeCheck" c ON c.tree = v.tree AND c.store = d.store
-   WHERE c.status = 'failed' AND v.author->>'kind' = 'builder' AND v."createdAt" > $1 ORDER BY v."createdAt" DESC LIMIT 100`,
+   WHERE c.status = 'failed' AND v.author->>'kind' = 'assistant' AND v."createdAt" > $1 ORDER BY v."createdAt" DESC LIMIT 100`,
   [since],
 );
 const fixErrors = await query(
@@ -40,9 +40,9 @@ const report = {
   since: since.toISOString(),
   candidates: [
     ...restores.map(row => ({ reason: 'the person restored an older version', ...row })),
-    ...fixedByPeople.map(row => ({ reason: 'the person changed the code right after the builder', ...row })),
-    ...failedChecks.map(row => ({ reason: 'a builder version failed its checks', ...row })),
-    ...fixErrors.map(row => ({ reason: 'the person asked the builder to fix errors', ...row })),
+    ...fixedByPeople.map(row => ({ reason: 'the person changed the code right after the assistant', ...row })),
+    ...failedChecks.map(row => ({ reason: 'a version by the assistant failed its checks', ...row })),
+    ...fixErrors.map(row => ({ reason: 'the person asked the assistant to fix errors', ...row })),
   ],
   counts: { restores: restores.length, fixedByPeople: fixedByPeople.length, failedChecks: failedChecks.length, fixErrors: fixErrors.length },
 };

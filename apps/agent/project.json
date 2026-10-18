@@ -22,8 +22,7 @@
         "commands": [
           "ASSISTANT_GUIDE_URL=http://localhost:3101/api/agent/guides/shopper SKILLS_CATALOG_URL=http://localhost:3103/api/agent/skills/catalog/shopper uv run python serve.py --port 8101",
           "ASSISTANT_GUIDE_URL=http://localhost:3101/api/agent/guides/merchant SKILLS_CATALOG_URL=http://localhost:3103/api/agent/skills/catalog/merchant uv run python serve.py --config merchant.yaml --port 8102",
-          "SKILLS_CATALOG_URL=http://localhost:3103/api/agent/skills/catalog/ui-expert uv run python serve.py --config ui-expert.yaml --port 8103",
-          "SKILLS_CATALOG_URL=http://localhost:3103/api/agent/skills/catalog/builder uv run python serve.py --config builder.yaml --port 8104"
+          "SKILLS_CATALOG_URL=http://localhost:3103/api/agent/skills/catalog/ui-expert uv run python serve.py --config ui-expert.yaml --port 8103"
         ]
       },
       "dependsOn": [
@@ -31,7 +30,7 @@
       ]
     },
     "validate": {
-      "command": "uv run kaboo-workflows check config.yaml && uv run kaboo-workflows check merchant.yaml && uv run kaboo-workflows check builder.yaml",
+      "command": "uv run kaboo-workflows check config.yaml && uv run kaboo-workflows check merchant.yaml",
       "options": {
         "cwd": "apps/agent"
       },

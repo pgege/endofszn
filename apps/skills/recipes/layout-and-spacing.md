@@ -2,7 +2,7 @@
 name: layout-and-spacing
 title: Layout and spacing
 description: Use when arranging sections and grids, setting widths and spacing, or when a page looks crowded, empty, misaligned or different from phone to desktop.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## The grid

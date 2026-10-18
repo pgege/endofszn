@@ -10,7 +10,7 @@ import { assert, rubric, screenshots } from './grade.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const studio = process.env.STUDIO_URL ?? 'http://localhost:3105';
 const commerce = process.env.COMMERCE_URL ?? 'http://localhost:3101';
-const builder = process.env.BUILDER_URL ?? 'http://localhost:8104/invocations';
+const merchant = process.env.MERCHANT_URL ?? 'http://localhost:8102/invocations';
 const key = process.env.COMMERCE_INTERNAL_KEY;
 const options = Object.fromEntries(
   process.argv.slice(2).map(arg => {
@@ -44,14 +44,14 @@ function applyPatch(target, operations) {
   }
 }
 
-async function runBuilder(input, timeoutMs) {
-  const response = await fetch(builder, {
+async function runAssistant(input, timeoutMs) {
+  const response = await fetch(merchant, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
     body: JSON.stringify(input),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!response.ok || !response.body) throw new Error(`The builder answered ${response.status}`);
+  if (!response.ok || !response.body) throw new Error(`The assistant answered ${response.status}`);
   const result = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, interrupted: false, commands: [] };
   const texts = new Map();
   let last = '';
@@ -76,9 +76,10 @@ async function runBuilder(input, timeoutMs) {
         calls.get(event.toolCallId).args += event.delta;
       } else if (event.type === 'TOOL_CALL_END' && calls.has(event.toolCallId)) {
         const call = calls.get(event.toolCallId);
-        if (call.name.endsWith('terminal')) {
+        if (call.name.endsWith('run_mutation')) {
           try {
-            result.commands.push({ at: call.at, command: JSON.parse(call.args).command });
+            const command = JSON.parse(call.args).variables?.command;
+            if (typeof command === 'string') result.commands.push({ at: call.at, command });
           } catch {}
         }
       } else if (event.type === 'TEXT_MESSAGE_CONTENT') {
@@ -122,25 +123,34 @@ async function runTask(task, browser) {
   if (task.setup?.length) await graph('mutation { endStudioRun(summary: "Benchmark setup", outcome: "finished") { version { number } } }', {}, { store: task.store, actor: setup });
   const setupTree = await filesOf(task.store, design.id);
   const conversation = `${ownerKey}:bench-${task.id}-${Date.now()}`;
-  const issued = await commerceInternal('/internal/assistant-sessions', { session: owner.token, actor: 'builder-assistant', conversation, store: storefront.token, design: design.id });
-  if (issued.status !== 200) throw new Error(`No builder session: ${JSON.stringify(issued.body)}`);
+  const issued = await commerceInternal('/internal/assistant-sessions', { session: owner.token, actor: 'merchant-assistant', conversation, store: storefront.token });
+  if (issued.status !== 200) throw new Error(`No assistant session: ${JSON.stringify(issued.body)}`);
   const session = issued.body.token;
-  const first = await fetch(`${studio}/api/agent/studio/mcp`, {
+  const first = await fetch(`${commerce}/api/agent/mcp/merchant`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${session}` },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'terminal', arguments: { command: 'studio status' }, _meta: { 'endofszn/assistantSession': session } } }),
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'run_mutation',
+        arguments: { document: 'mutation($design: String!) { runStudioCommand(design: $design, command: "studio status") { exitCode } }', variables: { design: design.id }, description: 'studio status' },
+        _meta: { 'endofszn/assistantSession': session },
+      },
+    }),
   }).then(response => response.json());
   const approval = first.result?.structuredContent?.kaboo_approval;
   if (approval) await commerceInternal(`/internal/approvals/${encodeURIComponent(approval.request)}/decision`, { owner: ownerKey, conversation, decision: 'approved', scope: 'thread' });
   const runId = randomUUID();
-  const run = await runBuilder(
+  const run = await runAssistant(
     {
       threadId: conversation,
       runId,
       state: {},
       messages: [{ id: randomUUID(), role: 'user', content: task.brief }],
       tools: [],
-      context: [],
+      context: [{ description: 'Where the person is in the Storefront studio: the design this chat builds (its id, for GraphQL) and the store.', value: JSON.stringify({ design: { id: design.id, name: `Bench ${task.id}` }, store: { code: task.store } }) }],
       forwardedProps: { assistantSession: session, runToken: session, store: task.store, design: design.id },
     },
     config.timeoutMinutes * 60_000,
@@ -148,7 +158,7 @@ async function runTask(task, browser) {
   await graph(
     'mutation($summary: String, $outcome: String!) { endStudioRun(summary: $summary, outcome: $outcome) { version { number } } }',
     { summary: run.text.split('\n')[0]?.slice(0, 200) || null, outcome: run.finished ? 'finished' : run.error ? 'failed' : 'stopped' },
-    { store: task.store, actor: { kind: 'assistant', name: 'Builder', runId, chatId: conversation } },
+    { store: task.store, actor: { kind: 'assistant', name: 'Assistant', runId, chatId: conversation } },
   );
   const finalTree = await filesOf(task.store, design.id);
   const before = Object.fromEntries(setupTree.files.map(file => [file.path, file.hash]));
@@ -184,7 +194,7 @@ async function runTask(task, browser) {
     run: { finished: run.finished, error: run.error, interrupted: run.interrupted ?? false, steps: run.steps, tools: run.tools, summary: run.text.slice(0, 400) },
     timeMs: Date.now() - started,
     usage: run.usage,
-    costUsd: cost(config.builderModel, run.usage),
+    costUsd: cost(config.model, run.usage),
     changedFiles,
     checks: { status: checks.status, summary: checks.summary },
     assertions: assertions.map(({ kind, path: page, ok, detail }) => ({ kind, path: page, ok, detail })),
@@ -223,7 +233,7 @@ try {
   await browser.close();
 }
 const summary = summarize(results);
-const report = { ranAt: new Date().toISOString(), builderModel: config.builderModel, summary, results };
+const report = { ranAt: new Date().toISOString(), model: config.model, summary, results };
 await mkdir(path.join(here, 'results', stamp), { recursive: true });
 await writeFile(path.join(here, 'results', stamp, 'results.json'), JSON.stringify(report, null, 2));
 const baselinePath = path.join(here, 'baseline.json');
@@ -235,6 +245,6 @@ if (baseline && !options['save-baseline']) {
   if (baseline.summary.rubric !== null && summary.rubric !== null && baseline.summary.rubric - summary.rubric > config.noise.rubric) drops.push(`design rubric ${baseline.summary.rubric.toFixed(2)} → ${summary.rubric.toFixed(2)}`);
   regression = drops.length ? drops : null;
 }
-if (options['save-baseline']) await writeFile(baselinePath, JSON.stringify({ savedAt: report.ranAt, builderModel: config.builderModel, summary, tasks: results.map(result => ({ id: result.id, success: result.success, rubric: result.rubric?.mean ?? null })) }, null, 2));
+if (options['save-baseline']) await writeFile(baselinePath, JSON.stringify({ savedAt: report.ranAt, model: config.model, summary, tasks: results.map(result => ({ id: result.id, success: result.success, rubric: result.rubric?.mean ?? null })) }, null, 2));
 process.stdout.write(`${JSON.stringify({ summary, regression, results: path.relative(process.cwd(), path.join(here, 'results', stamp)) }, null, 2)}\n`);
 if (regression) process.exitCode = 1;

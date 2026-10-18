@@ -1,4 +1,4 @@
-name: Builder benchmark
+name: Storefront assistant benchmark
 
 on:
   pull_request:
@@ -7,14 +7,14 @@ on:
       - staging
       - prod
     paths:
-      - 'apps/agent/builder.yaml'
+      - 'apps/agent/merchant.yaml'
       - 'apps/agent/*_tool.py'
       - 'apps/skills/recipes/**'
       - 'templates/storefront/**'
       - 'libs/storefront-kit/**'
       - 'apps/studio/src/**'
       - 'apps/studio/bench/**'
-      - '.github/workflows/builder-bench.yml'
+      - '.github/workflows/assistant-bench.yml'
   workflow_dispatch:
     inputs:
       tasks:
@@ -22,7 +22,7 @@ on:
         required: false
 
 concurrency:
-  group: builder-bench-${{ github.head_ref || github.ref_name }}
+  group: assistant-bench-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -80,7 +80,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: builder-bench
+          name: assistant-bench
           path: apps/studio/bench/results/
 
       - name: Stack log

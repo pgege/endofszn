@@ -15,7 +15,7 @@ export class StudioClient {
   private readonly base = (process.env.STUDIO_INTERNAL_URL ?? 'http://localhost:3105').replace(/\/+$/, '');
 
   async runEnded(end: RunEnd): Promise<void> {
-    const principal = { kind: 'assistant', name: 'Builder', personId: end.owner.replace(/^admin:/, ''), chatId: end.chat, runId: end.run };
+    const principal = { kind: 'assistant', name: 'Assistant', personId: end.owner.replace(/^admin:/, ''), chatId: end.chat, runId: end.run };
     const response = await fetch(`${this.base}/internal/studio/graphql`, {
       method: 'POST',
       headers: {

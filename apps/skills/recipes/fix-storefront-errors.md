@@ -2,7 +2,7 @@
 name: fix-storefront-errors
 title: Fix storefront errors
 description: Use when a command result shows compile, type, lint or runtime errors, the preview didn't render, a check failed, or the person reports something broken on the storefront.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Read the result first

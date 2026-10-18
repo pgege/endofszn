@@ -2,7 +2,7 @@
 name: style-directions
 title: Style directions
 description: Use when choosing a look for a storefront or offering the person directions - worked examples of type, colour, imagery, layout and motion to adapt rather than invent from nothing.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Calm and editorial

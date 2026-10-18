@@ -2,7 +2,7 @@
 name: product-pages-that-sell
 title: Product pages that sell
 description: Use when designing or changing the product page - pictures, options, price, Add to cart, details and what comes below - so shoppers can choose and buy with confidence.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Above the fold on a phone

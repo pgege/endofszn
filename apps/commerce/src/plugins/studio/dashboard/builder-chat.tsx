@@ -7,7 +7,7 @@ import { useEffect, useMemo } from 'react';
 import { ApprovalCard } from '../../assistant/dashboard/approval-card';
 import { MerchantToolCards, merchantToolRenderers, NavigateContext } from '../../assistant/dashboard/tool-cards';
 
-export const BUILDER_RUNTIME_URL = '/api/copilotkit-builder';
+export const BUILDER_RUNTIME_URL = '/api/copilotkit-merchant';
 
 export interface BuilderChatProps {
     threadId: string;
@@ -30,7 +30,7 @@ const INTERRUPT_RENDERERS = { approval: ApprovalCard };
 const APPROVAL_SCOPES: ApprovalScope[] = ['once', 'thread'];
 
 function RunningSync({ onRunning }: { onRunning: (running: boolean) => void }) {
-    const { agent } = useAgent({ agentId: 'builder', updates: [UseAgentUpdate.OnRunStatusChanged] });
+    const { agent } = useAgent({ agentId: 'merchant', updates: [UseAgentUpdate.OnRunStatusChanged] });
     useEffect(() => onRunning(agent.isRunning), [agent.isRunning, onRunning]);
     return null;
 }
@@ -50,7 +50,7 @@ function ContextSync({ designId, designName, storeName, storeCode, firstName, pr
 }
 
 function SendBridge({ onReady }: { onReady: (send: (text: string) => void) => void }) {
-    const { agent } = useAgent({ agentId: 'builder' });
+    const { agent } = useAgent({ agentId: 'merchant' });
     const { copilotkit } = useCopilotKit();
     useEffect(() => {
         onReady(text => {
@@ -78,7 +78,7 @@ export default function BuilderChat(props: BuilderChatProps) {
         <NavigateContext.Provider value={navigate}>
             <KabooProvider
                 runtimeUrl={BUILDER_RUNTIME_URL}
-                agent="builder"
+                agent="merchant"
                 threadId={threadId}
                 toolRenderers={merchantToolRenderers}
                 interruptRenderers={INTERRUPT_RENDERERS}
@@ -105,7 +105,7 @@ export default function BuilderChat(props: BuilderChatProps) {
                     labels={{
                         chatInputPlaceholder: `Describe what ${designName} should look like, or what to change`,
                         welcomeMessageText: `Hi ${firstName || 'there'}! I build ${designName} as real code: tell me what you want, and watch the preview change as I work.`,
-                        chatDisclaimerText: 'The builder can make mistakes. Every version can be restored, and nothing goes live until you publish.',
+                        chatDisclaimerText: 'The assistant can make mistakes. Every version can be restored, and nothing goes live until you publish.',
                     }}
                 />
             </KabooProvider>

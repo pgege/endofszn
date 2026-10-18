@@ -1,5 +1,11 @@
 import type { ChangeResult, Diagnostic } from '@endofszn/studio-contract';
 
+const PREVIEW_TOKEN = /\/(d|_studio\/(?:preview|check))\/([^/\s"']+\/)?[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/g;
+
+export function withoutTokens(value: string): string {
+  return value.replace(PREVIEW_TOKEN, (_match, kind: string, design?: string) => (kind === 'd' ? `/d/${design ?? ''}<preview>` : `/${kind}/<preview>`));
+}
+
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 const ERROR_LINE = /\b(error|Error|ERR!|failed|Failed|FAIL|✘|×|warning|Warning|Cannot|Unexpected)\b/;
 

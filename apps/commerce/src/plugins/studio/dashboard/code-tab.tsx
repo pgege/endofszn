@@ -462,7 +462,7 @@ export default function CodeTab({ designId, canEdit, builderBusy, reveal, onRefe
                     <>
                         <div className="flex items-center gap-1 border-b px-2 py-1">
                             <span className="truncate text-xs text-muted-foreground">{current.path}</span>
-                            {current.changedElsewhere && <span className="text-xs font-medium text-amber-600">Changed by the builder since you started editing; saving opens a merge</span>}
+                            {current.changedElsewhere && <span className="text-xs font-medium text-amber-600">Changed by the assistant since you started editing; saving opens a merge</span>}
                             <div className="ml-auto flex items-center gap-1">
                                 {current.path.endsWith('.md') && (
                                     <Button variant="ghost" size="sm" onClick={() => setPreview(value => !value)}>
@@ -488,7 +488,7 @@ export default function CodeTab({ designId, canEdit, builderBusy, reveal, onRefe
                                         >
                                             Discard
                                         </Button>
-                                        <Button size="sm" disabled={!dirty.length || saving || builderBusy} title={builderBusy ? 'The builder is working on this design' : undefined} onClick={() => void save(dirty)}>
+                                        <Button size="sm" disabled={!dirty.length || saving || builderBusy} title={builderBusy ? 'The assistant is working on this design' : undefined} onClick={() => void save(dirty)}>
                                             {saving ? 'Saving…' : builderBusy ? 'Builder working…' : `Save${dirty.length > 1 ? ` ${dirty.length} files` : ''}`}
                                         </Button>
                                     </>

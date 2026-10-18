@@ -8,14 +8,13 @@ import { AssistantSessionService } from './assistant-session.service';
 
 const RETENTION_DAYS = 365;
 
-export type SkillAudience = 'merchant' | 'shopper' | 'ui-expert' | 'builder';
+export type SkillAudience = 'merchant' | 'shopper' | 'ui-expert';
 
-export const SKILL_AUDIENCES: readonly SkillAudience[] = ['merchant', 'shopper', 'ui-expert', 'builder'];
+export const SKILL_AUDIENCES: readonly SkillAudience[] = ['merchant', 'shopper', 'ui-expert'];
 
 const ACTOR_AUDIENCES: Record<AssistantActor, SkillAudience[]> = {
     'merchant-assistant': ['merchant', 'ui-expert'],
     'shopper-assistant': ['shopper'],
-    'builder-assistant': ['builder', 'ui-expert'],
 };
 
 export interface SkillUseInput {

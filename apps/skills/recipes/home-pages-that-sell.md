@@ -2,7 +2,7 @@
 name: home-pages-that-sell
 title: Home pages that sell
 description: Use when designing or reworking a storefront's home page - what goes first, which sections earn their place, and how shoppers get from the home page to a product.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## The first screen

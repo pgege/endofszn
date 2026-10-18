@@ -7,7 +7,7 @@ const base = process.env.STUDIO_URL ?? `http://localhost:${process.env.STUDIO_PO
 const key = process.env.COMMERCE_INTERNAL_KEY;
 const store = process.env.STUDIO_VERIFY_STORE ?? 'northside';
 const owner = { kind: 'person', name: 'Verify Owner', personId: 'verify-1' };
-const builder = { kind: 'assistant', name: 'Builder', runId: `verify-preview-${Date.now()}`, actingFor: 'verify-1' };
+const assistant = { kind: 'assistant', name: 'Assistant', runId: `verify-preview-${Date.now()}`, actingFor: 'verify-1' };
 const steps = [];
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
@@ -26,7 +26,7 @@ async function step(name, work) {
 const design = (await as(owner)('mutation { createStudioDesign(name: "Preview check", brand: { primary: "#1F4D3A" }) { id } }')).createStudioDesign;
 const terminal = async command => {
   const result = (
-    await as(builder)('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { changed draft preview { status tree ms errors } diagnostics { kind file } } }', { design: design.id, command })
+    await as(assistant)('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { changed draft preview { status tree ms errors } diagnostics { kind file } } }', { design: design.id, command })
   ).runStudioCommand;
   return { ...result, compileErrors: result.diagnostics.filter(item => item.kind === 'compile') };
 };
@@ -107,7 +107,7 @@ try {
   });
 
   await step('a pinned version shows that version and ignores later edits', async () => {
-    await as(builder)('mutation { endStudioRun(summary: "Preview check edits", outcome: "finished") { version { number } } }');
+    await as(assistant)('mutation { endStudioRun(summary: "Preview check edits", outcome: "finished") { version { number } } }');
     const pinned = await previewLink(1);
     const second = await browser.newPage();
     await second.goto(pinned.url);

@@ -121,9 +121,9 @@ const ownerId = (await asOwner('{ activeAdministrator { id } }')).data?.activeAd
 const internal = await fetch(`${base}/internal/studio/activity`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-internal-key': key },
-    body: JSON.stringify({ store: store.code, design: id, designName: 'Main site', version: { number: 9, message: 'Builder changes' }, actor: { kind: 'assistant', name: 'Builder', personId: ownerId, runId: `run-${stamp}` } }),
+    body: JSON.stringify({ store: store.code, design: id, designName: 'Main site', version: { number: 9, message: 'Changes by Assistant' }, actor: { kind: 'assistant', name: 'Assistant', personId: ownerId, runId: `run-${stamp}` } }),
 });
-check('the studio reports the builder’s versions', internal.ok, String(internal.status));
+check('the studio reports the assistant’s versions', internal.ok, String(internal.status));
 await new Promise(resolve => setTimeout(resolve, 1500));
 const activity = (await asOwner('{ storeActivity(options: { take: 50, entity: "StudioDesign" }) { items { source who summary } } }')).data?.storeActivity?.items ?? [];
 const summaries = activity.map(item => item.summary);
@@ -135,8 +135,8 @@ for (const [label, pattern] of [
 ]) {
     check(`the activity log records ${label}`, summaries.some(summary => pattern.test(summary)), summaries.slice(0, 3).join(' | '));
 }
-const builderEntry = activity.find(item => item.summary === 'Saved version 9 of Main site: Builder changes');
-check('the builder’s version is the assistant’s, on the owner’s behalf', builderEntry?.source === 'assistant' && /^Assistant, on behalf of Olive/.test(builderEntry.who), JSON.stringify(builderEntry));
+const assistantEntry = activity.find(item => item.summary === 'Saved version 9 of Main site: Changes by Assistant');
+check('the assistant’s version is on the owner’s behalf', assistantEntry?.source === 'assistant' && /^Assistant, on behalf of Olive/.test(assistantEntry.who), JSON.stringify(assistantEntry));
 
 const staffEmail = `studio-staff-${stamp}@example.com`;
 await asOwner('mutation($input: InviteStoreMemberInput!) { inviteStoreMember(input: $input) { id } }', { input: { emailAddress: staffEmail, role: 'STAFF' } });

@@ -2,7 +2,7 @@
 name: add-a-package
 title: Add a package
 description: Use when a design needs an npm package - an animation or carousel library, an icon set, a date or markdown helper - to check it's needed, install it from the studio's registry and keep the site fast.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Before installing

@@ -30,7 +30,7 @@ import { PreviewTokens } from '../preview/preview-tokens';
 import { StudioQueue } from '../queue/studio-queue';
 import { callWait } from '../scaling/admission';
 import { TemplateService } from '../templates/template.service';
-import { withoutTokens } from '../terminal/terminal-mcp.service';
+import { withoutTokens } from '../terminal/output';
 import { TerminalService } from '../terminal/terminal.service';
 import { VersionStore } from '../versions/version-store.service';
 import { WorkspaceService } from '../workspaces/workspace.service';

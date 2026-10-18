@@ -9,7 +9,6 @@ import { Kind, parse } from 'graphql';
 import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { bearerToken } from '../../tenancy/shopper-session';
-import { BUILDER_MUTATIONS } from '../approval-policy';
 import { AssistantSession } from '../entities/assistant-session.entity';
 import { AssistantSessionService } from '../services/assistant-session.service';
 import { AssistantApi, AssistantSchemaService, ownApiUrl } from './assistant-schema.service';
@@ -252,15 +251,6 @@ export class AssistantMcpService {
         }
         if (checked.operation !== kind) {
             return text(kind === 'query' ? 'run_query only reads. Use run_mutation for changes.' : 'run_mutation only changes. Use run_query to read.', true);
-        }
-        if (kind === 'mutation' && caller.assistant.actor === 'builder-assistant') {
-            const refused = rootFieldsOf(run.document).filter(field => !BUILDER_MUTATIONS.has(field));
-            if (refused.length) {
-                return text(
-                    `The builder can't run ${refused.join(', ')}: it imports pictures, edits the design's content and publishes the design. Ask the person to make other changes in the dashboard.`,
-                    true,
-                );
-            }
         }
         const store = await this.storeFor(caller, api, run.store);
         if (!store) {

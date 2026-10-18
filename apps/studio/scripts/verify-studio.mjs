@@ -12,7 +12,7 @@ const base = process.env.STUDIO_URL ?? `http://localhost:${process.env.STUDIO_PO
 const key = process.env.COMMERCE_INTERNAL_KEY;
 const store = process.env.STUDIO_VERIFY_STORE ?? 'verify-studio';
 const person = { kind: 'person', name: 'Verify Owner', personId: 'verify-1' };
-const builder = { kind: 'assistant', name: 'Builder', runId: 'verify-run-1', actingFor: 'verify-1' };
+const assistant = { kind: 'assistant', name: 'Assistant', runId: 'verify-run-1', actingFor: 'verify-1' };
 const steps = [];
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
@@ -57,7 +57,7 @@ await step('another store cannot read the design', async () => {
 });
 
 await step('a terminal command edits a block and the draft moves (starts the session)', async () => {
-  const result = await run(builder, "sed -i 's/tracking-tight md:text-6xl/tracking-tighter md:text-6xl/' app/blocks/Hero.tsx && grep -c tracking-tighter app/blocks/Hero.tsx");
+  const result = await run(assistant, "sed -i 's/tracking-tight md:text-6xl/tracking-tighter md:text-6xl/' app/blocks/Hero.tsx && grep -c tracking-tighter app/blocks/Hero.tsx");
   assert.deepEqual(result.changed, ['app/blocks/Hero.tsx']);
   assert.equal(result.exitCode, 0);
   assert.ok(result.draft && result.draft !== firstTree);
@@ -65,11 +65,11 @@ await step('a terminal command edits a block and the draft moves (starts the ses
 });
 
 await step('a second command in the warm session', async () => {
-  const result = await run(builder, "printf 'export const tagline = \"Made in Leeds\";\\n' > app/tagline.ts");
+  const result = await run(assistant, "printf 'export const tagline = \"Made in Leeds\";\\n' > app/tagline.ts");
   assert.deepEqual(result.changed, ['app/tagline.ts']);
 });
 
-await step('a person cannot save while the builder holds the design', async () => {
+await step('a person cannot save while the assistant holds the design', async () => {
   const entry = (await files()).find(file => file.path === 'app/tagline.ts');
   const refused = await as(person)('mutation($design: String!, $files: [StudioDesignFileInput!]!) { saveStudioDesignFiles(design: $design, files: $files) { changed } }', {
     design: design.id,
@@ -79,29 +79,29 @@ await step('a person cannot save while the builder holds the design', async () =
 });
 
 await step('a protected file is put back', async () => {
-  const result = await run(builder, 'echo "// changed" >> app/root.tsx && rm react-router.config.ts');
+  const result = await run(assistant, 'echo "// changed" >> app/root.tsx && rm react-router.config.ts');
   assert.deepEqual(result.changed, []);
   assert.deepEqual(result.refused.map(entry => entry.path).sort(), ['app/root.tsx', 'react-router.config.ts']);
-  const check = await run(builder, 'tail -c 40 app/root.tsx; test -f react-router.config.ts && echo present');
+  const check = await run(assistant, 'tail -c 40 app/root.tsx; test -f react-router.config.ts && echo present');
   assert.doesNotMatch(check.output, /\/\/ changed/);
   assert.match(check.output, /present/);
 });
 
 await step('a large photo is refused', async () => {
-  const result = await run(builder, 'head -c 300000 /dev/urandom > public/hero.jpg');
+  const result = await run(assistant, 'head -c 300000 /dev/urandom > public/hero.jpg');
   assert.deepEqual(result.refused.map(entry => entry.path), ['public/hero.jpg']);
   assert.ok(!(await files()).some(file => file.path === 'public/hero.jpg'));
 });
 
-let builderVersion;
+let assistantVersion;
 await step('the run ends with one version', async () => {
-  const ended = await as({ ...builder, recipe: 'storefront-edit' })('mutation($summary: String) { endStudioRun(summary: $summary, outcome: "finished") { design version { number author { kind recipe } } } }', {
+  const ended = await as({ ...assistant, recipe: 'storefront-edit' })('mutation($summary: String) { endStudioRun(summary: $summary, outcome: "finished") { design version { number author { kind recipe } } } }', {
     summary: 'Tighter hero heading and a tagline',
   });
   assert.deepEqual(ended.endStudioRun.map(entry => entry.design), [design.id]);
-  builderVersion = ended.endStudioRun[0].version;
-  assert.equal(builderVersion.number, 2);
-  assert.equal(builderVersion.author.recipe, 'storefront-edit');
+  assistantVersion = ended.endStudioRun[0].version;
+  assert.equal(assistantVersion.number, 2);
+  assert.equal(assistantVersion.author.recipe, 'storefront-edit');
 });
 
 await step('a Code tab save writes, versions and spots conflicts', async () => {
@@ -140,13 +140,13 @@ await step('the code downloads as a zip', async () => {
 
 await step('one run that changes two designs ends with a version of each, found by its run', async () => {
   const other = (await as(person)(`mutation($name: String!, $files: JSON!) { importStudioDesign(name: $name, files: $files) { ${DESIGN} } }`, { name: 'Verify second design', files: await templateFiles() })).importStudioDesign;
-  const run = { ...builder, runId: `verify-run-multi-${Date.now()}` };
+  const run = { ...assistant, runId: `verify-run-multi-${Date.now()}` };
   for (const target of [design.id, other.id]) {
     await as(run)(COMMAND, { design: target, command: `printf 'export const run = "${run.runId}";\\n' > app/run.ts` });
   }
   const ended = (await as(run)('mutation { endStudioRun(outcome: "finished") { run design designName version { number message } } }')).endStudioRun;
   assert.deepEqual(ended.map(entry => entry.design).sort(), [design.id, other.id].sort());
-  assert.ok(ended.every(entry => entry.run === run.runId && entry.version.message === 'Changes by Builder'));
+  assert.ok(ended.every(entry => entry.run === run.runId && entry.version.message === 'Changes by Assistant'));
   const found = (await as(person)('query($runs: [String!]!) { studioRunVersions(runs: $runs) { design designName version { number } } }', { runs: [run.runId] })).studioRunVersions;
   assert.deepEqual(found.map(entry => entry.designName).sort(), ['Verify design', 'Verify second design']);
   const elsewhere = await graph('query($runs: [String!]!) { studioRunVersions(runs: $runs) { design } }', { runs: [run.runId] }, { store: 'someone-else', actor: person });

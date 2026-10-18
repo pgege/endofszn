@@ -1,7 +1,7 @@
 import type { Actor } from '@endofszn/studio-contract';
 import { Injectable } from '@nestjs/common';
 import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
-import { Administrator, Channel, ForbiddenError, ID, Permission, RequestContext, TransactionalConnection, User, UserInputError } from '@vendure/core';
+import { Administrator, Channel, ForbiddenError, ID, Permission, RequestContext, TransactionalConnection, UserInputError } from '@vendure/core';
 import type { AssistantRequest } from '../../assistant/api/assistant-guard.apollo-plugin';
 import { manageStorePermission } from '../../tenancy/tenant-permissions';
 
@@ -9,9 +9,8 @@ const ASSISTANT_STRATEGY = 'endofszn-assistant';
 
 /**
  * The studio's one permission check. Owners (ManageStore) can do everything in a store's studio; staff
- * (ReadCatalog) see designs, versions, previews and checks, never the code. The mounted studio fields and the
- * builder's terminal (through the internal access route) both ask here, and a design is only ever reached
- * through the store it belongs to.
+ * (ReadCatalog) see designs, versions, previews and checks, never the code. The mounted studio fields ask here,
+ * and a design is only ever reached through the store it belongs to.
  */
 @Injectable()
 export class StudioAccessService {
@@ -42,15 +41,6 @@ export class StudioAccessService {
         return store;
     }
 
-    async ownerCanEdit(userId: ID, store: Channel): Promise<boolean> {
-        const user = await this.connection.rawConnection.getRepository(User).findOne({ where: { id: userId }, relations: { roles: { channels: true } } });
-        return !!user?.roles.some(
-            role =>
-                role.channels.some(channel => String(channel.id) === String(store.id)) &&
-                ((role.permissions as string[]).includes(manageStorePermission.Permission) || (role.permissions as string[]).includes(Permission.SuperAdmin)),
-        );
-    }
-
     async personName(userId: ID | undefined | null): Promise<{ id: string | null; name: string }> {
         const administrator = userId
             ? await this.connection.rawConnection.getRepository(Administrator).findOne({ where: { user: { id: userId } }, select: { id: true, firstName: true, lastName: true, emailAddress: true } })
@@ -64,7 +54,7 @@ export class StudioAccessService {
         const info = (ctx.req as AssistantRequest | undefined)?.endofsznAssistant;
         return {
             kind: 'assistant',
-            name: info?.actor === 'builder-assistant' ? 'Builder' : 'Assistant',
+            name: 'Assistant',
             personId: person.id,
             actingFor: person.name,
             chatId: info?.conversation ?? null,

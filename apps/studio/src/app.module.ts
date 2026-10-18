@@ -30,8 +30,6 @@ import { PrismaService } from './engine/prisma/prisma.service';
 import { DeployStorage, LocalStorage, S3Storage, Storage } from './engine/storage/storage';
 import { TemplateService } from './engine/templates/template.service';
 import { StudioCommands } from './engine/terminal/studio-commands';
-import { TerminalMcpService } from './engine/terminal/terminal-mcp.service';
-import { TerminalController } from './engine/terminal/terminal.controller';
 import { TerminalService } from './engine/terminal/terminal.service';
 import { VersionStore } from './engine/versions/version-store.service';
 import { CodeInterpreterProvider } from './engine/workspaces/code-interpreter.provider';
@@ -45,7 +43,7 @@ import { RateLimitedProvider, SandboxRateLimiter } from './engine/scaling/rate-l
 
 @Module({
   imports: [HealthModule.register('studio'), LiveEventsModule.forRoot({ service: 'studio', redis: config.redis })],
-  controllers: [GraphController, PreviewController, TerminalController, CheckController, DeploymentFilesController],
+  controllers: [GraphController, PreviewController, CheckController, DeploymentFilesController],
   providers: [
     ...endofsznHost,
     PrismaService,
@@ -58,7 +56,6 @@ import { RateLimitedProvider, SandboxRateLimiter } from './engine/scaling/rate-l
     StudioCommands,
     TerminalService,
     StudioGraph,
-    TerminalMcpService,
     { provide: Storage, useFactory: () => (config.storage === 's3' ? new S3Storage(config.bucket, config.region) : new LocalStorage(config.storageDir)) },
     { provide: DeployStorage, useFactory: () => (config.deployStorage === 's3' ? new S3Storage(config.deployBucket, config.region) : new LocalStorage(config.deployDir)) },
     { provide: RoutingStore, useFactory: () => (config.routingStoreArn ? new KeyValueStoreRouting(config.routingStoreArn) : new LocalRoutingStore(config.routingFile)) },

@@ -2,7 +2,7 @@
 name: add-a-page
 title: Add a page
 description: Use when the person wants a new page - an about or story page, a size guide, shipping and returns, a lookbook or a landing page - or a new route on the storefront.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Content pages

@@ -2,7 +2,7 @@
 name: seo-for-storefronts
 title: SEO for storefronts
 description: Use when working on how the storefront appears in search and when shared - page titles, descriptions, headings, structured data, image alt text, links and speed.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## What's already done

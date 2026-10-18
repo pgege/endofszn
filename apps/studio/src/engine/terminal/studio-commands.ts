@@ -111,12 +111,12 @@ export class StudioCommands {
     const main = design.parentId ?? design.id;
     if (action === 'list') {
       const variations = await this.designs.variations(caller.store, main);
-      return { text: variations.length ? variations.map(entry => `${entry.name} · draft ${entry.draft.tree.slice(0, 8)} · version ${entry.draft.headVersion ?? 1}`).join('\n') : 'No variations yet.', result: null };
+      return { text: variations.length ? variations.map(entry => `${entry.name} · design ${entry.design.id} · draft ${entry.draft.tree.slice(0, 8)} · version ${entry.draft.headVersion ?? 1}`).join('\n') : 'No variations yet.', result: null };
     }
     if (!name) throw new UsageError('Name the variation: studio variation new bold-editorial');
     if (action === 'new') {
       const view = await this.designs.createVariation(caller.store, main, name, caller.actor);
-      return { text: `Variation ${name} is ready: a copy of the draft with its own workspace, preview and versions. Build it with the try_variation tool, then studio variation use ${name} if the person picks it.`, result: null };
+      return { text: `Variation ${name} is ready as design ${view.id}: a copy of the draft with its own workspace, preview and versions. Build it with try_variation(design: "${view.id}"), then studio variation use ${name} if the person picks it.`, result: null };
     }
     if (action === 'use') {
       const variation = await this.designs.variation(caller.store, main, name);

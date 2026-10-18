@@ -2,7 +2,7 @@
 name: typography
 title: Typography
 description: Use when choosing or changing the storefront's fonts, sizes, weights, line lengths and headline styles.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Fonts

@@ -121,8 +121,8 @@
         "cwd": "apps/studio"
       }
     },
-    "verify-builder": {
-      "command": "node ./scripts/verify-builder.mjs",
+    "verify-assistant": {
+      "command": "node ./scripts/verify-assistant.mjs",
       "options": {
         "cwd": "apps/studio"
       }

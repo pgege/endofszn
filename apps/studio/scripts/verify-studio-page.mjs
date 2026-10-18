@@ -69,7 +69,7 @@ try {
     check('the owner opens the studio in their store', channel === store.code);
     await previewHeading(page).waitFor({ timeout: 90_000 });
     check('the preview shows the draft', (await previewHeading(page).textContent())?.trim() === 'Made in small runs');
-    check('the builder chat is there for owners', await page.getByPlaceholder(/Describe what Main site should look like/).isVisible());
+    check('the assistant chat is there for owners', await page.getByPlaceholder(/Describe what Main site should look like/).isVisible());
 
     await page.getByRole('button', { name: 'Select', exact: true }).click();
     await previewHeading(page).click();
@@ -120,7 +120,7 @@ try {
     const staff = await openStudio(staffEmail, 'Stella');
     const staffPreview = await previewHeading(staff.page).waitFor({ timeout: 60_000 }).then(() => true, () => false);
     check('staff see the preview', staffPreview, staffPreview ? '' : (await staff.page.locator('main').innerText().catch(() => '')).slice(0, 300).replace(/\s+/g, ' '));
-    check('staff have no builder chat', await staff.page.getByText("Only the store's owners use the builder").isVisible());
+    check('staff have no assistant chat here', await staff.page.getByText("Only the store's owners build designs with the assistant").isVisible());
     check('staff have no Code tab', (await staff.page.getByRole('tab', { name: 'Code' }).count()) === 0);
 } finally {
     await browser.close();

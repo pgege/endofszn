@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-export type Audience = 'merchant' | 'shopper' | 'ui-expert' | 'builder';
+export type Audience = 'merchant' | 'shopper' | 'ui-expert';
 
-export const AUDIENCES: readonly Audience[] = ['merchant', 'shopper', 'ui-expert', 'builder'];
+export const AUDIENCES: readonly Audience[] = ['merchant', 'shopper', 'ui-expert'];
 
 export interface Section {
   title: string;
@@ -78,7 +78,7 @@ export function parseRecipe(file: string, source: string): Recipe {
     .split(',')
     .map(value => value.trim())
     .filter(Boolean);
-  if (!audience.length || !audience.every(isAudience)) throw new Error(`${file}: audience lists merchant, shopper, ui-expert or builder`);
+  if (!audience.length || !audience.every(isAudience)) throw new Error(`${file}: audience lists merchant, shopper or ui-expert`);
   const body = match[2].trim();
   if (!body) throw new Error(`${file}: the recipe has no steps`);
   return { name, title, description, audience: audience as Audience[], body, sections: sectionsOf(title, body) };

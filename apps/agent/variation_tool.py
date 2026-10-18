@@ -10,30 +10,31 @@ import uuid
 from kaboo_workflows import get_forwarded_props
 from strands import tool
 
-BUILDER_URL = os.environ.get("BUILDER_URL", "http://localhost:8104/invocations")
-BUILDER_RUNTIME_ARN = os.environ.get("BUILDER_RUNTIME_ARN")
-BUILDER_RUNTIME_NAME = os.environ.get("BUILDER_RUNTIME_NAME")
+MERCHANT_URL = os.environ.get("MERCHANT_URL", "http://localhost:8102/invocations")
+MERCHANT_RUNTIME_ARN = os.environ.get("MERCHANT_RUNTIME_ARN")
+MERCHANT_RUNTIME_NAME = os.environ.get("MERCHANT_RUNTIME_NAME")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
-_runtime_arn: str | None = BUILDER_RUNTIME_ARN
+DESIGN = re.compile(r"^[0-9a-f-]{36}$")
+_runtime_arn: str | None = MERCHANT_RUNTIME_ARN
 
 
-def _builder_arn() -> str | None:
+def _merchant_arn() -> str | None:
     global _runtime_arn
-    if _runtime_arn or not BUILDER_RUNTIME_NAME:
+    if _runtime_arn or not MERCHANT_RUNTIME_NAME:
         return _runtime_arn
     import boto3
 
     control = boto3.client("bedrock-agentcore-control", region_name=os.environ.get("BEDROCK_REGION"))
     for page in control.get_paginator("list_agent_runtimes").paginate():
         for runtime in page.get("agentRuntimes", []):
-            if runtime.get("agentRuntimeName") == BUILDER_RUNTIME_NAME:
+            if runtime.get("agentRuntimeName") == MERCHANT_RUNTIME_NAME:
                 _runtime_arn = runtime["agentRuntimeArn"]
                 return _runtime_arn
-    raise RuntimeError(f"There is no {BUILDER_RUNTIME_NAME} runtime to run variations on")
+    raise RuntimeError(f"There is no {MERCHANT_RUNTIME_NAME} runtime to run variations on")
 
 
 def _lines(body: dict, headers: dict[str, str]):
-    arn = _builder_arn()
+    arn = _merchant_arn()
     if arn:
         import boto3
 
@@ -47,19 +48,19 @@ def _lines(body: dict, headers: dict[str, str]):
         )
         yield from response["response"].iter_lines()
         return
-    request = urllib.request.Request(BUILDER_URL, data=json.dumps(body).encode(), headers=headers, method="POST")
+    request = urllib.request.Request(MERCHANT_URL, data=json.dumps(body).encode(), headers=headers, method="POST")
     with urllib.request.urlopen(request, timeout=1800) as response:
         yield from response
 
 
-def _run(name: str, brief: str) -> str:
+def _run(design: str, name: str, brief: str) -> str:
     props = get_forwarded_props()
-    forwarded = {key: props[key] for key in ("assistantSession", "runToken", "store", "design") if props.get(key)}
-    forwarded["variation"] = name
+    forwarded = {key: props[key] for key in ("assistantSession", "runToken", "store") if props.get(key)}
+    forwarded["design"] = design
     forwarded["helper"] = True
     message = (
-        f"You are building the {name} variation of this design, next to the others. Work only on it: it is a copy of the draft "
-        f"with its own workspace and preview. The brief:\n{brief}\n\n"
+        f"You are building the {name} variation, next to the others. Work only on the design {design}: it is a copy of the "
+        f"draft with its own workspace and preview, so run every command with runStudioCommand on it. The brief:\n{brief}\n\n"
         "Make it complete and polished, check it in the preview, then answer with two sentences on what makes this direction different."
     )
     body = {
@@ -96,24 +97,27 @@ def _run(name: str, brief: str) -> str:
 
 
 @tool
-def try_variation(name: str, brief: str) -> dict:
-    """Build one variation of the design in parallel with others, as a helper builder working on its own copy.
+def try_variation(design: str, name: str, brief: str) -> dict:
+    """Build one variation of the design in parallel with others, as a helper working on its own copy.
 
-    Make the variation first with the terminal (`studio variation new <name>`), then call this once per variation in the same
-    turn so they build at the same time; at most three. Each helper gets the brief, works only on its variation and answers
-    with what makes it different. Afterwards the person compares them in the studio; `studio variation use <name>` makes
-    the design match the one they pick, and `studio variation drop <name>` removes the rest.
+    Make the variation first (runStudioCommand with `studio variation new <name>`, which answers with the variation's design
+    id), then call this once per variation in the same turn so they build at the same time; at most three. Each helper gets
+    the brief, works only on its variation and answers with what makes it different. Afterwards the person compares them;
+    `studio variation use <name>` makes the design match the one they pick, and `studio variation drop <name>` removes the rest.
 
     Args:
+        design: The variation's own design id, from `studio variation new`.
         name: The variation's name, in lowercase with dashes, as given to `studio variation new`.
         brief: The direction for this variation: mood, type, colour, imagery and layout, in a few sentences.
     """
     if not NAME.match(name):
         return {"status": "error", "content": [{"text": "Name variations in lowercase with dashes, such as bold-editorial."}]}
+    if not DESIGN.match(design):
+        return {"status": "error", "content": [{"text": "Pass the variation's design id from studio variation new."}]}
     if get_forwarded_props().get("helper"):
         return {"status": "error", "content": [{"text": "A helper builds one variation; it can't start more."}]}
     try:
-        answer = _run(name, brief)
+        answer = _run(design, name, brief)
     except (urllib.error.URLError, RuntimeError, TimeoutError) as error:
         return {"status": "error", "content": [{"text": f"The {name} variation couldn't be built: {error}"}]}
     return {"status": "success", "content": [{"text": answer or f"The {name} variation is ready."}]}

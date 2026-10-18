@@ -6,7 +6,6 @@
   "pages": ["/products/{product}"],
   "assertions": [
     { "path": "/products/{product}", "device": "phone", "kind": "opens", "name": "size guide", "shows": "table" },
-    { "path": "/products/{product}", "device": "phone", "kind": "content-field", "matches": "size" },
     { "path": "/products/{product}", "device": "phone", "kind": "button", "name": "add to cart" }
   ]
 }

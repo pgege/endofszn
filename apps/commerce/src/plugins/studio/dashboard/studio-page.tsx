@@ -76,7 +76,7 @@ function useBuilderThread(owner: string | undefined, channelToken: string, desig
         queryKey: ['endofszn', 'builderThreads', prefix],
         enabled: !!owner && !!channelToken,
         queryFn: async () => {
-            const response = await fetch(`${BUILDER_RUNTIME_URL}/threads?agentId=builder`, { headers: { 'vendure-token': channelToken } });
+            const response = await fetch(`${BUILDER_RUNTIME_URL}/threads?agentId=merchant`, { headers: { 'vendure-token': channelToken } });
             if (!response.ok) return [];
             const body = (await response.json()) as { threads?: Array<{ id: string; updatedAt: string; archived?: boolean }> };
             return (body.threads ?? []).filter(thread => thread.id.startsWith(prefix) && !thread.archived).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -118,7 +118,7 @@ function EmptyStudio({ canEdit, missing }: { canEdit: boolean; missing: boolean 
             <h1 className="text-xl font-semibold">{missing ? "This design isn't in this store" : 'Build your storefront'}</h1>
             <p className="text-sm text-muted-foreground">
                 {canEdit
-                    ? 'Start a design from the storefront template, then tell the builder what you want. It writes the code, and you watch the preview change.'
+                    ? 'Start a design from the storefront template, then tell the assistant what you want. It writes the code, and you watch the preview change.'
                     : "The store's owners haven't started a design yet."}
             </p>
             {canEdit && (
@@ -272,7 +272,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
 
     const askBuilder = (text: string) => {
         send.current(text);
-        toast.success('Sent to the builder');
+        toast.success('Sent to the assistant');
     };
 
     const onSelect = (picked: PreviewSelection) => {
@@ -420,7 +420,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                             </button>
                         </p>
                     )}
-                    {builderElsewhere && <p>The builder is working on this design from another chat, so saving code waits until it finishes.</p>}
+                    {builderElsewhere && <p>The assistant is working on this design from another chat, so saving code waits until it finishes.</p>}
                     {design.flags.map(flag => (
                         <p key={flag.kind}>{flag.message}</p>
                     ))}
@@ -431,7 +431,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                     <div className="h-full" onFocusCapture={() => warm('chat')}>
                         {canEdit ? (
                             thread.ready && owner ? (
-                                <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading the builder…</p>}>
+                                <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading the assistant…</p>}>
                                     <BuilderChat
                                         threadId={thread.threadId}
                                         designId={design.id}
@@ -450,10 +450,10 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                     />
                                 </Suspense>
                             ) : (
-                                <p className="p-4 text-sm text-muted-foreground">Loading the builder…</p>
+                                <p className="p-4 text-sm text-muted-foreground">Loading the assistant…</p>
                             )
                         ) : (
-                            <p className="p-6 text-sm text-muted-foreground">Only the store's owners use the builder. You can look at the preview, the versions and the checks.</p>
+                            <p className="p-6 text-sm text-muted-foreground">Only the store's owners build designs with the assistant. You can look at the preview, the versions and the checks.</p>
                         )}
                     </div>
                 </ResizablePanel>
@@ -528,7 +528,7 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                                         toast('Added to the chat: say what to change');
                                                     }}
                                                 >
-                                                    Ask the builder
+                                                    Ask the assistant
                                                 </Button>
                                             )}
                                             <Button size="sm" variant="ghost" onClick={() => setSelection(null)}>

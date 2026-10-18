@@ -2,7 +2,7 @@
 name: art-direction
 title: Art direction
 description: Use before designing or restyling a storefront - turning the store's brand, products and the person's brief into one direction for mood, type, colour, imagery, layout and motion, written down in DESIGN.md.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Start from the store

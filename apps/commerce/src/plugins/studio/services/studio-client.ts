@@ -62,6 +62,12 @@ export class StudioClient {
         return !!(await this.call<{ studioDesign: { id: string } | null }>(store, 'query($id: String!) { studioDesign(id: $id) { id } }', { id })).studioDesign;
     }
 
+    async rootDesign(store: string, id: string): Promise<string> {
+        if (!/^[0-9a-f-]{36}$/.test(id)) return id;
+        const found = await this.call<{ studioDesign: { parentId: string | null } | null }>(store, 'query($id: String!) { studioDesign(id: $id) { parentId } }', { id }).catch(() => null);
+        return found?.studioDesign?.parentId ?? id;
+    }
+
     rerender(store: string, input: { paths?: string[]; removed?: string[]; all?: boolean; design?: string | null; urgency: 'soon' | 'hourly' }): Promise<unknown> {
         return this.call(store, 'mutation($input: StudioRerenderInput!) { requestStudioRerender(input: $input) }', { input });
     }

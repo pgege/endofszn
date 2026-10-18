@@ -7,15 +7,15 @@ const key = process.env.COMMERCE_INTERNAL_KEY;
 const store = process.env.STUDIO_VERIFY_STORE ?? 'northside';
 const owner = { kind: 'person', name: 'Verify Owner', personId: 'verify-1' };
 const runId = `verify-terminal-${Date.now()}`;
+const assistant = { kind: 'assistant', name: 'Assistant', personId: 'verify-1', actingFor: 'Verify Owner', runId };
 const steps = [];
-let id = 0;
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
 
 const graph = studioGraph({ base, key });
 const as = actor => (query, variables) => graph(query, variables, { store, actor });
 const previewLink = async () => (await as(owner)('query($design: String!) { studioDesignPreview(design: $design) { url } }', { design: design.id })).studioDesignPreview;
-const endRun = () => as({ kind: 'assistant', name: 'Builder', runId })('mutation { endStudioRun(outcome: "finished") { version { number } } }');
+const endRun = () => as(assistant)('mutation { endStudioRun(outcome: "finished") { version { number } } }');
 const archive = () => as(owner)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id });
 
 async function step(name, work) {
@@ -27,38 +27,18 @@ async function step(name, work) {
 
 const design = (await as(owner)('mutation { createStudioDesign(name: "Terminal check", brand: { primary: "#7C2D12" }) { id } }')).createStudioDesign;
 
-async function rpc(method, params) {
-  const response = await fetch(`${base}/api/agent/studio/mcp`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      accept: 'application/json, text/event-stream',
-      'x-internal-key': key,
-      'x-studio-store': store,
-      'x-studio-design': design.id,
-      'x-studio-person': 'verify-1',
-      'x-studio-person-name': 'Verify Owner',
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
-  });
-  const json = await response.json();
-  if (json.error) throw new Error(JSON.stringify(json.error));
-  return json.result;
-}
-
 async function terminal(command) {
-  const result = await rpc('tools/call', { name: 'terminal', arguments: { command }, _meta: { 'endofszn/runId': runId } });
-  return { text: result.content[0].text, isError: Boolean(result.isError), meta: result._meta ?? {} };
+  try {
+    const { runStudioCommand } = await as(assistant)('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { output summary } }', { design: design.id, command });
+    return { text: runStudioCommand.output, isError: false, label: runStudioCommand.summary };
+  } catch (error) {
+    if (!error.code) throw error;
+    return { text: error.message, isError: true, label: null };
+  }
 }
 
 const browser = await chromium.launch();
 try {
-  await step('the studio offers one terminal tool', async () => {
-    const { tools } = await rpc('tools/list', {});
-    assert.deepEqual(tools.map(tool => tool.name), ['terminal']);
-    assert.match(tools[0].description, /studio help/);
-  });
-
   const page = await browser.newPage();
   await page.goto((await previewLink()).url);
   await page.locator('main h1').first().waitFor({ timeout: 60_000 });
@@ -72,7 +52,7 @@ try {
     assert.match(answer.text, /Preview: rendered [0-9a-f]{8} on \/ in \d+ ms, no errors/);
     assert.match(answer.text, /Types: no errors/);
     assert.match(answer.text, /Lint \(changed files\): no errors/);
-    assert.equal(answer.meta['endofszn/label'], 'Edited Hero.tsx');
+    assert.equal(answer.label, 'Edited Hero.tsx');
     return answer.text.split('\n').slice(2, 4).join(' | ');
   });
 
@@ -123,7 +103,7 @@ try {
   await step('failing commands report their exit code', async () => {
     const answer = await terminal('ls no-such-folder');
     assert.match(answer.text, /— exit 2 in/);
-    assert.equal(answer.meta['endofszn/label'], 'Looked at the code');
+    assert.equal(answer.label, 'Looked at the code');
   });
 
   await step('long commands run in the background and can be followed', async () => {

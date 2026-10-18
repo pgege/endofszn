@@ -3775,7 +3775,6 @@ __metadata:
     "@endofszn/service-kit": "workspace:*"
     "@endofszn/studio-contract": "workspace:*"
     "@graphql-tools/schema": "npm:10.1.4"
-    "@modelcontextprotocol/sdk": "npm:1.32.1"
     "@nestjs/cli": "npm:12.0.8"
     "@nestjs/common": "npm:12.1.2"
     "@nestjs/core": "npm:12.1.2"

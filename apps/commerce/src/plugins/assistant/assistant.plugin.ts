@@ -19,7 +19,6 @@ import { AssistantFilesController } from './api/assistant-files.controller';
 import { AssistantGuardPlugin } from './api/assistant-guard.apollo-plugin';
 import { InternalApprovalsController } from './api/internal-approvals.controller';
 import { InternalAssistantSessionsController } from './api/internal-assistant-sessions.controller';
-import { InternalStudioAccessController } from './api/internal-studio-access.controller';
 import { InternalSkillUsesController } from './api/internal-skill-uses.controller';
 import { AssistantApproval } from './entities/assistant-approval.entity';
 import { AssistantFile } from './entities/assistant-file.entity';
@@ -67,7 +66,6 @@ const endExpiredAssistantSessions = new ScheduledTask({
     exports: [AssistantSessionService, AssistantSchemaService, AssistantApprovalService, AssistantFileService, AssistantSkillUseService],
     controllers: [
         InternalAssistantSessionsController,
-        InternalStudioAccessController,
         InternalApprovalsController,
         InternalSkillUsesController,
         AssistantMcpController,

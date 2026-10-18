@@ -2,7 +2,7 @@
 name: mobile-first
 title: Mobile first
 description: Use when building or checking any storefront page - most shoppers are on phones, so design for a 390px screen first and grow to desktop.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Build small first

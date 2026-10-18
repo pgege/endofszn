@@ -2,7 +2,7 @@
 name: collections-and-search
 title: Collections and search
 description: Use when designing collection pages, navigation between collections, sorting, filtering or search on the storefront.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Collection pages

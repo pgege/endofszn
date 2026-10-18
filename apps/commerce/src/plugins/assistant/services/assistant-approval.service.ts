@@ -10,8 +10,10 @@ import {
     Order,
     OrderLine,
     Payment,
+    Permission,
     RequestContextService,
     TransactionalConnection,
+    User,
 } from '@vendure/core';
 import {
     DocumentNode,
@@ -30,6 +32,7 @@ import {
 import { createHash, randomBytes } from 'node:crypto';
 import { In, IsNull, MoreThan } from 'typeorm';
 import { storeNameOf } from '../../stores/services/store-profile.service';
+import { StudioClient } from '../../studio/services/studio-client';
 import { ApprovalScope, kindOf, THREAD_APPROVAL_HOURS } from '../approval-policy';
 import { AssistantApprovalEvent } from '../assistant.events';
 import { AssistantApproval } from '../entities/assistant-approval.entity';
@@ -61,7 +64,7 @@ export interface ApprovalRequest {
     message: string;
 }
 
-export type ApprovalCheck = { allowed: true; approvalId?: ID } | { allowed: false; request: ApprovalRequest };
+export type ApprovalCheck = { allowed: true; approvalId?: ID } | { allowed: false; request: ApprovalRequest } | { allowed: false; refused: string };
 
 export interface ApprovalDecisionInput {
     request: string;
@@ -148,6 +151,7 @@ export class AssistantApprovalService {
         private schemas: AssistantSchemaService,
         private requestContextService: RequestContextService,
         private eventBus: EventBus,
+        private studio: StudioClient,
     ) {}
 
     async subjectOf(call: ApprovalCall): Promise<ApprovalSubject> {
@@ -169,7 +173,8 @@ export class AssistantApprovalService {
             if (kind.per === 'design') {
                 const designs = [...new Set(fields.map(field => designOf(field, call.variables)))];
                 if (designs.length === 1 && designs[0]) {
-                    return { needsApproval: true, key: `${prefix}/${kind.kind}/${designs[0]}`, label: `${kind.label} in ${storeName}`, scopes: kind.scopes, message, mutation };
+                    const design = await this.studio.rootDesign(call.store.code, designs[0]);
+                    return { needsApproval: true, key: `${prefix}/${kind.kind}/${design}`, label: `${kind.label} in ${storeName}`, scopes: kind.scopes, message, mutation };
                 }
                 return { needsApproval: true, key: `${prefix}/call/${mutation}`, label: message, scopes: ['once'], message, mutation };
             }
@@ -204,6 +209,12 @@ export class AssistantApprovalService {
     }
 
     async check(call: ApprovalCall): Promise<ApprovalCheck> {
+        for (const field of rootFieldNodes(call.document)) {
+            const kind = kindOf(call.api, field.name.value);
+            if (kind?.permission && !(await this.userHas(call.userId, call.store, kind.permission))) {
+                return { allowed: false, refused: `The person's role in this store doesn't allow ${kind.label}, so ${field.name.value} wasn't run.` };
+            }
+        }
         const subject = await this.subjectOf(call);
         if (!subject.needsApproval) {
             return { allowed: true };
@@ -261,32 +272,13 @@ export class AssistantApprovalService {
         return { allowed: false, request: { request, subject: { key: subject.key, label: subject.label }, scopes: subject.scopes, message: subject.message } };
     }
 
-    async checkSubject(input: { userId: ID; conversation: string; store: Channel; key: string; label: string; message: string; scopes: ApprovalScope[]; action: string }): Promise<ApprovalCheck> {
-        const approvals = this.connection.rawConnection.getRepository(AssistantApproval);
-        const where = { userId: input.userId, conversation: input.conversation, channelId: input.store.id, subjectKey: input.key };
-        const live = await approvals.findOne({ where: { ...where, status: 'approved', scope: 'thread', expiresAt: MoreThan(new Date()), revokedAt: IsNull() } });
-        if (live) {
-            return { allowed: true, approvalId: live.id };
-        }
-        const pending = await approvals.findOne({ where: { ...where, status: 'pending' }, order: { createdAt: 'DESC' } });
-        const request = pending?.request ?? randomBytes(16).toString('base64url');
-        if (!pending) {
-            await approvals.save(
-                new AssistantApproval({
-                    request,
-                    status: 'pending',
-                    ...where,
-                    api: 'admin',
-                    subjectLabel: input.label,
-                    scopes: input.scopes,
-                    mutation: input.action,
-                    callHash: createHash('sha256').update(input.key).digest('hex'),
-                    document: '',
-                    variables: null,
-                }),
-            );
-        }
-        return { allowed: false, request: { request, subject: { key: input.key, label: input.label }, scopes: input.scopes, message: input.message } };
+    private async userHas(userId: ID, store: Channel, permission: string): Promise<boolean> {
+        const user = await this.connection.rawConnection.getRepository(User).findOne({ where: { id: userId }, relations: { roles: { channels: true } } });
+        return !!user?.roles.some(
+            role =>
+                role.permissions.includes(Permission.SuperAdmin) ||
+                (role.channels.some(channel => idsAreEqual(channel.id, store.id)) && (role.permissions as string[]).includes(permission)),
+        );
     }
 
     async decide(input: ApprovalDecisionInput): Promise<AssistantApproval> {

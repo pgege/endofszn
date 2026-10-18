@@ -2,7 +2,7 @@
 name: colour-and-contrast
 title: Colour and contrast
 description: Use when choosing or changing the storefront's colours - the design tokens, accents, dark sections and states - and keeping every text readable.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Tokens, not classes

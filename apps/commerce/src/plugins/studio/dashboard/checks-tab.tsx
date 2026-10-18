@@ -56,7 +56,7 @@ export function ChecksTab({ designId, version, canEdit, onFix }: { designId: str
                 <div className="flex gap-2">
                     {canEdit && failures.length > 0 && (
                         <Button size="sm" variant="outline" onClick={() => onFix(`The version checks failed. Fix these, then run studio check:\n${failures.map(line => `- ${line}`).join('\n')}`)}>
-                            <WandSparklesIcon /> Fix with the builder
+                            <WandSparklesIcon /> Fix with the assistant
                         </Button>
                     )}
                     {canEdit && (

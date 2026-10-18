@@ -2,7 +2,7 @@
 name: deploy-a-studio-design
 title: Deploy a studio design and set it live
 description: Use when the person wants the design on their live site, asks to deploy, publish, go live, set live or roll back, or asks why a deployment failed.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## Before deploying

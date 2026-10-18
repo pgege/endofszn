@@ -2,7 +2,7 @@
 name: build-a-storefront
 title: Build a storefront
 description: Use when the person wants a new storefront built or the design rebuilt from a brief - the home page, header, footer and the look of the whole site. Start every big build here.
-audience: [builder]
+audience: [merchant]
 ---
 
 ## 1. Read before writing

@@ -24,7 +24,7 @@ if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
 
 const graph = studioGraph({ base, key });
 const as = actor => (query, variables) => graph(query, variables, { store, actor });
-const builder = runId => ({ kind: 'assistant', name: 'Builder', runId, actingFor: 'verify-1' });
+const assistant = runId => ({ kind: 'assistant', name: 'Assistant', runId, actingFor: 'verify-1' });
 const command = async (actor, line) => (await as(actor)('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { output changed } }', { design: design.id, command: line })).runStudioCommand;
 const endRun = (actor, summary) => as(actor)('mutation($summary: String) { endStudioRun(summary: $summary, outcome: "finished") { version { number } } }', { summary });
 const designNow = async () => (await as(owner)('query($id: String!) { studioDesign(id: $id) { kitVersion draftTree flags { kind details } } }', { id: design.id })).studioDesign;
@@ -86,19 +86,19 @@ await step('a template update is staged in the session for a three-way merge', a
     await writeFile(path.join(work, 'app/blocks/Banner.tsx'), 'export function Banner() {\n  return null;\n}\n');
     await run('tar', ['-czf', path.join(storage, 'templates/storefront-9.9.9.tar.gz'), '-C', work, '.']);
     await writeFile(pointer, JSON.stringify({ ...JSON.parse(original.toString('utf8')), version: '9.9.9' }));
-    await command(builder('verify-edit'), "sed -i '1s/^/\\/\\/ Our own FAQ\\n/' app/blocks/Faq.tsx");
-    await endRun(builder('verify-edit'), null);
+    await command(assistant('verify-edit'), "sed -i '1s/^/\\/\\/ Our own FAQ\\n/' app/blocks/Faq.tsx");
+    await endRun(assistant('verify-edit'), null);
     const staged = (await as(owner)('mutation($design: String!) { stageStudioTemplateMerge(design: $design) }', { design: design.id })).stageStudioTemplateMerge;
     assert.deepEqual(staged.changed, ['app/blocks/Faq.tsx']);
     assert.deepEqual(staged.added, ['app/blocks/Banner.tsx']);
     assert.deepEqual(staged.conflicts, []);
     const merge = await command(
-      { ...builder('verify-merge'), recipe: 'update-from-template' },
+      { ...assistant('verify-merge'), recipe: 'update-from-template' },
       `cp ${staged.folder}/merged/app/blocks/Faq.tsx app/blocks/Faq.tsx && cp ${staged.folder}/latest/app/blocks/Banner.tsx app/blocks/ && head -n 1 app/blocks/Faq.tsx && tail -n 1 app/blocks/Faq.tsx`,
     );
     assert.deepEqual(merge.changed.sort(), ['app/blocks/Banner.tsx', 'app/blocks/Faq.tsx']);
     assert.match(merge.output, /Our own FAQ[\s\S]*faqVersion = 2/);
-    await endRun(builder('verify-merge'), 'Brought in template 9.9.9');
+    await endRun(assistant('verify-merge'), 'Brought in template 9.9.9');
     const finished = (await as(owner)('mutation($design: String!) { finishStudioTemplateMerge(design: $design) { templateVersion } }', { design: design.id })).finishStudioTemplateMerge;
     assert.equal(finished.templateVersion, '9.9.9');
   } finally {
@@ -122,7 +122,7 @@ if (kitUpgrades) {
       assert.equal(latest.author.kind, 'platform');
     });
 
-    await step('a kit release that breaks the design is undone and flagged for the builder', async () => {
+    await step('a kit release that breaks the design is undone and flagged on the design', async () => {
       await publishKit('2.0.2', work => writeFile(path.join(work, 'dist/index.d.ts'), 'export {};\n'));
       const before = await designNow();
       const { results } = await upgrade('2.0.2');
@@ -134,7 +134,7 @@ if (kitUpgrades) {
       assert.ok(after.flags[0].details.length > 0);
     });
 
-    await step('a major kit release is left to the builder', async () => {
+    await step('a major kit release is left to the assistant', async () => {
       const { results } = await upgrade('3.0.0');
       assert.equal(results[0].outcome, 'skipped');
     });

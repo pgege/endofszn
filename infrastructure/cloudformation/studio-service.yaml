@@ -1,8 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  EndofSzn studio - the storefront studio (designs, versions, previews, its GraphQL and the terminal MCP server)
-  as two Fargate services from one image: the api role behind the ALB (/api/agent/studio/*,
-  /_studio/*, and /d/* for pages a live deployment hasn't rendered yet) and on Cloud Map for commerce and the api,
+  EndofSzn studio - the storefront studio (designs, versions, previews and its GraphQL)
+  as two Fargate services from one image: the api role behind the ALB (/_studio/*, and /d/* for pages a live
+  deployment hasn't rendered yet) and on Cloud Map for commerce and the api,
   and the worker role for queued checks, kit upgrades, deployments and re-renders.
   Both scale out; sandboxes run in AgentCore Code Interpreter and browsers in AgentCore Browser, with alarms at
   70% of each quota. Also the studio bucket and the ECR repository.
@@ -318,7 +318,6 @@ Resources:
         - Field: path-pattern
           PathPatternConfig:
             Values:
-              - /api/agent/studio/*
               - /_studio/*
               - /d/*
       Actions:
