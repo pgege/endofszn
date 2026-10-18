@@ -31,6 +31,7 @@ model Draft {
   ref         String    @default("main")
   tree        String
   headVersion Int?
+  problems    Json?
   updatedAt   DateTime  @updatedAt
   design      Design    @relation(fields: [designId], references: [id], onDelete: Cascade)
   sessions    Session[]

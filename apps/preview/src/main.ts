@@ -36,7 +36,6 @@ function connect(api: (path: string) => string, app: PreviewApp) {
 async function main() {
   const place = parsePreviewPath(location.pathname);
   if (!place) return fatal('This address is not a preview. Open the preview from the studio.');
-  instrument(place.basename);
   const api = (path: string) => `/_studio/preview/${place.token}/${path}`;
   const response = await fetch(api('manifest'));
   if (!response.ok) {
@@ -44,11 +43,12 @@ async function main() {
     return fatal(body?.message ?? `The studio answered ${response.status}.`);
   }
   const boot = (await response.json()) as Boot;
+  const log = instrument(place.basename, typeof boot.config.assetOrigin === 'string' ? [boot.config.assetOrigin] : []);
   Object.assign(globalThis, {
     __ENDOFSZN__: { ...boot.config, preview: { token: place.token } },
     process: { env: { NODE_ENV: 'production', STUDIO_BLOCKS: '1' } },
   });
-  const app = new PreviewApp(api, place.basename, boot);
+  const app = new PreviewApp(api, place.basename, boot, log);
   await app.start();
   if (boot.live) connect(api, app);
 }

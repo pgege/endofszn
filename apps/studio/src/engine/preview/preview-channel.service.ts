@@ -87,10 +87,10 @@ export class PreviewChannel implements OnModuleDestroy {
   }
 
   async result(design: string, tree: string, timeoutMs = config.previewAckMs): Promise<PreviewResult> {
-    if (!(await this.watchers(design))) return { status: 'no-preview', tree: null, route: null, ms: null, errors: [] };
+    if (!(await this.watchers(design))) return { status: 'no-preview', tree: null, route: null, ms: null, errors: [], faults: [] };
     const ack = await this.waitForAck(design, tree, timeoutMs);
-    if (!ack) return { status: 'timeout', tree: null, route: null, ms: null, errors: [] };
-    return { status: ack.errors.length ? 'errors' : 'rendered', tree: ack.tree, route: ack.route ?? null, ms: ack.ms ?? null, errors: ack.errors };
+    if (!ack) return { status: 'timeout', tree: null, route: null, ms: null, errors: [], faults: [] };
+    return { status: ack.errors.length ? 'errors' : 'rendered', tree: ack.tree, route: ack.route ?? null, ms: ack.ms ?? null, errors: ack.errors, faults: ack.faults ?? [] };
   }
 
   private async waitForAck(design: string, tree: string, timeoutMs: number): Promise<Ack | null> {

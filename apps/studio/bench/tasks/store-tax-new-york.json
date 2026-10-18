@@ -1,0 +1,20 @@
+{
+  "id": "store-tax-new-york",
+  "kind": "store",
+  "storeType": "fashion",
+  "store": "northside",
+  "brief": "Charge 8.875% sales tax to shoppers in New York State.",
+  "assertions": [
+    {
+      "kind": "admin",
+      "label": "New York's rate is 8.875%",
+      "query": "{ storeTax { rates { region { code } percentage } } }",
+      "expect": "data.storeTax.rates.some(rate => rate.region.code === 'US-NY' && Math.abs(rate.percentage - 8.875) < 0.0001)"
+    }
+  ],
+  "teardown": [
+    {
+      "mutation": "mutation { removeStoreTaxRate(regionCode: \"US-NY\") { homeRate } }"
+    }
+  ]
+}

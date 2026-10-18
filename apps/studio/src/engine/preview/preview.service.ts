@@ -58,7 +58,7 @@ export class PreviewService {
   }
 
   async publish(design: Design, tree: string, sync: SyncResult, session: OpenSession, compileAll: () => Promise<SyncResult>): Promise<PreviewResult> {
-    const compileErrors: PreviewResult = { status: 'compile-errors', tree: null, route: null, ms: null, errors: [] };
+    const compileErrors: PreviewResult = { status: 'compile-errors', tree: null, route: null, ms: null, errors: [], faults: [] };
     if (sync.compileErrors.length) {
       await this.channel.publishError(design.id, tree, sync.compileErrors);
       return compileErrors;

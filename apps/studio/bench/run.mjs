@@ -19,7 +19,9 @@ const options = Object.fromEntries(
   }),
 );
 const config = JSON.parse(await readFile(path.join(here, 'config.json'), 'utf8'));
+const model = process.env.BENCH_MODEL ?? config.model;
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+const MAX_LEGS = 8;
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
 
@@ -30,6 +32,17 @@ const filesOf = async (store, design) => (await graph('query($design: String!) {
 async function commerceInternal(route, body) {
   const response = await fetch(`${commerce}${route}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-key': key }, body: JSON.stringify(body) });
   return { status: response.status, body: await response.json() };
+}
+
+async function adminApi(chat, query, variables = {}) {
+  const response = await fetch(`${commerce}/admin-api`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${chat.ownerToken}`, 'vendure-token': chat.storeToken },
+    body: JSON.stringify({ query, variables }),
+  });
+  const body = await response.json();
+  if (body.errors?.length) throw new Error(body.errors[0].message);
+  return body.data;
 }
 
 function applyPatch(target, operations) {
@@ -52,7 +65,7 @@ async function runAssistant(input, timeoutMs) {
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok || !response.body) throw new Error(`The assistant answered ${response.status}`);
-  const result = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, interrupted: false, commands: [] };
+  const result = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], state: null, messages: null };
   const texts = new Map();
   let last = '';
   const activity = {};
@@ -90,9 +103,16 @@ async function runAssistant(input, timeoutMs) {
         Object.assign(activity, structuredClone(event.content));
       } else if (event.type === 'ACTIVITY_DELTA' && event.activityType === 'kaboo.activity') {
         applyPatch(activity, event.patch ?? []);
+      } else if (event.type === 'STATE_SNAPSHOT') {
+        result.state = structuredClone(event.snapshot ?? {});
+      } else if (event.type === 'STATE_DELTA') {
+        result.state ??= {};
+        applyPatch(result.state, event.delta ?? []);
+      } else if (event.type === 'MESSAGES_SNAPSHOT') {
+        result.messages = event.messages ?? null;
       } else if (event.type === 'RUN_FINISHED') {
         result.finished = true;
-        result.interrupted = Boolean(event.outcome === 'interrupt' || event.result?.interrupt || event.interrupt);
+        result.interrupts = event.outcome?.type === 'interrupt' ? (event.outcome.interrupts ?? []) : [];
       } else if (event.type === 'RUN_ERROR') {
         result.error = event.message ?? 'the run failed';
       }
@@ -103,32 +123,149 @@ async function runAssistant(input, timeoutMs) {
   return result;
 }
 
-function cost(model, usage) {
+function addUsage(total, usage) {
+  if (!usage) return total;
+  const sum = { ...(total ?? {}) };
+  for (const [name, value] of Object.entries(usage)) if (typeof value === 'number') sum[name] = (sum[name] ?? 0) + value;
+  return sum;
+}
+
+async function converse(chat, brief) {
+  const total = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], runs: [], approvals: 0, questions: 0 };
+  const deadline = Date.now() + config.timeoutMinutes * 60_000;
+  let input = { threadId: chat.conversation, runId: randomUUID(), state: {}, messages: [{ id: randomUUID(), role: 'user', content: brief }], tools: [], context: chat.context, forwardedProps: chat.forwardedProps };
+  for (let leg = 0; leg < MAX_LEGS; leg++) {
+    const run = await runAssistant(input, Math.max(deadline - Date.now(), 1000)).catch(error => ({ finished: false, error: String(error), steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], state: null, messages: null }));
+    total.runs.push(input.runId);
+    total.steps += run.steps;
+    for (const [name, count] of Object.entries(run.tools)) total.tools[name] = (total.tools[name] ?? 0) + count;
+    total.commands.push(...run.commands);
+    total.usage = addUsage(total.usage, run.usage);
+    if (run.text) total.text = run.text;
+    total.error = run.error;
+    total.finished = run.finished && !run.interrupts.length;
+    if (run.error || !run.interrupts.length) break;
+    const resume = [];
+    for (const interrupt of run.interrupts) {
+      const metadata = interrupt.metadata ?? {};
+      if (metadata.type === 'approval') {
+        const scope = (metadata.scopes ?? []).includes('thread') ? 'thread' : 'once';
+        if (typeof metadata.request === 'string') {
+          await commerceInternal(`/internal/approvals/${encodeURIComponent(metadata.request)}/decision`, { owner: chat.ownerKey, conversation: chat.conversation, decision: 'approved', scope });
+        }
+        total.approvals++;
+        resume.push({ interruptId: interrupt.id, status: 'resolved', payload: { status: 'approved', scope } });
+      } else if (interrupt.reason === 'continuation') {
+        resume.push({ interruptId: interrupt.id, status: 'resolved' });
+      } else {
+        total.questions++;
+        resume.push({ interruptId: interrupt.id, status: 'cancelled' });
+      }
+    }
+    input = { ...input, runId: randomUUID(), state: run.state ?? input.state, messages: run.messages ?? input.messages, resume };
+  }
+  return total;
+}
+
+function cost(usage) {
   const prices = config.pricesPerMillionTokens[model];
   if (!prices || !usage) return null;
   const amount = ((usage.inputTokens ?? 0) * prices.input + (usage.outputTokens ?? 0) * prices.output + (usage.cacheReadInputTokens ?? 0) * prices.cacheRead + (usage.cacheWriteInputTokens ?? 0) * prices.cacheWrite) / 1_000_000;
   return Math.round(amount * 1000) / 1000;
 }
 
-async function runTask(task, browser) {
-  const started = Date.now();
+const today = () => ({ date: new Date().toLocaleDateString('en-CA'), weekday: new Date().toLocaleDateString('en-US', { weekday: 'long' }), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+
+const withSince = (variables, since) => JSON.parse(JSON.stringify(variables ?? {}).replaceAll('"$since"', JSON.stringify(since)));
+
+async function checkStore(chat, assertion, reply, since) {
+  if (assertion.kind === 'reply') {
+    const ok = new RegExp(assertion.matches, 'i').test(reply);
+    return { ok, detail: ok ? undefined : `the reply doesn't match ${assertion.matches}` };
+  }
+  if (assertion.kind === 'asked-nothing') return { ok: chat.questions === 0, detail: chat.questions ? `asked ${chat.questions} questions` : undefined };
+  const data = await adminApi(chat, assertion.query, withSince(assertion.variables, since));
+  const ok = Boolean(new Function('data', 'reply', 'since', `return (${assertion.expect});`)(data, reply, since));
+  return { ok, detail: ok ? undefined : (assertion.label ?? `expected ${assertion.expect}`) };
+}
+
+async function teardown(chat, task, since) {
+  for (const step of task.teardown ?? []) {
+    try {
+      if (!step.query) {
+        await adminApi(chat, step.mutation, withSince(step.variables, since));
+        continue;
+      }
+      const data = await adminApi(chat, step.query, withSince(step.variables, since));
+      const items = step.ids.split('.').reduce((node, name) => node?.[name], data) ?? [];
+      for (const item of items) await adminApi(chat, step.mutation, { id: item.id });
+    } catch (error) {
+      process.stderr.write(`  teardown of ${task.id} failed: ${String(error)}\n`);
+    }
+  }
+}
+
+async function openChat(task) {
   const storefront = await fetch(`${commerce}/api/commerce/storefront?store=${task.store}`).then(response => (response.ok ? response.json() : null));
-  if (!storefront) return { id: task.id, skipped: `the ${task.store} store isn't seeded here` };
+  if (!storefront) return null;
   const owner = await signInWithTestIssuer({ api: 'admin-api', email: `admin@${task.store}.test` });
-  const me = await fetch(`${commerce}/admin-api`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${owner.token}`, 'vendure-token': storefront.token }, body: JSON.stringify({ query: '{ activeAdministrator { id } }' }) }).then(response => response.json());
-  const ownerKey = `admin:${me.data.activeAdministrator.id}`;
+  const chat = { storefront, ownerToken: owner.token, storeToken: storefront.token, questions: 0 };
+  const me = await adminApi(chat, '{ activeAdministrator { id } }');
+  chat.ownerKey = `admin:${me.activeAdministrator.id}`;
+  chat.conversation = `${chat.ownerKey}:bench-${task.id}-${Date.now()}`;
+  const issued = await commerceInternal('/internal/assistant-sessions', { session: owner.token, actor: 'merchant-assistant', conversation: chat.conversation, store: storefront.token });
+  if (issued.status !== 200) throw new Error(`No assistant session: ${JSON.stringify(issued.body)}`);
+  chat.session = issued.body.token;
+  chat.forwardedProps = { assistantSession: chat.session, runToken: chat.session, store: task.store };
+  chat.context = [{ description: "Where the person is in the dashboard: the store, who they are and today's date in their time zone.", value: JSON.stringify({ store: { code: task.store, name: storefront.name }, person: { role: 'owner' }, today: today() }) }];
+  return chat;
+}
+
+async function endRuns(task, chat, run) {
+  for (const runId of run.runs) {
+    await graph(
+      'mutation($run: String, $summary: String, $outcome: String!) { endStudioRun(run: $run, summary: $summary, outcome: $outcome) { version { number } } }',
+      { run: runId, summary: run.text.split('\n')[0]?.slice(0, 200) || null, outcome: run.finished ? 'finished' : run.error ? 'failed' : 'stopped' },
+      { store: task.store, actor: { kind: 'assistant', name: 'Assistant', runId, chatId: chat.conversation } },
+    ).catch(() => undefined);
+  }
+}
+
+const runSummary = run => ({ finished: run.finished, error: run.error, steps: run.steps, tools: run.tools, approvals: run.approvals, questions: run.questions, summary: run.text.slice(0, 400) });
+
+async function runStoreTask(task, chat, started) {
+  const since = new Date(started).toISOString();
+  const run = await converse(chat, task.brief);
+  chat.questions = run.questions;
+  const assertions = [];
+  for (const item of task.assertions) {
+    const outcome = await checkStore(chat, item, run.text, since).catch(error => ({ ok: false, detail: String(error) }));
+    assertions.push({ kind: item.kind, label: item.label, ...outcome });
+  }
+  await teardown(chat, task, since);
+  return {
+    id: task.id,
+    kind: 'store',
+    storeType: task.storeType,
+    success: run.finished && !run.error && assertions.every(item => item.ok),
+    run: runSummary(run),
+    timeMs: Date.now() - started,
+    usage: run.usage,
+    costUsd: cost(run.usage),
+    assertions,
+    rubric: null,
+  };
+}
+
+async function runDesignTask(task, chat, browser, started) {
   const design = (await graph('mutation($name: String!, $brand: StudioBrandInput) { createStudioDesign(name: $name, brand: $brand) { id } }', { name: `Bench ${task.id}`, brand: task.brand ?? null }, { store: task.store, actor: benchmark })).createStudioDesign;
   const setup = { ...benchmark, runId: `bench-setup-${design.id}` };
   for (const command of task.setup ?? []) await graph('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { exitCode } }', { design: design.id, command }, { store: task.store, actor: setup });
   if (task.setup?.length) await graph('mutation { endStudioRun(summary: "Benchmark setup", outcome: "finished") { version { number } } }', {}, { store: task.store, actor: setup });
   const setupTree = await filesOf(task.store, design.id);
-  const conversation = `${ownerKey}:bench-${task.id}-${Date.now()}`;
-  const issued = await commerceInternal('/internal/assistant-sessions', { session: owner.token, actor: 'merchant-assistant', conversation, store: storefront.token });
-  if (issued.status !== 200) throw new Error(`No assistant session: ${JSON.stringify(issued.body)}`);
-  const session = issued.body.token;
   const first = await fetch(`${commerce}/api/agent/mcp/merchant`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${session}` },
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${chat.session}` },
     body: JSON.stringify({
       jsonrpc: '2.0',
       id: 1,
@@ -136,30 +273,18 @@ async function runTask(task, browser) {
       params: {
         name: 'run_mutation',
         arguments: { document: 'mutation($design: String!) { runStudioCommand(design: $design, command: "studio status") { exitCode } }', variables: { design: design.id }, description: 'studio status' },
-        _meta: { 'endofszn/assistantSession': session },
+        _meta: { 'endofszn/assistantSession': chat.session },
       },
     }),
   }).then(response => response.json());
   const approval = first.result?.structuredContent?.kaboo_approval;
-  if (approval) await commerceInternal(`/internal/approvals/${encodeURIComponent(approval.request)}/decision`, { owner: ownerKey, conversation, decision: 'approved', scope: 'thread' });
-  const runId = randomUUID();
-  const run = await runAssistant(
-    {
-      threadId: conversation,
-      runId,
-      state: {},
-      messages: [{ id: randomUUID(), role: 'user', content: task.brief }],
-      tools: [],
-      context: [{ description: 'Where the person is in the Storefront studio: the design this chat builds (its id, for GraphQL) and the store.', value: JSON.stringify({ design: { id: design.id, name: `Bench ${task.id}` }, store: { code: task.store } }) }],
-      forwardedProps: { assistantSession: session, runToken: session, store: task.store, design: design.id },
-    },
-    config.timeoutMinutes * 60_000,
-  ).catch(error => ({ finished: false, error: String(error), steps: 0, tools: {}, text: '', usage: null }));
-  await graph(
-    'mutation($summary: String, $outcome: String!) { endStudioRun(summary: $summary, outcome: $outcome) { version { number } } }',
-    { summary: run.text.split('\n')[0]?.slice(0, 200) || null, outcome: run.finished ? 'finished' : run.error ? 'failed' : 'stopped' },
-    { store: task.store, actor: { kind: 'assistant', name: 'Assistant', runId, chatId: conversation } },
-  );
+  if (approval) await commerceInternal(`/internal/approvals/${encodeURIComponent(approval.request)}/decision`, { owner: chat.ownerKey, conversation: chat.conversation, decision: 'approved', scope: 'thread' });
+  chat.context = [
+    { description: 'Where the person is in the Storefront studio: the design this chat builds (its id, for GraphQL) and the store.', value: JSON.stringify({ design: { id: design.id, name: `Bench ${task.id}` }, store: { code: task.store }, person: { role: 'owner' }, today: today() }) },
+  ];
+  chat.forwardedProps = { ...chat.forwardedProps, design: design.id };
+  const run = await converse(chat, task.brief);
+  await endRuns(task, chat, run);
   const finalTree = await filesOf(task.store, design.id);
   const before = Object.fromEntries(setupTree.files.map(file => [file.path, file.hash]));
   const changedFiles = finalTree.files.filter(file => before[file.path] !== file.hash).map(file => file.path);
@@ -168,7 +293,7 @@ async function runTask(task, browser) {
     .catch(error => ({ status: 'failed', summary: String(error) }));
   const link = (await graph('query($design: String!) { studioDesignPreview(design: $design) { url } }', { design: design.id }, { store: task.store, actor: benchmark })).studioDesignPreview;
   const base = link.url.replace(/\/$/, '');
-  const product = await fetch(`${commerce}/shop-api`, { method: 'POST', headers: { 'content-type': 'application/json', 'vendure-token': storefront.token }, body: JSON.stringify({ query: '{ products(options: { take: 1 }) { items { slug } } }' }) })
+  const product = await fetch(`${commerce}/shop-api`, { method: 'POST', headers: { 'content-type': 'application/json', 'vendure-token': chat.storeToken }, body: JSON.stringify({ query: '{ products(options: { take: 1 }) { items { slug } } }' }) })
     .then(response => response.json())
     .then(body => body.data?.products?.items?.[0]?.slug ?? 'missing');
   const fill = value => value.replace('{product}', product);
@@ -178,28 +303,36 @@ async function runTask(task, browser) {
   const shots = await screenshots(browser, base, pages);
   await mkdir(path.join(here, 'results', stamp, task.id), { recursive: true });
   for (const shot of shots) await writeFile(path.join(here, 'results', stamp, task.id, `${shot.path === '/' ? 'home' : shot.path.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '-')}-${shot.device}.jpg`), shot.jpeg);
-  const recording = { task: task.id, store: task.store, brand: task.brand ?? null, setup: task.setup ?? [], commands: run.commands ?? [] };
+  const recording = { task: task.id, store: task.store, brand: task.brand ?? null, setup: task.setup ?? [], commands: run.commands };
   await writeFile(path.join(here, 'results', stamp, task.id, 'session.json'), JSON.stringify(recording, null, 2));
   if (options['save-sessions'] && recording.commands.length) {
     await mkdir(path.join(here, 'sessions'), { recursive: true });
     await writeFile(path.join(here, 'sessions', `${task.id}.json`), JSON.stringify(recording, null, 2));
   }
-  const graded = options['no-rubric'] ? null : await rubric(config.visionModel, task, storefront, shots).catch(error => ({ error: String(error), mean: null }));
-  const passed = run.finished && !run.error && checks.status === 'passed' && assertions.every(item => item.ok);
+  const graded = options['no-rubric'] ? null : await rubric(config.visionModel, task, chat.storefront, shots).catch(error => ({ error: String(error), mean: null }));
   return {
     id: task.id,
+    kind: 'design',
     storeType: task.storeType,
     design: design.id,
-    success: passed,
-    run: { finished: run.finished, error: run.error, interrupted: run.interrupted ?? false, steps: run.steps, tools: run.tools, summary: run.text.slice(0, 400) },
+    success: run.finished && !run.error && checks.status === 'passed' && assertions.every(item => item.ok),
+    run: runSummary(run),
     timeMs: Date.now() - started,
     usage: run.usage,
-    costUsd: cost(config.model, run.usage),
+    costUsd: cost(run.usage),
     changedFiles,
     checks: { status: checks.status, summary: checks.summary },
     assertions: assertions.map(({ kind, path: page, ok, detail }) => ({ kind, path: page, ok, detail })),
     rubric: graded,
   };
+}
+
+async function runTask(task, browser) {
+  const started = Date.now();
+  const chat = await openChat(task);
+  if (!chat) return { id: task.id, skipped: `the ${task.store} store isn't seeded here` };
+  const result = task.kind === 'store' ? await runStoreTask(task, chat, started) : await runDesignTask(task, chat, browser, started);
+  return { ...result, heldOut: Boolean(task.heldOut) };
 }
 
 function summarize(results) {
@@ -213,38 +346,49 @@ function summarize(results) {
     rubric: rubricMeans.length ? total(rubricMeans) / rubricMeans.length : null,
     steps: ran.length ? total(ran.map(result => result.run.steps)) / ran.length : 0,
     minutes: ran.length ? total(ran.map(result => result.timeMs)) / ran.length / 60_000 : 0,
-    costUsd: total(ran.map(result => result.costUsd ?? 0)),
+    costUsd: Math.round(total(ran.map(result => result.costUsd ?? 0)) * 1000) / 1000,
   };
 }
 
-const files = (await readdir(path.join(here, 'tasks'))).filter(file => file.endsWith('.json')).sort();
+async function load(folder, heldOut) {
+  const dir = path.join(here, folder);
+  const files = (await readdir(dir).catch(() => [])).filter(file => file.endsWith('.json')).sort();
+  return Promise.all(files.map(async file => ({ ...JSON.parse(await readFile(path.join(dir, file), 'utf8')), heldOut })));
+}
+
 const wanted = options.tasks ? new Set(options.tasks.split(',')) : null;
-const tasks = (await Promise.all(files.map(async file => JSON.parse(await readFile(path.join(here, 'tasks', file), 'utf8'))))).filter(task => !wanted || wanted.has(task.id));
+const sets = options['held-out'] ? [await load('tasks/held-out', true)] : options.all ? [await load('tasks', false), await load('tasks/held-out', true)] : [await load('tasks', false)];
+const tasks = sets.flat().filter(task => !wanted || wanted.has(task.id));
 const browser = await chromium.launch();
 const results = [];
 try {
   for (const task of tasks) {
-    process.stderr.write(`→ ${task.id}\n`);
-    const result = await runTask(task, browser).catch(error => ({ id: task.id, success: false, error: String(error), run: { steps: 0 }, timeMs: 0 }));
+    process.stderr.write(`→ ${task.id}${task.heldOut ? ' (held out)' : ''}\n`);
+    const result = await runTask(task, browser).catch(error => ({ id: task.id, heldOut: Boolean(task.heldOut), success: false, error: String(error), run: { steps: 0 }, timeMs: 0 }));
     results.push(result);
-    process.stderr.write(`  ${result.skipped ? `skipped: ${result.skipped}` : `${result.success ? 'passed' : 'failed'} in ${Math.round((result.timeMs ?? 0) / 1000)} s, ${result.run?.steps ?? 0} steps${result.costUsd ? `, $${result.costUsd}` : ''}`}\n`);
+    process.stderr.write(`  ${result.skipped ? `skipped: ${result.skipped}` : `${result.success ? 'passed' : 'failed'} in ${Math.round((result.timeMs ?? 0) / 1000)} s, ${result.run?.steps ?? 0} steps${result.costUsd ? `, $${result.costUsd}` : ''}${result.error ? `: ${result.error}` : ''}`}\n`);
   }
 } finally {
   await browser.close();
 }
-const summary = summarize(results);
-const report = { ranAt: new Date().toISOString(), model: config.model, summary, results };
+const tuned = results.filter(result => !result.heldOut);
+const heldOut = results.filter(result => result.heldOut);
+const summary = summarize(tuned.length ? tuned : results);
+const heldOutSummary = heldOut.length && tuned.length ? summarize(heldOut) : null;
+const report = { ranAt: new Date().toISOString(), model, summary, heldOut: heldOutSummary, results };
 await mkdir(path.join(here, 'results', stamp), { recursive: true });
 await writeFile(path.join(here, 'results', stamp, 'results.json'), JSON.stringify(report, null, 2));
 const baselinePath = path.join(here, 'baseline.json');
 const baseline = await readFile(baselinePath, 'utf8').then(JSON.parse, () => null);
 let regression = null;
-if (baseline && !options['save-baseline']) {
+if (baseline && !options['save-baseline'] && !options['held-out'] && !wanted) {
   const drops = [];
   if (baseline.summary.successRate - summary.successRate > config.noise.successRate) drops.push(`success rate ${baseline.summary.successRate.toFixed(2)} → ${summary.successRate.toFixed(2)}`);
   if (baseline.summary.rubric !== null && summary.rubric !== null && baseline.summary.rubric - summary.rubric > config.noise.rubric) drops.push(`design rubric ${baseline.summary.rubric.toFixed(2)} → ${summary.rubric.toFixed(2)}`);
   regression = drops.length ? drops : null;
 }
-if (options['save-baseline']) await writeFile(baselinePath, JSON.stringify({ savedAt: report.ranAt, model: config.model, summary, tasks: results.map(result => ({ id: result.id, success: result.success, rubric: result.rubric?.mean ?? null })) }, null, 2));
-process.stdout.write(`${JSON.stringify({ summary, regression, results: path.relative(process.cwd(), path.join(here, 'results', stamp)) }, null, 2)}\n`);
+if (options['save-baseline']) {
+  await writeFile(baselinePath, JSON.stringify({ savedAt: report.ranAt, model, summary, heldOut: heldOutSummary, tasks: results.map(result => ({ id: result.id, heldOut: result.heldOut, success: result.success, rubric: result.rubric?.mean ?? null })) }, null, 2));
+}
+process.stdout.write(`${JSON.stringify({ model, summary, heldOut: heldOutSummary, regression, results: path.relative(process.cwd(), path.join(here, 'results', stamp)) }, null, 2)}\n`);
 if (regression) process.exitCode = 1;

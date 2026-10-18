@@ -86,13 +86,19 @@ function StatusSync({ onStatus }: { onStatus: (status: AssistantStatus) => void 
     return null;
 }
 
+function today() {
+    const now = new Date();
+    return { date: now.toLocaleDateString('en-CA'), weekday: now.toLocaleDateString('en-US', { weekday: 'long' }), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+}
+
 function ContextSync({ storeName, storeCode, currency, firstName, role, pathname, page }: Omit<AssistantChatProps, 'threadId' | 'channelToken' | 'navigate' | 'onStatus'>) {
     useAgentContext({
         description:
-            'Where the person is in the EndofSzn dashboard: the store they selected (work in it), who they are, and the page they have open. "This product", "this order" or "this customer" means page.item',
+            'Where the person is in the EndofSzn dashboard: the store they selected (work in it), who they are, today\'s date in their time zone, and the page they have open. "This product", "this order" or "this customer" means page.item',
         value: {
             store: { name: storeName, code: storeCode, currency },
             person: { firstName, role },
+            today: today(),
             ...(pathname ? { page: { path: pathname, ...(page ? { item: { kind: page.kind, id: page.id, name: page.name } } : {}) } } : {}),
         },
     });

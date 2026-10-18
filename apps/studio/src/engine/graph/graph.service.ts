@@ -4,6 +4,7 @@ import {
   type ChangeResult,
   type Deployment,
   type Design,
+  type Diagnostic,
   editedFileSchema,
   type PreviewResult,
   rerenderRequestSchema,
@@ -22,7 +23,7 @@ import { DeploymentService } from '../deployments/deployment.service';
 import { RerenderService } from '../deployments/rerender.service';
 import { RoutingService } from '../deployments/routing.service';
 import { DesignService } from '../designs/design.service';
-import { DraftService } from '../drafts/draft.service';
+import { DraftService, type DraftProblems } from '../drafts/draft.service';
 import { RunService } from '../drafts/run.service';
 import { EditorService } from '../editor/editor.service';
 import { studioErrorOf } from '../internal/studio-errors.filter';
@@ -103,7 +104,7 @@ function diagnostics(result: ChangeResult) {
 
 function faultsOf(preview: PreviewResult | null | undefined): string[] {
   if (preview?.status === 'timeout') return ["The preview didn't confirm the change within 5 s, which usually means an infinite loop or a crash"];
-  return [];
+  return preview?.faults ?? [];
 }
 
 const deploymentOf = (deployment: Deployment) => ({ ...deployment, design: deployment.designId, author: deployment.actor });
@@ -191,6 +192,34 @@ export class StudioGraph {
         const row = args.version ? await this.versions.version(args.design, args.version) : null;
         if (args.version && !row) throw new BadRequestException(`There is no version ${args.version} of this design.`);
         return this.checks.result(storeOf(ctx), row?.tree ?? draft.tree);
+      },
+      studioDesignHealth: async (_: unknown, args: Args, ctx: GraphContext) => {
+        const store = storeOf(ctx);
+        const { draft } = await this.design(ctx, args.design);
+        const recorded = draft.problems as unknown as DraftProblems | null;
+        const known = recorded?.tree === draft.tree ? recorded : null;
+        const [render, checked] = await Promise.all([this.views.health(store, designId(args.design)), this.checks.result(store, draft.tree)]);
+        const at = (item: Diagnostic) => `${item.file}${item.line ? `:${item.line}` : ''}`;
+        const problems = [
+          ...(known?.compile ?? []).map(item => `Compile error in ${at(item)}: ${item.message}`),
+          ...render.errors.map(error => `The home page throws: ${error}`),
+          ...render.faults,
+          ...(known?.types ?? []).map(item => `Type error in ${at(item)}: ${item.message}`),
+          ...(known?.lint ?? []).map(item => `Lint error${item.rule ? ` (${item.rule})` : ''} in ${at(item)}: ${item.message}`),
+          ...(checked?.status === 'failed' ? [`The checks failed: ${checked.summary}`] : []),
+        ];
+        return {
+          ok: problems.length === 0,
+          draft: draft.tree,
+          problems: problems.slice(0, 25),
+          errors: render.errors,
+          faults: render.faults,
+          diagnostics: known
+            ? [...known.compile.map(item => ({ kind: 'compile', ...item })), ...known.types.map(item => ({ kind: 'types', ...item })), ...known.lint.map(item => ({ kind: 'lint', ...item }))]
+            : [],
+          diagnosed: !!known,
+          checks: checked ? { status: checked.status, summary: checked.summary } : null,
+        };
       },
       studioPreviewShot: (_: unknown, args: Args, ctx: GraphContext) => this.views.shot(storeOf(ctx), designId(args.design), args.version ?? null, args.path ?? null, args.device ?? 'phone', args.fullPage === true),
       studioPreviewOutline: (_: unknown, args: Args, ctx: GraphContext) => this.views.outline(storeOf(ctx), designId(args.design), args.version ?? null, args.path ?? null, args.device ?? 'phone'),

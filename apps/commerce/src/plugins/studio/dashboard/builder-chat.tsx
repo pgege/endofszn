@@ -43,6 +43,7 @@ function ContextSync({ designId, designName, storeName, storeCode, firstName, pr
             design: { id: designId, name: designName },
             store: { name: storeName, code: storeCode },
             person: { firstName },
+            today: { date: new Date().toLocaleDateString('en-CA'), weekday: new Date().toLocaleDateString('en-US', { weekday: 'long' }), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
             preview: { path: previewPath, ...(selection ? { picked: { source: selection.source, text: selection.text } } : {}) },
         },
     });

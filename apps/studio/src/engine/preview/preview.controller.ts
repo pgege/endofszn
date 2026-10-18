@@ -35,7 +35,7 @@ const TYPES: Record<string, string> = {
   txt: 'text/plain; charset=utf-8',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
-const ackSchema = previewAckSchema.extend({ seq: z.number().int().nullable(), errors: z.array(z.string().max(2000)).max(20) });
+const ackSchema = previewAckSchema.extend({ seq: z.number().int().nullable(), errors: z.array(z.string().max(2000)).max(20), faults: z.array(z.string().max(2000)).max(20).default([]) });
 
 const typeOf = (file: string) => TYPES[file.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream';
 const joined = (value: string | string[]) => (Array.isArray(value) ? value.join('/') : value);

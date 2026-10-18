@@ -1,0 +1,30 @@
+{
+  "id": "store-stock-zero",
+  "kind": "store",
+  "storeType": "fashion",
+  "store": "northside",
+  "brief": "We've just sold out of the Essential Heavyweight Tee in medium black. Set that variant's stock to zero, then tell me which sizes of the black tee are still in stock.",
+  "assertions": [
+    {
+      "kind": "admin",
+      "label": "the medium tee's stock is 0",
+      "query": "{ productVariants(options: { filter: { sku: { eq: \"NS-TEE-M-BLK\" } } }) { items { stockOnHand } } }",
+      "expect": "data.productVariants.items[0]?.stockOnHand === 0"
+    },
+    {
+      "kind": "reply",
+      "matches": "\\b(S|small)\\b"
+    },
+    {
+      "kind": "reply",
+      "matches": "\\b(L|large)\\b"
+    }
+  ],
+  "teardown": [
+    {
+      "query": "{ productVariants(options: { filter: { sku: { eq: \"NS-TEE-M-BLK\" } } }) { items { id } } }",
+      "ids": "productVariants.items",
+      "mutation": "mutation($id: ID!) { updateProductVariants(input: [{ id: $id, stockOnHand: 60 }]) { id } }"
+    }
+  ]
+}

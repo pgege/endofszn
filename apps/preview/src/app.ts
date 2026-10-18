@@ -1,5 +1,6 @@
 import { Bridge } from './bridge.ts';
 import { EditMode } from './edit.ts';
+import type { StudioLog } from './instrument.ts';
 import { type Exports, type Manifest, Registry } from './registry.ts';
 import { missedUpdate, type RouteEntry, routeFiles, routeHelpers } from './resolve.ts';
 import { Vendor } from './vendor.ts';
@@ -56,6 +57,7 @@ export class PreviewApp {
     private readonly api: (path: string) => string,
     private readonly basename: string,
     private boot: Boot,
+    private readonly log: StudioLog,
   ) {
     this.seq = boot.seq;
     this.bridge = new Bridge(boot.parentOrigins);
@@ -366,14 +368,27 @@ export class PreviewApp {
   recordError(error: unknown) {
     const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     if (!this.errors.includes(message) && this.errors.length < 10) this.errors.push(message);
+    if (!this.log.thrown.includes(message) && this.log.thrown.length < 10) this.log.thrown.push(message);
     this.bridge.post('runtime-error', { message });
   }
 
+  private async quiet(limitMs = 1500) {
+    const until = performance.now() + limitMs;
+    while (performance.now() < until && (this.log.pending > 0 || Array.from(document.images).some(image => !image.complete))) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  }
+
   private async acknowledge(tree: string, seq: number | null, started: number, rendered = true) {
+    const ms = Math.round(performance.now() - started);
+    if (rendered) await this.quiet();
     const route = this.currentPath();
     const errors = [...this.errors];
     if (rendered && !errors.length) this.hidePill();
-    const ack = { tree: rendered ? tree : null, seq, route, ms: Math.round(performance.now() - started), errors };
+    const taken = this.log.take();
+    const faults = [...taken.failed, ...taken.errors.filter(message => !errors.some(error => error.includes(message) || message.includes(error))).map(message => `Console error: ${message}`)].slice(0, 12);
+    const ack = { tree: rendered ? tree : null, seq, route, ms, errors, faults };
+    this.log.last = { errors, faults };
     this.bridge.post('rendered', ack);
     await fetch(this.api('ack'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...ack, tree: ack.tree ?? tree }) }).catch(() => undefined);
   }

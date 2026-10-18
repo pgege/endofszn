@@ -77,7 +77,7 @@ export type FileTree = z.infer<typeof fileTreeSchema>;
 export const diagnosticSchema = z.object({ file: z.string(), line: z.number().int().nullable(), column: z.number().int().nullable(), message: z.string(), rule: z.string().nullish() });
 export type Diagnostic = z.infer<typeof diagnosticSchema>;
 
-export const previewAckSchema = z.object({ tree: z.string().nullable(), route: z.string().nullish(), ms: z.number().nullish(), errors: z.array(z.string()) });
+export const previewAckSchema = z.object({ tree: z.string().nullable(), route: z.string().nullish(), ms: z.number().nullish(), errors: z.array(z.string()), faults: z.array(z.string()).default([]) });
 export type PreviewAck = z.infer<typeof previewAckSchema>;
 
 export const previewResultSchema = previewAckSchema.extend({ status: z.enum(['rendered', 'errors', 'compile-errors', 'no-preview', 'timeout']) });

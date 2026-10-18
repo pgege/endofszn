@@ -76,6 +76,24 @@ try {
     await terminal("sed -i 's#<img src=\"/studio/sample.svg\" />##' app/blocks/Hero.tsx");
   });
 
+  await step('a picture from another site comes back as a fault that says why and what to do', async () => {
+    const answer = await terminal(`sed -i 's#<section className="bg-inverse text-inverse-foreground">#<section className="bg-inverse text-inverse-foreground"><img src="https://images.example.com/hero.jpg" alt="Hero" />#' app/blocks/Hero.tsx`);
+    assert.match(answer.text, /Faults: 1\n {2}The picture https:\/\/images\.example\.com\/hero\.jpg .*importAssetFromUrl/, answer.text);
+    await terminal(`sed -i 's#<img src="https://images.example.com/hero.jpg" alt="Hero" />##' app/blocks/Hero.tsx`);
+  });
+
+  await step('the design health names what is left, and clears once it is fixed', async () => {
+    const health = async () => (await as(owner)('query($design: String!) { studioDesignHealth(design: $design) { ok diagnosed problems } }', { design: design.id })).studioDesignHealth;
+    await terminal("printf 'export const price: number = \"free\";\\n' > app/lib/price.ts");
+    const broken = await health();
+    assert.equal(broken.ok, false);
+    assert.equal(broken.diagnosed, true);
+    assert.ok(broken.problems.some(problem => /^Type error in app\/lib\/price\.ts:1: /.test(problem)), broken.problems.join(' | '));
+    await terminal('rm app/lib/price.ts');
+    const fixed = await health();
+    assert.equal(fixed.ok, true, fixed.problems.join(' | '));
+  });
+
   await step('studio diff shows the change against the latest version, from the store', async () => {
     const answer = await terminal('studio diff');
     assert.match(answer.text, /1 file changed since version 1/);

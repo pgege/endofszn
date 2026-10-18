@@ -8,7 +8,7 @@ on:
       - prod
     paths:
       - 'apps/agent/merchant.yaml'
-      - 'apps/agent/*_tool.py'
+      - 'apps/agent/*.py'
       - 'apps/skills/recipes/**'
       - 'templates/storefront/**'
       - 'libs/storefront-kit/**'
@@ -74,7 +74,7 @@ jobs:
 
       - name: Run the benchmark
         working-directory: apps/studio
-        run: node --env-file=../../.env ./bench/run.mjs ${{ inputs.tasks && format('--tasks={0}', inputs.tasks) || '' }}
+        run: node --env-file=../../.env ./bench/run.mjs ${{ inputs.tasks && format('--tasks={0}', inputs.tasks) || '--all' }}
 
       - name: Keep the results
         if: always()

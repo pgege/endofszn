@@ -1,0 +1,30 @@
+{
+  "id": "fashion-faq-page",
+  "storeType": "fashion",
+  "store": "northside",
+  "brief": "Add a FAQ page at /pages/faq with five common questions about shipping, returns and sizing, each opening to show its answer, and link it from the footer. Use placeholder answers I can edit, and don't invent policies. Don't ask me questions.",
+  "pages": [
+    "/pages/faq"
+  ],
+  "assertions": [
+    {
+      "path": "/pages/faq",
+      "device": "phone",
+      "kind": "heading",
+      "level": 1
+    },
+    {
+      "path": "/pages/faq",
+      "device": "phone",
+      "kind": "button",
+      "name": "ship"
+    },
+    {
+      "path": "/",
+      "device": "phone",
+      "kind": "min-links",
+      "to": "/pages/faq",
+      "count": 1
+    }
+  ]
+}

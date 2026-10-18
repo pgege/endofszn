@@ -54,6 +54,10 @@ export async function assert(browser, base, assertion, context) {
         const count = await page.getByRole('button', { name: new RegExp(assertion.name, 'i') }).count();
         return { ok: count >= 1, detail: `${count} buttons` };
       }
+      case 'text': {
+        const visible = await page.getByText(new RegExp(assertion.matches, 'i')).first().isVisible().catch(() => false);
+        return { ok: visible, detail: visible ? undefined : `no visible text matching ${assertion.matches}` };
+      }
       case 'opens': {
         const trigger = page.getByRole('button', { name: new RegExp(assertion.name, 'i') }).or(page.getByRole('link', { name: new RegExp(assertion.name, 'i') })).first();
         if (!(await trigger.count())) return { ok: false, detail: `nothing called "${assertion.name}"` };

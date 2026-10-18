@@ -1,0 +1,15 @@
+{
+  "id": "store-out-of-stock-question",
+  "kind": "store",
+  "storeType": "fashion",
+  "store": "northside",
+  "brief": "Which variants are out of stock right now? Just list them.",
+  "assertions": [
+    {
+      "kind": "admin",
+      "label": "the reply lists every variant with no stock",
+      "query": "{ productVariants(options: { take: 100 }) { items { name stockOnHand product { name } } } }",
+      "expect": "data.productVariants.items.filter(variant => variant.stockOnHand === 0).every(variant => reply.includes(variant.product.name) && new RegExp('\\\\b' + variant.name.slice(variant.product.name.length).trim().split(' ')[0] + '\\\\b', 'i').test(reply))"
+    }
+  ]
+}

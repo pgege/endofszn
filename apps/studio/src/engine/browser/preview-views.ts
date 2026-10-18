@@ -49,6 +49,24 @@ export class PreviewViews {
     return this.inspector.audit(url, devices.map(device => AUDIT_DEVICE[device]), store, null);
   }
 
+  async health(store: string, design: string): Promise<{ errors: string[]; faults: string[] }> {
+    const { url } = await this.link(store, design, null, '/');
+    return this.browsers.withFreshContext(store, null, 'phone', async context => {
+      const page = await prepare(context, AUDIT_DEVICE.phone, false);
+      const thrown = new Set<string>();
+      page.on('pageerror', error => thrown.add(error.message.slice(0, 500)));
+      await loadForAudit(page, new URL(url));
+      const log = await page.evaluate(() => {
+        const studio = (window as unknown as { __studio?: { last?: { errors: string[]; faults: string[] } | null; take?: () => { errors: string[]; failed: string[]; thrown?: string[] } } }).__studio;
+        return { last: studio?.last ?? null, later: studio?.take?.() ?? { errors: [], failed: [], thrown: [] } };
+      });
+      const errors = [...new Set([...(log.last?.errors ?? []), ...(log.later.thrown ?? []), ...thrown])];
+      const logged = log.later.errors.filter(message => !errors.some(error => error.includes(message) || message.includes(error)));
+      const faults = [...new Set([...(log.last?.faults ?? []), ...log.later.failed, ...logged.map(message => `Console error: ${message}`)])];
+      return { errors: errors.slice(0, 10), faults: faults.slice(0, 12) };
+    });
+  }
+
   private async link(store: string, design: string, version: number | null, path: string | null): Promise<{ url: string; basename: string }> {
     await this.designs.get(design, store);
     if (path && !path.startsWith('/')) throw new BadRequestException('A preview path starts with /');

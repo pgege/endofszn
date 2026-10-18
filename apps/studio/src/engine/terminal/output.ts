@@ -32,6 +32,12 @@ function list(title: string, items: Diagnostic[], limit = 20): string[] {
 }
 
 function preview(result: ChangeResult): string {
+  const faults = result.preview?.faults ?? [];
+  const status = previewStatus(result);
+  return faults.length ? [status, `Faults: ${faults.length}`, ...faults.slice(0, 12).map(fault => `  ${fault}`)].join('\n') : status;
+}
+
+function previewStatus(result: ChangeResult): string {
   const view = result.preview;
   if (!view) return 'Preview: nothing to update';
   if (view.status === 'no-preview') return 'Preview: none is open, so nothing was rendered';

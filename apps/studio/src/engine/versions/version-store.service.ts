@@ -73,6 +73,10 @@ export class VersionStore {
     return this.putTree(store, tree);
   }
 
+  async recordProblems(draftId: string, problems: Prisma.InputJsonValue): Promise<void> {
+    await this.prisma.draft.update({ where: { id: draftId }, data: { problems } });
+  }
+
   async advance(draftId: string, expected: string, next: string): Promise<void> {
     if (expected === next) return;
     const moved = await this.prisma.draft.updateMany({ where: { id: draftId, tree: expected }, data: { tree: next } });

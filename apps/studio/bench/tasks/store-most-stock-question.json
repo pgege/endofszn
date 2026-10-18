@@ -1,0 +1,15 @@
+{
+  "id": "store-most-stock-question",
+  "kind": "store",
+  "storeType": "outdoor",
+  "store": "summit",
+  "brief": "Which of our products has the most units in stock across all its variants, and how many units is that? Answer in one sentence.",
+  "assertions": [
+    {
+      "kind": "admin",
+      "label": "the reply names the product with the most units and the count",
+      "query": "{ products(options: { take: 100 }) { items { name variants { stockOnHand } } } }",
+      "expect": "(() => { const top = data.products.items.map(product => ({ name: product.name, units: product.variants.reduce((sum, variant) => sum + variant.stockOnHand, 0) })).sort((a, b) => b.units - a.units)[0]; return reply.includes(top.name) && new RegExp('\\\\b' + top.units + '\\\\b').test(reply); })()"
+    }
+  ]
+}

@@ -1,40 +1,96 @@
 {
-  "savedAt": "2026-10-18T11:13:52.965Z",
+  "savedAt": "2026-10-18T21:06:39.265Z",
   "model": "us.anthropic.claude-opus-5-5",
   "summary": {
-    "tasks": 5,
+    "tasks": 9,
     "skipped": 0,
     "successRate": 1,
-    "rubric": 3.7,
-    "steps": 23.8,
-    "minutes": 1.7694833333333333,
-    "costUsd": 2.4379999999999997
+    "rubric": 3.4333333333333327,
+    "steps": 9.777777777777779,
+    "minutes": 1.197101851851852,
+    "costUsd": 2.067
+  },
+  "heldOut": {
+    "tasks": 3,
+    "skipped": 0,
+    "successRate": 1,
+    "rubric": 3.666666666666667,
+    "steps": 7.666666666666667,
+    "minutes": 0.8647277777777778,
+    "costUsd": 0.591
   },
   "tasks": [
     {
       "id": "fashion-home-page",
+      "heldOut": false,
       "success": true,
-      "rubric": 3.8333333333333335
+      "rubric": 3.6666666666666665
     },
     {
       "id": "fashion-size-guide",
+      "heldOut": false,
       "success": true,
-      "rubric": 3.3333333333333335
+      "rubric": 2.6666666666666665
     },
     {
       "id": "fix-broken-build",
+      "heldOut": false,
       "success": true,
       "rubric": 4
     },
     {
       "id": "outdoor-restyle-brand",
+      "heldOut": false,
       "success": true,
       "rubric": 3.8333333333333335
     },
     {
       "id": "outdoor-story-page",
+      "heldOut": false,
       "success": true,
-      "rubric": 3.5
+      "rubric": 3
+    },
+    {
+      "id": "store-most-stock-question",
+      "heldOut": false,
+      "success": true,
+      "rubric": null
+    },
+    {
+      "id": "store-stock-zero",
+      "heldOut": false,
+      "success": true,
+      "rubric": null
+    },
+    {
+      "id": "store-tax-new-york",
+      "heldOut": false,
+      "success": true,
+      "rubric": null
+    },
+    {
+      "id": "store-weekend-sale",
+      "heldOut": false,
+      "success": true,
+      "rubric": null
+    },
+    {
+      "id": "fashion-faq-page",
+      "heldOut": true,
+      "success": true,
+      "rubric": 3.3333333333333335
+    },
+    {
+      "id": "outdoor-announcement-bar",
+      "heldOut": true,
+      "success": true,
+      "rubric": 4
+    },
+    {
+      "id": "store-out-of-stock-question",
+      "heldOut": true,
+      "success": true,
+      "rubric": null
     }
   ]
 }

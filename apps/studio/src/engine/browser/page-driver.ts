@@ -64,12 +64,9 @@ export class PageDriver {
   async drain(): Promise<{ errors: string[]; failed: string[] }> {
     return this.page
       .evaluate(() => {
-        const log = (window as unknown as { __studio?: { errors: string[]; failed: string[] } }).__studio;
-        if (!log) return { errors: [], failed: [] };
-        const out = { errors: [...log.errors], failed: [...log.failed] };
-        log.errors.length = 0;
-        log.failed.length = 0;
-        return out;
+        const log = (window as unknown as { __studio?: { take?: () => { errors: string[]; failed: string[]; thrown?: string[] } } }).__studio;
+        const taken = log?.take?.() ?? { errors: [], failed: [], thrown: [] };
+        return { errors: [...new Set([...(taken.thrown ?? []), ...taken.errors])], failed: taken.failed };
       })
       .catch(() => ({ errors: [], failed: [] }));
   }

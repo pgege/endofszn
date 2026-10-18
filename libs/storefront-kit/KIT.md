@@ -4,6 +4,8 @@ The kit connects a storefront design to the store: products and collections, the
 
 Everything is imported from `@endofszn/storefront-kit`.
 
+The workspace has no internet. References for the libraries designs use sit beside this file: `docs/react-router.md`, `docs/tailwind.md` and `docs/radix.md`. Search them with `rg -n "useSearchParams" node_modules/@endofszn/storefront-kit/docs` before guessing an API.
+
 ## Store data
 
 ```ts

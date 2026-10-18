@@ -1,0 +1,28 @@
+{
+  "id": "outdoor-announcement-bar",
+  "storeType": "outdoor",
+  "store": "summit",
+  "brief": "Add a slim bar above the header that says \"Free shipping on orders over $150\", which shoppers can close. Don't ask me questions.",
+  "pages": [
+    "/"
+  ],
+  "assertions": [
+    {
+      "path": "/",
+      "device": "phone",
+      "kind": "text",
+      "matches": "free shipping on orders over \\$150"
+    },
+    {
+      "path": "/",
+      "device": "phone",
+      "kind": "button",
+      "name": "close|dismiss"
+    },
+    {
+      "path": "/",
+      "device": "phone",
+      "kind": "no-sideways-scroll"
+    }
+  ]
+}

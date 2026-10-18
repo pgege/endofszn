@@ -1,0 +1,31 @@
+{
+  "id": "store-weekend-sale",
+  "kind": "store",
+  "storeType": "outdoor",
+  "store": "summit",
+  "brief": "Run 15% off everything for this coming weekend, as one sale that starts on Saturday morning and ends on Sunday night. Don't ask me questions.",
+  "assertions": [
+    {
+      "kind": "admin",
+      "label": "one enabled 15% promotion that starts within the week and lasts a weekend",
+      "query": "query($since: DateTime) { promotions(options: { filter: { createdAt: { after: $since } } }) { items { id enabled startsAt endsAt actions { args { name value } } } } }",
+      "variables": {
+        "since": "$since"
+      },
+      "expect": "(() => { const items = data.promotions.items; if (items.length !== 1) return false; const sale = items[0]; const start = new Date(sale.startsAt).getTime(); const end = new Date(sale.endsAt).getTime(); const from = new Date(since).getTime(); return sale.enabled && start > from && start - from < 7 * 864e5 && end - start >= 24 * 36e5 && end - start <= 72 * 36e5 && JSON.stringify(sale.actions).includes('15'); })()"
+    },
+    {
+      "kind": "asked-nothing"
+    }
+  ],
+  "teardown": [
+    {
+      "query": "query($since: DateTime) { promotions(options: { filter: { createdAt: { after: $since } } }) { items { id enabled startsAt endsAt actions { args { name value } } } } }",
+      "variables": {
+        "since": "$since"
+      },
+      "ids": "promotions.items",
+      "mutation": "mutation($id: ID!) { deletePromotion(id: $id) { result } }"
+    }
+  ]
+}

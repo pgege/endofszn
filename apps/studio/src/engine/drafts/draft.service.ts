@@ -1,4 +1,4 @@
-import type { Actor, ChangeResult } from '@endofszn/studio-contract';
+import type { Actor, ChangeResult, Diagnostic } from '@endofszn/studio-contract';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Design, Draft } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
@@ -32,6 +32,21 @@ export interface ChangeOutcome {
   design: Design;
   draft: Draft;
   session: OpenSession;
+}
+
+export interface DraftProblems {
+  tree: string;
+  compile: Diagnostic[];
+  types: Diagnostic[];
+  lint: Diagnostic[];
+}
+
+function problemsAfter(draft: Draft, tree: string, sync: SyncResult): DraftProblems {
+  const before = draft.problems as unknown as DraftProblems | null;
+  const known = before?.tree === draft.tree ? before : null;
+  const touched = new Set([...sync.changed.map(entry => entry.path), ...sync.deleted]);
+  const keep = (old: Diagnostic[] | undefined, fresh: Diagnostic[]) => [...(old ?? []).filter(item => !touched.has(item.file)), ...fresh];
+  return { tree, compile: keep(known?.compile, sync.compileErrors), types: sync.types ?? [], lint: keep(known?.lint, sync.lint ?? []) };
 }
 
 interface StepPayload {
@@ -115,6 +130,7 @@ export class DraftService {
     }
     const tree = treeId(next);
     await this.versions.advance(draft.id, draft.tree, tree);
+    if (diagnose && tree !== draft.tree) await this.versions.recordProblems(draft.id, problemsAfter(draft, tree, sync) as never);
     await this.workspaces.touch(session);
     if (tree !== draft.tree) {
       await this.designs.touch(design.id);
