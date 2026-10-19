@@ -81,6 +81,15 @@ let variation;
 try {
   const EDIT = "sed -i 's/tracking-tight md:text-6xl/tracking-tight md:text-7xl/' app/blocks/Hero.tsx";
 
+  await step('a platform run that edits lets go of the design when it ends', async () => {
+    const setup = { kind: 'platform', name: 'Verify setup', runId: `verify-setup-${stamp}` };
+    const run = (query, variables = {}) => graph(query, variables, { store: 'northside', actor: setup });
+    await run('mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { exitCode } }', { design: design.id, command: "printf '\\n' >> DESIGN.md" });
+    await run('mutation { endStudioRun(summary: "Setup", outcome: "finished") { design } }');
+    const status = await inStore('mutation($design: String!) { runStudioCommand(design: $design, command: "studio status") { output } }', { design: design.id });
+    assert.match(status.runStudioCommand.output, /Nobody is writing to it right now/, status.runStudioCommand.output);
+  });
+
   await step('reading the design runs without asking', async () => {
     const issued = await exchange(owner.token, north.token, conversation);
     assert.equal(issued.status, 200, JSON.stringify(issued.body));

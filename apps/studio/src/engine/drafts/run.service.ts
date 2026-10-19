@@ -5,7 +5,7 @@ import { config } from '../config';
 import { DesignService } from '../designs/design.service';
 import { VersionStore } from '../versions/version-store.service';
 import { DraftService } from './draft.service';
-import { assistantWriter } from './writers.service';
+import { runWriter } from './writers.service';
 
 export type RunOutcome = 'finished' | 'stopped' | 'failed';
 
@@ -59,7 +59,7 @@ export class RunService implements OnModuleInit, OnModuleDestroy {
       const { design } = await this.designs.get(change.designId, change.store);
       return version ? { run: change.runId, design: design.id, designName: design.name, version } : null;
     } finally {
-      const writer = assistantWriter(change.actor as Actor) ?? `run:${change.runId}`;
+      const writer = runWriter(change.actor as Actor) ?? `run:${change.runId}`;
       await this.drafts.release(change.designId, change.store, writer).catch(() => undefined);
       await this.versions.dropRunChange(change.runId, change.designId);
     }

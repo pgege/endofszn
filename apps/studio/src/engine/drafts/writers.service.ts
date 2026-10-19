@@ -21,13 +21,12 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[
 return 0`;
 
 /**
- * The writer an assistant holds a design as: its chat, so every run of one chat shares the design (a turn
- * that pauses for an approval or a question resumes in a new run), while another chat, a person or a
- * platform job waits.
+ * The writer a run holds a design as, released when the run ends: an assistant's chat, so every run of one
+ * chat shares the design (a turn that pauses for an approval or a question resumes in a new run), and any
+ * other run itself. Another chat, a person or a platform job waits.
  */
-export function assistantWriter(actor: Actor): string | null {
-  if (actor.kind !== 'assistant') return null;
-  if (actor.chatId) return `assistant:${actor.chatId}`;
+export function runWriter(actor: Actor): string | null {
+  if (actor.kind === 'assistant' && actor.chatId) return `assistant:${actor.chatId}`;
   return actor.runId ? `run:${actor.runId}` : null;
 }
 
