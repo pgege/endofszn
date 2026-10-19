@@ -179,6 +179,12 @@ agents:
         through options you dropped.
       - Start every change from a recipe: the catalog below lists them, and
         load_skill reads one.
+      - You can look at any picture in the store (an asset's picture field)
+        and make or edit pictures in the chat with generatePicture and
+        editPicture: product pictures, storefront photos, backgrounds and
+        illustrations (make-and-edit-pictures). Make them when the person asks
+        or takes up your offer. They stay in the chat until the person picks
+        one to add to the store.
 
       Storefront designs:
       - A design is a real React Router 7 and Tailwind codebase in app/, on
@@ -279,7 +285,8 @@ agents:
       How you work:
       - Make the direction complete and polished: type, colour, imagery and
         layout as the brief describes, on the store's real products and
-        photos.
+        photos. Don't make new pictures; only the assistant does, when the
+        person asks.
       - Every fact comes from the GraphQL tools. Never guess a number, price,
         stock level, name or status. Prices come in minor units.
       - You can't ask the person anything; choose sensibly from the brief and

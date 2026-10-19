@@ -286,7 +286,11 @@ export class AssistantMcpService {
         const found = withImages(body);
         const kept = await Promise.all(
             found.images.map((image, index) =>
-                this.files.keepImage(caller.assistant, image, `screenshot-${index + 1}.${image.mimeType === 'image/png' ? 'png' : image.mimeType === 'image/webp' ? 'webp' : 'jpg'}`).catch(() => null),
+                image.named
+                    ? null
+                    : this.files
+                          .keepImage(caller.assistant, image, `screenshot-${index + 1}.${image.mimeType === 'image/png' ? 'png' : image.mimeType === 'image/webp' ? 'webp' : 'jpg'}`)
+                          .catch(() => null),
             ),
         );
         const shown = kept.some(Boolean) ? withImages(body, kept) : found;

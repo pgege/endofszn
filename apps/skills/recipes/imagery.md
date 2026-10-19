@@ -7,7 +7,7 @@ audience: [merchant]
 
 ## Where pictures come from
 - Products and collections have their own pictures in the catalog; use them through the kit's `Image` with the product or collection asset.
-- Everything else (hero, lookbook, story) is a picture from the store's Assets, drawn with the kit's `Picture` and its `/media/...` preview path. Get a picture into Assets with importAssetFromUrl (a public address the person gives, such as their own site) or saveAssistantFileAsAsset (a file attached in the chat), then put its preview path in `src`. The person can also pick one on the preview.
+- Everything else (hero, lookbook, story) is a picture from the store's Assets, drawn with the kit's `Picture` and its `/media/...` preview path. Get a picture into Assets with importAssetFromUrl (a public address the person gives, such as their own site) or saveAssistantFileAsAsset (a file attached in the chat, or a picture made or edited in the chat with make-and-edit-pictures), then put its preview path in `src`. The person can also pick one on the preview.
 - Never put photos in the code, take them from other sites without the person's say, or describe pictures that don't exist.
 
 ## Using them well
@@ -18,4 +18,4 @@ audience: [merchant]
 - Text over pictures needs a scrim or a solid panel (colour-and-contrast).
 
 ## Empty states
-A missing picture shows as a striped placeholder in previews only. Tell the person which pictures to add, in one list at the end of your turn, rather than filling them with stand-ins.
+A missing picture shows as a striped placeholder in previews only. Tell the person which pictures to add, in one list at the end of your turn, rather than filling them with stand-ins, and offer to make the ones they don't have (make-and-edit-pictures). Make them only when they say so.

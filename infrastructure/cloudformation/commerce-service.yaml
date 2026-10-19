@@ -73,11 +73,20 @@ Parameters:
       ARN of the endofszn-<env>-stripe secret, with STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY,
       STRIPE_CONNECT_WEBHOOK_SECRET and STRIPE_EVENTS_WEBHOOK_SECRET. Empty leaves card payments off.
 
+  PicturesProvider:
+    Type: String
+    Default: bedrock-stability
+    Description: >-
+      The provider that makes and edits store pictures (PICTURES_PROVIDER): bedrock-stability,
+      local (test pictures) or none. The bedrock stack's pictures policy is attached only for
+      bedrock-stability.
+
 Conditions:
   HasSes: !And
     - !Not [!Equals [!Ref SesSourceArn, '']]
     - !Not [!Equals [!Ref SesFromAddress, '']]
   HasStripe: !Not [!Equals [!Ref StripeSecretArn, '']]
+  UsesBedrockPictures: !Equals [!Ref PicturesProvider, bedrock-stability]
 
 Resources:
   Repository:
@@ -212,6 +221,10 @@ Resources:
                 aws:SourceAccount: !Ref AWS::AccountId
               ArnLike:
                 aws:SourceArn: !Sub arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:*
+      ManagedPolicyArns: !If
+        - UsesBedrockPictures
+        - - !ImportValue endofszn-bedrock-pictures-policy-arn
+        - !Ref AWS::NoValue
       Policies:
         - PolicyName: asset-bucket
           PolicyDocument:
@@ -434,6 +447,8 @@ Resources:
               Value: !Sub https://admin.${PlatformDomain}
             - Name: MAX_STORES_PER_ACCOUNT
               Value: '10'
+            - Name: PICTURES_PROVIDER
+              Value: !Ref PicturesProvider
           Secrets:
             - Name: COMMERCE_DATABASE_URL
               ValueFrom:
@@ -586,6 +601,8 @@ Resources:
               Value: !Sub https://admin.${PlatformDomain}
             - Name: MAX_STORES_PER_ACCOUNT
               Value: '10'
+            - Name: PICTURES_PROVIDER
+              Value: !Ref PicturesProvider
           Secrets:
             - Name: COMMERCE_DATABASE_URL
               ValueFrom:

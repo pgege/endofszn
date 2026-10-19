@@ -53,15 +53,15 @@ mutation AddOptionGroup {
 3. Create one variant per combination, each with its `optionIds`, its own SKU (HG-TOTE-WAX-NAT-S, HG-TOTE-WAX-NAT-L) and price, in one `createProductVariants` call.
 
 ## Pictures
-Pictures the person attached in this chat: save each one with `saveAssistantFileAsAsset` (see the pictures-and-files recipe), then set them on the product:
+Pictures the person attached in this chat, or that you made for them (make-and-edit-pictures): put each one on the product as you save it:
 
 ```graphql
-mutation SetPictures($input: UpdateProductInput!) {
-  updateProduct(input: $input) { id featuredAsset { id preview } assets { id } }
+mutation AddPicture($file: ID!, $product: ID) {
+  saveAssistantFileAsAsset(id: $file, productId: $product, featured: true) { id name preview }
 }
 ```
 
-with `{ "input": { "id": "<product id>", "featuredAssetId": "<asset id>", "assetIds": ["<asset id>", "<asset id>"] } }`. `assetIds` replaces the whole gallery, so include any pictures it already has.
+with `featured: true` for the main picture and `false` for the others (see pictures-and-files).
 
 ## Finish
 - Each step asks the person for approval. "Allow for this chat" on the first one covers the rest of this store's catalogue changes.

@@ -11,20 +11,24 @@ audience: [merchant]
 - Pictures are PNG, JPEG, GIF or WebP up to 3.75 MB; documents are PDF, CSV, text, Markdown, Word and Excel up to 4.5 MB.
 
 ## Adding a picture to the store
-Files stay in the chat until the person asks for one in the store. Then copy it into the media library:
+Files stay in the chat until the person asks for one in the store, and so do pictures made or edited in the chat (make-and-edit-pictures). Then copy it into the media library, and put it on a product, variant or collection in the same step:
 
 ```graphql
-mutation SavePicture {
-  saveAssistantFileAsAsset(id: "12") { id name preview }
+mutation SavePicture($file: ID!, $product: ID) {
+  saveAssistantFileAsAsset(id: $file, productId: $product, featured: true) { id name preview }
 }
 ```
 
-Pictures and PDFs can be saved; spreadsheets and documents can't.
+with `{ "file": "12", "product": "4" }`. Leave out the item to only add it to Assets.
 
-## Putting it on a product
+- `featured: true` makes it the main picture and first in the gallery; `false` adds it at the end. `variantId` and `collectionId` work the same way.
+- Pictures and PDFs can be saved; spreadsheets and documents can't.
+- Saving is a catalogue change and asks for approval; the card shows the picture.
+
+## Rearranging a product's pictures
 
 ```graphql
-mutation SetPicture($input: UpdateProductInput!) {
+mutation SetPictures($input: UpdateProductInput!) {
   updateProduct(input: $input) { id featuredAsset { id preview } assets { id } }
 }
 ```
@@ -33,4 +37,3 @@ with `{ "input": { "id": "4", "featuredAssetId": "31", "assetIds": ["31", "30"] 
 
 - `assetIds` replaces the product's gallery, so read `product(id: "4") { assets { id } }` first and keep what it has.
 - `featuredAssetId` is the picture shown first.
-- Saving and attaching are catalogue changes and ask for approval; "Allow for this chat" covers both.

@@ -3622,6 +3622,7 @@ __metadata:
   resolution: "@endofszn/commerce@workspace:apps/commerce"
   dependencies:
     "@apollo/server": "npm:5.5.1"
+    "@aws-sdk/client-bedrock-runtime": "npm:3.1150.0"
     "@aws-sdk/client-s3": "npm:3.1150.0"
     "@aws-sdk/client-sesv2": "npm:3.1150.0"
     "@aws-sdk/credential-providers": "npm:3.1150.0"
@@ -3658,6 +3659,7 @@ __metadata:
     react-rnd: "npm:10.5.3"
     rollup-plugin-license: "npm:3.7.1"
     rxjs: "npm:7.8.2"
+    sharp: "npm:0.35.5"
     stripe: "npm:23.0.0"
     ts-node: "npm:10.9.2"
     typeorm: "npm:0.3.31"
@@ -24345,7 +24347,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"sharp@npm:~0.35.3":
+"sharp@npm:0.35.5, sharp@npm:~0.35.3":
   version: 0.35.5
   resolution: "sharp@npm:0.35.5"
   dependencies:

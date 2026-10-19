@@ -7,7 +7,8 @@ Read the matching decision skill in `.cursor/skills/` before changing one of the
   - Each plugin is layered as entities, repositories, exported services (all logic and events) and thin resolvers.
   - Every query and mutation is usable by the assistants on the person's behalf, and assistant-specific GraphQL operations on the same services are welcome.
   - Anything outside GraphQL (sign-in plumbing, streaming, webhooks, internal routes) exists only for technical reasons. A custom route that browsers call with their session cookie needs Vendure's cookie session mounted for it, as the live streams do.
-  - Live updates use SSE (store-scoped events through Redis to `@Sse` routes). Use WebSockets only when two-way, low-latency messaging is truly needed, and record that decision in the skill.
+  - Outside providers sit behind ports chosen by env, so any job can move to another provider with one adapter file: picture making and editing (`PictureProvider`, per job; Bedrock Stability for now) is the example.
+ - Live updates use SSE (store-scoped events through Redis to `@Sse` routes). Use WebSockets only when two-way, low-latency messaging is truly needed, and record that decision in the skill.
   - The storefront studio (`apps/studio`) is an agent-agnostic engine that owns its GraphQL schema (`libs/studio-contract`); commerce mounts the public fields into the Admin API with one forwarding resolver, so permissions, approvals and the activity log apply. Studio commands are the `runStudioCommand` mutation, so agents need only the GraphQL tools.
 - **Identity** (`endofszn-identity-auth`): Cognito only signs people in, over OIDC, swappable by env. Permissions come only from Vendure roles per store, and no token carries permissions.
 - **Tenancy** (`endofszn-tenancy-stores`):
@@ -23,6 +24,7 @@ Read the matching decision skill in `.cursor/skills/` before changing one of the
   - Approvals cover one store: commerce's approval policy decides what each change needs and how far a decision reaches, asks through the agent (kaboo's tool-requested approvals), remembers the answer and enforces it. Questions are multiple choice; nothing waiting has a deadline, and a message sent instead skips it.
   - The merchant assistant always gets the store, the person and their page as context, looks things up before asking, and every tool call shows in the chat as a labelled step.
   - Files people attach stay with the chat in commerce; the assistant reads them with its assistant session and adds one to the store only when asked, with approval.
+ - The assistant looks at, edits and makes store pictures, product pictures included; they stay in the chat until the person adds one, in one approved step that can also put it on a product, variant or collection. No watermark: the activity log is the provenance.
   - Recipes are markdown files in `apps/skills/recipes`, served by the skills service (its own ECS service) through one `load_skill` tool. Every change starts from one; the chat shows which, and the activity log names it.
 - **Production bar** (`endofszn-production-readiness`):
   - No tokens in browser storage.

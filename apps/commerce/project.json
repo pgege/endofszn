@@ -177,6 +177,18 @@
         "cwd": "apps/commerce"
       }
     },
+    "check-picture-providers": {
+      "command": "yarn ts-node --transpile-only ./scripts/check-picture-providers.ts",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
+    "verify-pictures": {
+      "command": "node ./scripts/verify-pictures.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "verify-analytics": {
       "command": "node ./scripts/verify-analytics.mjs",
       "options": {

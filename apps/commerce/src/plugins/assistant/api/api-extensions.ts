@@ -74,14 +74,32 @@ export const assistantAdminApiExtensions = gql`
             file: Upload!
         ): AssistantFile!
         """
-        Adds a picture or PDF attached to this chat to the store's media library, and returns the new asset. Attach it to a
-        product with updateProduct (featuredAssetId, assetIds).
+        Adds a picture or PDF from this chat (attached, or made with generatePicture or editPicture) to the store's media
+        library, and returns the new asset. Give productId, variantId or collectionId to put the picture on that item in the
+        same step: as its main picture, or added at the end of its pictures when featured is false. Without one, attach it
+        later with updateProduct (featuredAssetId, assetIds).
         """
         saveAssistantFileAsAsset(
             """
-            The attached file's ID.
+            The chat file's ID.
             """
             id: ID!
+            """
+            A product to put the picture on.
+            """
+            productId: ID
+            """
+            A variant to put the picture on.
+            """
+            variantId: ID
+            """
+            A collection to put the picture on.
+            """
+            collectionId: ID
+            """
+            With an item: true makes it the item's main picture and first in its pictures; false adds it at the end.
+            """
+            featured: Boolean = true
         ): Asset!
     }
 `;

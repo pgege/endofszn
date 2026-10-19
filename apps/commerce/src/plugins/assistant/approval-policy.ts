@@ -115,6 +115,14 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         permission: 'ManageStore',
     },
     {
+        kind: 'pictures',
+        label: 'making and editing pictures in the chat',
+        api: 'admin',
+        mutations: ['generatePicture', 'editPicture'],
+        per: 'store',
+        scopes: 'never',
+    },
+    {
         kind: 'cart',
         label: 'cart changes',
         api: 'shop',

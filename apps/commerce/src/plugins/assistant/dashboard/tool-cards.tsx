@@ -251,6 +251,40 @@ function One({ value, field, currency }: { value: unknown; field: string; curren
     return null;
 }
 
+const PICTURE_FIELDS = new Set(['generatePicture', 'editPicture']);
+
+function picturesOf(value: unknown): string[] {
+    return (Array.isArray(value) ? value : [value])
+        .map(item => (item as { copy?: { file?: unknown } } | null)?.copy?.file)
+        .filter((file): file is string => typeof file === 'string');
+}
+
+function Pictures({ files, field }: { files: string[]; field: string }) {
+    return (
+        <div className="my-1 flex gap-2 overflow-x-auto">
+            {files.map(file => (
+                <a key={file} href={file} target="_blank" rel="noreferrer" className="shrink-0">
+                    <img
+                        src={file}
+                        alt={field === 'editPicture' ? 'The edited picture' : 'A picture the assistant made'}
+                        className="h-40 rounded border bg-muted object-contain"
+                    />
+                </a>
+            ))}
+        </div>
+    );
+}
+
+function SavedPicture({ value }: { value: unknown }) {
+    const asset = value as { id?: unknown; name?: unknown; preview: string };
+    return (
+        <div className="my-2 flex items-center gap-3 rounded-lg border p-2 text-sm">
+            <img src={`${asset.preview}?preset=thumb`} alt="" className="size-12 shrink-0 rounded bg-muted object-cover" />
+            <EntityLink path={`/assets/${String(asset.id)}`}>{typeof asset.name === 'string' ? asset.name : 'The picture'}, in Assets</EntityLink>
+        </div>
+    );
+}
+
 function Outcome({ field, error }: { field: string; error?: string }) {
     return (
         <p className={`my-2 flex items-start gap-2 text-sm ${error ? 'text-destructive' : 'text-muted-foreground'}`}>
@@ -266,7 +300,15 @@ function ToolCard({ tool, input, result, done }: { tool: string; input: unknown;
     const mutation = tool.endsWith('run_mutation');
     if (!field || !done || waitsForApproval(result)) return null;
     const error = resultError(result);
-    if (mutation) return error || resultData(result) ? <Outcome field={field} error={error} /> : null;
+    if (mutation) {
+        const value = Object.values(resultData(result) ?? {})[0];
+        const files = error || !PICTURE_FIELDS.has(field) ? [] : picturesOf(value);
+        if (files.length) return <Pictures files={files} field={field} />;
+        if (!error && field === 'saveAssistantFileAsAsset' && typeof (value as { preview?: unknown } | null)?.preview === 'string') {
+            return <SavedPicture value={value} />;
+        }
+        return error || resultData(result) ? <Outcome field={field} error={error} /> : null;
+    }
     if (error) return null;
     const value = Object.values(resultData(result) ?? {})[0];
     const currency = activeChannel?.defaultCurrencyCode;

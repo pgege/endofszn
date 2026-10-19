@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright-core';
+import sharp from 'sharp';
 import { mintIdToken, signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const psql = sql => execFileSync('psql', [process.env.COMMERCE_DATABASE_URL, '-qAtc', sql], { encoding: 'utf8' }).trim();
@@ -33,9 +34,22 @@ async function asOwner(query, variables) {
     return response.json();
 }
 const newYork = async () => (await asOwner('{ storeTax { rates { region { code } percentage } } }')).data?.storeTax?.rates?.find(rate => rate.region.code === 'US-NY')?.percentage ?? null;
+async function uploadAsset(name, bytes) {
+    const body = new FormData();
+    body.set('operations', JSON.stringify({ query: 'mutation($input: [CreateAssetInput!]!) { createAssets(input: $input) { ... on Asset { id } } }', variables: { input: [{ file: null }] } }));
+    body.set('map', JSON.stringify({ 0: ['variables.input.0.file'] }));
+    body.set('0', new Blob([bytes], { type: 'image/jpeg' }), name);
+    const response = await fetch(`${base}/admin-api`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${owner.token}`, 'vendure-token': storefront.token, 'apollo-require-preflight': 'true' },
+        body,
+    });
+    return (await response.json()).data?.createAssets?.[0]?.id;
+}
 
 const browser = await chromium.launch();
 let designId;
+let pictureProduct;
 try {
     const context = await browser.newContext({ viewport: { width: 1500, height: 950 } });
     const page = await context.newPage();
@@ -125,6 +139,32 @@ try {
         for (const started = Date.now(); rate !== 7.5 && Date.now() - started < WAIT; rate = await newYork()) await page.waitForTimeout(2000);
         await check('after approving, the run continues and the change is made', rate === 7.5, String(rate));
     }
+
+    const stamp = Date.now();
+    const photoSvg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024"><rect width="100%" height="100%" fill="#f4f4f2"/>' +
+        '<rect x="230" y="256" width="308" height="512" rx="24" fill="#1d4ed8"/></svg>';
+    const photoAsset = await uploadAsset(`panel-picture-${stamp}.jpg`, await sharp(Buffer.from(photoSvg)).jpeg({ quality: 90 }).toBuffer());
+    pictureProduct = (
+        await asOwner('mutation($input: CreateProductInput!) { createProduct(input: $input) { id } }', {
+            input: { featuredAssetId: photoAsset, assetIds: [photoAsset], translations: [{ languageCode: 'en', name: `Panel picture ${stamp}`, slug: `panel-picture-${stamp}`, description: '' }] },
+        })
+    ).data?.createProduct?.id;
+    const featuredId = async () => (await asOwner(`{ product(id: "${pictureProduct}") { featuredAsset { id } } }`)).data?.product?.featuredAsset?.id;
+    await send(`Remove the background of the main picture of the product "Panel picture ${stamp}" (id ${pictureProduct}), then make the cut-out its main picture.`);
+    const edited = panel.locator('img[alt="The edited picture"]').first();
+    const showed = await edited.waitFor({ timeout: WAIT }).then(() => true, () => false);
+    await check('the picture step shows the edited picture', showed && (await edited.evaluate(image => image.complete && image.naturalWidth > 0).catch(() => false)));
+    const pictureCard = panel.locator('img[alt="The picture to add"]').first();
+    const pictureAsked = await pictureCard.waitFor({ timeout: WAIT }).then(() => true, () => false);
+    await check('making it the main picture waits on an approval card that shows the picture', pictureAsked && (await featuredId()) === photoAsset);
+    if (pictureAsked) {
+        await panel.getByRole('button', { name: /^Approve$/ }).first().click();
+        let featured = await featuredId();
+        for (const started = Date.now(); featured === photoAsset && Date.now() - started < WAIT; featured = await featuredId()) await page.waitForTimeout(2000);
+        await check("after that one approval, the cut-out is the product's main picture", !!featured && featured !== photoAsset, String(featured));
+    }
+    await idle();
 
     await send('List every product with each of its variants and their stock, one line per variant, then end with the words END OF LIST.');
     await panel.getByText(/Looking up product/).first().waitFor({ timeout: WAIT }).catch(() => undefined);
@@ -274,6 +314,11 @@ try {
 } finally {
     await asOwner('mutation { removeStoreTaxRate(regionCode: "US-NY") { homeRate } }').catch(() => undefined);
     if (designId) await asOwner('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: designId }).catch(() => undefined);
+    if (pictureProduct) {
+        const pictures = (await asOwner(`{ product(id: "${pictureProduct}") { assets { id } } }`).catch(() => undefined))?.data?.product?.assets ?? [];
+        await asOwner(`mutation { deleteProduct(id: "${pictureProduct}") { result } }`).catch(() => undefined);
+        if (pictures.length) await asOwner('mutation($ids: [ID!]!) { deleteAssets(input: { assetIds: $ids, force: true }) { result } }', { ids: pictures.map(asset => asset.id) }).catch(() => undefined);
+    }
     await browser.close();
 }
 

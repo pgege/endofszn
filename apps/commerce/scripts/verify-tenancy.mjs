@@ -228,6 +228,32 @@ check(
 check("another merchant can't open someone else's chat file", (await openFile(newMerchant.token)).status === 404);
 const foreignSave = await gql('admin-api', `mutation { saveAssistantFileAsAsset(id: "${attached?.id}") { id } }`, { token: newStore?.token, bearer: newMerchant.token });
 check("another merchant can't add someone else's chat file to their store", !!foreignSave.body.errors?.length && !foreignSave.body.data?.saveAssistantFileAsAsset);
+const foreignEdit = await gql(
+    'admin-api',
+    `mutation { editPicture(source: { fileId: "${attached?.id}" }, edit: UPSCALE, conversation: "tenancy-check") { file { id } } }`,
+    { token: newStore?.token, bearer: newMerchant.token },
+);
+check("another merchant can't edit someone else's chat file into a picture", /No file/.test(foreignEdit.body.errors?.[0]?.message ?? ''), foreignEdit.body.errors?.[0]?.message);
+const pictureUpload = new FormData();
+pictureUpload.set('operations', JSON.stringify({ query: 'mutation($input: [CreateAssetInput!]!) { createAssets(input: $input) { ... on Asset { id } } }', variables: { input: [{ file: null }] } }));
+pictureUpload.set('map', JSON.stringify({ 0: ['variables.input.0.file'] }));
+pictureUpload.set('0', new Blob([tinyPng], { type: 'image/png' }), `tenancy-${stamp}.png`);
+const northAsset = (
+    await (
+        await fetch(`${base}/admin-api`, {
+            method: 'POST',
+            headers: { 'apollo-require-preflight': 'true', authorization: `Bearer ${admin.token}`, 'vendure-token': north.token },
+            body: pictureUpload,
+        })
+    ).json()
+).data?.createAssets?.[0]?.id;
+const foreignAsset = await gql(
+    'admin-api',
+    `mutation { editPicture(source: { assetId: "${northAsset}" }, edit: UPSCALE, conversation: "tenancy-check") { file { id } } }`,
+    { token: newStore?.token, bearer: newMerchant.token },
+);
+check("a store's picture can't be edited from another store", !!northAsset && /No asset/.test(foreignAsset.body.errors?.[0]?.message ?? ''), foreignAsset.body.errors?.[0]?.message);
+if (northAsset) await adminQuery(north, `mutation { deleteAsset(input: { assetId: "${northAsset}", force: true }) { result } }`);
 const disguised = await attach(north, admin.token, 'not-a-picture.png', Buffer.from('<html>hello</html>'));
 check('a file that only claims to be a picture is refused', !!disguised.errors?.length && !disguised.data?.uploadAssistantFile);
 check('chat files are refused outside a store', !!(await attach(undefined, admin.token, 'swatch.png', tinyPng)).errors?.length);

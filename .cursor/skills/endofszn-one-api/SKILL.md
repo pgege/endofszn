@@ -48,6 +48,7 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
   - `team`: members, invitations.
   - `activity`: the audit log.
   - `assistant`: assistant sessions, approvals, files attached in chats, the record of recipes the assistants loaded, the GraphQL MCP.
+  - `pictures`: making and editing store pictures (`PictureService`, `generatePicture`, `editPicture`, `Asset.picture`, `pictureAbilities`), with the providers behind a port (below).
   - `live-events`: SSE.
 
 ## The studio's graph: defined once (2026-10-18)
@@ -58,10 +59,19 @@ The storefront studio (`apps/studio`) is an extractable website-builder engine w
 - **Naming:** queries start with `studio`, and mutations are a verb plus `Studio` (`studioDesignFiles`, `saveStudioDesignFiles`). IDs are `String`, because Vendure's ID codec mangles UUIDs.
 - **Commerce mounts the public fields** in `adminApiExtensions` with one generated resolver class, a method per root field. Each checks `@access` through `StudioAccessService` (VIEW: `ReadCatalog` or an owner; EDIT: `ManageStore`), builds the principal (store, person, and for an assistant its name and run ID from `x-endofszn-run-id`), forwards the field with its selection and arguments, maps errors to Vendure's, and records `extensions.activity` as one `StudioDesignEvent` for the activity log. Approvals stay keyed by mutation name in the approval policy.
 - **Commands are a mutation too:** shell and `studio` commands in a design's sandbox are `runStudioCommand(design, command)`, so the terminal MCP and the review MCP went away and agents need only the GraphQL tools. Screenshots and preview shots are `StudioImage`s (url, width, height, mimeType), which the GraphQL MCP hands to the model as images.
-- **Media stays Vendure assets in the same graph:** `assets`, `createAssets`, `importAssetFromUrl` (renamed from `importDesignImage`), `saveAssistantFileAsAsset`. Designs reference pictures by `/media/...` URL.
+- **Media stays Vendure assets in the same graph:** `assets`, `createAssets`, `importAssetFromUrl` (renamed from `importDesignImage`), `saveAssistantFileAsAsset` (which also puts the picture on a product, variant or collection, 2026-10-19), and pictures made or edited in a chat (`generatePicture`, `editPicture`). Designs reference pictures by `/media/...` URL.
 - **Long calls need no special handling.** Of 332 terminal calls, the median took 0.2 s, 99% finished within 5.3 s and the longest took 14 s; version-check builds average 1.6 s. Only waiting for a free workspace at peak could pass CloudFront's 60-second limit, so that wait gives up after about 45 s with "every workspace is busy, try again in a minute", and opening the studio page warms the design's workspace.
 - **Engine and host:** `apps/studio/src/engine/` is the product (designs, drafts and versions with one write path, `DraftService.change`, commands, previews, checks, deployments and routing) and talks out only through ports: the infrastructure ones (workspace, browser, storage, deploy storage, routing store, edge cache, queue) and the host ones (`HostAccess`, `SiteDirectory`, `EventSink`, `CheckPack`). `hosts/endofszn/` implements the host ports; a lint rule stops `engine/**` importing `hosts/**`. Actors are `person`, `assistant` (with its name and run) or `platform`; nothing in the engine is agent-specific. Work the platform starts itself (kit upgrades, re-renders) reports through `EventSink`, which posts to commerce's `/internal/studio/activity`.
 - **Extracting it later:** the engine, the contract, `tools/studio-toolchain` and `apps/preview` make up the builder. A new host implements the ports and either mounts the schema or serves it directly. Outside agents would connect through the gateway with OAuth on a person's behalf, with no studio change (designed, not built).
+
+## Outside providers behind a port (2026-10-19)
+
+Picture making and editing goes to whichever provider the platform chooses, so no job is tied to one: providers change (Nova Canvas reached end of life on 2026-09-30) and prices fall (in October 2026 Bedrock charged $0.07 to remove a background that others did for $0.01 to $0.02).
+
+- **The port** (`pictures/providers/picture-provider.ts`): a provider names the jobs it does (`generate`, `remove-background`, `new-background`, `extend`, `upscale`, `replace`, `recolor`) and its limits per job (sides, megapixels, shape, formats), runs one job, and reports failures as `PictureError` kinds: refused, busy, unavailable, failed. A provider may do a job natively or by chaining its own calls.
+- **Written once:** the schema and resolvers, `PictureService` (sources, checks, preparing inputs to the chosen provider's limits, chat files, the cap, the activity log), the router, the shared helpers (`picture-tools.ts`: time limits, one retry when busy, image preparation with sharp), approvals, the panel and the recipes. None of them name a provider.
+- **Per provider:** one adapter class in `pictures/providers/`, one line in `PICTURE_PROVIDERS`, its credentials, and a pass of the contract check (`nx run commerce:check-picture-providers`, `CHECK_PICTURE_PROVIDERS=<name>`). No new service or deployment. The adapters now: `bedrock-stability` (generation with Stable Image Ultra in `us-west-2`, `BEDROCK_PICTURE_MODEL` and `BEDROCK_PICTURE_REGION`; edits through `us.stability.*` profiles) and `local` (pictures drawn with sharp, free, for checks and offline work).
+- **Choosing:** `PICTURES_PROVIDER` (default `bedrock-stability`), `PICTURES_PROVIDER_<JOB>` for one job (`PICTURES_PROVIDER_REMOVE_BACKGROUND=photoroom`), `none` to turn a job off. Switching is a restart; the activity log records which provider and model made each picture.
 
 ## Checklist for every new capability
 
@@ -133,6 +143,7 @@ The assistants can't reach these, so anything an assistant should be able to do 
 | 2026-10-18 | No special handling for long calls: the only long wait, for a free workspace, gives up after about 45 s with a plain "busy" answer | Implemented |
 | 2026-10-18 | The studio as an agent-agnostic engine behind ports (`HostAccess`, `SiteDirectory`, `EventSink`, `CheckPack`), with EndofSzn as its host | Implemented |
 | 2026-10-17 | Storefront analytics events go through a Shop API mutation sent with keepalive, not a beacon route, so the one-API rule holds | Implemented |
+| 2026-10-19 | Picture making and editing is a commerce plugin in the one graph, with its providers behind a port chosen by env per job, so any job can move to another provider with one adapter file and no other change | Implemented (Bedrock Stability and local adapters, both passing the contract) |
 
 ### Superseded
 

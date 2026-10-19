@@ -53,18 +53,49 @@ Resources:
               - aws-marketplace:Subscribe
             Resource: '*'
 
+  PicturesInvokePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: endofszn-bedrock-pictures
+      Description: Make and edit store pictures with Stability AI (us. inference profiles and in-Region models), and accept the model agreements on first use
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: InvokeStabilityProfiles
+            Effect: Allow
+            Action: bedrock:InvokeModel
+            Resource:
+              - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.stability.*
+          - Sid: InvokeStabilityModels
+            Effect: Allow
+            Action: bedrock:InvokeModel
+            Resource:
+              - !Sub arn:aws:bedrock:${InferenceRegions}::foundation-model/stability.*
+          - Sid: AcceptModelAgreements
+            Effect: Allow
+            Action:
+              - aws-marketplace:ViewSubscriptions
+              - aws-marketplace:Subscribe
+            Resource: '*'
+
   DevelopersGroup:
     Type: AWS::IAM::Group
     Properties:
       GroupName: endofszn-developers
       ManagedPolicyArns:
         - !Ref BedrockInvokePolicy
+        - !Ref PicturesInvokePolicy
 
 Outputs:
   BedrockInvokePolicyArn:
     Value: !Ref BedrockInvokePolicy
     Export:
       Name: endofszn-bedrock-invoke-policy-arn
+
+  BedrockPicturesPolicyArn:
+    Value: !Ref PicturesInvokePolicy
+    Export:
+      Name: endofszn-bedrock-pictures-policy-arn
 
   DevelopersGroupName:
     Value: !Ref DevelopersGroup

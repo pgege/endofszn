@@ -33,7 +33,7 @@ import {
 } from '@vendure/core';
 import { In, LessThan } from 'typeorm';
 import { AssistantRequest } from '../../assistant/api/assistant-guard.apollo-plugin';
-import { AssistantApprovalEvent } from '../../assistant/assistant.events';
+import { AssistantApprovalEvent, AssistantPictureEvent } from '../../assistant/assistant.events';
 import { AssistantApproval } from '../../assistant/entities/assistant-approval.entity';
 import { recipeTitlesByTurn } from '../../assistant/services/assistant-skill-use.service';
 import { FeeTerms, PlatformFeeEvent, StorePaymentsEvent } from '../../payments/payments.events';
@@ -69,12 +69,22 @@ export const RECORDED_EVENTS = [
     StoreMemberEvent,
     StoreInvitationEvent,
     AssistantApprovalEvent,
+    AssistantPictureEvent,
     StorePaymentsEvent,
     PlatformFeeEvent,
     StoreTaxEvent,
     StorefrontSettingsEvent,
     StudioDesignEvent,
 ];
+
+const PICTURE_EDITS: Record<string, string> = {
+    'remove-background': 'Removed the background of',
+    'new-background': 'Gave a new setting to',
+    extend: 'Extended',
+    upscale: 'Upscaled',
+    replace: 'Replaced part of',
+    recolor: 'Recoloured part of',
+};
 
 const PAYMENTS_SUMMARIES: Record<StorePaymentsEvent['type'], string> = {
     started: 'Started setting up card payments',
@@ -260,6 +270,34 @@ export class StoreActivityService {
     }
 
     private async entriesOf(event: VendureEvent): Promise<Entry[]> {
+        if (event instanceof AssistantPictureEvent) {
+            const { made } = event;
+            const changes = Object.fromEntries(
+                Object.entries({
+                    job: made.job,
+                    prompt: made.prompt,
+                    find: made.find,
+                    aspectRatio: made.aspectRatio,
+                    provider: made.provider,
+                    model: made.model,
+                    costCents: made.costCents,
+                    source: made.source?.name,
+                })
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [key, { before: null, after: value }]),
+            );
+            const prompt = made.prompt ? `: “${made.prompt.slice(0, 300)}”` : '';
+            if (event.type === 'added') {
+                const where = event.added?.target ? `to ${event.added.target}` : `to the store as ${event.added?.assetName ?? 'a picture'}`;
+                return [{ action: 'created', entity: 'Picture', entityId: event.added?.assetId ?? null, summary: `Added a picture made with ${made.label} ${where}`, changes }];
+            }
+            const count = event.files.length;
+            const summary =
+                event.type === 'made'
+                    ? `Made ${count === 1 ? 'a picture' : `${count} pictures`} with ${made.label}${prompt}`
+                    : `${PICTURE_EDITS[made.job] ?? 'Edited'} ${made.source?.name ?? 'a picture'} with ${made.label}${prompt}`;
+            return [{ action: event.type, entity: 'Picture', entityId: event.files[0]?.id ?? null, summary, changes }];
+        }
         if (event instanceof StoreEvent) {
             const fields = Object.keys(event.changes);
             return [

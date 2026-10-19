@@ -51,7 +51,14 @@ export const pageEntityDocument = graphql(`
 `);
 
 export const approvalSubjectsDocument = graphql(`
-    query EndofsznApprovalSubjects($products: [String!]!, $variants: [String!]!, $orders: [String!]!, $customers: [String!]!) {
+    query EndofsznApprovalSubjects($products: [String!]!, $variants: [String!]!, $orders: [String!]!, $customers: [String!]!, $assets: [String!]!) {
+        assets(options: { filter: { id: { in: $assets } }, take: 100 }) {
+            items {
+                id
+                name
+                preview
+            }
+        }
         products(options: { filter: { id: { in: $products } }, take: 100 }) {
             items {
                 id
