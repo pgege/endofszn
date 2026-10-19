@@ -1,5 +1,6 @@
 export type ParentMessage =
   | { type: 'select-mode'; on: boolean }
+  | { type: 'edit-mode'; on: boolean }
   | { type: 'navigate'; path: string }
   | { type: 'reload' };
 

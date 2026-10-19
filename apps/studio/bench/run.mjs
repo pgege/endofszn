@@ -310,6 +310,7 @@ async function runDesignTask(task, chat, browser, started) {
     await writeFile(path.join(here, 'sessions', `${task.id}.json`), JSON.stringify(recording, null, 2));
   }
   const graded = options['no-rubric'] ? null : await rubric(config.visionModel, task, chat.storefront, shots).catch(error => ({ error: String(error), mean: null }));
+  await graph('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id }, { store: task.store, actor: benchmark }).catch(() => undefined);
   return {
     id: task.id,
     kind: 'design',

@@ -68,17 +68,23 @@ async function readJson(file, fallback) {
   }
 }
 
-const TAGGED_COMPONENTS = new Set(['Text', 'ContentImage', 'ContentLink']);
+const TAGGED_COMPONENTS = new Set(['Picture', 'Image']);
 
-async function tagSources(file, source) {
+export async function tagSources(file, source) {
   if (!/\.[jt]sx$/.test(file)) return source;
   const { parseAst } = await import('rolldown/parseAst');
   const inserts = [];
   const visit = node => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) return node.forEach(visit);
-    if (node.type === 'JSXOpeningElement' && node.name.type === 'JSXIdentifier' && (/^[a-z]/.test(node.name.name) || TAGGED_COMPONENTS.has(node.name.name))) {
-      if (!node.attributes.some(attribute => attribute.name?.name === 'data-studio-source')) inserts.push(node);
+    const opening = node.type === 'JSXElement' ? node.openingElement : null;
+    if (opening && opening.name.type === 'JSXIdentifier' && (/^[a-z]/.test(opening.name.name) || TAGGED_COMPONENTS.has(opening.name.name))) {
+      if (!opening.attributes.some(attribute => attribute.name?.name === 'data-studio-source')) {
+        const children = node.children ?? [];
+        const text = children.length > 0 && children.every(child => child.type === 'JSXText') && children.some(child => child.value.trim());
+        const src = opening.attributes.find(attribute => attribute.type === 'JSXAttribute' && attribute.name?.name === 'src' && attribute.value?.type === 'Literal' && typeof attribute.value.value === 'string');
+        inserts.push({ node: opening, text, src: src ? src.value.value : null });
+      }
     }
     for (const key in node) if (key !== 'parent') visit(node[key]);
   };
@@ -96,8 +102,9 @@ async function tagSources(file, source) {
     return `${low + 1}:${offset - lineStarts[low] + 1}`;
   };
   let out = source;
-  for (const node of inserts.sort((a, b) => b.name.end - a.name.end)) {
-    out = `${out.slice(0, node.name.end)} data-studio-source="${file}:${position(node.start)}"${out.slice(node.name.end)}`;
+  for (const { node, text, src } of inserts.sort((a, b) => b.node.name.end - a.node.name.end)) {
+    const marks = `${text ? ' data-studio-text' : ''}${src !== null ? ` data-studio-src="${src.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"` : ''}`;
+    out = `${out.slice(0, node.name.end)} data-studio-source="${file}:${position(node.start)}"${marks}${out.slice(node.name.end)}`;
   }
   return out;
 }

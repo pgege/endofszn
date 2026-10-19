@@ -6,8 +6,14 @@ import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
 import { isBinary } from '../versions/tree';
 import { VersionStore } from '../versions/version-store.service';
+import { editImage, editText, InlineEditError, placeOf } from './inline-edits';
 
 const MAX_BLOB_TEXT = 1024 * 1024;
+
+const short = (text: string) => {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > 40 ? `${flat.slice(0, 39)}…` : flat;
+};
 
 function ownerOf(actor: Actor): string {
   return actor.kind === 'assistant' && actor.runId ? `run:${actor.runId}` : `${actor.kind}:${actor.personId ?? actor.name}:${randomUUID()}`;
@@ -55,6 +61,23 @@ export class EditorService {
     const names = [...outcome.result.changed, ...outcome.result.deleted];
     const version = outcome.result.draft ? await this.drafts.commit(designId, store, actor, message?.trim() || `Edited ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`) : null;
     return { result: outcome.result, version, conflicts };
+  }
+
+  editText(designId: string, store: string, actor: Actor, at: string, before: string, after: string): Promise<SaveFilesResponse> {
+    return this.inline(designId, store, actor, at, source => editText(placeOf(at), source, before, after), `Changed “${short(before)}” to “${short(after)}”`);
+  }
+
+  editImage(designId: string, store: string, actor: Actor, at: string, before: string, after: string): Promise<SaveFilesResponse> {
+    return this.inline(designId, store, actor, at, source => editImage(placeOf(at), source, before, after), `Changed a picture in ${placeOf(at).file.split('/').pop()}`);
+  }
+
+  private async inline(designId: string, store: string, actor: Actor, at: string, change: (source: string) => string, message: string): Promise<SaveFilesResponse> {
+    const place = placeOf(at);
+    const { draft } = await this.designs.get(designId, store);
+    const hash = (await this.versions.tree(store, draft.tree))[place.file];
+    if (!hash) throw new InlineEditError(`${place.file} isn't in the design any more.`);
+    const source = (await this.versions.blob(store, hash)).toString('utf8');
+    return this.save(designId, store, actor, [{ path: place.file, contents: change(source), baseHash: hash }], message);
   }
 
   async restore(designId: string, store: string, actor: Actor, number: number): Promise<Version | null> {

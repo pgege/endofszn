@@ -93,7 +93,7 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         kind: 'design-code',
         label: "editing this design's code",
         api: 'admin',
-        mutations: ['runStudioCommand', 'saveStudioDesignFiles'],
+        mutations: ['runStudioCommand', 'saveStudioDesignFiles', 'editStudioText', 'editStudioImage'],
         per: 'design',
         scopes: ['thread'],
         permission: 'ManageStore',

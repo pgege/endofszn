@@ -73,6 +73,7 @@ export class PreviewApp {
     document.addEventListener('click', event => this.keepInside(event));
     this.bridge.onMessage(message => {
       if (message.type === 'select-mode') this.edit.setSelecting(message.on);
+      else if (message.type === 'edit-mode') this.edit.setEditing(message.on);
       else if (message.type === 'navigate') void this.router?.navigate(message.path);
       else if (message.type === 'reload') void this.reload();
     });

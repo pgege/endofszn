@@ -378,6 +378,10 @@ type Mutation {
     since isn't saved and comes back in conflicts. Type and lint errors come back too.
     """
     saveStudioDesignFiles(design: String!, files: [StudioDesignFileInput!]!, message: String): StudioDesignSaveResult! @access(level: EDIT)
+    "Changes text written in the design's code, at the element the preview names (file:line:column), as a new version. before is the text as shown; text built from data can't be changed this way."
+    editStudioText(design: String!, at: String!, before: String!, after: String!): StudioDesignSaveResult! @access(level: EDIT)
+    "Changes a picture whose src is written in the design's code, at the element the preview names, to a picture from the store's Assets, as a new version."
+    editStudioImage(design: String!, at: String!, before: String!, after: String!): StudioDesignSaveResult! @access(level: EDIT)
     "Owners only: formats a file's text with the design's Prettier, without saving it."
     formatStudioDesignFile(design: String!, path: String!, text: String!): String! @access(level: EDIT)
     "Starts the design's workspace ahead of a chat or a code edit, so the first change is quick."

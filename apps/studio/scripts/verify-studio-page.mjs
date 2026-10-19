@@ -69,6 +69,8 @@ try {
     check('the owner opens the studio in their store', channel === store.code);
     await previewHeading(page).waitFor({ timeout: 90_000 });
     check('the preview shows the draft', (await previewHeading(page).textContent())?.trim() === 'Made in small runs');
+    const assetsLinks = await page.getByRole('link', { name: 'Assets', exact: true }).evaluateAll(links => links.map(link => link.getAttribute('href') ?? ''));
+    check('Storefront has an Assets link to the store\'s assets', assetsLinks.some(href => href.endsWith('/assets')), assetsLinks.join(', '));
     const box = await page.locator('iframe[title^="Preview of"]').boundingBox();
     const viewport = page.viewportSize();
     check('the preview fills the page below the header', !!box && !!viewport && box.height > viewport.height * 0.75 && box.width > viewport.width * 0.6, box ? `${Math.round(box.width)}×${Math.round(box.height)}` : 'no frame');
@@ -89,9 +91,10 @@ try {
     await page.locator('.monaco-editor .view-lines').waitFor({ timeout: 60_000 });
     check('Edit code opens the Code tab on that file', await page.getByRole('tab', { name: /Hero\.tsx/ }).isVisible());
 
+    await page.locator('.monaco-editor .view-line', { hasText: 'export function Hero' }).first().waitFor({ timeout: 120_000 });
     await page.locator('.monaco-editor .view-lines').click({ position: { x: 5, y: 5 } });
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
-    await page.keyboard.type('// Saved from the Code tab\n');
+    await page.keyboard.type('// Saved from the Code tab\n', { delay: 40 });
     const save = page.getByRole('button', { name: /^Save/ });
     check('an edit makes Save available', await save.isEnabled());
     await save.click();
@@ -135,13 +138,61 @@ try {
     await page.getByRole('button', { name: 'Back to the draft' }).click();
     check('Back to the draft unpins it', await banner.waitFor({ state: 'detached', timeout: 10_000 }).then(() => !new URL(page.url()).searchParams.has('version'), () => false), page.url());
 
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const preview = page.frameLocator('iframe[title^="Preview of"]');
+    await preview.locator('body[data-studio-edit]').waitFor({ state: 'attached', timeout: 30_000 }).catch(() => undefined);
+    let editable = false;
+    for (let attempt = 0; attempt < 3 && !editable; attempt++) {
+        await preview.locator('main h1').first().click().catch(() => undefined);
+        editable = await preview.locator('[contenteditable]').first().waitFor({ timeout: 5_000 }).then(() => true, () => false);
+    }
+    await page.keyboard.type('Built to last', { delay: 20 });
+    await page.keyboard.press('Enter');
+    const savedText = await page.getByText(/^Saved as version \d+$/).first().waitFor({ timeout: 60_000 }).then(() => true, () => false);
+    const hero = (await asOwner('query($id: String!) { studioDesignFile(design: $id, path: "app/blocks/Hero.tsx") { text } }', { id: design.id })).data.studioDesignFile.text;
+    check('editing text on the preview saves it in the code as a version', savedText && hero.includes('Built to last') && !hero.includes('Made in small runs'));
+    const hint = page.getByText(/comes from the store's data/).first();
+    let hinted = false;
+    for (let attempt = 0; attempt < 3 && !hinted; attempt++) {
+        await page.waitForTimeout(1000);
+        await preview.locator('header a').first().click().catch(() => undefined);
+        hinted = await hint.waitFor({ timeout: 5_000 }).then(() => true, () => false);
+    }
+    check('data-driven text says where it comes from and offers the assistant', hinted);
+    await fetch('http://localhost:3105/internal/studio/graphql', {
+        method: 'POST',
+        headers: {
+            'content-type': 'application/json',
+            'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '',
+            'x-studio-store': store.code,
+            'x-studio-principal': Buffer.from(JSON.stringify({ kind: 'platform', name: 'Page check' })).toString('base64url'),
+        },
+        body: JSON.stringify({
+            query: 'mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { changed } }',
+            variables: { design: design.id, command: "perl -0pi -e 's#(<h1)#<Picture src=\"\" alt=\"Banner\" aspect={2} className=\"w-64\" />\n      $1#' app/blocks/Hero.tsx && sed -i \"1i import { Picture } from '@endofszn/storefront-kit';\" app/blocks/Hero.tsx" },
+        }),
+    });
+    const placeholder = preview.locator('[data-studio-src]').first();
+    const assets = page.getByRole('dialog').filter({ hasText: /asset/i }).first();
+    let opened = false;
+    for (let attempt = 0; attempt < 3 && !opened; attempt++) {
+        await placeholder.waitFor({ timeout: 60_000 }).catch(() => undefined);
+        await page.waitForTimeout(1000);
+        await placeholder.click().catch(() => undefined);
+        opened = await assets.waitFor({ timeout: 5_000 }).then(() => true, () => false);
+    }
+    check("a picture written in the code opens the store's Assets", opened);
+    await page.keyboard.press('Escape');
+
     const staff = await openStudio(staffEmail, 'Stella');
     const staffPreview = await previewHeading(staff.page).waitFor({ timeout: 60_000 }).then(() => true, () => false);
     check('staff see the preview', staffPreview, staffPreview ? '' : (await staff.page.locator('main').innerText().catch(() => '')).slice(0, 300).replace(/\s+/g, ' '));
     check('staff can ask the assistant about the design here', await staff.page.getByRole('button', { name: /^Assistant/ }).first().isVisible());
     check('staff have no Code view', (await staff.page.getByRole('button', { name: 'Code', exact: true }).count()) === 0);
+    check('staff have no Edit mode', (await staff.page.getByRole('button', { name: 'Edit', exact: true }).count()) === 0);
 } finally {
     await browser.close();
+    await asOwner('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id }).catch(() => undefined);
 }
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll studio page checks passed');

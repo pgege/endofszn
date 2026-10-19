@@ -1,6 +1,6 @@
 {
   "template": "storefront",
-  "templateVersion": "2.0.2",
+  "templateVersion": "2.1.0",
   "kit": "@endofszn/storefront-kit",
   "cssEntry": "app/styles/app.css",
   "protected": ["app/root.tsx", "react-router.config.ts", "vite.config.ts", "tsconfig.json", "eslint.config.js", "STOREFRONT.md", ".studio/manifest.json"],

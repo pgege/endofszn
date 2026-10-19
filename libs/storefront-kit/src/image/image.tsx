@@ -37,7 +37,8 @@ export type PictureProps = Omit<ImageProps, 'asset'> & { src: string; focal?: { 
 
 export function Picture({ src, alt, aspect, className, style, focal, ...rest }: PictureProps) {
   if (!src) {
-    return <div role="img" aria-label={alt || 'No picture chosen yet'} className={className} style={{ ...(aspect ? { aspectRatio: String(aspect) } : {}), ...style }} />;
+    const data = Object.fromEntries(Object.entries(rest).filter(([key]) => key.startsWith('data-')));
+    return <div role="img" aria-label={alt || 'No picture chosen yet'} className={className} style={{ ...(aspect ? { aspectRatio: String(aspect) } : {}), ...style }} {...data} />;
   }
   return <Image asset={{ preview: src, focalPoint: focal ?? null }} alt={alt} aspect={aspect} className={className} style={style} {...rest} />;
 }

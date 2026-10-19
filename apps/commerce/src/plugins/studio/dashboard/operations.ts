@@ -277,3 +277,23 @@ export const rollBackDocument = graphql(`
 `);
 
 export type StudioDeploymentView = ResultOf<typeof deploymentsDocument>['studioDeployments'][number];
+
+export const editTextDocument = graphql(`
+    mutation EndofsznStudioEditText($design: String!, $at: String!, $before: String!, $after: String!) {
+        editStudioText(design: $design, at: $at, before: $before, after: $after) {
+            version {
+                number
+            }
+        }
+    }
+`);
+
+export const editImageDocument = graphql(`
+    mutation EndofsznStudioEditImage($design: String!, $at: String!, $before: String!, $after: String!) {
+        editStudioImage(design: $design, at: $at, before: $before, after: $after) {
+            version {
+                number
+            }
+        }
+    }
+`);

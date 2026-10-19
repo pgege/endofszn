@@ -10,6 +10,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     api,
+    AssetPickerDialog,
     Badge,
     Button,
     DropdownMenu,
@@ -34,7 +35,7 @@ import {
     usePermissions,
     useRouterState,
 } from '@vendure/dashboard';
-import { ChevronDownIcon, CodeIcon, ExternalLinkIcon, EyeIcon, HistoryIcon, MonitorIcon, MousePointerClickIcon, PlusIcon, RocketIcon, SmartphoneIcon, MoreHorizontalIcon } from 'lucide-react';
+import { ChevronDownIcon, CodeIcon, ExternalLinkIcon, EyeIcon, HistoryIcon, MonitorIcon, MousePointerClickIcon, PencilIcon, PlusIcon, RocketIcon, SmartphoneIcon, MoreHorizontalIcon } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { storeNameOf } from '../../assistant/dashboard/approval-card';
 import { useAssistant } from '../../assistant/dashboard/assistant-provider';
@@ -45,6 +46,8 @@ import {
     createDocument,
     designsDocument,
     duplicateDocument,
+    editImageDocument,
+    editTextDocument,
     previewDocument,
     renameDocument,
     restoreDocument,
@@ -172,6 +175,8 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
     const [device, setDevice] = useState<Device>('desktop');
     const [path, setPath] = useState('/');
     const [selecting, setSelecting] = useState(false);
+    const [editing, setEditing] = useState(false);
+    const [picking, setPicking] = useState<{ at: string; src: string } | null>(null);
     const [view, setView] = useState<'preview' | 'code'>('preview');
     const [codeOpened, setCodeOpened] = useState(false);
     const [checksOpen, setChecksOpen] = useState(false);
@@ -309,6 +314,28 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
         return `${base}${path === '/' ? '/' : path}`;
     }, [preview?.url]);
 
+    const saved = (version: { number: number } | null | undefined) => {
+        toast.success(version ? `Saved as version ${version.number}` : 'Nothing changed');
+        void queryClient.invalidateQueries({ queryKey: ['endofszn', 'studioDesignVersions', design.id] });
+    };
+    const editText = useMutation({
+        mutationFn: (edit: { at: string; before: string; after: string }) => api.mutate(editTextDocument, { design: design.id, ...edit }),
+        onSuccess: result => saved(result.editStudioText.version),
+        onError: error => {
+            toast.error(errorMessage(error, 'That text could not be changed. Try again.'));
+            frame.current?.post('reload');
+        },
+    });
+    const editImage = useMutation({
+        mutationFn: (edit: { at: string; before: string; after: string }) => api.mutate(editImageDocument, { design: design.id, ...edit }),
+        onSuccess: result => saved(result.editStudioImage.version),
+        onError: error => toast.error(errorMessage(error, 'That picture could not be changed. Try again.')),
+    });
+    const referTo = (at: string, text: string, tag: string) => {
+        const { file, line } = sourceOf(at);
+        refer({ transport: 'object', kind: 'code', id: `${file}:${line}`, name: `${text.trim().slice(0, 40) || `<${tag}>`} · ${file.split('/').pop()}:${line}`, meta: { path: file, from: line, to: line, tag, text: text.slice(0, 200) } });
+    };
+
     const onSaved = useCallback((result: SaveResult) => {
         if (result.version) void queryClient.invalidateQueries({ queryKey: ['endofszn', 'studioDesignVersions', design.id] });
     }, [design.id, queryClient]);
@@ -429,9 +456,32 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                                 <ExternalLinkIcon />
                             </Button>
                         )}
-                        <Button variant={selecting ? 'secondary' : 'ghost'} size="sm" disabled={pinned !== null} onClick={() => setSelecting(value => !value)}>
+                        <Button
+                            variant={selecting ? 'secondary' : 'ghost'}
+                            size="sm"
+                            aria-pressed={selecting}
+                            disabled={pinned !== null}
+                            onClick={() => {
+                                setSelecting(value => !value);
+                                setEditing(false);
+                            }}
+                        >
                             <MousePointerClickIcon /> Select
                         </Button>
+                        {canEdit && (
+                            <Button
+                                variant={editing ? 'secondary' : 'ghost'}
+                                size="sm"
+                                aria-pressed={editing}
+                                disabled={pinned !== null}
+                                onClick={() => {
+                                    setEditing(value => !value);
+                                    setSelecting(false);
+                                }}
+                            >
+                                <PencilIcon /> Edit
+                            </Button>
+                        )}
                         {errors.length > 0 && (
                             <Button variant="ghost" size="sm" className="text-destructive" onClick={() => canEdit && askBuilder(`The preview shows errors. Fix them:\n${errors.map(line => `- ${line}`).join('\n')}`)}>
                                 {errors.length} error{errors.length === 1 ? '' : 's'}
@@ -532,7 +582,17 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                             device={device}
                             title={`Preview of ${design.name}`}
                             selecting={selecting}
+                            editing={editing && pinned === null}
                             events={{
+                                onEditText: edit => editText.mutate(edit),
+                                onEditImage: edit => setPicking({ at: edit.at, src: edit.src }),
+                                onEditHint: edit =>
+                                    toast(
+                                        edit.kind === 'picture'
+                                            ? "This picture's source is set in the code from data, so it can't be swapped here."
+                                            : "This text comes from the store's data or is built from several parts, so it can't be edited here.",
+                                        { action: { label: 'Ask the assistant', onClick: () => referTo(edit.at, edit.text, edit.tag) } },
+                                    ),
                                 onReady: () => {
                                     setErrors([]);
                                     setSession('');
@@ -566,6 +626,17 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
                     </div>
                 )}
             </div>
+            {picking && (
+                <AssetPickerDialog
+                    open
+                    onClose={() => setPicking(null)}
+                    onSelect={assets => {
+                        const asset = assets[0];
+                        if (asset) editImage.mutate({ at: picking.at, before: picking.src, after: asset.preview });
+                        setPicking(null);
+                    }}
+                />
+            )}
             <Sheet open={checksOpen} onOpenChange={setChecksOpen}>
                 <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
                     <SheetHeader className="border-b p-4">

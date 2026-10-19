@@ -293,6 +293,18 @@ export class StudioGraph {
         this.record(ctx, 'restored', design, { version: restored.number, message: `Restored version ${args.version}` });
         return restored;
       },
+      editStudioText: async (_: unknown, args: Args, ctx: GraphContext) => {
+        const { design } = await this.design(ctx, args.design);
+        const saved = await this.editor.editText(args.design, storeOf(ctx), ctx.actor, String(args.at), String(args.before), String(args.after));
+        if (saved.version) this.record(ctx, 'saved', design, { files: saved.result.changed, version: saved.version.number, message: saved.version.message });
+        return { version: saved.version, conflicts: saved.conflicts, changed: saved.result.changed, deleted: saved.result.deleted, refused: saved.result.refused, diagnostics: diagnostics(saved.result), preview: saved.result.preview, draftTree: saved.result.draft };
+      },
+      editStudioImage: async (_: unknown, args: Args, ctx: GraphContext) => {
+        const { design } = await this.design(ctx, args.design);
+        const saved = await this.editor.editImage(args.design, storeOf(ctx), ctx.actor, String(args.at), String(args.before), String(args.after));
+        if (saved.version) this.record(ctx, 'saved', design, { files: saved.result.changed, version: saved.version.number, message: saved.version.message });
+        return { version: saved.version, conflicts: saved.conflicts, changed: saved.result.changed, deleted: saved.result.deleted, refused: saved.result.refused, diagnostics: diagnostics(saved.result), preview: saved.result.preview, draftTree: saved.result.draft };
+      },
       saveStudioDesignFiles: async (_: unknown, args: Args, ctx: GraphContext) => {
         const { design } = await this.design(ctx, args.design);
         const files = z.array(editedFileSchema).min(1, 'Choose at least one file to save').max(200).parse((args.files as Args[]).map(file => ({ path: file.path, contents: file.contents ?? null, baseHash: file.baseHash ?? null })));
@@ -410,8 +422,9 @@ export class StudioGraph {
   }
 
   private async setArchived(ctx: GraphContext, id: string, archived: boolean): Promise<Design> {
-    await this.design(ctx, id);
+    const { draft } = await this.design(ctx, id);
     const design = await this.designs.update(id, storeOf(ctx), { status: archived ? 'archived' : 'active' });
+    if (archived) await Promise.all([this.workspaces.discard(draft.id), this.browsers.discard(draft.id)]).catch(() => undefined);
     this.record(ctx, archived ? 'archived' : 'unarchived', design);
     return design;
   }
