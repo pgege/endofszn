@@ -10,6 +10,7 @@ const admin = process.env.ADMIN_URL ?? 'http://admin.localhost:4200';
 const store = 'northside';
 const email = `admin@${store}.test`;
 const WAIT = 240_000;
+const SWATCH = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 let failures = 0;
 
 let panelText = async () => '';
@@ -67,6 +68,22 @@ try {
         await panel.waitFor({ timeout: 30_000 });
     }
     await openPanel();
+    await panel.getByRole('button', { name: 'New conversation' }).click();
+
+    await panel.getByRole('button', { name: 'Add to your message' }).click();
+    const addSearch = page.getByPlaceholder('Search what to add');
+    const addMenu = await addSearch.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    await check('the + opens a menu with a search box', addMenu);
+    if (addMenu) {
+        await addSearch.fill('attach');
+        const attach = page.getByRole('option', { name: /^Attach a picture or file/ });
+        await check('searching finds Attach a picture or file', await attach.waitFor({ timeout: 5_000 }).then(() => true, () => false));
+        const chooser = await Promise.all([page.waitForEvent('filechooser', { timeout: 10_000 }), attach.click({ timeout: 10_000 })]).then(([found]) => found, () => null);
+        await check('choosing it opens the file chooser', chooser !== null);
+        await chooser?.setFiles({ name: 'swatch.png', mimeType: 'image/png', buffer: Buffer.from(SWATCH, 'base64') });
+        const queued = panel.locator('[data-testid="copilot-attachment-queue"] img[alt="swatch.png"]');
+        await check('the picked picture waits in the message', await queued.waitFor({ timeout: 20_000 }).then(() => true, () => false));
+    }
     await panel.getByRole('button', { name: 'New conversation' }).click();
     const composer = panel.locator('[contenteditable="true"], textarea').first();
 

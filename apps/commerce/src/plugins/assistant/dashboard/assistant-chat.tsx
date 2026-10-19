@@ -1,12 +1,12 @@
 import '@copilotkit/react-core/v2/styles.css';
 import '@pgege/kaboo-react/styles.css';
-import { type AttachmentsConfig, CopilotChat, useAgent, useAgentContext, UseAgentUpdate, useCopilotKit } from '@copilotkit/react-core/v2';
+import { type AttachmentsConfig, CopilotChat, type CopilotChatInput, type ToolsMenuItem, useAgent, useAgentContext, UseAgentUpdate, useCopilotKit } from '@copilotkit/react-core/v2';
 import { type ApprovalScope, DrillDetailView, GlassTabs, KabooProvider, type KabooSlots, type PendingReference, useInterruptBridge, useReferences } from '@pgege/kaboo-react';
 import { KabooMessageView } from '@pgege/kaboo-react/copilotkit';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, Button, toast } from '@vendure/dashboard';
-import { History, X } from 'lucide-react';
-import { useContext, useEffect, useMemo } from 'react';
+import { api, Button, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Popover, PopoverContent, PopoverTrigger, toast } from '@vendure/dashboard';
+import { History, Paperclip, Plus, X } from 'lucide-react';
+import { type ComponentProps, useContext, useEffect, useMemo, useState } from 'react';
 import { ApprovalCard } from './approval-card';
 import { restoreRunVersionDocument, runVersionsDocument, uploadAssistantFileDocument } from './operations';
 import { MERCHANT_RUNTIME_URL } from './threads';
@@ -178,6 +178,52 @@ function ReferenceTray() {
     );
 }
 
+const FILE_KEYWORDS = ['upload', 'photo', 'image', 'picture', 'pdf', 'csv', 'text', 'word', 'excel', 'document'];
+
+function AddMenu({ onAddFile, toolsMenu, disabled }: ComponentProps<typeof CopilotChatInput.AddMenuButton>) {
+    const [open, setOpen] = useState(false);
+    const tools = (toolsMenu ?? []).filter((item): item is ToolsMenuItem & { action: () => void } => item !== '-' && typeof item.action === 'function');
+    const choose = (action: () => void) => {
+        setOpen(false);
+        action();
+    };
+    return (
+        <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger
+                render={<Button type="button" variant="ghost" size="icon" className="ml-1 rounded-full" aria-label="Add to your message" disabled={disabled || (!onAddFile && !tools.length)} />}
+            >
+                <Plus className="size-5" aria-hidden="true" />
+            </PopoverTrigger>
+            <PopoverContent side="top" align="start" className="w-80 p-0">
+                <Command>
+                    <CommandInput placeholder="Search what to add" />
+                    <CommandList>
+                        <CommandEmpty>Nothing matches</CommandEmpty>
+                        <CommandGroup heading="Add">
+                            {onAddFile && (
+                                <CommandItem value="Attach a picture or file" keywords={FILE_KEYWORDS} onSelect={() => choose(onAddFile)}>
+                                    <Paperclip aria-hidden="true" />
+                                    <span className="flex flex-col">
+                                        <span>Attach a picture or file</span>
+                                        <span className="text-xs text-muted-foreground">Pictures, PDF, CSV, text, Word or Excel</span>
+                                    </span>
+                                </CommandItem>
+                            )}
+                            {tools.map(item => (
+                                <CommandItem key={item.label} value={item.label} onSelect={() => choose(item.action)}>
+                                    {item.label}
+                                </CommandItem>
+                            ))}
+                        </CommandGroup>
+                    </CommandList>
+                </Command>
+            </PopoverContent>
+        </Popover>
+    );
+}
+
+const CHAT_INPUT = { addMenuButton: AddMenu };
+
 function showInterruptError(message: string) {
     toast.error(message);
 }
@@ -283,6 +329,7 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
                         <CopilotChat
                             key={threadId}
                             messageView={KabooMessageView}
+                            input={CHAT_INPUT}
                             attachments={attachments}
                             className="h-full"
                             labels={{
