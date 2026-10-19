@@ -135,6 +135,9 @@ run_stack() {
     network)
       deploy network "CloudFrontPrefixListId=$(cloudfront_prefix_list)"
       ;;
+    packages)
+      deploy packages
+      ;;
     database)
       deploy database
       ;;

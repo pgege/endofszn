@@ -20,7 +20,7 @@ Then call `review_storefront` with the `design`, the `path` (such as `/` or `/pr
 The answer is a summary and up to six findings, each with the issue, where it is (and the block's file when the expert can tell), the evidence (`check`, `rule`, `analytics`, `benchmark` or `simulation`) and its source, severity, confidence and a suggestion. Tell the person the summary in a sentence and the findings in a short list, blockers and checks first, and say which rest on a fixed check and which on a rule. A simulation is only an idea to test.
 
 ## Apply what they accept
-Ask with ask_user which findings to apply (multiple choice, one option per finding, plus "None for now"). The accepted ones are changes to the design's code, made in the Storefront studio's chat: give the person the findings to paste there, in one message. Brand choices are the person's: don't apply a finding about taste unless they choose it.
+Ask with ask_user which findings to apply (multiple choice, one option per finding, plus "None for now"). Apply only the accepted ones, as changes to the design's code with `runStudioCommand` (load `build-a-storefront` for how), each in the block's file the finding names, then check the result with a screenshot. The run's changes become one version of the design. Brand choices are the person's: don't apply a finding about taste unless they choose it.
 
 ## Pitfalls
 - At most three reviews in a session; after that, sum up what's left and let the person decide.
