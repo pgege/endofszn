@@ -8,6 +8,7 @@ import { BrowserSessions } from '../browser/browser-sessions.service';
 import { VersionChecks } from '../checks/version-checks.service';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
+import { isAssistantWriter } from '../drafts/writers.service';
 import { EditorService } from '../editor/editor.service';
 import { TemplateService } from '../templates/template.service';
 import { diffTrees, isBinary } from '../versions/tree';
@@ -145,7 +146,7 @@ export class StudioCommands {
       `Design "${view.name}" (id ${view.id}) in ${view.store} (${view.status})`,
       `Draft ${view.draftTree.slice(0, 8)}; latest version ${view.headVersion ?? 'none'}`,
       `Template ${view.templateVersion}, storefront kit ${view.kitVersion}`,
-      holder ? `Being written by ${holder.startsWith('run:') ? "an assistant's run" : 'someone in the Code tab'}` : 'Nobody is writing to it right now',
+      holder ? `Being written by ${isAssistantWriter(holder) ? 'an assistant' : 'someone in the Code tab'}` : 'Nobody is writing to it right now',
     ];
     for (const flag of view.flags as DesignFlag[]) lines.push(`Flagged (${flag.kind}): ${flag.message}`, ...flag.details.slice(0, 10).map(detail => `  ${detail}`));
     return lines.join('\n');

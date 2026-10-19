@@ -43,7 +43,7 @@ async function exchange(parent, store, conversation) {
   return { status: response.status, body: await response.json() };
 }
 
-async function command(session, design, line) {
+async function command(session, design, line, run = runId) {
   const response = await fetch(`${commerce}/api/agent/mcp/merchant`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${session}` },
@@ -54,7 +54,7 @@ async function command(session, design, line) {
       params: {
         name: 'run_mutation',
         arguments: { document: 'mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { output } }', variables: { design, command: line }, description: line },
-        _meta: { 'endofszn/assistantSession': session, 'endofszn/runId': runId },
+        _meta: { 'endofszn/assistantSession': session, 'endofszn/runId': run },
       },
     }),
   });
@@ -108,6 +108,16 @@ try {
     assert.match(edit.output ?? '', /Changed: app\/blocks\/Hero\.tsx/, JSON.stringify(edit));
   });
 
+  await step('a turn that resumes in a new run keeps editing, while another chat waits', async () => {
+    const resumed = await command(session, design.id, "sed -i 's/tracking-tight md:text-7xl/tracking-tighter md:text-7xl/' app/blocks/Hero.tsx", `${runId}-resumed`);
+    assert.match(resumed.output ?? '', /Changed: app\/blocks\/Hero\.tsx/, JSON.stringify(resumed));
+    const other = await exchange(owner.token, north.token, `${conversation}-other`);
+    assert.equal(other.status, 200, JSON.stringify(other.body));
+    const waiting = await command(other.body.token, design.id, 'cat app/blocks/Hero.tsx', `${runId}-other`);
+    assert.equal(waiting.approval, null, JSON.stringify(waiting));
+    assert.match(waiting.error ?? '', /An assistant is working on this design/, JSON.stringify(waiting));
+  });
+
   await step('staff can’t run studio commands', async () => {
     await admin(owner.token, north.token, 'mutation($input: InviteStoreMemberInput!) { inviteStoreMember(input: $input) { id } }', { input: { emailAddress: `assistant-staff-${stamp}@example.com`, role: 'STAFF' } });
     const staff = await signInWithTestIssuer({ api: 'admin-api', email: `assistant-staff-${stamp}@example.com`, givenName: 'Sam' });
@@ -142,7 +152,9 @@ try {
   });
 
   await step('ending the run versions what it changed', async () => {
-    const ended = (await graph('mutation($run: String!) { endStudioRun(run: $run, outcome: "finished") { design version { number message } } }', { run: runId }, { store: 'northside', actor: { kind: 'platform', name: 'Verify' } })).endStudioRun;
+    const end = async run => (await graph('mutation($run: String!) { endStudioRun(run: $run, outcome: "finished") { design version { number message } } }', { run }, { store: 'northside', actor: { kind: 'platform', name: 'Verify' } })).endStudioRun;
+    await end(`${runId}-resumed`);
+    const ended = await end(runId);
     const versions = (await inStore('query($design: String!) { studioDesignVersions(design: $design, take: 3) { number message author { kind name } } }', { design: design.id })).studioDesignVersions;
     assert.ok(versions.some(version => version.author.kind === 'assistant'), JSON.stringify(versions));
     return `${ended.length} cut at the end · latest v${versions[0].number} "${versions[0].message}"`;

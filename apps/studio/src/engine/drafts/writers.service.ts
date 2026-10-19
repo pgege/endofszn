@@ -1,3 +1,4 @@
+import type { Actor } from '@endofszn/studio-contract';
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import Redis from 'ioredis';
 import { randomUUID } from 'node:crypto';
@@ -19,9 +20,24 @@ const RENEW = `
 if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[1], ARGV[2]) end
 return 0`;
 
+/**
+ * The writer an assistant holds a design as: its chat, so every run of one chat shares the design (a turn
+ * that pauses for an approval or a question resumes in a new run), while another chat, a person or a
+ * platform job waits.
+ */
+export function assistantWriter(actor: Actor): string | null {
+  if (actor.kind !== 'assistant') return null;
+  if (actor.chatId) return `assistant:${actor.chatId}`;
+  return actor.runId ? `run:${actor.runId}` : null;
+}
+
+export function isAssistantWriter(holder: string): boolean {
+  return holder.startsWith('assistant:') || holder.startsWith('run:');
+}
+
 export class BusyError extends Error {
   constructor(readonly holder: string) {
-    super(holder.startsWith('run:') ? 'An assistant is working on this design. Stop it or wait for it to finish.' : 'Someone else is saving changes to this design. Try again in a moment.');
+    super(isAssistantWriter(holder) ? 'An assistant is working on this design. Stop it or wait for it to finish.' : 'Someone else is saving changes to this design. Try again in a moment.');
   }
 }
 

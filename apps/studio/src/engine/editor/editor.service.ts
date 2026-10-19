@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { zipSync } from 'fflate';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
+import { assistantWriter } from '../drafts/writers.service';
 import { isBinary } from '../versions/tree';
 import { VersionStore } from '../versions/version-store.service';
 import { editImage, editText, InlineEditError, placeOf } from './inline-edits';
@@ -16,7 +17,7 @@ const short = (text: string) => {
 };
 
 function ownerOf(actor: Actor): string {
-  return actor.kind === 'assistant' && actor.runId ? `run:${actor.runId}` : `${actor.kind}:${actor.personId ?? actor.name}:${randomUUID()}`;
+  return assistantWriter(actor) ?? `${actor.kind}:${actor.personId ?? actor.name}:${randomUUID()}`;
 }
 
 @Injectable()
