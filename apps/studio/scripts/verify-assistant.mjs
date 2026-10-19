@@ -79,13 +79,21 @@ let session;
 let variation;
 
 try {
-  await step('the first studio command asks the person to let the assistant edit this design in this chat', async () => {
+  const EDIT = "sed -i 's/tracking-tight md:text-6xl/tracking-tight md:text-7xl/' app/blocks/Hero.tsx";
+
+  await step('reading the design runs without asking', async () => {
     const issued = await exchange(owner.token, north.token, conversation);
     assert.equal(issued.status, 200, JSON.stringify(issued.body));
     session = issued.body.token;
-    const first = await command(session, design.id, 'studio status');
+    const status = await command(session, design.id, 'studio status');
+    assert.equal(status.approval, null, JSON.stringify(status));
+    assert.match(status.output ?? '', /^Design "Assistant check" \(id [0-9a-f-]{36}\) in northside/, JSON.stringify(status));
+  });
+
+  await step('the first edit asks the person to let the assistant edit this design, once or for this chat', async () => {
+    const first = await command(session, design.id, EDIT);
     assert.ok(first.approval?.request, JSON.stringify(first));
-    assert.deepEqual(first.approval.scopes, ['thread']);
+    assert.deepEqual(first.approval.scopes, ['once', 'thread']);
     assert.match(first.approval.subject.label, /editing this design's code/);
     const decided = await fetch(`${commerce}/internal/approvals/${encodeURIComponent(first.approval.request)}/decision`, {
       method: 'POST',
@@ -95,10 +103,8 @@ try {
     assert.equal(decided.status, 200);
   });
 
-  await step('once allowed for the chat, commands run on the design for the person', async () => {
-    const status = await command(session, design.id, 'studio status');
-    assert.match(status.output ?? '', /^Design "Assistant check" \(id [0-9a-f-]{36}\) in northside/, JSON.stringify(status));
-    const edit = await command(session, design.id, "sed -i 's/tracking-tight md:text-6xl/tracking-tight md:text-7xl/' app/blocks/Hero.tsx");
+  await step('once allowed for the chat, edits run on the design for the person', async () => {
+    const edit = await command(session, design.id, EDIT);
     assert.match(edit.output ?? '', /Changed: app\/blocks\/Hero\.tsx/, JSON.stringify(edit));
   });
 

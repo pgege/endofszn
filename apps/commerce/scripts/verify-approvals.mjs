@@ -203,16 +203,36 @@ check(
 const COMMAND = 'mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { exitCode } }';
 const designA = (await own(first)('mutation { createStudioDesign(name: "Approvals A") { id } }')).data?.createStudioDesign?.id;
 const designB = (await own(first)('mutation { createStudioDesign(name: "Approvals B") { id } }')).data?.createStudioDesign?.id;
-const codeAsk = await ask({ design: designA, command: 'ls app' }, undefined, COMMAND);
+for (const command of ['ls app', 'cat DESIGN.md', 'studio status']) {
+    const read = await mutate(tools, COMMAND, { design: designA, command });
+    const ran = !read.approval && !!read.body?.data?.runStudioCommand && read.body.data.runStudioCommand.exitCode !== 1;
+    check(`a read-only studio command runs without asking: ${command}`, ran, JSON.stringify(read).slice(0, 200));
+}
+const WRITE = "printf 'export const a = 1;\\n' > app/approvals.ts";
+const codeAsk = await ask({ design: designA, command: WRITE }, undefined, COMMAND);
 check(
-    'a studio command asks to edit that design’s code, for the chat',
-    codeAsk?.subject?.key === `store:${first.code}/design-code/${designA}` && codeAsk.scopes.length === 1 && codeAsk.scopes[0] === 'thread',
-    JSON.stringify(codeAsk?.subject),
+    'a studio command that edits asks to edit that design’s code, once or for the chat',
+    codeAsk?.subject?.key === `store:${first.code}/design-code/${designA}` && codeAsk.scopes.join(',') === 'once,thread',
+    JSON.stringify(codeAsk?.scopes),
 );
-await decide(codeAsk.request, { owner, conversation, decision: 'approved', scope: 'thread' });
-const allowed = await mutate(tools, COMMAND, { design: designA, command: 'ls app' });
-check('once allowed, commands on that design run', allowed.body?.data?.runStudioCommand?.exitCode === 0, JSON.stringify(allowed).slice(0, 300));
-check('another design still asks', (await ask({ design: designB, command: 'ls app' }, undefined, COMMAND))?.subject?.key === `store:${first.code}/design-code/${designB}`);
+check('approving it once is accepted', (await decide(codeAsk.request, { owner, conversation, decision: 'approved', scope: 'once' })).status === 200);
+check(
+    'the same answer again is accepted, so answering again after a refusal works',
+    (await decide(codeAsk.request, { owner, conversation, decision: 'approved', scope: 'once' })).status === 200,
+);
+check('a different answer after it is still refused', (await decide(codeAsk.request, { owner, conversation, decision: 'denied' })).status === 409);
+const once = await mutate(tools, COMMAND, { design: designA, command: WRITE });
+check('approved once, that command runs', once.body?.data?.runStudioCommand?.exitCode === 0, JSON.stringify(once).slice(0, 300));
+const nextAsk = await ask({ design: designA, command: 'rm app/approvals.ts' }, undefined, COMMAND);
+check('the next edit asks again', !!nextAsk?.request);
+await decide(nextAsk.request, { owner, conversation, decision: 'approved', scope: 'thread' });
+const allowed = await mutate(tools, COMMAND, { design: designA, command: 'rm app/approvals.ts' });
+check('allowed for the chat, commands on that design run', allowed.body?.data?.runStudioCommand?.exitCode === 0, JSON.stringify(allowed).slice(0, 300));
+check(
+    'another design still asks',
+    (await ask({ design: designB, command: WRITE }, undefined, COMMAND))?.subject?.key === `store:${first.code}/design-code/${designB}`,
+);
+check('a write dressed as a read still asks', !!(await ask({ design: designB, command: 'cat app/root.tsx > app/copy.tsx' }, undefined, COMMAND))?.request);
 for (const id of [designA, designB]) await own(first)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id });
 
 const north = await (await fetch(`${base}/api/commerce/storefront?store=northside`)).json();

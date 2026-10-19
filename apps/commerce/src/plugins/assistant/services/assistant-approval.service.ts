@@ -33,7 +33,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { In, IsNull, MoreThan } from 'typeorm';
 import { storeNameOf } from '../../stores/services/store-profile.service';
 import { StudioClient } from '../../studio/services/studio-client';
-import { ApprovalScope, kindOf, THREAD_APPROVAL_HOURS } from '../approval-policy';
+import { ApprovalScope, isReadOnlyCommand, kindOf, THREAD_APPROVAL_HOURS } from '../approval-policy';
 import { AssistantApprovalEvent } from '../assistant.events';
 import { AssistantApproval } from '../entities/assistant-approval.entity';
 import { fragmentsOf } from '../mcp/limits';
@@ -117,8 +117,17 @@ function rootFieldNodes(document: DocumentNode): FieldNode[] {
     return nodes;
 }
 
-function designOf(field: FieldNode, variables: Record<string, unknown>): string | null {
-    const value = field.arguments?.find(argument => argument.name.value === 'design')?.value;
+/**
+ * Whether a decision repeats the one already taken. Answering again after the host refused another
+ * decision of the same resume sends every decision again, so a repeat is accepted and changes nothing.
+ */
+function sameDecision(approval: AssistantApproval, input: ApprovalDecisionInput): boolean {
+    if (input.decision === 'approved') return approval.status === 'approved' && approval.scope === (input.scope ?? 'once');
+    return approval.status === input.decision;
+}
+
+function stringArgument(field: FieldNode, name: string, variables: Record<string, unknown>): string | null {
+    const value = field.arguments?.find(argument => argument.name.value === name)?.value;
     if (value?.kind === Kind.STRING) return value.value;
     if (value?.kind === Kind.VARIABLE) {
         const variable = variables?.[value.name.value];
@@ -160,6 +169,12 @@ export class AssistantApprovalService {
         const storeName = call.store.code === DEFAULT_CHANNEL_CODE ? 'All stores' : storeNameOf(call.store);
         const message = `${fields.map(field => humanize(field.name.value)).join(', ')} in ${storeName}`;
         const prefix = `store:${call.store.code}`;
+        const reading = fields.every(
+            field => field.name.value === 'runStudioCommand' && isReadOnlyCommand(stringArgument(field, 'command', call.variables)),
+        );
+        if (fields.length && reading) {
+            return { needsApproval: false, key: `${prefix}/design-read`, label: `reading a design in ${storeName}`, scopes: [], message, mutation };
+        }
         const kinds = fields.map(field => kindOf(call.api, field.name.value));
         if (kinds.length && kinds.every(kind => kind?.scopes === 'never')) {
             return { needsApproval: false, key: `${prefix}/${kinds[0]!.kind}`, label: `${kinds[0]!.label} in ${storeName}`, scopes: [], message, mutation };
@@ -171,7 +186,7 @@ export class AssistantApprovalService {
                 return { needsApproval: true, key: `${prefix}/${kind.kind}`, label: `${kind.label} in ${storeName}`, scopes: kind.scopes, message, mutation };
             }
             if (kind.per === 'design') {
-                const designs = [...new Set(fields.map(field => designOf(field, call.variables)))];
+                const designs = [...new Set(fields.map(field => stringArgument(field, 'design', call.variables)))];
                 if (designs.length === 1 && designs[0]) {
                     const design = await this.studio.rootDesign(call.store.code, designs[0]);
                     return { needsApproval: true, key: `${prefix}/${kind.kind}/${design}`, label: `${kind.label} in ${storeName}`, scopes: kind.scopes, message, mutation };
@@ -287,15 +302,16 @@ export class AssistantApprovalService {
         if (!approval) {
             throw new NotFoundException('Unknown approval request');
         }
-        if (approval.status !== 'pending') {
-            throw new ConflictException('This request was already decided');
-        }
         if (approval.conversation !== input.conversation) {
             throw new ForbiddenException('The request belongs to another conversation');
         }
         const userId = await this.userOfOwner(input.owner, approval.api);
         if (userId == null || !idsAreEqual(userId, approval.userId)) {
             throw new ForbiddenException('The request belongs to someone else');
+        }
+        if (approval.status !== 'pending') {
+            if (sameDecision(approval, input)) return approval;
+            throw new ConflictException('This request was already decided');
         }
         const update: Partial<AssistantApproval> = { decidedAt: new Date() };
         if (input.decision === 'approved') {
@@ -319,6 +335,8 @@ export class AssistantApprovalService {
             .andWhere(`"status" = 'pending'`)
             .execute();
         if (!result.affected) {
+            const current = await approvals.findOne({ where: { id: approval.id } });
+            if (current && sameDecision(current, input)) return current;
             throw new ConflictException('This request was already decided');
         }
         const decided = Object.assign(approval, update);

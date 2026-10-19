@@ -114,7 +114,13 @@ export class CommerceClient {
       body: JSON.stringify(body),
     });
     if (!res.ok) {
-      throw new BadGatewayException(`The commerce service did not take the decision (${res.status})`);
+      const reason = await res
+        .json()
+        .then((body: { message?: unknown }) => (typeof body?.message === 'string' ? body.message : null))
+        .catch(() => null);
+      throw new BadGatewayException(
+        reason ? `Your answer wasn't recorded: ${reason}` : `Your answer wasn't recorded: the store service answered ${res.status}`,
+      );
     }
   }
 
