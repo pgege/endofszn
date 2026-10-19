@@ -238,6 +238,7 @@ def main() -> None:
     args = parser.parse_args()
     load_prompt_part("ASSISTANT_GUIDE_URL", "ASSISTANT_GUIDE")
     load_prompt_part("SKILLS_CATALOG_URL", "SKILLS_CATALOG")
+    load_prompt_part("UI_EXPERT_CATALOG_URL", "UI_EXPERT_SKILLS_CATALOG")
     wait_for_gateway()
     uvicorn.run(create_app(args.config), host=args.host, port=args.port)
 

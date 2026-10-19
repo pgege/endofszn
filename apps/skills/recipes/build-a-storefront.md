@@ -24,4 +24,4 @@ Say what you will build: the direction, the home page's sections in order, and w
 After each step: `studio screenshot / --phone`, then `--desktop`. Open a product and a collection, add to cart with `studio click "Add to cart"`, and scroll the home page to the bottom. Fix what looks wrong before moving on: spacing, contrast, long words, empty states.
 
 ## 6. Finish
-Update DESIGN.md with the direction, fonts, colours and the person's preferences. Run `studio check` and fix what it reports. Ask the UI expert (review_storefront) once, with the draft's preview link from `studioDesignPreview(design)`, and apply the findings the person accepts. End with two sentences on what you built and what to look at.
+Update DESIGN.md with the direction, fonts, colours and the person's preferences. Run `studio check` and fix what it reports. Ask the UI expert (`ui_expert`) once for the draft, following review-the-storefront: check its findings, then apply the ones the person accepts. End with two sentences on what you built and what to look at.

@@ -194,6 +194,44 @@ try {
     await idle();
     await check('answering it again goes through', settled && (await approveOnce.count()) === 0 && (await answerSent.count()) === 0);
 
+    await send("Ask the UI expert to review the home page of this design's draft, focusing on the hero, then tell me which findings you confirmed.");
+    const review = panel.locator('.kaboo-agent-card', { hasText: 'Reviewing the storefront' }).first();
+    const reviewing = await review.waitFor({ timeout: WAIT }).then(() => true, () => false);
+    await check("a review shows the UI expert's work as a card in the chat", reviewing);
+    const reviewed = reviewing && (await review.locator('.kaboo-status-done').waitFor({ timeout: WAIT }).then(() => true, () => false));
+    await idle();
+    if (reviewed) {
+        await review.locator('.kaboo-drill-btn').click();
+        const drill = page.locator('.kaboo-drill-detail:not(.kaboo-hidden)');
+        const opened = await drill.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+        await check("View details opens the UI expert's steps", opened && /Reading a rule|Looking up store data/.test(await drill.innerText()));
+        await page.locator('.kaboo-breadcrumb-link').first().click();
+        await check('the breadcrumb goes back to the chat', await drill.waitFor({ state: 'detached', timeout: 10_000 }).then(() => true, () => false));
+        const checkedAfter = await review.evaluate(card => {
+            const steps = [...card.ownerDocument.querySelectorAll('*')].filter(node => /^(Looked at the code|Studio: (screenshot|open|check|inspect))$/.test(node.textContent?.trim() ?? ''));
+            return steps.some(step => card.compareDocumentPosition(step) & Node.DOCUMENT_POSITION_FOLLOWING);
+        });
+        await check('the assistant checks the findings itself before it reports them', checkedAfter);
+    }
+
+    await send('Make one variation named quiet with variation_builder: on its copy, change only the big hero heading to say "Quiet hours". Then tell me what it looks like.');
+    const builder = panel.locator('.kaboo-agent-card', { hasText: 'Building a variation' }).first();
+    let answeredInCard = false;
+    for (let started = Date.now(), clicks = 0; Date.now() - started < WAIT * 2 && clicks < 12; ) {
+        if (await approveOnce.count()) {
+            if ((await builder.count()) && (await builder.locator('.kaboo-status-interrupted').count())) answeredInCard = true;
+            await approveOnce.first().click();
+            clicks++;
+        } else if ((await running.count()) === 0 && (await builder.locator('.kaboo-status-done').count())) {
+            break;
+        }
+        await page.waitForTimeout(2000);
+    }
+    await check("a variation shows its builder's work as a card", (await builder.count()) > 0);
+    await check('an approval the builder waits on shows with its card and can be answered', answeredInCard);
+    await check("the builder's card finishes", (await builder.locator('.kaboo-status-done').count()) > 0);
+    await check('a question shows once', (await panel.getByRole('button', { name: /^Submit$/ }).count()) <= 1);
+
     const cardTitles = panel.getByText(/^Panel check · version \d+$/);
     const newestCard = async () => Math.max(0, ...(await cardTitles.allTextContents()).map(title => Number(title.match(/version (\d+)/)?.[1] ?? 0)));
     const before = await newestCard();

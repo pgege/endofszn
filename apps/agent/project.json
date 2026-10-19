@@ -21,8 +21,7 @@
         "parallel": true,
         "commands": [
           "ASSISTANT_GUIDE_URL=http://localhost:3101/api/agent/guides/shopper SKILLS_CATALOG_URL=http://localhost:3103/api/agent/skills/catalog/shopper uv run python serve.py --port 8101",
-          "ASSISTANT_GUIDE_URL=http://localhost:3101/api/agent/guides/merchant SKILLS_CATALOG_URL=http://localhost:3103/api/agent/skills/catalog/merchant uv run python serve.py --config merchant.yaml --port 8102",
-          "SKILLS_CATALOG_URL=http://localhost:3103/api/agent/skills/catalog/ui-expert uv run python serve.py --config ui-expert.yaml --port 8103"
+          "ASSISTANT_GUIDE_URL=http://localhost:3101/api/agent/guides/merchant SKILLS_CATALOG_URL=http://localhost:3103/api/agent/skills/catalog/merchant UI_EXPERT_CATALOG_URL=http://localhost:3103/api/agent/skills/catalog/ui-expert uv run python serve.py --config merchant.yaml --port 8102"
         ]
       },
       "dependsOn": [

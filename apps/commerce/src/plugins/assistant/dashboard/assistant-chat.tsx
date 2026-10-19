@@ -1,7 +1,7 @@
 import '@copilotkit/react-core/v2/styles.css';
 import '@pgege/kaboo-react/styles.css';
 import { type AttachmentsConfig, CopilotChat, useAgent, useAgentContext, UseAgentUpdate, useCopilotKit } from '@copilotkit/react-core/v2';
-import { type ApprovalScope, KabooProvider, type KabooSlots, type PendingReference, useInterruptBridge, useReferences } from '@pgege/kaboo-react';
+import { type ApprovalScope, DrillDetailView, GlassTabs, KabooProvider, type KabooSlots, type PendingReference, useInterruptBridge, useReferences } from '@pgege/kaboo-react';
 import { KabooMessageView } from '@pgege/kaboo-react/copilotkit';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Button, toast } from '@vendure/dashboard';
@@ -277,18 +277,22 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
                 <OutboxSync outbox={outbox} onTaken={onOutboxTaken} />
                 <ReconnectOnDrop />
                 <div className="flex h-full flex-col">
+                    <GlassTabs />
                     <ReferenceTray />
-                    <CopilotChat
-                        key={threadId}
-                        messageView={KabooMessageView}
-                        attachments={attachments}
-                        className="min-h-0 flex-1"
-                        labels={{
-                            chatInputPlaceholder: `Ask about products, orders or customers in ${storeName}, or attach a file`,
-                            welcomeMessageText: `Hi ${firstName || 'there'}! I can look things up in ${storeName} and make changes once you approve them.`,
-                            chatDisclaimerText: 'The assistant can make mistakes. Every change waits for your approval.',
-                        }}
-                    />
+                    <div className="relative min-h-0 flex-1">
+                        <CopilotChat
+                            key={threadId}
+                            messageView={KabooMessageView}
+                            attachments={attachments}
+                            className="h-full"
+                            labels={{
+                                chatInputPlaceholder: `Ask about products, orders or customers in ${storeName}, or attach a file`,
+                                welcomeMessageText: `Hi ${firstName || 'there'}! I can look things up in ${storeName} and make changes once you approve them.`,
+                                chatDisclaimerText: 'The assistant can make mistakes. Every change waits for your approval.',
+                            }}
+                        />
+                        <DrillDetailView />
+                    </div>
                 </div>
             </KabooProvider>
         </NavigateContext.Provider>

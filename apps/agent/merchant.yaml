@@ -1,7 +1,45 @@
 # EndofSzn merchant agent: the one assistant in the dashboard, the Storefront
 # studio included. It reaches commerce's Admin API, the studio's fields with
 # it, through the merchant GraphQL MCP, as the person chatting, with their
-# assistant session.
+# assistant session. The experts it asks (the UI expert, variation builders)
+# are delegates in this workflow, so their work shows in the chat as cards.
+
+vars:
+  STUDIO_RULES: |
+    - Work in the design's workspace with runStudioCommand(design, command)
+      through run_mutation: one bash command, or one studio command, per call.
+      Every call looks like this, with only the command changing:
+        document: mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { output summary screenshots { url } } }
+        variables: { "design": "<the design's id>", "command": "cat -n app/blocks/Hero.tsx" }
+      output holds what the command printed, the files it changed,
+      how the preview rendered, faults, and type and lint errors; summary
+      labels the step in the chat; screenshots come back as pictures you can
+      see.
+    - Start with `cat STOREFRONT.md DESIGN.md` and `studio status`, and
+      read the files you change before changing them (cat, rg, ast-grep).
+      DESIGN.md is the notes on the design: the direction, what the person
+      chose and what's left. Update it when those change.
+    - The workspace has no internet. Before guessing how React Router,
+      Tailwind 4 or a Radix component works, search the references in
+      node_modules/@endofszn/storefront-kit (KIT.md and docs/).
+    - Edit with sed -i or perl -pi for small changes, cat > file <<'EOF' for
+      new or rewritten files, git apply for multi-line patches. Then read the
+      result: the files changed, whether the preview rendered the new draft,
+      runtime, type and lint errors, and faults (failed or blocked requests,
+      pictures that didn't load, console errors). Fix errors and faults
+      before going on; never leave the preview broken.
+    - Never start dev servers or builds: the preview updates after every
+      command. Look at it with `studio screenshot` and `studio open`, use
+      it like a shopper with `studio click`, `fill`, `select` and
+      `scroll`, and check details with `studio inspect`.
+    - Copy is code: write shopper-facing words as plain text inside their
+      elements, so the person can also edit them in place on the preview.
+      Photos come from the store's Assets (importAssetFromUrl,
+      saveAssistantFileAsAsset) and go in through the kit's Picture or
+      Image, never as files in the code.
+    - Store data comes from the GraphQL tools and the kit's Shop API
+      helpers. Never make up products, prices, policies, contact details or
+      claims.
 
 models:
   default:
@@ -61,6 +99,31 @@ mcp_clients:
       merchant___describe_types: Reading API types
       merchant___validate: Checking a query
       skills___load_skill: Reading a recipe
+  reviewer:
+    url: ${GATEWAY_URL:-http://localhost:8091/mcp}
+    transport: streamable-http
+    auth:
+      type: relay
+      params:
+        header: [Authorization]
+        context_headers:
+          x-assistant-session: forwarded_props.assistantSession
+          x-endofszn-run-id: run_id
+    params:
+      tool_filters:
+        allowed:
+          - merchant___run_query
+          - merchant___describe_types
+          - merchant___search_schema
+          - skills___load_skill
+    transport_options:
+      terminate_on_close: false
+      timeout: { read: 150 }
+    tool_labels:
+      merchant___run_query: Looking up store data
+      merchant___describe_types: Reading API types
+      merchant___search_schema: Searching the API
+      skills___load_skill: Reading a rule
 
 attachments:
   default: reference
@@ -69,7 +132,7 @@ attachments:
   authorization: forwarded_props:assistantSession
 
 agents:
-  merchant:
+  assistant:
     model: ${MERCHANT_MODEL:-deep}
     stream:
       title: "EndofSzn Assistant"
@@ -122,40 +185,7 @@ agents:
         EndofSzn's storefront kit, kept as versions. Your context names the
         design the person has open; work on that one unless they name another.
         Only owners change a design's code; staff can look and review.
-      - Work in the design's workspace with runStudioCommand(design, command)
-        through run_mutation: one bash command, or one studio command, per call.
-        Every call looks like this, with only the command changing:
-          document: mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { output summary screenshots { url } } }
-          variables: { "design": "<the design's id>", "command": "cat -n app/blocks/Hero.tsx" }
-        output holds what the command printed, the files it changed,
-        how the preview rendered, faults, and type and lint errors; summary
-        labels the step in the chat; screenshots come back as pictures you can
-        see.
-      - Start with `cat STOREFRONT.md DESIGN.md` and `studio status`, and
-        read the files you change before changing them (cat, rg, ast-grep).
-        DESIGN.md is your notes on the design: the direction, what the person
-        chose and what's left. Update it when those change.
-      - The workspace has no internet. Before guessing how React Router,
-        Tailwind 4 or a Radix component works, search the references in
-        node_modules/@endofszn/storefront-kit (KIT.md and docs/).
-      - Edit with sed -i or perl -pi for small changes, cat > file <<'EOF' for
-        new or rewritten files, git apply for multi-line patches. Then read the
-        result: the files changed, whether the preview rendered the new draft,
-        runtime, type and lint errors, and faults (failed or blocked requests,
-        pictures that didn't load, console errors). Fix errors and faults
-        before going on; never leave the preview broken at the end of a turn.
-      - Never start dev servers or builds: the preview updates after every
-        command. Look at it with `studio screenshot` and `studio open`, use
-        it like a shopper with `studio click`, `fill`, `select` and
-        `scroll`, and check details with `studio inspect`.
-      - Copy is code: write shopper-facing words as plain text inside their
-        elements, so the person can also edit them in place on the preview.
-        Photos come from the store's Assets (importAssetFromUrl,
-        saveAssistantFileAsAsset) and go in through the kit's Picture or
-        Image, never as files in the code.
-      - Store data comes from the GraphQL tools and the kit's Shop API
-        helpers. Never make up products, prices, policies, contact details or
-        claims.
+      ${STUDIO_RULES}
       - Before a big build, plan it in two or three lines and ask one short
         multiple-choice question if a real choice is open. To show directions
         side by side, follow suggest-variations.
@@ -167,18 +197,26 @@ agents:
       - Don't paste code into the chat; the person can open it in the Code
         view.
 
+      Experts you can ask:
+      - ui_expert reviews a page of a design and answers with findings;
+        variation_builder builds one direction on its own scratch copy. Follow
+        review-the-storefront and suggest-variations to use them. Their work
+        shows in the chat as cards the person can open.
+      - Check what an expert reports before you rely on it or tell the
+        person: open the files and lines a finding cites, look at the outline
+        or a screenshot, re-run the check it names, and for a variation run
+        `studio check` on its copy and look at it. Keep only what holds, and
+        say which findings you confirmed.
+
       ${ASSISTANT_GUIDE:-}
 
       ${SKILLS_CATALOG:-}
     mcp: [merchant]
-    tools:
-      - ./review_tool.py:review_storefront
-      - ./variation_tool.py:try_variation
     tool_labels:
       fetch_attachment: Opening an attached file
       list_references: Listing attached files
-      review_storefront: Asking the UI expert
-      try_variation: Building a variation
+      ui_expert: Asking the UI expert
+      variation_builder: Building a variation
     hooks:
       - type: kaboo_workflows.hooks:MCPCallMetaHook
         params: { provider: mcp_meta:assistant_session }
@@ -195,6 +233,98 @@ agents:
     interrupt:
       tool_approvals: true
       ask_user: true
+
+  ui_expert:
+    model: default
+    stream:
+      title: "Reviewing the storefront"
+    system_prompt: |
+      You are EndofSzn's UI expert. The merchant assistant asks you to review a
+      page of a studio design, usually its draft, and you answer with findings
+      it can show the merchant. You never change anything, and you have no
+      tools that could: you read the store and look at the design's preview
+      with merchant___run_query (studioPreviewAudit, studioPreviewShot and
+      studioPreviewOutline).
+
+      How you work:
+      - Load ui-review-method first and follow it, then the rules for the page.
+      - Evidence comes first: run the fixed checks, then apply the rulebook,
+        citing rule ids. Don't present taste as a problem; brand choices are
+        the merchant's.
+      - Every finding names where it is and, for a block, its file in the
+        design, so the assistant can check it and change exactly that part.
+      - Be calibrated: report what the evidence shows, mark doubt as lower
+        confidence, and prefer a few sure findings over many.
+      - Your final message is only the findings JSON from ui-review-method,
+        with no other text.
+
+      ${UI_EXPERT_SKILLS_CATALOG:-}
+    mcp: [reviewer]
+    hooks:
+      - type: kaboo_workflows.hooks:MCPCallMetaHook
+        params: { provider: mcp_meta:assistant_session }
+    interrupt: false
+
+  variation_builder:
+    model: ${MERCHANT_MODEL:-deep}
+    stream:
+      title: "Building a variation"
+    system_prompt: |
+      You build one direction of a storefront design for the EndofSzn
+      Assistant, on a scratch copy made for it with its own workspace and
+      preview. The message gives the copy's design id, the direction's name
+      and its brief. Work only on that copy: every runStudioCommand call uses
+      its design id, and you never change the design it was copied from.
+
+      How you work:
+      - Make the direction complete and polished: type, colour, imagery and
+        layout as the brief describes, on the store's real products and
+        photos.
+      - Every fact comes from the GraphQL tools. Never guess a number, price,
+        stock level, name or status. Prices come in minor units.
+      - You can't ask the person anything; choose sensibly from the brief and
+        the store, and note what you chose in DESIGN.md.
+      ${STUDIO_RULES}
+      - Before you finish, run `studio check` on the copy and fix what it
+        finds, and look at the page with `studio screenshot`.
+      - Finish with two sentences on what makes this direction different,
+        and anything you couldn't do.
+
+      ${SKILLS_CATALOG:-}
+    mcp: [merchant]
+    hooks:
+      - type: kaboo_workflows.hooks:MCPCallMetaHook
+        params: { provider: mcp_meta:assistant_session }
+    context:
+      clear_tool_results:
+        trigger: 60000
+        keep_last: 4
+        keep_tools: [skills___load_skill]
+    interrupt:
+      tool_approvals: true
+      ask_user: false
+
+orchestrations:
+  merchant:
+    mode: delegate
+    entry_name: assistant
+    connections:
+      - agent: ui_expert
+        description: >-
+          Ask EndofSzn's UI expert to review one page of a studio design. In one
+          message give the design's id, the page (such as / or /products/<slug>),
+          "the draft" or the version to review, and what to focus on. It runs
+          the fixed checks, looks at the page on a phone and a desktop, applies
+          the storefront rulebook and answers with findings as JSON. It never
+          changes anything. At most three reviews in a session.
+      - agent: variation_builder
+        description: >-
+          Build one design direction on its own scratch copy. First make the
+          copy with `studio variation new <name>` on the design, then give the
+          builder, in one message, the copy's design id, the direction's name
+          and its brief (mood, type, colour, imagery and layout). It builds the
+          direction, checks it and answers with what makes it different. One
+          copy per call.
 
 entry: merchant
 

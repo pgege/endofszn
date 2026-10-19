@@ -1,9 +1,9 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   EndofSzn agents on AgentCore Runtime - one arm64 kaboo-workflows image served over the HTTP protocol
-  with IAM (SigV4) inbound auth as runtimes for the shopper agent (config.yaml), the merchant agent
-  (merchant.yaml, which also builds storefronts) and the UI expert (ui-expert.yaml), plus their ECR repository
-  and execution role
+  with IAM (SigV4) inbound auth as runtimes for the shopper agent (config.yaml) and the merchant agent
+  (merchant.yaml, which also builds storefronts, with the UI expert and variation builders as delegates in the
+  same runtime), plus their ECR repository and execution role
 
 Parameters:
   Environment:
@@ -102,18 +102,6 @@ Resources:
                   - aws-marketplace:ViewSubscriptions
                   - aws-marketplace:Subscribe
                 Resource: '*'
-              - Sid: InvokeUiExpertAndVariationHelpers
-                Effect: Allow
-                Action: bedrock-agentcore:InvokeAgentRuntime
-                Resource:
-                  - !Sub arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/endofszn_ui_expert_${Environment}-*
-                  - !Sub arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/endofszn_ui_expert_${Environment}-*/runtime-endpoint/*
-                  - !Sub arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/endofszn_merchant_agent_${Environment}-*
-                  - !Sub arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/endofszn_merchant_agent_${Environment}-*/runtime-endpoint/*
-              - Sid: FindMerchantRuntime
-                Effect: Allow
-                Action: bedrock-agentcore:ListAgentRuntimes
-                Resource: '*'
 
   Runtime:
     Type: AWS::BedrockAgentCore::Runtime
@@ -173,40 +161,12 @@ Resources:
           - ${SiteUrl}/api/agent/skills/catalog/merchant
           - SiteUrl:
               Fn::ImportValue: !Sub endofszn-${Environment}-site-url
-        SITE_URL:
-          Fn::ImportValue: !Sub endofszn-${Environment}-site-url
-        BEDROCK_REGION: !Ref AWS::Region
-        BEDROCK_MODEL_ID: !Ref BedrockModelId
-        MERCHANT_RUNTIME_NAME: !Sub endofszn_merchant_agent_${Environment}
-        GATEWAY_URL:
-          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-url
-        AGENT_TOKEN_REQUIRED: 'true'
-        OIDC_ISSUER:
-          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-oidc-issuer
-        OIDC_JWKS_URI:
-          Fn::ImportValue: !Sub endofszn-${Environment}-gateway-jwks-uri
-        UI_EXPERT_RUNTIME_ARN: !GetAtt UiExpertRuntime.AgentRuntimeArn
-
-  UiExpertRuntime:
-    Type: AWS::BedrockAgentCore::Runtime
-    Condition: HasImage
-    Properties:
-      AgentRuntimeName: !Sub endofszn_ui_expert_${Environment}
-      Description: EndofSzn UI expert - read-only storefront reviews, invoked by the merchant agent with SigV4
-      RoleArn: !GetAtt ExecutionRole.Arn
-      AgentRuntimeArtifact:
-        ContainerConfiguration:
-          ContainerUri: !Sub ${Repository.RepositoryUri}:${ImageTag}
-      NetworkConfiguration:
-        NetworkMode: PUBLIC
-      ProtocolConfiguration: HTTP
-      EnvironmentVariables:
-        PORT: '8080'
-        AGENT_CONFIG: ui-expert.yaml
-        SKILLS_CATALOG_URL: !Sub
+        UI_EXPERT_CATALOG_URL: !Sub
           - ${SiteUrl}/api/agent/skills/catalog/ui-expert
           - SiteUrl:
               Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+        SITE_URL:
+          Fn::ImportValue: !Sub endofszn-${Environment}-site-url
         BEDROCK_REGION: !Ref AWS::Region
         BEDROCK_MODEL_ID: !Ref BedrockModelId
         GATEWAY_URL:

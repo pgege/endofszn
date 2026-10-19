@@ -11,11 +11,14 @@ Pick two or three that differ in a way the person will notice (style-directions)
 ## 2. Make them
 For each, run `studio variation new <name>` with runStudioCommand on the design. Each variation starts as a copy of the draft with its own design id, workspace, preview and versions; the design itself doesn't change. The answer gives the variation's design id.
 
-## 3. Build them at the same time
-Call try_variation once per variation in the same turn, with its design id, name and brief. Each runs as a helper on its own copy and answers with what makes it different. Don't build them one after another yourself.
+## 3. Have each one built
+Ask `variation_builder` once per variation, in one message each: its design id, name and brief. The builders take turns, each on its own copy, their work shows as cards the person can open, and each answers with what makes its direction different. Don't build them yourself.
 
-## 4. Let the person choose
-Say in one line what each looks like, and ask with ask_user which to use, offering each name plus "None of these". The studio shows each variation's preview as a card.
+## 4. Check each one
+For each variation, run `studio check` on its copy and look at it with `studio screenshot / --phone` and `--desktop`. If one is broken or misses its brief, fix it on its copy, or say what's wrong with it.
 
-## 5. Use the choice
+## 5. Let the person choose
+Say in one line what each looks like, and ask with ask_user which to use, offering each name plus "None of these". Each variation's new version shows as a card with a preview.
+
+## 6. Use the choice
 `studio variation use <name>` makes the design match it, as a new version the person can undo. Then `studio variation drop` the others. Keep working on the design itself, not the variation, for later changes. Note the chosen direction in DESIGN.md.

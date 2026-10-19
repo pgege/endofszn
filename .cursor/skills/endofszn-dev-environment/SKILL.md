@@ -23,7 +23,7 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
 | Verdaccio | 4873 | Local npm registry for the storefront kit and the template's packages (CodeArtifact on AWS); publish with `--//localhost:4873/:_authToken=local` |
 | web | 4200 | Accounts hub on `localhost`, dashboard on `admin.localhost`, checkout and order pages on `checkout.localhost`, stores on `<code>.localhost` |
 | gateway | 8091 | lcgw MCP gateway, local only: never built, pushed or deployed (AWS uses AgentCore Gateway; `build-push-images.sh` builds only the api, commerce, skills, studio and the agent). MCP targets `shopper` and `merchant` on commerce, and `skills`; it waits for commerce and skills before starting |
-| agent | 8101, 8102, 8103 | Shopper agent (`config.yaml`), merchant agent (`merchant.yaml`, which also builds storefronts; the separate builder on 8104 is gone) and UI expert (`ui-expert.yaml`, called by the merchant agent's `review_storefront`), all from `nx run agent:serve` |
+| agent | 8101, 8102 | Shopper agent (`config.yaml`) and merchant agent (`merchant.yaml`, which also builds storefronts, with the UI expert and variation builders as delegates in the same process; the UI expert's own process on 8103 is gone), both from `nx run agent:serve` |
 | test issuer | 8092 | Started in-process by the scripts |
 | Postgres (api) | 5434 | Database `endofszn`; Prisma in schemas `app` (api) and `studio` (studio) |
 | Postgres (commerce) | 5433 | Database `vendure` |
