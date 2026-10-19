@@ -4,8 +4,9 @@ Description: >-
   as two Fargate services from one image: the api role behind the ALB (/_studio/*, and /d/* for pages a live
   deployment hasn't rendered yet) and on Cloud Map for commerce and the api,
   and the worker role for queued checks, kit upgrades, deployments and re-renders.
-  Both scale out; sandboxes run in AgentCore Code Interpreter and browsers in AgentCore Browser, with alarms at
-  70% of each quota. Also the studio bucket and the ECR repository.
+  Both scale out; sandboxes run in a VPC-mode AgentCore Code Interpreter that reaches only the packages stack's
+  CodeArtifact registry, S3 and commerce, and browsers in AgentCore Browser, with alarms at 70% of each quota.
+  Also the studio bucket and the ECR repository.
 
 Parameters:
   Environment:
@@ -65,14 +66,13 @@ Parameters:
     Default: 6
     MinValue: 1
 
-  NpmRegistry:
+  S3PrefixListId:
     Type: String
-    Default: https://registry.npmjs.org/
-    Description: Registry the sandboxes install packages from
-
-  CodeInterpreterId:
-    Type: String
-    Default: aws.codeinterpreter.v1
+    Default: pl-63a5400a
+    AllowedPattern: '^pl-[0-9a-f]+$'
+    Description: >-
+      The com.amazonaws.<region>.s3 managed prefix list (pl-63a5400a in us-east-1); sandboxes reach S3 through
+      the network stack's gateway endpoint
 
   BrowserId:
     Type: String
@@ -275,9 +275,26 @@ Resources:
                   - bedrock-agentcore:StopCodeInterpreterSession
                   - bedrock-agentcore:GetCodeInterpreterSession
                   - bedrock-agentcore:ListCodeInterpreterSessions
+                Resource: !GetAtt Sandbox.CodeInterpreterArn
+              - Sid: PackagesSignIn
+                Effect: Allow
+                Action: codeartifact:GetAuthorizationToken
                 Resource:
-                  - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:aws:code-interpreter/${CodeInterpreterId}
-                  - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:code-interpreter-custom/*
+                  Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-domain-arn
+              - Sid: PackagesBearerToken
+                Effect: Allow
+                Action: sts:GetServiceBearerToken
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    sts:AWSServiceName: codeartifact.amazonaws.com
+              - Sid: PackagesRead
+                Effect: Allow
+                Action:
+                  - codeartifact:GetRepositoryEndpoint
+                  - codeartifact:ReadFromRepository
+                Resource:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-repository-arn
               - Sid: Browsers
                 Effect: Allow
                 Action:
@@ -290,6 +307,60 @@ Resources:
                 Resource:
                   - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:aws:browser/${BrowserId}
                   - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:browser-custom/*
+
+  SandboxSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub endofszn-studio-sandboxes-${Environment}
+      GroupDescription: Storefront sandboxes - out only to CodeArtifact, S3 and commerce
+      VpcId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          DestinationSecurityGroupId:
+            Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-endpoint-sg-id
+          Description: CodeArtifact interface endpoints
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          DestinationPrefixListId: !Ref S3PrefixListId
+          Description: S3 through the gateway endpoint
+        - IpProtocol: tcp
+          FromPort: 3101
+          ToPort: 3101
+          DestinationSecurityGroupId:
+            Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
+          Description: Commerce's Shop API for builds
+      Tags:
+        - Key: Name
+          Value: !Sub endofszn-studio-sandboxes-${Environment}
+
+  SandboxToCommerce:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
+      IpProtocol: tcp
+      FromPort: 3101
+      ToPort: 3101
+      SourceSecurityGroupId: !Ref SandboxSecurityGroup
+      Description: Storefront sandboxes to commerce's Shop API
+
+  Sandbox:
+    Type: AWS::BedrockAgentCore::CodeInterpreterCustom
+    Properties:
+      Name: !Sub endofszn_studio_${Environment}
+      Description: Storefront sandboxes in the VPC, without internet access
+      NetworkConfiguration:
+        NetworkMode: VPC
+        VpcConfig:
+          SecurityGroups:
+            - !Ref SandboxSecurityGroup
+          Subnets:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
 
   TargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
@@ -399,7 +470,7 @@ Resources:
             - Name: STUDIO_WORKSPACES
               Value: agentcore
             - Name: STUDIO_CODE_INTERPRETER
-              Value: !Ref CodeInterpreterId
+              Value: !GetAtt Sandbox.CodeInterpreterId
             - Name: STUDIO_BROWSERS
               Value: agentcore
             - Name: STUDIO_BROWSER
@@ -411,14 +482,19 @@ Resources:
             - Name: STUDIO_MAX_BROWSERS
               Value: !Ref MaxBrowserSessions
             - Name: STUDIO_NPM_REGISTRY
-              Value: !Ref NpmRegistry
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-npm-url
+            - Name: STUDIO_CODEARTIFACT_DOMAIN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-domain
+            - Name: STUDIO_CODEARTIFACT_OWNER
+              Value: !Ref AWS::AccountId
             - Name: STUDIO_PREVIEW_ORIGIN
               Value: !Sub https://preview.${PlatformDomain}
             - Name: STUDIO_PREVIEW_PARENT_ORIGINS
               Value: !Sub https://admin.${PlatformDomain}
             - Name: STUDIO_SANDBOX_COMMERCE_URL
-              Value:
-                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+              Value: !Sub http://commerce.endofszn-${Environment}.local:3101
             - Name: STUDIO_ASSET_ORIGIN
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
@@ -507,7 +583,7 @@ Resources:
             - Name: STUDIO_WORKSPACES
               Value: agentcore
             - Name: STUDIO_CODE_INTERPRETER
-              Value: !Ref CodeInterpreterId
+              Value: !GetAtt Sandbox.CodeInterpreterId
             - Name: STUDIO_BROWSERS
               Value: agentcore
             - Name: STUDIO_BROWSER
@@ -519,14 +595,19 @@ Resources:
             - Name: STUDIO_MAX_BROWSERS
               Value: !Ref MaxBrowserSessions
             - Name: STUDIO_NPM_REGISTRY
-              Value: !Ref NpmRegistry
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-npm-url
+            - Name: STUDIO_CODEARTIFACT_DOMAIN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-domain
+            - Name: STUDIO_CODEARTIFACT_OWNER
+              Value: !Ref AWS::AccountId
             - Name: STUDIO_PREVIEW_ORIGIN
               Value: !Sub https://preview.${PlatformDomain}
             - Name: STUDIO_PREVIEW_PARENT_ORIGINS
               Value: !Sub https://admin.${PlatformDomain}
             - Name: STUDIO_SANDBOX_COMMERCE_URL
-              Value:
-                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+              Value: !Sub http://commerce.endofszn-${Environment}.local:3101
             - Name: STUDIO_ASSET_ORIGIN
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url

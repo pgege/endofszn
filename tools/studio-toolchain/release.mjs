@@ -121,7 +121,7 @@ async function bundles(lockfileHash) {
   await mkdir(path.join(templateDir, '.studio/toolchain'), { recursive: true });
   for (const script of ['sync.mjs', 'vendor.mjs']) await writeFile(path.join(templateDir, '.studio/toolchain', script), await readFile(path.join(here, script)));
   const auth = local ? [`--//${new URL(registry).host}/:_authToken=local`] : [];
-  await run('npm', ['ci', '--ignore-scripts', '--loglevel=error', `--registry=${registry}`, ...auth], { cwd: templateDir, maxBuffer: 16 * 1024 * 1024 });
+  await run('npm', ['ci', '--ignore-scripts', '--loglevel=error', `--registry=${registry}`, '--replace-registry-host=always', ...auth], { cwd: templateDir, maxBuffer: 16 * 1024 * 1024 });
   const work = await mkdtemp(path.join(os.tmpdir(), 'vendor-release-'));
   try {
     const built = JSON.parse((await run('node', ['.studio/toolchain/vendor.mjs', `--out=${work}/vendor`], { cwd: templateDir, maxBuffer: 16 * 1024 * 1024 })).stdout);

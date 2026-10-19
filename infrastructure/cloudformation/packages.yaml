@@ -1,0 +1,163 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn packages - the CodeArtifact npm registry storefront sandboxes install from: a storefront
+  repository with npmjs as its upstream, an @endofszn package group that only CI may publish to and that
+  never comes from the public registry, interface endpoints so sandboxes reach it inside the VPC, and the
+  policy CI attaches to publish the storefront kit. Verdaccio stands in for it locally.
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Default: dev
+
+Resources:
+  Domain:
+    Type: AWS::CodeArtifact::Domain
+    Properties:
+      DomainName: !Sub endofszn-${Environment}
+
+  NpmStore:
+    Type: AWS::CodeArtifact::Repository
+    Properties:
+      DomainName: !GetAtt Domain.Name
+      RepositoryName: npm-store
+      Description: Packages from the public npm registry, cached
+      ExternalConnections:
+        - public:npmjs
+
+  Storefront:
+    Type: AWS::CodeArtifact::Repository
+    Properties:
+      DomainName: !GetAtt Domain.Name
+      RepositoryName: storefront
+      Description: What storefront designs install - the storefront kit, and npm packages through npm-store
+      Upstreams:
+        - !GetAtt NpmStore.Name
+
+  KitPackageGroup:
+    Type: AWS::CodeArtifact::PackageGroup
+    Properties:
+      DomainName: !GetAtt Domain.Name
+      Pattern: /npm/endofszn/*
+      Description: EndofSzn's own packages - published by CI to the storefront repository and never taken from npmjs
+      OriginConfiguration:
+        Restrictions:
+          Publish:
+            RestrictionMode: ALLOW_SPECIFIC_REPOSITORIES
+            Repositories:
+              - !GetAtt Storefront.Name
+          ExternalUpstream:
+            RestrictionMode: BLOCK
+          InternalUpstream:
+            RestrictionMode: ALLOW
+
+  EndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub endofszn-packages-endpoints-${Environment}
+      GroupDescription: HTTPS to the CodeArtifact endpoints from inside the VPC
+      VpcId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp:
+            Fn::ImportValue: !Sub endofszn-${Environment}-vpc-cidr
+          Description: Sandboxes and services in the VPC
+      Tags:
+        - Key: Name
+          Value: !Sub endofszn-packages-endpoints-${Environment}
+
+  ApiEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.codeartifact.api
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+        - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
+      SecurityGroupIds:
+        - !Ref EndpointSecurityGroup
+
+  RepositoriesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.codeartifact.repositories
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+        - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
+      SecurityGroupIds:
+        - !Ref EndpointSecurityGroup
+
+  KitPublisherPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub endofszn-${Environment}-kit-publisher
+      Description: Lets CI sign in to CodeArtifact and publish @endofszn packages to the storefront repository
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: SignIn
+            Effect: Allow
+            Action:
+              - codeartifact:GetAuthorizationToken
+            Resource: !GetAtt Domain.Arn
+          - Sid: BearerToken
+            Effect: Allow
+            Action: sts:GetServiceBearerToken
+            Resource: '*'
+            Condition:
+              StringEquals:
+                sts:AWSServiceName: codeartifact.amazonaws.com
+          - Sid: Endpoint
+            Effect: Allow
+            Action:
+              - codeartifact:GetRepositoryEndpoint
+              - codeartifact:ReadFromRepository
+            Resource: !GetAtt Storefront.Arn
+          - Sid: PublishKit
+            Effect: Allow
+            Action:
+              - codeartifact:PublishPackageVersion
+              - codeartifact:PutPackageMetadata
+            Resource: !Sub arn:${AWS::Partition}:codeartifact:${AWS::Region}:${AWS::AccountId}:package/endofszn-${Environment}/storefront/npm/endofszn/*
+
+Outputs:
+  CodeArtifactDomain:
+    Value: !GetAtt Domain.Name
+    Export:
+      Name: !Sub endofszn-${Environment}-codeartifact-domain
+  CodeArtifactDomainArn:
+    Value: !GetAtt Domain.Arn
+    Export:
+      Name: !Sub endofszn-${Environment}-codeartifact-domain-arn
+  CodeArtifactRepository:
+    Value: !GetAtt Storefront.Name
+    Export:
+      Name: !Sub endofszn-${Environment}-codeartifact-repository
+  CodeArtifactRepositoryArn:
+    Value: !GetAtt Storefront.Arn
+    Export:
+      Name: !Sub endofszn-${Environment}-codeartifact-repository-arn
+  CodeArtifactNpmUrl:
+    Value: !Sub https://endofszn-${Environment}-${AWS::AccountId}.d.codeartifact.${AWS::Region}.amazonaws.com/npm/storefront/
+    Export:
+      Name: !Sub endofszn-${Environment}-codeartifact-npm-url
+  EndpointSecurityGroupId:
+    Value: !Ref EndpointSecurityGroup
+    Export:
+      Name: !Sub endofszn-${Environment}-codeartifact-endpoint-sg-id
+  KitPublisherPolicyArn:
+    Value: !Ref KitPublisherPolicy

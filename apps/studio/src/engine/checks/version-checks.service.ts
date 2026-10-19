@@ -63,7 +63,9 @@ export class VersionChecks implements OnModuleInit {
       process: async job => {
         const { designId, store, tree } = job.data as { designId: string; store: string; tree: string };
         const { design, draft } = await this.designs.get(designId, store);
-        return { status: (await this.check(design, draft, tree)).status };
+        const result = await this.check(design, draft, tree);
+        if (!(await this.result(store, tree))) throw new Error(result.summary);
+        return { status: result.status };
       },
     });
   }
@@ -107,7 +109,8 @@ export class VersionChecks implements OnModuleInit {
     try {
       result = await metrics.time('check', () => this.perform(design, draft, tree));
     } catch (error) {
-      result = { tree, status: 'failed', summary: `The check couldn't run: ${error instanceof Error ? error.message : String(error)}`, build: { ok: false, ms: 0, pages: 0, output: null }, routes: [], accessibility: [], contract: [], flows: [], ranAt: new Date().toISOString() };
+      await this.prisma.treeCheck.delete({ where }).catch(() => undefined);
+      return { tree, status: 'failed', summary: `The check couldn't run: ${error instanceof Error ? error.message : String(error)}`, build: { ok: false, ms: 0, pages: 0, output: null }, routes: [], accessibility: [], contract: [], flows: [], ranAt: new Date().toISOString() };
     }
     await this.prisma.treeCheck.update({ where, data: { status: result.status, summary: result.summary, results: result as unknown as Prisma.InputJsonValue } });
     return result;

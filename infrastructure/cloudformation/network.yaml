@@ -255,6 +255,11 @@ Outputs:
     Export:
       Name: !Sub endofszn-${Environment}-vpc-id
 
+  VPCCidr:
+    Value: !Ref VpcCidr
+    Export:
+      Name: !Sub endofszn-${Environment}-vpc-cidr
+
   PublicSubnet1Id:
     Value: !Ref PublicSubnet1
     Export:

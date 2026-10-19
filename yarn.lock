@@ -768,6 +768,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@aws-sdk/client-codeartifact@npm:3.1150.0":
+  version: 3.1150.0
+  resolution: "@aws-sdk/client-codeartifact@npm:3.1150.0"
+  dependencies:
+    "@aws-sdk/core": "npm:^3.978.3"
+    "@aws-sdk/credential-provider-node": "npm:^3.972.86"
+    "@aws-sdk/types": "npm:^3.974.6"
+    "@smithy/core": "npm:^3.35.2"
+    "@smithy/fetch-http-handler": "npm:^5.8.0"
+    "@smithy/node-http-handler": "npm:^4.12.1"
+    "@smithy/types": "npm:^4.19.0"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/e9fa06cd6d4a92257b4b68b915a452998d4cef2ced22f9d4dcbe0a77843131600e04f37ac336949292df6aabefa07f44d00ccb359e5e9a9f104416f360af9519
+  languageName: node
+  linkType: hard
+
 "@aws-sdk/client-s3@npm:3.1150.0":
   version: 3.1150.0
   resolution: "@aws-sdk/client-s3@npm:3.1150.0"
@@ -3767,6 +3783,7 @@ __metadata:
     "@aws-sdk/client-bedrock-runtime": "npm:3.1150.0"
     "@aws-sdk/client-cloudfront": "npm:3.1150.0"
     "@aws-sdk/client-cloudfront-keyvaluestore": "npm:3.1150.0"
+    "@aws-sdk/client-codeartifact": "npm:3.1150.0"
     "@aws-sdk/client-s3": "npm:3.1150.0"
     "@aws-sdk/credential-providers": "npm:3.1150.0"
     "@aws-sdk/s3-request-presigner": "npm:3.1150.0"

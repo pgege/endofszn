@@ -1,3 +1,4 @@
+import { CodeartifactClient, GetAuthorizationTokenCommand } from '@aws-sdk/client-codeartifact';
 import { Injectable } from '@nestjs/common';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -10,17 +11,35 @@ import type { Workspace, WorkspaceFile } from './workspace';
 export class ToolchainError extends Error {}
 
 const SESSION_SCRIPTS = ['sync.mjs', 'vendor.mjs', 'lint-daemon.mjs'];
+const TOKEN_SECONDS = 12 * 3600;
+const LONGEST_SESSION_MS = 8 * 3600_000;
 
 @Injectable()
 export class ToolchainService {
   private cachedScripts?: WorkspaceFile[];
+  private codeArtifact?: CodeartifactClient;
+  private token?: { value: string; expires: number };
 
   constructor(private readonly storage: Storage) {}
 
   async files(): Promise<WorkspaceFile[]> {
     this.cachedScripts ??= await Promise.all(SESSION_SCRIPTS.map(async name => ({ path: `.studio/toolchain/${name}`, bytes: await readFile(path.join(config.toolchainScripts, name)) })));
-    const npmrc = [`registry=${config.npmRegistry}`, `@endofszn:registry=${config.npmRegistry}`, 'replace-registry-host=always', 'audit=false', 'fund=false', ''].join('\n');
+    const token = await this.registryToken();
+    const auth = token ? [`${config.npmRegistry.replace(/^https?:/, '')}:_authToken=${token}`] : [];
+    const npmrc = [`registry=${config.npmRegistry}`, `@endofszn:registry=${config.npmRegistry}`, ...auth, 'replace-registry-host=always', 'audit=false', 'fund=false', ''].join('\n');
     return [...this.cachedScripts, { path: '.npmrc', bytes: Buffer.from(npmrc) }];
+  }
+
+  private async registryToken(): Promise<string | null> {
+    if (!config.codeArtifactDomain) return null;
+    if (!this.token || this.token.expires - Date.now() < LONGEST_SESSION_MS) {
+      this.codeArtifact ??= new CodeartifactClient({ region: config.region });
+      const result = await this.codeArtifact.send(
+        new GetAuthorizationTokenCommand({ domain: config.codeArtifactDomain, domainOwner: config.codeArtifactOwner || undefined, durationSeconds: TOKEN_SECONDS }),
+      );
+      this.token = { value: result.authorizationToken!, expires: result.expiration?.getTime() ?? Date.now() + TOKEN_SECONDS * 1000 };
+    }
+    return this.token.value;
   }
 
   async startDaemons(workspace: Workspace): Promise<void> {
