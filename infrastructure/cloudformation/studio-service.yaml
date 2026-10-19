@@ -143,6 +143,10 @@ Resources:
             Status: Enabled
             AbortIncompleteMultipartUpload:
               DaysAfterInitiation: 2
+          - Id: contract-leftovers
+            Status: Enabled
+            Prefix: contract/
+            ExpirationInDays: 1
 
   BucketPolicy:
     Type: AWS::S3::BucketPolicy
@@ -336,6 +340,45 @@ Resources:
       Tags:
         - Key: Name
           Value: !Sub endofszn-studio-sandboxes-${Environment}
+
+  ProviderChecksPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub endofszn-${Environment}-studio-provider-checks
+      Description: Lets the nightly workflow run the studio's contract suites on this stack's sandboxes and AgentCore Browser
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Sandboxes
+            Effect: Allow
+            Action:
+              - bedrock-agentcore:StartCodeInterpreterSession
+              - bedrock-agentcore:InvokeCodeInterpreter
+              - bedrock-agentcore:StopCodeInterpreterSession
+              - bedrock-agentcore:GetCodeInterpreterSession
+            Resource: !GetAtt Sandbox.CodeInterpreterArn
+          - Sid: Browsers
+            Effect: Allow
+            Action:
+              - bedrock-agentcore:StartBrowserSession
+              - bedrock-agentcore:StopBrowserSession
+              - bedrock-agentcore:GetBrowserSession
+              - bedrock-agentcore:ConnectBrowserAutomationStream
+            Resource: !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:aws:browser/${BrowserId}
+          - Sid: Transfers
+            Effect: Allow
+            Action:
+              - s3:GetObject
+              - s3:PutObject
+              - s3:DeleteObject
+            Resource: !Sub ${Bucket.Arn}/contract/*
+          - Sid: TransfersList
+            Effect: Allow
+            Action: s3:ListBucket
+            Resource: !GetAtt Bucket.Arn
+            Condition:
+              StringLike:
+                s3:prefix: contract/*
 
   SandboxToCommerce:
     Type: AWS::EC2::SecurityGroupIngress
@@ -1009,3 +1052,9 @@ Outputs:
     Value: !GetAtt Bucket.Arn
     Export:
       Name: !Sub endofszn-${Environment}-studio-bucket-arn
+
+  SandboxCodeInterpreterId:
+    Value: !GetAtt Sandbox.CodeInterpreterId
+
+  ProviderChecksPolicyArn:
+    Value: !Ref ProviderChecksPolicy

@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { Design, Draft, Session } from '@prisma/client';
 import { SiteDirectory } from '../ports';
 import { config } from '../config';
@@ -158,6 +158,7 @@ export class WorkspaceService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async start(design: Design, draft: Draft): Promise<OpenSession> {
+    if (design.status === 'archived') throw new BadRequestException('This design is archived. Unarchive it to work on it.');
     await this.makeRoom(design.store);
     await this.admission.admit('sandbox', design.id);
     const record = await this.prisma.session.create({ data: { draftId: draft.id, store: design.store, provider: this.provider.name, externalId: '' } });
@@ -182,7 +183,8 @@ export class WorkspaceService implements OnModuleInit, OnModuleDestroy {
       ]);
       const source = await this.toolchain.install(workspace, files.get('package-lock.json') ?? null);
       await this.toolchain.startDaemons(workspace);
-      await this.prisma.session.update({ where: { id: record.id }, data: { status: 'ready', lastUsedAt: new Date() } });
+      const readied = await this.prisma.session.updateMany({ where: { id: record.id, status: 'starting' }, data: { status: 'ready', lastUsedAt: new Date() } });
+      if (!readied.count) throw new Error('The session was stopped while it started, because the design was archived or another design needed the room.');
       metrics.stage('session-start', Date.now() - started);
       await this.channel.publishSession(design.id, 'ready').catch(() => undefined);
       this.logger.log(`Started a ${this.provider.name} session for design ${design.id} in ${Date.now() - started} ms (packages from ${source})`);

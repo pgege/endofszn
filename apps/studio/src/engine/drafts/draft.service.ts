@@ -11,7 +11,7 @@ import { PreviewService } from '../preview/preview.service';
 import { treeId, type TreeFiles } from '../versions/tree';
 import { VersionStore } from '../versions/version-store.service';
 import { type OpenSession, WorkspaceService } from '../workspaces/workspace.service';
-import { bytesOf, parseSyncOutput, SandboxError, type SyncResult } from './sync-result';
+import { bytesOf, parseSyncOutput, RESULT_FILE, RESULT_MARKER, SandboxError, type SyncResult } from './sync-result';
 import { WritersService } from './writers.service';
 
 export type ChangeStep =
@@ -211,15 +211,24 @@ export class DraftService {
       `cat > .studio/state/step.json <<'${fence}'`,
       JSON.stringify(payload),
       fence,
+      `rm -f ${RESULT_FILE}`,
       'node .studio/toolchain/sync.mjs --step .studio/state/step.json',
     ].join('\n');
     const timeout = (payload.timeoutMs ?? 14 * 60_000) + 60_000;
     const output = await metrics.time(payload.run ? 'command-sync' : 'sync', () => session.workspace.exec(script, timeout));
-    if (output.exitCode !== 0 && !output.stdout.includes('@@STUDIO_RESULT@@') && !(await session.workspace.alive())) {
+    if (output.exitCode !== 0 && !output.stdout.includes(RESULT_MARKER) && !(await session.workspace.alive())) {
       if (session.draftId) await this.workspaces.discard(session.draftId);
       throw new SandboxError('The workspace stopped unexpectedly. Run the command again to start a fresh one.');
     }
-    return parseSyncOutput(output.stdout, output.stderr);
+    try {
+      return parseSyncOutput(output.stdout, output.stderr);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      const saved = (await session.workspace.read([RESULT_FILE])).get(RESULT_FILE);
+      if (!saved) throw error;
+      this.logger.warn(`The workspace's answer was cut short; read the saved result instead`);
+      return parseSyncOutput(`${RESULT_MARKER}${saved.toString('utf8')}`, '');
+    }
   }
 
   async refreshPreview(designId: string, store: string) {

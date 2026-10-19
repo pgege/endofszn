@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VersionChecks } from '../dist/engine/checks/version-checks.service.js';
 
-function checks(perform) {
+function checks(perform, status = 'active') {
   const rows = new Map();
   const key = where => `${where.store_tree.store}/${where.store_tree.tree}`;
   const prisma = {
@@ -13,7 +13,7 @@ function checks(perform) {
       delete: async ({ where }) => rows.delete(key(where)),
     },
   };
-  const design = { id: 'design-1', store: 'northside' };
+  const design = { id: 'design-1', store: 'northside', status };
   const designs = { get: async () => ({ design, draft: { id: 'draft-1', tree: 'tree-1' } }) };
   const handlers = {};
   const queue = { register: (name, handler) => (handlers[name] = handler) };
@@ -42,6 +42,17 @@ test('a queued check that could not run fails its job so the queue tries again',
     throw new Error('the browser went away');
   });
   await assert.rejects(handlers.checks.process({ data: { designId: 'design-1', store: 'northside', tree: 'tree-1' } }), /The check couldn't run: the browser went away/);
+});
+
+test('a queued check of an archived design is skipped without starting anything', async () => {
+  let runs = 0;
+  const { handlers, rows } = checks(async () => {
+    runs += 1;
+    return passed;
+  }, 'archived');
+  assert.deepEqual(await handlers.checks.process({ data: { designId: 'design-1', store: 'northside', tree: 'tree-1' } }), { status: 'skipped' });
+  assert.equal(runs, 0);
+  assert.equal(rows.size, 0);
 });
 
 test('a check that ran is kept and reused for the same tree', async () => {

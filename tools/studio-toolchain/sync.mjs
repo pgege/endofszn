@@ -380,7 +380,9 @@ async function main() {
   if (flag('--promote') || step.promoteNow) await writeFile(path.join(stateDir, 'known.json'), JSON.stringify({ tree, files: current }));
   timings.totalMs = Math.round(performance.now() - started);
   result.timings = timings;
-  process.stdout.write(`\n@@STUDIO_RESULT@@${JSON.stringify(result)}`);
+  const answer = JSON.stringify(result);
+  await writeFile(path.join(stateDir, 'result.json'), answer);
+  process.stdout.write(`\n@@STUDIO_RESULT@@${answer}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

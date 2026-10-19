@@ -11,7 +11,8 @@
       },
       "dependsOn": [
         "^build",
-        "db:generate"
+        "db:generate",
+        "db:migrate:prod"
       ]
     },
     "build": {
@@ -55,6 +56,15 @@
         "build"
       ]
     },
+    "contract": {
+      "command": "node --test --test-concurrency=1 test/contract/*.test.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
     "db:generate": {
       "command": "yarn prisma generate --config=prisma.config.ts",
       "options": {
@@ -86,6 +96,12 @@
       }
     },
     "verify": {
+      "command": "node ./scripts/verify-all.mjs",
+      "options": {
+        "cwd": "apps/studio"
+      }
+    },
+    "verify-studio": {
       "command": "node ./scripts/verify-studio.mjs",
       "options": {
         "cwd": "apps/studio"

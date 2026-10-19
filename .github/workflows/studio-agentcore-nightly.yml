@@ -1,0 +1,70 @@
+name: Studio providers on AgentCore (nightly)
+
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment whose studio stack to check'
+        type: choice
+        options:
+          - dev
+          - staging
+        default: dev
+
+concurrency:
+  group: studio-agentcore-nightly-${{ inputs.environment || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.environment || 'dev' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Read the studio stack
+        id: stack
+        run: |
+          STACK="endofszn-studio-service-${{ inputs.environment || 'dev' }}"
+          if ! aws cloudformation describe-stacks --stack-name "$STACK" > /dev/null 2>&1; then
+            echo "::notice::$STACK isn't deployed, so there are no AgentCore sandboxes to check."
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+          echo "interpreter=$(out SandboxCodeInterpreterId)" >> "$GITHUB_OUTPUT"
+          echo "bucket=$(out StudioBucketName)" >> "$GITHUB_OUTPUT"
+
+      - name: Contract suites on AgentCore Code Interpreter and Browser
+        if: steps.stack.outputs.deployed == 'true'
+        run: npx nx run studio:contract
+        env:
+          STUDIO_WORKSPACES: agentcore
+          STUDIO_CODE_INTERPRETER: ${{ steps.stack.outputs.interpreter }}
+          STUDIO_BROWSERS: agentcore
+          STUDIO_BROWSER: aws.browser.v1
+          STUDIO_STORAGE: s3
+          STUDIO_BUCKET: ${{ steps.stack.outputs.bucket }}
+          AWS_REGION: ${{ vars.AWS_REGION }}

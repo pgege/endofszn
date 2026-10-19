@@ -70,7 +70,7 @@ jobs:
           nohup yarn dev > /tmp/endofszn-dev.log 2>&1 &
           for i in $(seq 1 180); do curl -sf http://localhost:3105/api/studio/health >/dev/null && curl -sf "http://localhost:3101/api/commerce/storefront?store=northside" >/dev/null && break; sleep 5; done
           npx nx run commerce:seed || true
-          node tools/studio-toolchain/release.mjs --skip-kit
+          node tools/studio-toolchain/release.mjs
 
       - name: Run the benchmark
         working-directory: apps/studio

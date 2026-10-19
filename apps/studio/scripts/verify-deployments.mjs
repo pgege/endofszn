@@ -205,6 +205,7 @@ const followed = await until(async () => (await fetch(`${edge(moved)}/`)).header
 check('a new store address serves the live deployment', !!followed);
 check('and the old address no longer does', !(await fetch(`${edge(address)}/`, { redirect: 'manual' })).headers.get('x-endofszn-file'));
 
+await admin('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id });
 await queue.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll deployment checks passed');
 process.exit(failures ? 1 : 0);

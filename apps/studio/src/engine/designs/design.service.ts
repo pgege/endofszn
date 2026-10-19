@@ -93,9 +93,10 @@ export class DesignService {
     return this.create({ store, name: `${design.name} · ${name}`, actor, files, templateVersion: design.templateVersion, kitVersion: design.kitVersion, message: `Started from ${design.name}`, parentId });
   }
 
-  async dropVariation(store: string, parentId: string, name: string): Promise<void> {
+  async dropVariation(store: string, parentId: string, name: string): Promise<string> {
     const variation = await this.variation(store, parentId, name);
     await this.prisma.design.update({ where: { id: variation.id }, data: { status: 'archived' } });
+    return variation.id;
   }
 
   toView(design: Design, draft: Draft | undefined): DesignView {

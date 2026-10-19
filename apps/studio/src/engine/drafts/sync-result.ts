@@ -23,6 +23,7 @@ export interface SyncResult {
 }
 
 export const RESULT_MARKER = '@@STUDIO_RESULT@@';
+export const RESULT_FILE = '.studio/state/result.json';
 
 export class SandboxError extends Error {}
 

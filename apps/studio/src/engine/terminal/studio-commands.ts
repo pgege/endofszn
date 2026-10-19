@@ -4,6 +4,7 @@ import { createTwoFilesPatch } from 'diff';
 import { randomBytes } from 'node:crypto';
 import type { TerminalCaller } from '../ports';
 import { BrowserCommands } from '../browser/browser-commands';
+import { BrowserSessions } from '../browser/browser-sessions.service';
 import { VersionChecks } from '../checks/version-checks.service';
 import { DesignService } from '../designs/design.service';
 import { DraftService } from '../drafts/draft.service';
@@ -65,6 +66,7 @@ export class StudioCommands {
     private readonly workspaces: WorkspaceService,
     private readonly browser: BrowserCommands,
     private readonly checks: VersionChecks,
+    private readonly browsers: BrowserSessions,
   ) {}
 
   async run(caller: TerminalCaller, args: string[]): Promise<CommandAnswer> {
@@ -126,7 +128,11 @@ export class StudioCommands {
       return { text: `The design now matches variation ${name}${version ? ` (version ${version.number})` : ''}.`, result: outcome.result };
     }
     if (action === 'drop') {
-      await this.designs.dropVariation(caller.store, main, name);
+      const dropped = await this.designs.dropVariation(caller.store, main, name);
+      if (dropped !== caller.designId) {
+        const { draft } = await this.designs.get(dropped, caller.store);
+        await Promise.all([this.workspaces.discard(draft.id), this.browsers.discard(draft.id)]).catch(() => undefined);
+      }
       return { text: `Dropped variation ${name}.`, result: null };
     }
     throw new UsageError('Use studio variation new <name>, list, use <name> or drop <name>');

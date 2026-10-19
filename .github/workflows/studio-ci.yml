@@ -8,8 +8,11 @@ on:
       - prod
     paths:
       - 'apps/studio/**'
+      - 'apps/preview/**'
       - 'libs/studio-contract/**'
       - 'libs/service-kit/**'
+      - 'libs/storefront-kit/**'
+      - 'templates/storefront/**'
       - 'tools/studio-toolchain/**'
       - 'package.json'
       - 'yarn.lock'
@@ -52,3 +55,85 @@ jobs:
 
       - name: Build Docker image
         run: docker build -t endofszn-studio-test -f apps/studio/Dockerfile .
+
+  providers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Build the sandbox image and Chromium
+        run: |
+          docker build -t endofszn/studio-sandbox:local tools/studio-toolchain
+          (cd apps/studio && npx playwright-core install --with-deps chromium)
+
+      - name: Contract suites on Docker and Chromium
+        run: npx nx run studio:contract
+        env:
+          STUDIO_WORKSPACES: docker
+          STUDIO_BROWSERS: local
+
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: dev
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: yarn install --immutable && (cd apps/agent && uv sync)
+
+      - name: Configure AWS credentials for the local environment secret
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Environment
+        run: |
+          ./scripts/setup-env.sh
+          echo "COMMERCE_INTERNAL_KEY=ci-$(openssl rand -hex 16)" >> .env
+
+      - name: Build the sandbox image and Chromium
+        run: |
+          docker build -t endofszn/studio-sandbox:local tools/studio-toolchain
+          (cd apps/studio && npx playwright-core install --with-deps chromium)
+
+      - name: Start the stack with seeded stores
+        run: |
+          nohup yarn dev > /tmp/endofszn-dev.log 2>&1 &
+          for i in $(seq 1 180); do curl -sf http://localhost:3105/api/studio/health >/dev/null && curl -sf "http://localhost:3101/api/commerce/storefront?store=northside" >/dev/null && break; sleep 5; done
+          npx nx run commerce:seed || true
+
+      - name: Publish the kit, the template and the bundles to the local registry
+        run: node tools/studio-toolchain/release.mjs
+
+      - name: Every studio verify script
+        run: npx nx run studio:verify
+
+      - name: Stack log
+        if: failure()
+        run: tail -n 300 /tmp/endofszn-dev.log || true

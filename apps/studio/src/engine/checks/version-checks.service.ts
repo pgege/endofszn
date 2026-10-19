@@ -63,6 +63,7 @@ export class VersionChecks implements OnModuleInit {
       process: async job => {
         const { designId, store, tree } = job.data as { designId: string; store: string; tree: string };
         const { design, draft } = await this.designs.get(designId, store);
+        if (design.status === 'archived') return { status: 'skipped' };
         const result = await this.check(design, draft, tree);
         if (!(await this.result(store, tree))) throw new Error(result.summary);
         return { status: result.status };
