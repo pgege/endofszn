@@ -1,6 +1,9 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright-core';
 import { mintIdToken, signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
+
+const psql = sql => execFileSync('psql', [process.env.COMMERCE_DATABASE_URL, '-qAtc', sql], { encoding: 'utf8' }).trim();
 
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
 const admin = process.env.ADMIN_URL ?? 'http://admin.localhost:4200';
@@ -139,29 +142,79 @@ try {
     await page.goto(`${admin}/dashboard/studio/${designId}`);
     await panel.getByText('Design: Panel check').waitFor({ timeout: 60_000 });
     await panel.getByRole('button', { name: 'New conversation' }).click();
+    const approveOnce = panel.getByRole('button', { name: /^Approve$/ });
+    const approveAll = panel.getByRole('button', { name: /^Approve all$/ });
+    const answerSent = panel.getByText('Answer sent');
+
     await send('Take a phone screenshot of the home page with runStudioCommand (studio screenshot / --phone) and tell me in one sentence what it shows.');
-    const allow = panel.getByRole('button', { name: /^Allow for this chat$/ }).first();
-    if (await allow.waitFor({ timeout: WAIT }).then(() => true, () => false)) await allow.click();
     const shot = panel.locator('img[alt="Screenshot of the preview"]').first();
     const shown = await shot.waitFor({ timeout: WAIT }).then(() => true, () => false);
     const loaded = shown && (await shot.evaluate(image => image.complete && image.naturalWidth > 0).catch(() => false));
+    await check('a read-only studio command runs without an approval card', shown && (await approveOnce.count()) === 0);
     await check('a studio command step shows its screenshot in the panel', loaded);
     await check('the step shows the command and its output', shown && (await panel.getByText('studio screenshot / --phone').count()) > 0 && (await panel.getByText('Output', { exact: true }).count()) > 0);
 
+    await send(
+        'Make two runStudioCommand calls at the same time, as parallel tool calls in one step: printf \'export const one = 1;\\n\' > app/one.ts and printf \'export const two = 2;\\n\' > app/two.ts. When both have run, reply with the words BOTH DONE.',
+    );
+    const bothDone = panel.getByText(/^BOTH DONE/);
+    const together = await approveAll.waitFor({ timeout: WAIT }).then(() => true, () => false);
+    await check('two edits in one turn wait for approval together', together);
+    if (together) await approveAll.click();
+    for (let started = Date.now(); !together && Date.now() - started < WAIT && !(await bothDone.count()); ) {
+        if (await approveOnce.count()) await approveOnce.first().click();
+        await page.waitForTimeout(2000);
+    }
+    const flowed = await bothDone.last().waitFor({ timeout: WAIT }).then(() => true, () => false);
+    await check('after Approve all, both edits finish live without a reload', flowed && (await answerSent.count()) === 0, flowed ? '' : 'no reply');
+
+    await send("Run printf 'export const three = 3;\\n' > app/three.ts with runStudioCommand, then reply with the words THREE DONE.");
+    const third = await approveOnce.first().waitFor({ timeout: WAIT }).then(() => true, () => false);
+    if (third) {
+        const [request, conversation] = psql(
+            `SELECT request || '|' || conversation FROM assistant_approval WHERE status = 'pending' AND "subjectKey" = 'store:${store}/design-code/${designId}' ORDER BY "createdAt" DESC LIMIT 1`,
+        ).split('|');
+        const administrator = (await asOwner('{ activeAdministrator { id } }')).data?.activeAdministrator?.id;
+        await fetch(`${base}/internal/approvals/${encodeURIComponent(request)}/decision`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
+            body: JSON.stringify({ owner: `admin:${administrator}`, conversation, decision: 'denied', reason: 'decided elsewhere' }),
+        });
+        await approveOnce.first().click();
+    }
+    const reason = panel.getByText(/Your answer wasn't recorded: This request was already decided/).first();
+    const explained = third && (await reason.waitFor({ timeout: 60_000 }).then(() => true, () => false));
+    const back = explained && (await approveOnce.first().waitFor({ timeout: 60_000 }).then(() => true, () => false));
+    await check('a refused answer says why, and its request comes back to be answered', explained && back && (await answerSent.count()) === 0);
+    if (back) {
+        await panel.getByRole('button', { name: /^Deny$/ }).first().click();
+        await panel.getByRole('button', { name: /^Deny$/ }).first().click();
+    }
+    const settled = back && (await reason.waitFor({ state: 'detached', timeout: WAIT }).then(() => true, () => false));
+    await idle();
+    await check('answering it again goes through', settled && (await approveOnce.count()) === 0 && (await answerSent.count()) === 0);
+
+    const cardTitles = panel.getByText(/^Panel check · version \d+$/);
+    const newestCard = async () => Math.max(0, ...(await cardTitles.allTextContents()).map(title => Number(title.match(/version (\d+)/)?.[1] ?? 0)));
+    const before = await newestCard();
     await send('Change the big heading in app/blocks/Hero.tsx to say "Built to last". Nothing else.');
-    const card = panel.getByText(/^Panel check · version \d+$/).first();
-    const carded = await card.waitFor({ timeout: WAIT }).then(() => true, () => false);
+    const allow = panel.getByRole('button', { name: /^Allow for this chat$/ }).first();
+    if (await allow.waitFor({ timeout: WAIT }).then(() => true, () => false)) await allow.click();
+    let number = before;
+    for (const started = Date.now(); number <= before && Date.now() - started < WAIT; number = await newestCard()) await page.waitForTimeout(1000);
+    const carded = number > before;
     await check("the turn ends with a card for the design's new version", carded);
     if (carded) {
-        const number = Number((await card.textContent())?.match(/version (\d+)/)?.[1]);
+        const card = () => panel.locator('div.rounded-lg.border', { hasText: `Panel check · version ${number}` }).last();
         await page.reload();
         await openPanel();
-        await check('the card is still there after a reload', await panel.getByText(`Panel check · version ${number}`).first().waitFor({ timeout: 60_000 }).then(() => true, () => false));
-        await panel.getByRole('button', { name: 'Preview', exact: true }).last().click();
+        await check('the card is still there after a reload', await card().waitFor({ timeout: 60_000 }).then(() => true, () => false));
+        await card().getByRole('button', { name: 'Preview', exact: true }).click();
         const pinned = await page.getByText(new RegExp(`You're looking at version ${number}`)).waitFor({ timeout: 30_000 }).then(() => true, () => false);
         await check('Preview opens the studio pinned to that version', pinned && new URL(page.url()).searchParams.get('version') === String(number), page.url());
-        await panel.getByRole('button', { name: 'Restore', exact: true }).last().click();
-        await check('Restore answers: restored, or already the draft', await page.getByText(/^Restored as version \d+$|already matches version/).first().waitFor({ timeout: 30_000 }).then(() => true, () => false));
+        await card().getByRole('button', { name: 'Restore', exact: true }).click();
+        const answered = await page.getByText(/^Restored as version \d+$|already matches version/).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+        await check('Restore answers: restored, or already the draft', answered, answered ? '' : (await page.locator('[data-sonner-toast]').allTextContents()).join(' | '));
     }
 } finally {
     await asOwner('mutation { removeStoreTaxRate(regionCode: "US-NY") { homeRate } }').catch(() => undefined);

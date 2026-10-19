@@ -5,6 +5,7 @@ import { KabooProvider } from '@pgege/kaboo-react'
 import { KabooMessageView } from '@pgege/kaboo-react/copilotkit'
 import { MessageCircle, SquarePen, X } from 'lucide-react'
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { useStore } from '@/lib/store'
@@ -17,7 +18,13 @@ function ChatPanel({ store, storeName, customerId, firstName }: { store: string;
   const { threadId, startNewThread } = useChatThread(store, customerId)
 
   return (
-    <KabooProvider runtimeUrl="/api/copilotkit" agent="shopper" threadId={threadId} toolRenderers={shopperToolRenderers}>
+    <KabooProvider
+      runtimeUrl="/api/copilotkit"
+      agent="shopper"
+      threadId={threadId}
+      toolRenderers={shopperToolRenderers}
+      onInterruptError={(message) => toast.error(message)}
+    >
       <ShopperToolCards />
       <section
         aria-label="Shopping assistant"

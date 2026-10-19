@@ -1,7 +1,7 @@
 import '@copilotkit/react-core/v2/styles.css';
 import '@pgege/kaboo-react/styles.css';
 import { type AttachmentsConfig, CopilotChat, useAgent, useAgentContext, UseAgentUpdate, useCopilotKit } from '@copilotkit/react-core/v2';
-import { type ApprovalScope, type GroupEntry, KabooProvider, type KabooSlots, type PendingReference, useInterruptBridge, useReferences } from '@pgege/kaboo-react';
+import { type ApprovalScope, KabooProvider, type KabooSlots, type PendingReference, useInterruptBridge, useReferences } from '@pgege/kaboo-react';
 import { KabooMessageView } from '@pgege/kaboo-react/copilotkit';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Button, toast } from '@vendure/dashboard';
@@ -107,10 +107,10 @@ function ReconnectOnDrop() {
     return null;
 }
 
-function TurnVersions({ groups, canRestore }: { groups: GroupEntry[]; canRestore: boolean }) {
+function TurnVersions({ runIds, canRestore }: { runIds: string[]; canRestore: boolean }) {
     const navigate = useContext(NavigateContext);
     const queryClient = useQueryClient();
-    const runs = useMemo(() => [...new Set(groups.map(([, group]) => group.runId).filter((run): run is string => !!run))].sort(), [groups]);
+    const runs = useMemo(() => [...runIds].sort(), [runIds]);
     const { data } = useQuery({
         queryKey: ['endofszn', 'studioRunVersions', runs],
         enabled: runs.length > 0,
@@ -178,6 +178,10 @@ function ReferenceTray() {
     );
 }
 
+function showInterruptError(message: string) {
+    toast.error(message);
+}
+
 function lastReply(messages: ReadonlyArray<{ role: string; content?: unknown }>): string | undefined {
     for (let i = messages.length - 1; i >= 0; i--) {
         const message = messages[i];
@@ -241,7 +245,7 @@ function OutboxSync({ outbox, onTaken }: { outbox: Outgoing[]; onTaken: (count: 
 export default function AssistantChat({ threadId, channelToken, storeName, storeCode, currency, firstName, role, pathname, page, studio, outbox, onOutboxTaken, navigate, onStatus }: AssistantChatProps) {
     const design = studio?.design.id;
     const canRestore = role === 'owner';
-    const slots = useMemo<KabooSlots>(() => ({ turnFooter: ({ groups }) => <TurnVersions groups={groups} canRestore={canRestore} /> }), [canRestore]);
+    const slots = useMemo<KabooSlots>(() => ({ turnFooter: ({ runIds }) => <TurnVersions runIds={runIds} canRestore={canRestore} /> }), [canRestore]);
     const copilotKitProps = useMemo(() => ({ headers: { 'vendure-token': channelToken }, ...(design ? { properties: { design } } : {}) }), [channelToken, design]);
     const attachments = useFileUploads(threadId);
 
@@ -256,6 +260,7 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
                 approvalScopes={APPROVAL_SCOPES}
                 copilotKitProps={copilotKitProps}
                 slots={slots}
+                onInterruptError={showInterruptError}
             >
                 <MerchantToolCards />
                 <StatusSync onStatus={onStatus} />

@@ -218,8 +218,8 @@ The assistant plugin's dashboard extension (`apps/commerce/src/plugins/assistant
 | 2026-10-18 | Runs survive the browser (a dropped connection reconnects and replays) and always end with a visible message when they fail or are stopped | Implemented |
 | 2026-10-18 | The app's panel on the studio page, with the design, the preview's path and the selection as context; every tool call a live, labelled step | Implemented |
 | 2026-10-19 | kaboo offers `once` on every approval request, so every kind that asks accepts it (`design-code` once or for the chat); a repeated decision is accepted and a different one refused; studio commands that only read run without asking | Implemented |
-| 2026-10-19 | A refused or failed answer comes back to its card with the reason, without a reload, fixed in the libraries (kaboo-runtime 0.7.1, kaboo-react 0.11.2), with `onInterruptError` showing a toast in both chats | Implemented in the libraries; EndofSzn moves to them once they're published |
-| 2026-10-19 | A turn resumed after an answer is one turn in the chat, fixed in the libraries: kaboo-workflows 0.28.2 records every run on the turn's groups (`runIds`) and kaboo-react 0.11.2 ends the turn after its last reply, with `runIds` for the turn footer; turn cards look versions up by them | Implemented in the libraries; EndofSzn moves to them once they're published |
+| 2026-10-19 | A refused or failed answer comes back to its card with the reason, without a reload, fixed in the libraries (kaboo-runtime 0.7.1, kaboo-react 0.11.2), with `onInterruptError` showing a toast in both chats | Implemented (kaboo-runtime 0.7.1, kaboo-react 0.11.2 in commerce and web) |
+| 2026-10-19 | A turn resumed after an answer is one turn in the chat, fixed in the libraries: kaboo-workflows 0.28.2 records every run on the turn's groups (`runIds`) and kaboo-react 0.11.2 ends the turn after its last reply, with `runIds` for the turn footer; turn cards look versions up by them | Implemented (kaboo-workflows 0.28.2 in the agent, kaboo-react 0.11.2) |
 
 ## Superseded
 

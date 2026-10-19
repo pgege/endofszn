@@ -3598,7 +3598,7 @@ __metadata:
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/platform-express": "npm:12.1.2"
     "@nestjs/schematics": "npm:12.0.7"
-    "@pgege/kaboo-runtime": "npm:0.7.0"
+    "@pgege/kaboo-runtime": "npm:0.7.1"
     "@prisma/adapter-pg": "npm:7.10.0"
     "@prisma/client": "npm:7.10.0"
     "@smithy/signature-v4": "npm:5.7.4"
@@ -3635,7 +3635,7 @@ __metadata:
     "@nestjs/common": "npm:12.1.2"
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/graphql": "npm:14.0.3"
-    "@pgege/kaboo-react": "npm:0.11.1"
+    "@pgege/kaboo-react": "npm:0.11.2"
     "@stripe/connect-js": "npm:3.4.6"
     "@stripe/react-connect-js": "npm:3.4.4"
     "@types/cookie-session": "npm:2.0.49"
@@ -3827,7 +3827,7 @@ __metadata:
     "@copilotkit/react-core": "npm:1.78.0"
     "@endofszn/store-brand": "workspace:*"
     "@hookform/resolvers": "npm:5.9.1"
-    "@pgege/kaboo-react": "npm:0.11.1"
+    "@pgege/kaboo-react": "npm:0.11.2"
     "@radix-ui/react-accordion": "npm:1.3.1"
     "@radix-ui/react-alert-dialog": "npm:1.2.1"
     "@radix-ui/react-aspect-ratio": "npm:1.2.0"
@@ -6759,22 +6759,22 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pgege/kaboo-react@npm:0.11.1":
-  version: 0.11.1
-  resolution: "@pgege/kaboo-react@npm:0.11.1"
+"@pgege/kaboo-react@npm:0.11.2":
+  version: 0.11.2
+  resolution: "@pgege/kaboo-react@npm:0.11.2"
   dependencies:
     fast-json-patch: "npm:^3.1.1"
   peerDependencies:
     "@copilotkit/react-core": ">=1.78.0 <2"
     react: ">=18.0.0"
     react-dom: ">=18.0.0"
-  checksum: 10c0/894ae7e56425e9222061a3a8ae4587601b828d5f1d1fb3504c6e489d923d2835d4a87619491554e68511806cba73b00132f0d222f25648826e05aac18c635efd
+  checksum: 10c0/98cb25a3b83f90171bfc827801c1663efbe07eb3b5f06f92e39d1bd0046ae8b4652197672e623f3b46692c7bb4b2e819e2c88074d35ac5b60fa9284c1a5f902c
   languageName: node
   linkType: hard
 
-"@pgege/kaboo-runtime@npm:0.7.0":
-  version: 0.7.0
-  resolution: "@pgege/kaboo-runtime@npm:0.7.0"
+"@pgege/kaboo-runtime@npm:0.7.1":
+  version: 0.7.1
+  resolution: "@pgege/kaboo-runtime@npm:0.7.1"
   peerDependencies:
     "@ag-ui/client": ">=1.0.2 <2"
     "@copilotkit/runtime": ">=1.78.0 <2"
@@ -6783,7 +6783,7 @@ __metadata:
   peerDependenciesMeta:
     pg:
       optional: true
-  checksum: 10c0/325b8fed0b3f543b279330b8130361a3cdeba1e2613e9caea4759d7daa648ab150e7b800da2260caf78be19bf2ec05ade7d4667db41139f6e5f433940f7323cf
+  checksum: 10c0/253300241f8716abb12e44e2765614a733f073ec57eb301f3c3f60fafbf754994bee437252a208e3034d411261a5ada8f922fb1ab481fbfa2acdd218e0d77e62
   languageName: node
   linkType: hard
 
