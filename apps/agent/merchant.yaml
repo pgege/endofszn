@@ -226,6 +226,7 @@ agents:
     hooks:
       - type: kaboo_workflows.hooks:MCPCallMetaHook
         params: { provider: mcp_meta:assistant_session }
+      - type: pictures_hook:InlinePictures
       - type: finish_check:FinishCheck
     context:
       clear_tool_results:
@@ -269,6 +270,7 @@ agents:
     hooks:
       - type: kaboo_workflows.hooks:MCPCallMetaHook
         params: { provider: mcp_meta:assistant_session }
+      - type: pictures_hook:InlinePictures
     interrupt: false
 
   variation_builder:
@@ -302,6 +304,7 @@ agents:
     hooks:
       - type: kaboo_workflows.hooks:MCPCallMetaHook
         params: { provider: mcp_meta:assistant_session }
+      - type: pictures_hook:InlinePictures
     context:
       clear_tool_results:
         trigger: 60000

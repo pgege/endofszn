@@ -7,6 +7,7 @@ import {
     ValueNode,
     visit,
 } from 'graphql';
+import { ASSISTANT_FILES_ROUTE, assistantFileUrl } from '../services/assistant-file.service';
 
 export const MAX_DEPTH = 10;
 export const MAX_TAKE = 100;
@@ -16,24 +17,34 @@ export const RUN_TIMEOUT_MS = 55_000;
 const MAX_IMAGES = 4;
 const DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
+function chatFileOf(value: unknown): string | undefined {
+    if (!value || typeof value !== 'object') return undefined;
+    const { url, id } = value as { url?: unknown; id?: unknown };
+    if (typeof url === 'string' && url.startsWith(`/${ASSISTANT_FILES_ROUTE}/`)) return url;
+    return typeof id === 'string' || typeof id === 'number' ? assistantFileUrl(id) : undefined;
+}
+
 export function withImages(
     body: unknown,
     files: Array<string | null> = [],
 ): { body: unknown; images: Array<{ data: string; mimeType: string; named: boolean }> } {
     const images: Array<{ data: string; mimeType: string; named: boolean }> = [];
-    const visit = (value: unknown): unknown => {
-        if (Array.isArray(value)) return value.map(visit);
+    const visit = (value: unknown, parentFile?: string): unknown => {
+        if (Array.isArray(value)) return value.map(item => visit(item, parentFile));
         if (!value || typeof value !== 'object') return value;
-        const entries = Object.entries(value as Record<string, unknown>);
-        const url = (value as { url?: unknown }).url;
-        const match = typeof url === 'string' ? DATA_URL.exec(url) : null;
+        const record = value as Record<string, unknown>;
+        const own = typeof record.file === 'string' ? record.file : undefined;
+        const childFile = chatFileOf(record.file) ?? parentFile;
+        const children = () => Object.fromEntries(Object.entries(record).map(([key, item]) => [key, visit(item, childFile)]));
+        const match = typeof record.url === 'string' ? DATA_URL.exec(record.url) : null;
         if (match && images.length < MAX_IMAGES) {
-            images.push({ mimeType: match[1], data: match[2], named: typeof (value as { file?: unknown }).file === 'string' });
-            const file = files[images.length - 1];
-            return { ...Object.fromEntries(entries.map(([key, item]) => [key, visit(item)])), url: `(image ${images.length} below)`, ...(file ? { file } : {}) };
+            const named = own ?? parentFile;
+            images.push({ mimeType: match[1], data: match[2], named: !!named });
+            const file = files[images.length - 1] ?? named;
+            return { ...children(), url: `(image ${images.length} below)`, ...(file ? { file } : {}) };
         }
-        if (match) return { ...Object.fromEntries(entries.map(([key, item]) => [key, visit(item)])), url: '(image left out)' };
-        return Object.fromEntries(entries.map(([key, item]) => [key, visit(item)]));
+        if (match) return { ...children(), url: '(image left out)' };
+        return children();
     };
     return { body: visit(body), images };
 }

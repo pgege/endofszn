@@ -1,5 +1,5 @@
 import { defineDashboardExtension } from '@vendure/dashboard';
-import { ScrollTextIcon } from 'lucide-react';
+import { ImagesIcon, ScrollTextIcon } from 'lucide-react';
 import { OpenSourceLicencesPage } from './open-source-licences';
 import { CompleteSignIn, SignIn, SignOutRedirect } from './sign-in';
 
@@ -23,16 +23,26 @@ defineDashboardExtension({
         },
     ],
     customProviders: [{ id: 'endofszn-sign-out', component: SignOutRedirect }],
-    navSections: config => ({
-        sections: config.sections.map(section =>
-            'items' in section && section.items
-                ? {
-                      ...section,
-                      items: section.items.map(item =>
-                          PLATFORM_ONLY.has(item.id) ? { ...item, requiresPermission: ['SuperAdmin'] } : item,
-                      ),
-                  }
-                : section,
-        ),
-    }),
+    navSections: config => {
+        const assets = config.sections
+            .flatMap(section => ('items' in section ? (section.items ?? []) : []))
+            .find(item => item.id === 'assets');
+        return {
+            sections: [
+                ...config.sections.map(section =>
+                    'items' in section && section.items
+                        ? {
+                              ...section,
+                              items: section.items
+                                  .filter(item => item !== assets)
+                                  .map(item =>
+                                      PLATFORM_ONLY.has(item.id) ? { ...item, requiresPermission: ['SuperAdmin'] } : item,
+                                  ),
+                          }
+                        : section,
+                ),
+                ...(assets ? [{ ...assets, icon: ImagesIcon, placement: 'top' as const, order: 250 }] : []),
+            ],
+        };
+    },
 });

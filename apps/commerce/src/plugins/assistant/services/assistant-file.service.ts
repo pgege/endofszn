@@ -21,6 +21,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import sharp from 'sharp';
 import { MoreThan } from 'typeorm';
 import { AssistantFileEvent, AssistantPictureEvent } from '../assistant.events';
 import { AssistantFile, PictureMade } from '../entities/assistant-file.entity';
@@ -230,10 +231,18 @@ export class AssistantFileService {
             .count({ where: { channelId, origin: 'made', createdAt: MoreThan(new Date(Date.now() - 24 * 60 * 60 * 1000)) } });
     }
 
-    async content(ctx: RequestContext, id: ID): Promise<{ file: AssistantFile; data: Buffer } | undefined> {
+    async content(ctx: RequestContext, id: ID, max?: number): Promise<{ file: AssistantFile; data: Buffer; mimeType: string } | undefined> {
         const file = await this.accessible(ctx, id);
         if (!file) return undefined;
-        return { file, data: await this.configService.assetOptions.assetStorageStrategy.readFileToBuffer(file.storageKey) };
+        const data = await this.configService.assetOptions.assetStorageStrategy.readFileToBuffer(file.storageKey);
+        if (!max || !/^image\/(png|jpeg|webp|gif)$/.test(file.mimeType)) {
+            return { file, data, mimeType: file.mimeType };
+        }
+        const side = Math.min(Math.max(Math.round(max), 64), 2048);
+        const image = sharp(data).rotate().resize(side, side, { fit: 'inside', withoutEnlargement: true });
+        const transparent = (await sharp(data).metadata()).hasAlpha && !(await sharp(data).stats()).isOpaque;
+        const copy = await (transparent ? image.webp({ quality: 85 }) : image.flatten({ background: '#ffffff' }).jpeg({ quality: 85 })).toBuffer();
+        return { file, data: copy, mimeType: transparent ? 'image/webp' : 'image/jpeg' };
     }
 
     async saveAsAsset(ctx: RequestContext, id: ID, place: PicturePlace = {}): Promise<Asset> {

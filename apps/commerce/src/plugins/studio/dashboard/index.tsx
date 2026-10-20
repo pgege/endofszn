@@ -1,6 +1,6 @@
-import { defineDashboardExtension, useNavigate } from '@vendure/dashboard';
-import { ImagesIcon, StoreIcon, WandSparklesIcon } from 'lucide-react';
-import { lazy, Suspense, useEffect } from 'react';
+import { defineDashboardExtension } from '@vendure/dashboard';
+import { StoreIcon, WandSparklesIcon } from 'lucide-react';
+import { lazy, Suspense } from 'react';
 
 const StudioPage = lazy(() => import('./studio-page'));
 
@@ -10,12 +10,6 @@ function Studio({ designId }: { designId?: string }) {
             <StudioPage designId={designId} />
         </Suspense>
     );
-}
-
-function ToAssets() {
-    const navigate = useNavigate();
-    useEffect(() => void navigate({ to: '/assets' }), [navigate]);
-    return null;
 }
 
 defineDashboardExtension({
@@ -31,19 +25,6 @@ defineDashboardExtension({
                 url: '/studio',
                 icon: WandSparklesIcon,
                 order: 0,
-                requiresPermission: ['ReadCatalog'],
-            },
-        },
-        {
-            path: '/storefront-assets',
-            component: () => <ToAssets />,
-            navMenuItem: {
-                sectionId: 'storefront',
-                id: 'storefront-assets',
-                title: 'Assets',
-                url: '/assets',
-                icon: ImagesIcon,
-                order: 10,
                 requiresPermission: ['ReadCatalog'],
             },
         },
