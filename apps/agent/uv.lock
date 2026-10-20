@@ -236,7 +236,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "kaboo-workflows", specifier = "==0.28.3" },
+    { name = "kaboo-workflows", specifier = "==0.28.4" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.13" },
 ]
 
@@ -416,7 +416,7 @@ wheels = [
 
 [[package]]
 name = "kaboo-workflows"
-version = "0.28.3"
+version = "0.28.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ag-ui-protocol" },
@@ -430,9 +430,9 @@ dependencies = [
     { name = "strands-agents" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3d/22/69d69484c18d87ed9bf0e5a9d36f3c1e1eacc246b6c3c9cd43f3f0cee539/kaboo_workflows-0.28.3.tar.gz", hash = "sha256:52570944cf47c782f0009ce9a9083bac5e69c7e16e59de2ed903fd9dc8076d4f", size = 883354, upload-time = "2026-10-19T12:19:35.101Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/00/ca/2a52a7ff02b4335b660ecfbddd71c8c7b8b0b4e1d972bade4d24523ab51c/kaboo_workflows-0.28.4.tar.gz", hash = "sha256:0f611cd4588067aa030cb4249782a712c9f4569879cbe2ce13d89d0b9df81609", size = 884172, upload-time = "2026-10-20T00:27:12.295Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6a/44/11ffd58faf85a8b49ba04dc13979465a9065c1a4b0748c8700c81af57246/kaboo_workflows-0.28.3-py3-none-any.whl", hash = "sha256:77633a9e729419e81d69071d4b03689f2bb5f93446cde3842246b83b1fbc0a80", size = 263653, upload-time = "2026-10-19T12:19:33.39Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/81/43c4b29870275d4ee608284b4026f8ed7cbd2c419f06acd7f4dd6f76f325/kaboo_workflows-0.28.4-py3-none-any.whl", hash = "sha256:bb18340cbdf8b6c5d25be93f8402c8a51dd0de88549616a5b5fa5033a6cff003", size = 263826, upload-time = "2026-10-20T00:27:10.962Z" },
 ]
 
 [[package]]
