@@ -1,6 +1,7 @@
 import { HealthModule, LiveEventsModule } from '@endofszn/service-kit';
 import { Module } from '@nestjs/common';
 import { endofsznHost } from './hosts/endofszn';
+import { labHost } from './hosts/lab';
 import { BrowserCommands } from './engine/browser/browser-commands';
 import { BrowserSessions } from './engine/browser/browser-sessions.service';
 import { CheckController } from './engine/browser/check.controller';
@@ -45,7 +46,7 @@ import { RateLimitedProvider, SandboxRateLimiter } from './engine/scaling/rate-l
   imports: [HealthModule.register('studio'), LiveEventsModule.forRoot({ service: 'studio', redis: config.redis })],
   controllers: [GraphController, PreviewController, CheckController, DeploymentFilesController],
   providers: [
-    ...endofsznHost,
+    ...(process.env.STUDIO_HOST_KIND === 'lab' ? labHost : endofsznHost),
     PrismaService,
     { provide: BrowserProvider, useFactory: () => (config.browsers === 'agentcore' ? new AgentCoreBrowserProvider() : new LocalChromiumProvider()) },
     BrowserSessions,
