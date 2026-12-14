@@ -4,17 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.mjs"
+    "dev": "node scripts/preview.mjs serve",
+    "build": "node scripts/preview.mjs build"
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
-    "typescript": "6.0.3",
     "vite": "8.3.4"
   },
   "volta": {
     "extends": "../../package.json"
+  },
+  "dependencies": {
+    "@pgege/kaboo-studio": "file:../../../kaboo-studio/pgege-kaboo-studio-0.1.0.tgz"
   }
 }
