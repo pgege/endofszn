@@ -25,6 +25,6 @@
     "extends": "../../package.json"
   },
   "dependencies": {
-    "@pgege/kaboo-studio": "file:../../../kaboo-studio/pgege-kaboo-studio-0.1.0.tgz"
+    "@pgege/kaboo-studio": "0.2.10"
   }
 }

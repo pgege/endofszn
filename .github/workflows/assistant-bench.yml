@@ -58,7 +58,6 @@ jobs:
         run: |
           ./scripts/setup-env.sh
           echo "COMMERCE_INTERNAL_KEY=ci-$(openssl rand -hex 16)" >> .env
-          echo "STUDIO_AUTO_CHECKS=false" >> .env
 
       - name: Build the sandbox image and Chromium
         run: |
