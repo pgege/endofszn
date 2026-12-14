@@ -7,7 +7,7 @@ if (!store || !email?.includes('@')) {
     process.exit(1);
 }
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
-const adminOrigin = process.env.ADMIN_ORIGIN ?? 'http://admin.localhost:4200';
+const adminOrigin = process.env.ADMIN_ORIGIN ?? 'http://admin.localhost:4210';
 
 async function adminApi(query, bearer) {
     const res = await fetch(`${base}/admin-api`, {

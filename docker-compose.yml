@@ -34,7 +34,7 @@ services:
       POSTGRES_PASSWORD: ${COMMERCE_POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${COMMERCE_POSTGRES_DB:-vendure}
     ports:
-      - "${COMMERCE_POSTGRES_PORT:-5433}:5432"
+      - "${COMMERCE_POSTGRES_PORT:-5435}:5432"
     volumes:
       - postgres_commerce_data:/var/lib/postgresql/data
     healthcheck:

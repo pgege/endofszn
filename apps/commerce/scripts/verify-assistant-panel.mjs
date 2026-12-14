@@ -7,7 +7,7 @@ import { mintIdToken, signInWithTestIssuer } from '../../../scripts/test-issuer.
 const psql = sql => execFileSync('psql', [process.env.COMMERCE_DATABASE_URL, '-qAtc', sql], { encoding: 'utf8' }).trim();
 
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
-const admin = process.env.ADMIN_URL ?? 'http://admin.localhost:4200';
+const admin = process.env.ADMIN_URL ?? 'http://admin.localhost:4210';
 const store = 'northside';
 const email = `admin@${store}.test`;
 const WAIT = 240_000;

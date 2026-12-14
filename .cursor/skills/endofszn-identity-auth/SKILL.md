@@ -18,7 +18,7 @@ description: EndofSzn identity and sign-in decisions - Cognito over OIDC only, t
   - Issuer matched exactly (never trim slashes; Auth0 issuers end with `/`).
   - JWKS cached; audience checked; `email_verified` required; `token_use` checked when present.
   - Additional trusted issuers come from env.
-- **Accounts host.** Cognito accepts only exact callback URLs, so one host runs every sign-in: `localhost:4200` locally, `accounts.<domain>` on AWS.
+- **Accounts host.** Cognito accepts only exact callback URLs, so one host runs every sign-in: `localhost:4210` locally, `accounts.<domain>` on AWS. Non-prod pools accept the local callbacks only once the identity stack has been deployed with them; until it is, sign in locally with the test issuer.
   - **Hand-off code:** 32 random bytes. Only its hash is stored, in the api's Postgres (`app."AuthHandoff"`). It lasts 60 seconds, works once, is bound to the target origin, and is swept on expiry.
   - **Return URL:** must be a known store domain (shoppers) or the admin origin (merchants).
   - Tokens never appear in URLs.

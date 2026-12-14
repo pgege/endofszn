@@ -13,8 +13,8 @@ Parameters:
     Default: dev
   AccountsOrigin:
     Type: String
-    Default: http://localhost:4200
-    Description: Origin of the accounts host (https://accounts.<domain> on AWS). Non-prod pools also accept http://localhost:4200 for local development.
+    Default: http://localhost:4210
+    Description: Origin of the accounts host (https://accounts.<domain> on AWS). Non-prod pools also accept http://localhost:4210 for local development.
   SesSourceArn:
     Type: String
     Default: ''
@@ -49,7 +49,7 @@ Conditions:
   IsProd: !Equals [!Ref Environment, prod]
   AddLocalOrigin: !And
     - !Not [!Condition IsProd]
-    - !Not [!Equals [!Ref AccountsOrigin, 'http://localhost:4200']]
+    - !Not [!Equals [!Ref AccountsOrigin, 'http://localhost:4210']]
 
 Resources:
   MerchantPool:
@@ -142,10 +142,10 @@ Resources:
       AllowedOAuthScopes: [openid, email, profile]
       CallbackURLs:
         - !Sub ${AccountsOrigin}/auth/merchant/callback
-        - !If [AddLocalOrigin, http://localhost:4200/auth/merchant/callback, !Ref AWS::NoValue]
+        - !If [AddLocalOrigin, http://localhost:4210/auth/merchant/callback, !Ref AWS::NoValue]
       LogoutURLs:
         - !Sub ${AccountsOrigin}/auth/signed-out
-        - !If [AddLocalOrigin, http://localhost:4200/auth/signed-out, !Ref AWS::NoValue]
+        - !If [AddLocalOrigin, http://localhost:4210/auth/signed-out, !Ref AWS::NoValue]
       SupportedIdentityProviders: !If [HasGoogle, [COGNITO, !Ref MerchantGoogle], [COGNITO]]
       ExplicitAuthFlows: [ALLOW_USER_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
       PreventUserExistenceErrors: ENABLED
@@ -269,10 +269,10 @@ Resources:
       AllowedOAuthScopes: [openid, email, profile]
       CallbackURLs:
         - !Sub ${AccountsOrigin}/auth/shopper/callback
-        - !If [AddLocalOrigin, http://localhost:4200/auth/shopper/callback, !Ref AWS::NoValue]
+        - !If [AddLocalOrigin, http://localhost:4210/auth/shopper/callback, !Ref AWS::NoValue]
       LogoutURLs:
         - !Sub ${AccountsOrigin}/auth/signed-out
-        - !If [AddLocalOrigin, http://localhost:4200/auth/signed-out, !Ref AWS::NoValue]
+        - !If [AddLocalOrigin, http://localhost:4210/auth/signed-out, !Ref AWS::NoValue]
       SupportedIdentityProviders: !If [HasGoogle, [COGNITO, !Ref ShopperGoogle], [COGNITO]]
       ExplicitAuthFlows: [ALLOW_USER_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
       PreventUserExistenceErrors: ENABLED

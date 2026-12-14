@@ -2,7 +2,7 @@
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
-const checkoutOrigin = (process.env.CHECKOUT_ORIGIN ?? 'http://checkout.localhost:4200').replace(/\/+$/, '');
+const checkoutOrigin = (process.env.CHECKOUT_ORIGIN ?? 'http://checkout.localhost:4210').replace(/\/+$/, '');
 const stamp = Date.now();
 let failures = 0;
 
@@ -50,7 +50,7 @@ const LINK = 'mutation($returnUrl: String) { createCheckoutLink(returnUrl: $retu
 const REDEEM = 'mutation($code: String!) { redeemCheckoutLink(code: $code) { returnUrl preview } }';
 const ACTIVE = '{ activeOrder { code totalQuantity customer { emailAddress } } activeCustomer { emailAddress } }';
 const codeOf = url => url?.split('/c/')[1];
-const storeUrl = `http://${store.code}.localhost:4200`;
+const storeUrl = `http://${store.code}.localhost:4210`;
 
 const guest = session(store);
 check("an empty cart can't be handed off", /empty/i.test(errorOf(await guest(LINK))));

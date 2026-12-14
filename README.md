@@ -29,7 +29,7 @@ cd apps/api && yarn dev
 cd apps/web && yarn dev
 ```
 
-The web app runs at `http://localhost:4200` and proxies `/api/*` to `http://localhost:3000`.
+The web app runs at `http://localhost:4210` and proxies `/api/*` to `http://localhost:3100`.
 
 ## Project Structure
 

@@ -22,7 +22,7 @@ export interface FormerAddress {
 }
 
 export function storefrontUrlFor(address: string): string {
-    const template = process.env.STOREFRONT_URL_TEMPLATE ?? 'http://{code}.localhost:4200';
+    const template = process.env.STOREFRONT_URL_TEMPLATE ?? 'http://{code}.localhost:4210';
     return template.replace('{code}', address).replace(/\/+$/, '');
 }
 

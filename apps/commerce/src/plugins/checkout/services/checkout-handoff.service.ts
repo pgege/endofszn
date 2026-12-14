@@ -30,7 +30,7 @@ interface HandoffRecord {
 }
 
 export function checkoutOrigin(): string {
-    return (process.env.CHECKOUT_ORIGIN ?? 'http://checkout.localhost:4200').replace(/\/+$/, '');
+    return (process.env.CHECKOUT_ORIGIN ?? 'http://checkout.localhost:4210').replace(/\/+$/, '');
 }
 
 const keyOf = (code: string) => `endofszn:checkout-link:${createHash('sha256').update(code).digest('hex')}`;
@@ -106,7 +106,7 @@ export class CheckoutHandoffService implements OnModuleDestroy {
             return null;
         }
         if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-        const preview = process.env.STUDIO_PREVIEW_ORIGIN ?? 'http://preview.localhost:4300';
+        const preview = process.env.STUDIO_PREVIEW_ORIGIN ?? 'http://preview.localhost:4310';
         if (url.origin === new URL(preview).origin) return url.toString();
         const domains = await this.connection.getRepository(ctx, StoreDomain).find({ where: { channelId: ctx.channelId } });
         return domains.some(domain => domain.hostname === url.hostname) ? url.toString() : null;

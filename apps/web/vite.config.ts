@@ -16,7 +16,7 @@ const CHECKOUT_CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' https://js.stripe.com https://*.js.stripe.com https://maps.googleapis.com",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: http://localhost:3101 http://*.localhost:4200 https://*.stripe.com",
+  "img-src 'self' data: blob: http://localhost:3101 http://*.localhost:4210 https://*.stripe.com",
   "font-src 'self' data:",
   "connect-src 'self' ws: https://api.stripe.com https://*.stripe.com https://maps.googleapis.com",
   'frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com',
@@ -46,7 +46,8 @@ export default defineConfig({
     },
   },
   server: {
-    port: 4200,
+    port: 4210,
+    strictPort: true,
     proxy: {
       '/dashboard': adminHostOnly,
       '/admin-api': adminHostOnly,

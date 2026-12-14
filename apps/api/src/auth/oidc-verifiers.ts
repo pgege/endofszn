@@ -13,9 +13,9 @@ const trimOrigin = (value: string) => new URL(value).origin;
 
 @Injectable()
 export class OidcVerifiers {
-  readonly accountsOrigin = trimOrigin(process.env.ACCOUNTS_ORIGIN ?? 'http://localhost:4200');
-  readonly adminOrigin = trimOrigin(process.env.ADMIN_ORIGIN ?? 'http://admin.localhost:4200');
-  readonly checkoutOrigin = trimOrigin(process.env.CHECKOUT_ORIGIN ?? 'http://checkout.localhost:4200');
+  readonly accountsOrigin = trimOrigin(process.env.ACCOUNTS_ORIGIN ?? 'http://localhost:4210');
+  readonly adminOrigin = trimOrigin(process.env.ADMIN_ORIGIN ?? 'http://admin.localhost:4210');
+  readonly checkoutOrigin = trimOrigin(process.env.CHECKOUT_ORIGIN ?? 'http://checkout.localhost:4210');
   private readonly verifiers: Record<Audience, OidcVerifier> = {
     merchant: new OidcVerifier(oidcConfigFromEnv('MERCHANT')),
     shopper: new OidcVerifier(oidcConfigFromEnv('SHOPPER')),

@@ -14,11 +14,11 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
-      "redirectUris": ["http://localhost:4200/auth/merchant/callback"],
-      "webOrigins": ["http://localhost:4200"],
+      "redirectUris": ["http://localhost:4210/auth/merchant/callback"],
+      "webOrigins": ["http://localhost:4210"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:4200/auth/signed-out"
+        "post.logout.redirect.uris": "http://localhost:4210/auth/signed-out"
       },
       "protocolMappers": [
         {
@@ -41,11 +41,11 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
-      "redirectUris": ["http://localhost:4200/auth/shopper/callback"],
-      "webOrigins": ["http://localhost:4200"],
+      "redirectUris": ["http://localhost:4210/auth/shopper/callback"],
+      "webOrigins": ["http://localhost:4210"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:4200/auth/signed-out"
+        "post.logout.redirect.uris": "http://localhost:4210/auth/signed-out"
       }
     }
   ],

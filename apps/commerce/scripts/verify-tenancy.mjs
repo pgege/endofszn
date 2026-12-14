@@ -33,8 +33,8 @@ const lookup = query => fetch(`${base}/api/commerce/storefront?${query}`);
 const north = await (await lookup('store=northside')).json();
 const summit = await (await lookup('store=summit')).json();
 check('storefront lookup resolves both merchants', north.code === 'northside' && summit.code === 'summit');
-check('storefront lookup resolves a merchant by its domain', (await (await lookup('host=summit.localhost:4200')).json()).code === 'summit');
-check('an unknown host is not a store', (await lookup('host=localhost:4200')).status === 404);
+check('storefront lookup resolves a merchant by its domain', (await (await lookup('host=summit.localhost:4210')).json()).code === 'summit');
+check('an unknown host is not a store', (await lookup('host=localhost:4210')).status === 404);
 
 check('shop API refuses the default channel', forbidden((await gql('shop-api', '{ activeChannel { code } }')).body));
 

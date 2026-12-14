@@ -48,7 +48,7 @@ export interface StoreTeam {
 }
 
 export function invitationLink(): string {
-    return `${(process.env.ADMIN_ORIGIN ?? 'http://admin.localhost:4200').replace(/\/+$/, '')}/dashboard/`;
+    return `${(process.env.ADMIN_ORIGIN ?? 'http://admin.localhost:4210').replace(/\/+$/, '')}/dashboard/`;
 }
 
 @Injectable()

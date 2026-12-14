@@ -3,8 +3,8 @@ import { chromium } from 'playwright-core';
 import { mintIdToken, signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
-const adminOrigin = (process.env.ADMIN_ORIGIN ?? 'http://admin.localhost:4200').replace(/\/+$/, '');
-const checkoutOrigin = (process.env.CHECKOUT_ORIGIN ?? 'http://checkout.localhost:4200').replace(/\/+$/, '');
+const adminOrigin = (process.env.ADMIN_ORIGIN ?? 'http://admin.localhost:4210').replace(/\/+$/, '');
+const checkoutOrigin = (process.env.CHECKOUT_ORIGIN ?? 'http://checkout.localhost:4210').replace(/\/+$/, '');
 const stamp = Date.now();
 let failures = 0;
 
