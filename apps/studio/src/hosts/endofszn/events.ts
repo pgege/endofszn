@@ -1,8 +1,7 @@
-import { LiveEventsService } from '@endofszn/service-kit';
 import { STUDIO_INTERNAL_HEADER } from '@endofszn/studio-contract';
 import { Injectable } from '@nestjs/common';
+import { EventSink, LiveEventsService, type VersionActivity } from '@pgege/kaboo-studio';
 import { config } from './config';
-import { EventSink, type VersionActivity } from '../../engine/ports';
 
 @Injectable()
 export class CommerceEvents extends EventSink {

@@ -11,7 +11,6 @@
       },
       "dependsOn": [
         "^build",
-        "db:generate",
         "db:migrate:prod"
       ]
     },
@@ -24,8 +23,7 @@
         "{projectRoot}/dist"
       ],
       "dependsOn": [
-        "^build",
-        "db:generate"
+        "^build"
       ]
     },
     "start": {
@@ -57,7 +55,7 @@
       ]
     },
     "contract": {
-      "command": "node --test --test-concurrency=1 test/contract/*.test.mjs",
+      "command": "echo \"The sandbox and browser contract suites run in kaboo-studio: yarn test:contract\"",
       "options": {
         "cwd": "apps/studio"
       },
@@ -65,20 +63,14 @@
         "build"
       ]
     },
-    "db:generate": {
-      "command": "yarn prisma generate --config=prisma.config.ts",
-      "options": {
-        "cwd": "apps/studio"
-      }
-    },
     "db:migrate": {
-      "command": "yarn prisma migrate dev --config=prisma.config.ts",
+      "command": "yarn kaboo-studio-migrate",
       "options": {
         "cwd": "apps/studio"
       }
     },
     "db:migrate:prod": {
-      "command": "yarn prisma migrate deploy --config=prisma.config.ts",
+      "command": "yarn kaboo-studio-migrate",
       "options": {
         "cwd": "apps/studio"
       }

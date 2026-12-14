@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const commerce = process.env.COMMERCE_URL ?? 'http://localhost:3101';
-const admin = process.env.ADMIN_URL ?? 'http://admin.localhost:4200';
+const admin = process.env.ADMIN_URL ?? 'http://admin.localhost:4210';
 const stamp = Date.now();
 let failures = 0;
 

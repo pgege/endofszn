@@ -1,5 +1,5 @@
 import type { Provider } from '@nestjs/common';
-import { CheckPack, EventSink, SiteDirectory } from '../../engine/ports';
+import { CheckPack, EventSink, SiteDirectory } from '@pgege/kaboo-studio';
 import { CommerceClient } from './commerce.client';
 import { CommerceEvents } from './events';
 import { KitChecks } from './kit-checks';

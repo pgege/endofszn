@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Page } from 'playwright-core';
-import { settleNetwork } from '../../engine/checks/version-checks.service';
-import { CheckPack, type CheckOutcome } from '../../engine/ports';
+import { CheckPack, type CheckOutcome, settleNetwork } from '@pgege/kaboo-studio';
 
 @Injectable()
 export class KitChecks extends CheckPack {

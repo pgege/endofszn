@@ -8,7 +8,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.lib.json && mkdir -p dist/schema && cp src/schema/studio.graphql dist/schema/",
+    "build": "tsc -p tsconfig.lib.json",
     "typecheck": "tsc -p tsconfig.lib.json --noEmit",
     "test": "node --test test/*.test.mjs"
   },
@@ -23,5 +23,8 @@
   },
   "volta": {
     "extends": "../../package.json"
+  },
+  "dependencies": {
+    "@pgege/kaboo-studio": "file:../../../kaboo-studio/pgege-kaboo-studio-0.1.0.tgz"
   }
 }

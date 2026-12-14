@@ -15,13 +15,14 @@ import {
 } from '@aws-sdk/client-bedrock-agentcore';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 import { SignatureV4 } from '@smithy/signature-v4';
+import { createRequire } from 'node:module';
 import { chromium } from 'playwright-core';
 
 const run = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../..');
 const templateDir = path.join(here, '../spike/template');
-const syncScript = path.join(repo, 'tools/studio-toolchain/sync.mjs');
+const syncScript = path.join(path.dirname(createRequire(import.meta.url).resolve('@pgege/kaboo-studio/package.json')), 'toolchain/sync.mjs');
 const region = process.env.AWS_REGION ?? 'us-east-1';
 const CODE_INTERPRETER = 'aws.codeinterpreter.v1';
 const BROWSER = 'aws.browser.v1';

@@ -39,7 +39,7 @@ const heading = () => page.locator('main h1').first();
 try {
   await step('the first preview of a new design compiles it and renders the home page', async () => {
     const link = await previewLink(null);
-    assert.match(link.url, /^http:\/\/preview\.localhost:4300\/d\//);
+    assert.match(link.url, /^http:\/\/preview\.localhost:4310\/d\//);
     await page.goto(link.url);
     await heading().waitFor({ timeout: 60_000 });
     await page.evaluate(() => (window.__studioMarker = 'kept'));
@@ -121,14 +121,14 @@ try {
     const link = await previewLink(null);
     const html = `<!doctype html><body style="margin:0"><iframe id="preview" src="${link.url}" style="width:1280px;height:900px;border:0"></iframe><script>
       window.messages = [];
-      addEventListener('message', event => { if (event.origin === 'http://preview.localhost:4300') window.messages.push(event.data); });
-      window.send = message => document.getElementById('preview').contentWindow.postMessage({ source: 'endofszn-studio', ...message }, 'http://preview.localhost:4300');
+      addEventListener('message', event => { if (event.origin === 'http://preview.localhost:4310') window.messages.push(event.data); });
+      window.send = message => document.getElementById('preview').contentWindow.postMessage({ source: 'endofszn-studio', ...message }, 'http://preview.localhost:4310');
     </script></body>`;
     const server = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(html));
-    await new Promise(resolve => server.listen(5173, '127.0.0.1', resolve));
+    await new Promise(resolve => server.listen(4211, '127.0.0.1', resolve));
     const host = await browser.newPage();
     host.on('close', () => server.close());
-    await host.goto('http://localhost:5173/studio');
+    await host.goto('http://localhost:4211/studio');
     await host.waitForFunction(() => window.messages.some(message => message.type === 'ready'), null, { timeout: 30_000 });
     const frame = host.frameLocator('#preview');
     await host.evaluate(() => window.send({ type: 'select-mode', on: true }));

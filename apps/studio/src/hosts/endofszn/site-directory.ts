@@ -1,7 +1,23 @@
 import { Injectable } from '@nestjs/common';
+import { type Site, SiteDirectory } from '@pgege/kaboo-studio';
 import { config } from './config';
-import { type Site, SiteDirectory } from '../../engine/ports';
 import { CommerceClient } from './commerce.client';
+
+const PICTURES = "add it to Assets with importAssetFromUrl and show it through the kit's Picture or Image";
+
+const PREVIEW_HINTS = {
+  blockedPicture: `The picture {source} is blocked on the live site, which only shows the store's own pictures: ${PICTURES}`,
+  blockedRequest: "{method} {url} is blocked on the live site, which only talks to its own address: reach store data through the kit's Shop API helpers",
+  missingPicture: `The picture {source} didn't load: there's no such file. Photos come from Assets: ${PICTURES}`,
+  externalPicture: `The picture {source} didn't load, and the live site would block it anyway: ${PICTURES}`,
+  media: { path: '/media/', message: "The picture {source} didn't load: media didn't answer for it, so check the asset is still in Assets" },
+  api: {
+    path: '/shop-api',
+    refused: 'The Shop API refused a query: {message}. Check it with search_schema and validate on the Shop API',
+    status: "The Shop API answered {status} to {method} {url}: the store's data didn't load",
+    unreachable: "The Shop API didn't answer {method} {url}: {reason}",
+  },
+};
 
 @Injectable()
 export class CommerceSiteDirectory extends SiteDirectory {
@@ -45,6 +61,7 @@ export class CommerceSiteDirectory extends SiteDirectory {
       design,
       shopApi: '/shop-api',
       ...(config.assetOrigin ? { assetOrigin: config.assetOrigin } : {}),
+      hints: PREVIEW_HINTS,
     };
   }
 }

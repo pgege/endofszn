@@ -1,8 +1,8 @@
+import './studio-env';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { config, JsonLogger, logLine, requestLog, STRUCTURED_LOGS } from '@pgege/kaboo-studio';
 import { AppModule } from './app.module';
-import { config } from './engine/config';
-import { JsonLogger, logLine, requestLog, STRUCTURED_LOGS } from './engine/logging';
 
 async function bootstrap() {
   process.on('unhandledRejection', reason => logLine('error', { context: 'process', message: `Unhandled rejection (kept process alive): ${String(reason)}` }));

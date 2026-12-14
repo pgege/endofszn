@@ -26,7 +26,7 @@ COPY libs/studio-contract ./libs/studio-contract
 COPY apps/studio ./apps/studio
 RUN yarn workspace @endofszn/service-kit build \
  && yarn workspace @endofszn/studio-contract build \
- && cd apps/studio && yarn prisma generate --config=prisma.config.ts && yarn build
+ && cd apps/studio && yarn build
 
 FROM node:24-bookworm-slim
 
@@ -37,7 +37,6 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /app /app
-COPY tools/studio-toolchain /app/tools/studio-toolchain
 
 WORKDIR /app/apps/studio
 
