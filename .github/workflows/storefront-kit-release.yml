@@ -7,6 +7,11 @@ concurrency:
   group: release-storefront-kit-${{ github.ref_name }}
   cancel-in-progress: false
 
+# OIDC: the endofszn-deploy role (ci-identity stack), no stored AWS keys.
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -26,12 +31,12 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
-      - name: Configure AWS credentials
+      - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          role-session-name: endofszn-kit-release-${{ github.run_id }}
 
       - name: Read the studio and packages stacks
         id: stacks
