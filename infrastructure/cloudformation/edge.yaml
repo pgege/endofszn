@@ -177,7 +177,8 @@ Resources:
       Name: !Sub endofszn-storefront-router-${Environment}
       AutoPublish: true
       FunctionConfig:
-        Comment: Live studio deployments by host from the KeyValueStore, the preview runtime on the preview host, and the web app's SPA fallback; the local edge runs the same file (apps/studio/edge/router.js)
+        # The local edge runs the same file (apps/studio/edge/router.js). CloudFront caps this comment at 128 characters.
+        Comment: Live store sites by host from the KeyValueStore, the preview runtime, and the web app's SPA fallback
         Runtime: cloudfront-js-2.0
         KeyValueStoreAssociations:
           - KeyValueStoreARN: !GetAtt RoutingStore.Arn
