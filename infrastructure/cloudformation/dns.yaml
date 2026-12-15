@@ -120,10 +120,9 @@ Resources:
       SubjectAlternativeNames:
         - !Sub '*.${DomainName}'
       ValidationMethod: DNS
+      # A name and its wildcard share one validation record, so it is listed once.
       DomainValidationOptions:
         - DomainName: !Ref DomainName
-          HostedZoneId: !Ref Zone
-        - DomainName: !Sub '*.${DomainName}'
           HostedZoneId: !Ref Zone
       Tags:
         - Key: Project
@@ -141,8 +140,6 @@ Resources:
       ValidationMethod: DNS
       DomainValidationOptions:
         - DomainName: !Sub 'dev.${DomainName}'
-          HostedZoneId: !Ref Zone
-        - DomainName: !Sub '*.dev.${DomainName}'
           HostedZoneId: !Ref Zone
       Tags:
         - Key: Project
