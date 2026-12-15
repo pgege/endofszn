@@ -38,7 +38,10 @@ async function main() {
       'tar -czf /work/bundle.tar.gz node_modules',
     ].join(' && ');
     const env = process.env.NPM_TOKEN ? ['-e', 'NPM_TOKEN'] : [];
-    await run('docker', ['run', '--rm', '--add-host=host.docker.internal:host-gateway', ...env, '-v', `${work}:/work`, image, 'bash', '-lc', script], { maxBuffer: 64 * 1024 * 1024 });
+    // Run as the host's user, so what npm writes into the mounted work dir is ours to move and delete.
+    // On Linux (CI) the container's root would own node_modules and the cleanup below fails with EACCES.
+    const user = typeof process.getuid === 'function' ? ['--user', `${process.getuid()}:${process.getgid()}`, '-e', 'HOME=/tmp'] : [];
+    await run('docker', ['run', '--rm', '--add-host=host.docker.internal:host-gateway', ...user, ...env, '-v', `${work}:/work`, image, 'bash', '-lc', script], { maxBuffer: 64 * 1024 * 1024 });
     await mkdir(cacheDir, { recursive: true });
     await rename(path.join(work, 'bundle.tar.gz'), target);
     await rm(work, { recursive: true, force: true });
