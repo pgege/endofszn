@@ -25,6 +25,13 @@ deploy() {
   else
     args+=(--tags Project=endofszn "Environment=$ENV" "Commit=$IMAGE_TAG" --parameter-overrides "Environment=$ENV" "$@")
   fi
+  # A first create that rolled back leaves a stack that owns nothing and can't be updated; clear it.
+  if [ "$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$(stack_name "$stack")" \
+    --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)" = ROLLBACK_COMPLETE ]; then
+    echo "==> $(stack_name "$stack") failed to create earlier; deleting it before trying again" >&2
+    aws cloudformation delete-stack --region "$REGION" --stack-name "$(stack_name "$stack")"
+    aws cloudformation wait stack-delete-complete --region "$REGION" --stack-name "$(stack_name "$stack")"
+  fi
   echo "==> deploying $(stack_name "$stack")" >&2
   aws cloudformation deploy "${args[@]}"
 }

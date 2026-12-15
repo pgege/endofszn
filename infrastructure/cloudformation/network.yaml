@@ -219,17 +219,15 @@ Resources:
       GroupName: !Sub endofszn-alb-${Environment}
       GroupDescription: ALB - HTTP and HTTPS from CloudFront origin-facing addresses only
       VpcId: !Ref VPC
+      # One rule: a rule referencing the CloudFront prefix list counts as its ~55 entries against the
+      # 60-rules-per-group limit, so separate rules for 80 and 443 don't fit. The ALB only listens on
+      # its listener's port (443 with a domain, 80 without), so the range opens nothing else.
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 80
-          ToPort: 80
-          SourcePrefixListId: !Ref CloudFrontPrefixListId
-          Description: CloudFront origin-facing (no custom domain)
-        - IpProtocol: tcp
-          FromPort: 443
           ToPort: 443
           SourcePrefixListId: !Ref CloudFrontPrefixListId
-          Description: CloudFront origin-facing over HTTPS
+          Description: CloudFront origin-facing, HTTP (no domain) or HTTPS
       Tags:
         - Key: Name
           Value: !Sub endofszn-alb-${Environment}
