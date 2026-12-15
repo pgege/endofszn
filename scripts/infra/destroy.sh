@@ -46,27 +46,6 @@ empty_bucket() {
   done
 }
 
-empty_repo() {
-  local repo="$1" ids result
-  if ! repo_exists "$repo"; then
-    return 0
-  fi
-  echo "==> emptying ECR $repo" >&2
-  while :; do
-    ids="$(aws ecr list-images --region "$REGION" --repository-name "$repo" --max-items 100 \
-      --query imageIds --output json)"
-    if [ "$(jq 'length' <<<"$ids")" -eq 0 ]; then
-      return 0
-    fi
-    result="$(aws ecr batch-delete-image --region "$REGION" --repository-name "$repo" \
-      --image-ids "$ids" --output json)"
-    if [ "$(jq '(.failures // []) | length' <<<"$result")" -gt 0 ]; then
-      echo "could not empty ECR $repo: $result" >&2
-      return 1
-    fi
-  done
-}
-
 allow_db_deletion() {
   local id="endofszn-db-$ENV"
   if [ "$(aws rds describe-db-instances --region "$REGION" --db-instance-identifier "$id" \
@@ -89,11 +68,8 @@ for stack in "${REVERSED[@]}"; do
     database) allow_db_deletion ;;
     commerce-service)
       empty_bucket "$(out commerce-service AssetBucketName)"
-      empty_repo "endofszn-$ENV-commerce"
       ;;
     agent-gateway) empty_bucket "$(out agent-gateway SpecsBucketName)" ;;
-    agentcore) empty_repo "endofszn-$ENV-agent" ;;
-    api-service) empty_repo "endofszn-$ENV-api" ;;
   esac
   echo "==> deleting $name" >&2
   aws cloudformation delete-stack --region "$REGION" --stack-name "$name"

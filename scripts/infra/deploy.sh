@@ -29,17 +29,19 @@ deploy() {
   aws cloudformation deploy "${args[@]}"
 }
 
+# Images live in the shared registry stack, tagged with the commit; build the commit's image once,
+# and every environment deploys that same image.
 ensure_image() {
-  local stack="$1" service="$2" repo="endofszn-$ENV-$2"
-  shift 2
+  local service="$2" repo="endofszn-$2"
+  if ! repo_exists "$repo"; then
+    echo "ECR repository $repo not found; deploy the registry first: scripts/infra/deploy.sh $ENV registry" >&2
+    exit 1
+  fi
   if aws ecr describe-images --region "$REGION" --repository-name "$repo" \
     --image-ids "imageTag=$IMAGE_TAG" >/dev/null 2>&1; then
     return 0
   fi
   echo "==> $repo:$IMAGE_TAG is not in ECR, building it" >&2
-  if ! repo_exists "$repo"; then
-    deploy "$stack" "$@"
-  fi
   "$INFRA_DIR/build-push-images.sh" "$ENV" "$service"
 }
 
@@ -127,6 +129,9 @@ run_stack() {
   case "$1" in
     bedrock)
       deploy bedrock
+      ;;
+    registry)
+      deploy registry
       ;;
     dns)
       # DNS_CERTIFICATES=true once the registrar's nameservers point at the zone (dev's certificate validates through it).

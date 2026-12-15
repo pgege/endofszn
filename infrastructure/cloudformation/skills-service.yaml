@@ -15,7 +15,7 @@ Parameters:
   ImageTag:
     Type: String
     Default: latest
-    Description: Tag in the endofszn-<env>-skills repository
+    Description: Image tag (the git commit) in the endofszn-skills repository (registry stack)
 
   Cpu:
     Type: String
@@ -33,16 +33,6 @@ Parameters:
     MinValue: 0
 
 Resources:
-  Repository:
-    Type: AWS::ECR::Repository
-    Properties:
-      RepositoryName: !Sub endofszn-${Environment}-skills
-      ImageScanningConfiguration:
-        ScanOnPush: true
-      EmptyOnDelete: true
-      LifecyclePolicy:
-        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep last 30","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
-
   LogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -73,7 +63,7 @@ Resources:
                   - ecr:BatchCheckLayerAvailability
                   - ecr:BatchGetImage
                   - ecr:GetDownloadUrlForLayer
-                Resource: !GetAtt Repository.Arn
+                Resource: !ImportValue endofszn-registry-skills-arn
               - Effect: Allow
                 Action:
                   - logs:CreateLogStream
@@ -154,7 +144,9 @@ Resources:
       ExecutionRoleArn: !GetAtt ExecutionRole.Arn
       ContainerDefinitions:
         - Name: skills
-          Image: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          Image: !Sub
+            - '${Uri}:${ImageTag}'
+            - Uri: !ImportValue endofszn-registry-skills-uri
           Essential: true
           Command:
             - node
@@ -217,10 +209,6 @@ Resources:
           TargetGroupArn: !Ref TargetGroup
 
 Outputs:
-  RepositoryUri:
-    Value: !GetAtt Repository.RepositoryUri
-    Export:
-      Name: !Sub endofszn-${Environment}-skills-repo-uri
 
   ServiceName:
     Value: !GetAtt Service.Name

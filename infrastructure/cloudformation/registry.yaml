@@ -1,0 +1,121 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn container registry (foundation, never torn down) - one ECR repository per service,
+  shared by dev and staging. Images are tagged with the git commit they were built from and tags
+  never change, so the image dev ran is exactly what staging gets, and an environment rolls back by
+  deploying an earlier commit's tag.
+
+Parameters:
+  KeepImages:
+    Type: Number
+    Default: 60
+    MinValue: 10
+    Description: Tagged images to keep per repository (older ones expire)
+
+Resources:
+  ApiRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: endofszn-api
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: !Sub '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep the newest ${KeepImages}","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":${KeepImages}},"action":{"type":"expire"}}]}'
+      Tags:
+        - Key: Project
+          Value: endofszn
+
+  CommerceRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: endofszn-commerce
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: !Sub '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep the newest ${KeepImages}","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":${KeepImages}},"action":{"type":"expire"}}]}'
+      Tags:
+        - Key: Project
+          Value: endofszn
+
+  SkillsRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: endofszn-skills
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: !Sub '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep the newest ${KeepImages}","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":${KeepImages}},"action":{"type":"expire"}}]}'
+      Tags:
+        - Key: Project
+          Value: endofszn
+
+  StudioRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: endofszn-studio
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: !Sub '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep the newest ${KeepImages}","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":${KeepImages}},"action":{"type":"expire"}}]}'
+      Tags:
+        - Key: Project
+          Value: endofszn
+
+  AgentRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: endofszn-agent
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: !Sub '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep the newest ${KeepImages}","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":${KeepImages}},"action":{"type":"expire"}}]}'
+      Tags:
+        - Key: Project
+          Value: endofszn
+
+Outputs:
+  ApiRepositoryUri:
+    Value: !GetAtt ApiRepository.RepositoryUri
+    Export: { Name: endofszn-registry-api-uri }
+  ApiRepositoryArn:
+    Value: !GetAtt ApiRepository.Arn
+    Export: { Name: endofszn-registry-api-arn }
+  CommerceRepositoryUri:
+    Value: !GetAtt CommerceRepository.RepositoryUri
+    Export: { Name: endofszn-registry-commerce-uri }
+  CommerceRepositoryArn:
+    Value: !GetAtt CommerceRepository.Arn
+    Export: { Name: endofszn-registry-commerce-arn }
+  SkillsRepositoryUri:
+    Value: !GetAtt SkillsRepository.RepositoryUri
+    Export: { Name: endofszn-registry-skills-uri }
+  SkillsRepositoryArn:
+    Value: !GetAtt SkillsRepository.Arn
+    Export: { Name: endofszn-registry-skills-arn }
+  StudioRepositoryUri:
+    Value: !GetAtt StudioRepository.RepositoryUri
+    Export: { Name: endofszn-registry-studio-uri }
+  StudioRepositoryArn:
+    Value: !GetAtt StudioRepository.Arn
+    Export: { Name: endofszn-registry-studio-arn }
+  AgentRepositoryUri:
+    Value: !GetAtt AgentRepository.RepositoryUri
+    Export: { Name: endofszn-registry-agent-uri }
+  AgentRepositoryArn:
+    Value: !GetAtt AgentRepository.Arn
+    Export: { Name: endofszn-registry-agent-arn }

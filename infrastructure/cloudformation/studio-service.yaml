@@ -25,7 +25,7 @@ Parameters:
   ImageTag:
     Type: String
     Default: latest
-    Description: Tag in the endofszn-<env>-studio repository
+    Description: Image tag (the git commit) in the endofszn-studio repository (registry stack)
 
   Cpu:
     Type: String
@@ -103,16 +103,6 @@ Parameters:
     Description: 70% of the 1,000 concurrent sandbox and browser sessions an account gets by default
 
 Resources:
-  Repository:
-    Type: AWS::ECR::Repository
-    Properties:
-      RepositoryName: !Sub endofszn-${Environment}-studio
-      ImageScanningConfiguration:
-        ScanOnPush: true
-      EmptyOnDelete: true
-      LifecyclePolicy:
-        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep last 30","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
-
   LogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -190,7 +180,7 @@ Resources:
                   - ecr:BatchCheckLayerAvailability
                   - ecr:BatchGetImage
                   - ecr:GetDownloadUrlForLayer
-                Resource: !GetAtt Repository.Arn
+                Resource: !ImportValue endofszn-registry-studio-arn
               - Effect: Allow
                 Action:
                   - logs:CreateLogStream
@@ -468,7 +458,9 @@ Resources:
       TaskRoleArn: !GetAtt TaskRole.Arn
       ContainerDefinitions:
         - Name: studio
-          Image: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          Image: !Sub
+            - '${Uri}:${ImageTag}'
+            - Uri: !ImportValue endofszn-registry-studio-uri
           Essential: true
           Command:
             - node
@@ -586,7 +578,9 @@ Resources:
       TaskRoleArn: !GetAtt TaskRole.Arn
       ContainerDefinitions:
         - Name: studio-worker
-          Image: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          Image: !Sub
+            - '${Uri}:${ImageTag}'
+            - Uri: !ImportValue endofszn-registry-studio-uri
           Essential: true
           Command:
             - node
@@ -1028,10 +1022,6 @@ Resources:
         - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
 
 Outputs:
-  RepositoryUri:
-    Value: !GetAtt Repository.RepositoryUri
-    Export:
-      Name: !Sub endofszn-${Environment}-studio-repo-uri
 
   ServiceName:
     Value: !GetAtt Service.Name

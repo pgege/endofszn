@@ -18,7 +18,7 @@ Parameters:
     Type: String
     Default: latest
     Description: >-
-      Tag in the endofszn-<env>-agent repository. Empty creates only the repository and role, so the
+      Image tag (the git commit) in the endofszn-agent repository (registry stack). Empty creates only the repository and role, so the
       first image can be pushed before the runtime is created from it.
 
   BedrockModelId:
@@ -29,16 +29,6 @@ Conditions:
   HasImage: !Not [!Equals [!Ref ImageTag, '']]
 
 Resources:
-  Repository:
-    Type: AWS::ECR::Repository
-    Properties:
-      RepositoryName: !Sub endofszn-${Environment}-agent
-      ImageScanningConfiguration:
-        ScanOnPush: true
-      EmptyOnDelete: true
-      LifecyclePolicy:
-        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep last 30","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
-
   ExecutionRole:
     Type: AWS::IAM::Role
     Properties:
@@ -71,7 +61,7 @@ Resources:
                 Action:
                   - ecr:BatchGetImage
                   - ecr:GetDownloadUrlForLayer
-                Resource: !GetAtt Repository.Arn
+                Resource: !ImportValue endofszn-registry-agent-arn
               - Sid: RuntimeLogGroups
                 Effect: Allow
                 Action:
@@ -112,7 +102,9 @@ Resources:
       RoleArn: !GetAtt ExecutionRole.Arn
       AgentRuntimeArtifact:
         ContainerConfiguration:
-          ContainerUri: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          ContainerUri: !Sub
+            - '${Uri}:${ImageTag}'
+            - Uri: !ImportValue endofszn-registry-agent-uri
       NetworkConfiguration:
         NetworkMode: PUBLIC
       ProtocolConfiguration: HTTP
@@ -146,7 +138,9 @@ Resources:
       RoleArn: !GetAtt ExecutionRole.Arn
       AgentRuntimeArtifact:
         ContainerConfiguration:
-          ContainerUri: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          ContainerUri: !Sub
+            - '${Uri}:${ImageTag}'
+            - Uri: !ImportValue endofszn-registry-agent-uri
       NetworkConfiguration:
         NetworkMode: PUBLIC
       ProtocolConfiguration: HTTP
@@ -178,10 +172,6 @@ Resources:
           Fn::ImportValue: !Sub endofszn-${Environment}-gateway-jwks-uri
 
 Outputs:
-  RepositoryUri:
-    Value: !GetAtt Repository.RepositoryUri
-    Export:
-      Name: !Sub endofszn-${Environment}-agent-repo-uri
 
   ExecutionRoleArn:
     Value: !GetAtt ExecutionRole.Arn

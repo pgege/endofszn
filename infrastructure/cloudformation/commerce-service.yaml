@@ -22,7 +22,7 @@ Parameters:
   ImageTag:
     Type: String
     Default: latest
-    Description: Tag in the endofszn-<env>-commerce repository
+    Description: Image tag (the git commit) in the endofszn-commerce repository (registry stack)
 
   ServerCpu:
     Type: String
@@ -89,16 +89,6 @@ Conditions:
   UsesBedrockPictures: !Equals [!Ref PicturesProvider, bedrock-stability]
 
 Resources:
-  Repository:
-    Type: AWS::ECR::Repository
-    Properties:
-      RepositoryName: !Sub endofszn-${Environment}-commerce
-      ImageScanningConfiguration:
-        ScanOnPush: true
-      EmptyOnDelete: true
-      LifecyclePolicy:
-        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep last 30","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
-
   LogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -187,7 +177,7 @@ Resources:
                   - ecr:BatchCheckLayerAvailability
                   - ecr:BatchGetImage
                   - ecr:GetDownloadUrlForLayer
-                Resource: !GetAtt Repository.Arn
+                Resource: !ImportValue endofszn-registry-commerce-arn
               - Effect: Allow
                 Action:
                   - logs:CreateLogStream
@@ -394,7 +384,9 @@ Resources:
               awslogs-region: !Ref AWS::Region
               awslogs-stream-prefix: create-database
         - Name: commerce
-          Image: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          Image: !Sub
+            - '${Uri}:${ImageTag}'
+            - Uri: !ImportValue endofszn-registry-commerce-uri
           Essential: true
           Command:
             - node
@@ -556,7 +548,9 @@ Resources:
       TaskRoleArn: !GetAtt TaskRole.Arn
       ContainerDefinitions:
         - Name: commerce-worker
-          Image: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          Image: !Sub
+            - '${Uri}:${ImageTag}'
+            - Uri: !ImportValue endofszn-registry-commerce-uri
           Essential: true
           Command:
             - node
@@ -738,10 +732,6 @@ Resources:
             - Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
 
 Outputs:
-  RepositoryUri:
-    Value: !GetAtt Repository.RepositoryUri
-    Export:
-      Name: !Sub endofszn-${Environment}-commerce-repo-uri
 
   AssetBucketName:
     Value: !Ref AssetBucket

@@ -23,10 +23,14 @@ REGISTRY="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$
 
 build() {
   local service="$1" stack="$2" platform="$3" dockerfile="$4" context="$5"
-  local repo="endofszn-$ENV-$service"
+  local repo="endofszn-$service"
   if ! repo_exists "$repo"; then
-    echo "ECR repository $repo not found; deploy its stack first (scripts/infra/deploy.sh $ENV $stack)" >&2
+    echo "ECR repository $repo not found; deploy the registry first (scripts/infra/deploy.sh $ENV registry)" >&2
     exit 1
+  fi
+  if aws ecr describe-images --region "$REGION" --repository-name "$repo" --image-ids "imageTag=$TAG" >/dev/null 2>&1; then
+    echo "==> $repo:$TAG already exists (tags never change)" >&2
+    return 0
   fi
   if [ ! -f "$ROOT/$dockerfile" ]; then
     echo "missing $dockerfile" >&2
@@ -35,7 +39,7 @@ build() {
   echo "==> building $repo:$TAG for $platform" >&2
   docker buildx build --platform "$platform" --provenance=false \
     -f "$ROOT/$dockerfile" \
-    -t "$REGISTRY/$repo:$TAG" -t "$REGISTRY/$repo:latest" \
+    -t "$REGISTRY/$repo:$TAG" \
     --push "$ROOT/$context"
 }
 
