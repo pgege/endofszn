@@ -46,7 +46,8 @@ Conditions:
     - !Not [!Equals [!Ref SesFromAddress, '']]
   HasGoogle: !Equals [!Ref EnableGoogle, 'true']
   HasMerchantMfa: !Equals [!Ref MerchantMfa, 'OPTIONAL']
-  IsProd: !Equals [!Ref Environment, prod]
+  # staging is production-grade (it runs real stores); dev stays small.
+  IsProd: !Or [!Equals [!Ref Environment, prod], !Equals [!Ref Environment, staging]]
   AddLocalOrigin: !And
     - !Not [!Condition IsProd]
     - !Not [!Equals [!Ref AccountsOrigin, 'http://localhost:4210']]

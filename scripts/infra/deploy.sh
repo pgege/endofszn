@@ -46,7 +46,8 @@ ensure_image() {
 }
 
 platform_domain() {
-  local domain="${PLATFORM_DOMAIN:-$(stack_param commerce-service PlatformDomain)}"
+  local domain="${PLATFORM_DOMAIN:-$(env_domain)}"
+  [ -n "$domain" ] || domain="$(stack_param commerce-service PlatformDomain)"
   if [[ -z "$domain" ]]; then
     echo "set PLATFORM_DOMAIN (such as endofszn.com): stores run on <code>.<domain>, sign-in on accounts.<domain>" >&2
     exit 1
@@ -150,14 +151,15 @@ run_stack() {
       deploy packages
       ;;
     database)
-      deploy database
+      deploy database "DBInstanceClass=$DB_INSTANCE_CLASS" "CacheNumNodes=$CACHE_NODES"
       ;;
     edge)
-      # TODO: a custom domain is a manual step outside CloudFormation: request a us-east-1 ACM
-      # certificate (aws acm request-certificate), add its DNS validation record, point the domain
-      # at the DistributionDomainName output, then rerun with DOMAIN_NAME and CERTIFICATE_ARN set.
-      deploy edge ${DOMAIN_NAME:+"DomainName=$DOMAIN_NAME"} ${CERTIFICATE_ARN:+"CertificateArn=$CERTIFICATE_ARN"} \
-        ${ALARM_EMAIL:+"AlarmEmail=$ALARM_EMAIL"} ${PLATFORM_DOMAIN:+"PlatformDomain=$PLATFORM_DOMAIN"}
+      # The environment's domain and certificate come from the dns stack (endofszn-dns).
+      local edge_domain edge_certificate
+      edge_domain="$(env_domain)"
+      edge_certificate="${CERTIFICATE_ARN:-$(env_certificate)}"
+      deploy edge ${edge_domain:+"DomainName=${DOMAIN_NAME:-*.$edge_domain}"} ${edge_certificate:+"CertificateArn=$edge_certificate"} \
+        ${ALARM_EMAIL:+"AlarmEmail=$ALARM_EMAIL"} ${edge_domain:+"PlatformDomain=$edge_domain"}
       ;;
     commerce-service)
       domain="$(platform_domain)"
@@ -166,7 +168,7 @@ run_stack() {
       while IFS= read -r line; do [ -n "$line" ] && stripe+=("$line"); done < <(stripe_params)
       ensure_image commerce-service commerce "$domain" ServerDesiredCount=0 WorkerDesiredCount=0
       deploy commerce-service "ImageTag=$IMAGE_TAG" "$domain" \
-        "ServerDesiredCount=${COMMERCE_SERVER_DESIRED_COUNT:-1}" \
+        "ServerDesiredCount=${COMMERCE_SERVER_DESIRED_COUNT:-$SERVICE_COUNT}" \
         "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}" \
         ${ses[@]+"${ses[@]}"} ${stripe[@]+"${stripe[@]}"}
       ;;
@@ -178,7 +180,7 @@ run_stack() {
       domain="$(platform_domain)"
       ensure_image studio-service studio "$domain" DesiredCount=0 WorkerDesiredCount=0
       deploy studio-service "ImageTag=$IMAGE_TAG" "$domain" \
-        "DesiredCount=${STUDIO_DESIRED_COUNT:-1}" "WorkerDesiredCount=${STUDIO_WORKER_DESIRED_COUNT:-1}"
+        "DesiredCount=${STUDIO_DESIRED_COUNT:-$SERVICE_COUNT}" "WorkerDesiredCount=${STUDIO_WORKER_DESIRED_COUNT:-1}"
       ;;
     agent-gateway)
       deploy agent-gateway "GatewayApiKey=$(gateway_api_key)"
@@ -191,7 +193,7 @@ run_stack() {
     api-service)
       domain="$(platform_domain)"
       ensure_image api-service api "$domain" DesiredCount=0
-      deploy api-service "ImageTag=$IMAGE_TAG" "$domain" "DesiredCount=${API_DESIRED_COUNT:-1}"
+      deploy api-service "ImageTag=$IMAGE_TAG" "$domain" "DesiredCount=${API_DESIRED_COUNT:-$SERVICE_COUNT}"
       ;;
   esac
 }

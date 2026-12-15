@@ -49,7 +49,8 @@ Parameters:
     Description: Primary plus replicas; more than one enables Multi-AZ failover
 
 Conditions:
-  IsProd: !Equals [!Ref Environment, prod]
+  # staging is production-grade (it runs real stores); dev stays small.
+  IsProd: !Or [!Equals [!Ref Environment, prod], !Equals [!Ref Environment, staging]]
   CacheHasReplicas: !Not [!Equals [!Ref CacheNumNodes, 1]]
 
 Resources:

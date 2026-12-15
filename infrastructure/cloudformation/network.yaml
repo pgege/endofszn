@@ -22,6 +22,10 @@ Parameters:
       Managed prefix list com.amazonaws.global.cloudfront.origin-facing (pl-3b927c52 in us-east-1).
       The ALB admits only CloudFront; deploy.sh looks the ID up for the target region.
 
+Conditions:
+  # staging is production-grade (it runs real stores); dev stays small.
+  Production: !Or [!Equals [!Ref Environment, prod], !Equals [!Ref Environment, staging]]
+
 Resources:
   VPC:
     Type: AWS::EC2::VPC
@@ -106,6 +110,27 @@ Resources:
         - Key: Name
           Value: !Sub endofszn-nat-${Environment}
 
+  # Production: a second NAT gateway, so losing one zone doesn't cut the other's private subnets off.
+  NatGateway2EIP:
+    Type: AWS::EC2::EIP
+    Condition: Production
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub endofszn-nat-2-${Environment}
+
+  NatGateway2:
+    Type: AWS::EC2::NatGateway
+    Condition: Production
+    Properties:
+      AllocationId: !GetAtt NatGateway2EIP.AllocationId
+      SubnetId: !Ref PublicSubnet2
+      Tags:
+        - Key: Name
+          Value: !Sub endofszn-nat-2-${Environment}
+
   PublicRouteTable:
     Type: AWS::EC2::RouteTable
     Properties:
@@ -155,11 +180,28 @@ Resources:
       SubnetId: !Ref PrivateSubnet1
       RouteTableId: !Ref PrivateRouteTable
 
+  PrivateRouteTable2:
+    Type: AWS::EC2::RouteTable
+    Condition: Production
+    Properties:
+      VpcId: !Ref VPC
+      Tags:
+        - Key: Name
+          Value: !Sub endofszn-private-rt-2-${Environment}
+
+  PrivateRoute2:
+    Type: AWS::EC2::Route
+    Condition: Production
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable2
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway2
+
   PrivateSubnet2RouteTableAssociation:
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties:
       SubnetId: !Ref PrivateSubnet2
-      RouteTableId: !Ref PrivateRouteTable
+      RouteTableId: !If [Production, !Ref PrivateRouteTable2, !Ref PrivateRouteTable]
 
   S3GatewayEndpoint:
     Type: AWS::EC2::VPCEndpoint
@@ -169,6 +211,7 @@ Resources:
       VpcEndpointType: Gateway
       RouteTableIds:
         - !Ref PrivateRouteTable
+        - !If [Production, !Ref PrivateRouteTable2, !Ref AWS::NoValue]
 
   ALBSecurityGroup:
     Type: AWS::EC2::SecurityGroup

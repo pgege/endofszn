@@ -12,6 +12,36 @@ init_env() {
       exit 1
       ;;
   esac
+  # staging is production-grade (it runs real stores); dev stays small. Variables set by the caller win.
+  if [ "$ENV" = dev ]; then
+    : "${DB_INSTANCE_CLASS:=db.t4g.micro}" "${CACHE_NODES:=1}" "${SERVICE_COUNT:=1}"
+  else
+    : "${DB_INSTANCE_CLASS:=db.t4g.medium}" "${CACHE_NODES:=2}" "${SERVICE_COUNT:=2}"
+  fi
+}
+
+# The environment's platform domain: <domain> for staging and prod, dev.<domain> for dev, where <domain>
+# is the dns stack's (endofszn.com). PLATFORM_DOMAIN overrides it.
+env_domain() {
+  if [ -n "${PLATFORM_DOMAIN:-}" ]; then
+    echo "$PLATFORM_DOMAIN"
+    return 0
+  fi
+  local base
+  base="$(aws cloudformation describe-stacks --region "$REGION" --stack-name endofszn-dns \
+    --query "Stacks[0].Outputs[?OutputKey=='PlatformDomain'].OutputValue | [0]" --output text 2>/dev/null || true)"
+  [ -z "$base" ] || [ "$base" = None ] && return 0
+  if [ "$ENV" = dev ]; then echo "dev.$base"; else echo "$base"; fi
+}
+
+# The dns stack's certificate for this environment's domain and its subdomains.
+env_certificate() {
+  local key=StagingCertificateArn
+  [ "$ENV" = dev ] && key=DevCertificateArn
+  local arn
+  arn="$(aws cloudformation describe-stacks --region "$REGION" --stack-name endofszn-dns \
+    --query "Stacks[0].Outputs[?OutputKey=='$key'].OutputValue | [0]" --output text 2>/dev/null || true)"
+  [ "$arn" = None ] || echo "$arn"
 }
 
 # Foundation stacks are shared by every environment and never torn down.
