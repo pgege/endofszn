@@ -33,6 +33,7 @@ deploy() {
 # and every environment deploys that same image.
 ensure_image() {
   local service="$2" repo="endofszn-$2"
+  [ "$#" -le 2 ] || echo "ensure_image: extra arguments are ignored" >&2
   if ! repo_exists "$repo"; then
     echo "ECR repository $repo not found; deploy the registry first: scripts/infra/deploy.sh $ENV registry" >&2
     exit 1
@@ -166,19 +167,21 @@ run_stack() {
       local ses=() stripe=()
       while IFS= read -r line; do [ -n "$line" ] && ses+=("$line"); done < <(ses_params)
       while IFS= read -r line; do [ -n "$line" ] && stripe+=("$line"); done < <(stripe_params)
-      ensure_image commerce-service commerce "$domain" ServerDesiredCount=0 WorkerDesiredCount=0
+      ensure_image commerce-service commerce
       deploy commerce-service "ImageTag=$IMAGE_TAG" "$domain" \
         "ServerDesiredCount=${COMMERCE_SERVER_DESIRED_COUNT:-$SERVICE_COUNT}" \
         "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}" \
         ${ses[@]+"${ses[@]}"} ${stripe[@]+"${stripe[@]}"}
       ;;
     skills-service)
-      ensure_image skills-service skills DesiredCount=0
+      ensure_image skills-service skills
       deploy skills-service "ImageTag=$IMAGE_TAG" "DesiredCount=${SKILLS_DESIRED_COUNT:-1}"
       ;;
     studio-service)
       domain="$(platform_domain)"
-      ensure_image studio-service studio "$domain" DesiredCount=0 WorkerDesiredCount=0
+      ensure_image studio-service studio
+      stack_exists studio-service || deploy studio-service "ImageTag=$IMAGE_TAG" "$domain" DesiredCount=0 WorkerDesiredCount=0
+      "$INFRA_DIR/migrate.sh" "$ENV" studio
       deploy studio-service "ImageTag=$IMAGE_TAG" "$domain" \
         "DesiredCount=${STUDIO_DESIRED_COUNT:-$SERVICE_COUNT}" "WorkerDesiredCount=${STUDIO_WORKER_DESIRED_COUNT:-1}"
       ;;
@@ -187,12 +190,14 @@ run_stack() {
       ;;
     agentcore)
       require_bedrock_export
-      ensure_image agentcore agent ImageTag=
+      ensure_image agentcore agent
       deploy agentcore "ImageTag=$IMAGE_TAG" ${BEDROCK_MODEL_ID:+"BedrockModelId=$BEDROCK_MODEL_ID"}
       ;;
     api-service)
       domain="$(platform_domain)"
-      ensure_image api-service api "$domain" DesiredCount=0
+      ensure_image api-service api
+      stack_exists api-service || deploy api-service "ImageTag=$IMAGE_TAG" "$domain" DesiredCount=0
+      "$INFRA_DIR/migrate.sh" "$ENV" api
       deploy api-service "ImageTag=$IMAGE_TAG" "$domain" "DesiredCount=${API_DESIRED_COUNT:-$SERVICE_COUNT}"
       ;;
   esac
