@@ -8,6 +8,10 @@ select_stacks "$@"
 
 REVERSED=()
 for stack in "${SELECTED[@]}"; do
+  if is_foundation "$stack"; then
+    echo "skipping $(stack_name "$stack"): foundation stacks are shared by every environment and never torn down" >&2
+    continue
+  fi
   REVERSED=("$stack" ${REVERSED[@]+"${REVERSED[@]}"})
 done
 

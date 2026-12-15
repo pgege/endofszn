@@ -1,4 +1,4 @@
-STACKS=(bedrock identity network packages database edge commerce-service skills-service studio-service agent-gateway agentcore api-service)
+STACKS=(bedrock dns identity network packages database edge commerce-service skills-service studio-service agent-gateway agentcore api-service)
 REGION="${AWS_REGION:-us-east-1}"
 INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$INFRA_DIR/../.." && pwd)"
@@ -14,9 +14,14 @@ init_env() {
   esac
 }
 
+# Foundation stacks are shared by every environment and never torn down.
+is_foundation() {
+  [ "$1" = bedrock ] || [ "$1" = dns ]
+}
+
 stack_name() {
-  if [ "$1" = bedrock ]; then
-    echo endofszn-bedrock
+  if is_foundation "$1"; then
+    echo "endofszn-$1"
   else
     echo "endofszn-$1-$ENV"
   fi
@@ -47,7 +52,10 @@ select_stacks() {
   local stack wanted
   SELECTED=()
   if [ $# -eq 0 ]; then
-    SELECTED=("${STACKS[@]:1}")
+    # No names: every environment stack; foundation stacks only deploy when named.
+    for stack in "${STACKS[@]}"; do
+      is_foundation "$stack" || SELECTED+=("$stack")
+    done
     return 0
   fi
   for wanted in "$@"; do

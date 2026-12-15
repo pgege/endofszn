@@ -1,0 +1,187 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn platform DNS (foundation, never torn down) - the Route 53 zone for the platform domain,
+  the records it had before the move, SES sending with DKIM, and the ACM certificates for staging
+  (<domain>, *.<domain>) and dev (*.dev.<domain>), validated in the zone.
+
+Parameters:
+  DomainName:
+    Type: String
+    Default: endofszn.com
+    Description: The platform domain
+
+  ApexAddresses:
+    Type: CommaDelimitedList
+    Default: '76.223.105.230,13.248.243.5'
+    Description: >-
+      A records the apex had at the previous DNS host (GoDaddy), copied so nothing changes when the
+      nameservers move. Set to '' to drop them once the apex serves EndofSzn.
+
+  Certificates:
+    Type: String
+    AllowedValues: ['false', 'true']
+    Default: 'false'
+    Description: >-
+      Request the ACM certificates. Leave false until the registrar's nameservers point at this zone:
+      ACM validates through it, and CloudFormation waits for that.
+
+Conditions:
+  HasApexAddresses: !Not [!Equals [!Join ['', !Ref ApexAddresses], '']]
+  WantsCertificates: !Equals [!Ref Certificates, 'true']
+
+Resources:
+  Zone:
+    Type: AWS::Route53::HostedZone
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Ref DomainName
+      HostedZoneConfig:
+        Comment: EndofSzn platform domain (endofszn-dns)
+      HostedZoneTags:
+        - Key: Project
+          Value: endofszn
+
+  ApexRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasApexAddresses
+    Properties:
+      HostedZoneId: !Ref Zone
+      Name: !Ref DomainName
+      Type: A
+      TTL: '600'
+      ResourceRecords: !Ref ApexAddresses
+
+  WwwRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasApexAddresses
+    Properties:
+      HostedZoneId: !Ref Zone
+      Name: !Sub www.${DomainName}
+      Type: CNAME
+      TTL: '600'
+      ResourceRecords:
+        - !Ref DomainName
+
+  # Store emails (order confirmations, invitations) and Cognito's codes send from this domain.
+  EmailIdentity:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: !Ref DomainName
+      DkimSigningAttributes:
+        NextSigningKeyLength: RSA_2048_BIT
+
+  DkimRecord1:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref Zone
+      Name: !GetAtt EmailIdentity.DkimDNSTokenName1
+      Type: CNAME
+      TTL: '1800'
+      ResourceRecords:
+        - !GetAtt EmailIdentity.DkimDNSTokenValue1
+
+  DkimRecord2:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref Zone
+      Name: !GetAtt EmailIdentity.DkimDNSTokenName2
+      Type: CNAME
+      TTL: '1800'
+      ResourceRecords:
+        - !GetAtt EmailIdentity.DkimDNSTokenValue2
+
+  DkimRecord3:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref Zone
+      Name: !GetAtt EmailIdentity.DkimDNSTokenName3
+      Type: CNAME
+      TTL: '1800'
+      ResourceRecords:
+        - !GetAtt EmailIdentity.DkimDNSTokenValue3
+
+  DmarcRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref Zone
+      Name: !Sub _dmarc.${DomainName}
+      Type: TXT
+      TTL: '1800'
+      ResourceRecords:
+        - '"v=DMARC1; p=none;"'
+
+  # CloudFront only takes certificates from us-east-1; deploy this stack there.
+  StagingCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: WantsCertificates
+    Properties:
+      DomainName: !Ref DomainName
+      SubjectAlternativeNames:
+        - !Sub '*.${DomainName}'
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Ref DomainName
+          HostedZoneId: !Ref Zone
+        - DomainName: !Sub '*.${DomainName}'
+          HostedZoneId: !Ref Zone
+      Tags:
+        - Key: Project
+          Value: endofszn
+        - Key: Environment
+          Value: staging
+
+  DevCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: WantsCertificates
+    Properties:
+      DomainName: !Sub 'dev.${DomainName}'
+      SubjectAlternativeNames:
+        - !Sub '*.dev.${DomainName}'
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Sub 'dev.${DomainName}'
+          HostedZoneId: !Ref Zone
+        - DomainName: !Sub '*.dev.${DomainName}'
+          HostedZoneId: !Ref Zone
+      Tags:
+        - Key: Project
+          Value: endofszn
+        - Key: Environment
+          Value: dev
+
+Outputs:
+  HostedZoneId:
+    Description: The platform domain's Route 53 zone
+    Value: !Ref Zone
+    Export:
+      Name: endofszn-dns-HostedZoneId
+
+  NameServers:
+    Description: Set these as the domain's nameservers at the registrar (GoDaddy)
+    Value: !Join [', ', !GetAtt Zone.NameServers]
+
+  PlatformDomain:
+    Value: !Ref DomainName
+    Export:
+      Name: endofszn-dns-PlatformDomain
+
+  SesIdentityArn:
+    Description: SES sending identity for store emails and Cognito codes (SES_SOURCE_ARN)
+    Value: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${DomainName}
+    Export:
+      Name: endofszn-dns-SesIdentityArn
+
+  StagingCertificateArn:
+    Condition: WantsCertificates
+    Description: Certificate for <domain> and *.<domain> (staging)
+    Value: !Ref StagingCertificate
+    Export:
+      Name: endofszn-dns-StagingCertificateArn
+
+  DevCertificateArn:
+    Condition: WantsCertificates
+    Description: Certificate for dev.<domain> and *.dev.<domain> (dev)
+    Value: !Ref DevCertificate
+    Export:
+      Name: endofszn-dns-DevCertificateArn

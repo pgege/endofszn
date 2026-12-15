@@ -19,8 +19,9 @@ deploy() {
     --capabilities CAPABILITY_NAMED_IAM
     --no-fail-on-empty-changeset
   )
-  if [ "$stack" = bedrock ]; then
+  if is_foundation "$stack"; then
     args+=(--tags Project=endofszn)
+    [ $# -gt 0 ] && args+=(--parameter-overrides "$@")
   else
     args+=(--tags Project=endofszn "Environment=$ENV" --parameter-overrides "Environment=$ENV" "$@")
   fi
@@ -126,6 +127,11 @@ run_stack() {
   case "$1" in
     bedrock)
       deploy bedrock
+      ;;
+    dns)
+      # DNS_CERTIFICATES=true once the registrar's nameservers point at the zone (dev's certificate validates through it).
+      deploy dns ${PLATFORM_DOMAIN:+"DomainName=$PLATFORM_DOMAIN"} ${DNS_CERTIFICATES:+"Certificates=$DNS_CERTIFICATES"}
+      echo "nameservers for the registrar: $(out dns NameServers)" >&2
       ;;
     identity)
       local identity=()
