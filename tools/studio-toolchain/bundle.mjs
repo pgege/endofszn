@@ -18,6 +18,9 @@ const design = path.resolve(options.design ?? 'templates/storefront');
 const cacheDir = path.resolve(options.cache ?? 'apps/studio/static/storage/toolchains');
 const registry = options.registry ?? 'http://host.docker.internal:4873';
 const image = options.image ?? 'endofszn/studio-sandbox:local';
+// The sandbox's platform, e.g. linux/arm64 for AgentCore Code Interpreter: the bundle's native binaries
+// (Rolldown, Tailwind's oxide, ...) are installed for the platform npm runs on. Empty: the host's.
+const platform = options.platform;
 
 export async function lockfileHash(dir) {
   return createHash('sha256').update(await readFile(path.join(dir, 'package-lock.json'))).digest('hex');
@@ -41,7 +44,7 @@ async function main() {
     // Run as the host's user, so what npm writes into the mounted work dir is ours to move and delete.
     // On Linux (CI) the container's root would own node_modules and the cleanup below fails with EACCES.
     const user = typeof process.getuid === 'function' ? ['--user', `${process.getuid()}:${process.getgid()}`, '-e', 'HOME=/tmp'] : [];
-    await run('docker', ['run', '--rm', '--add-host=host.docker.internal:host-gateway', ...user, ...env, '-v', `${work}:/work`, image, 'bash', '-lc', script], { maxBuffer: 64 * 1024 * 1024 });
+    await run('docker', ['run', '--rm', ...(platform ? ['--platform', platform] : []), '--add-host=host.docker.internal:host-gateway', ...user, ...env, '-v', `${work}:/work`, image, 'bash', '-lc', script], { maxBuffer: 64 * 1024 * 1024 });
     await mkdir(cacheDir, { recursive: true });
     await rename(path.join(work, 'bundle.tar.gz'), target);
     await rm(work, { recursive: true, force: true });

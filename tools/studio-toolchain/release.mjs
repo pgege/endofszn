@@ -114,12 +114,22 @@ async function packTemplate() {
 async function bundles(lockfileHash) {
   const out = {};
   const toolchainKey = `toolchains/${lockfileHash}.tar.gz`;
-  if (await exists(toolchainKey)) out.toolchain = 'cached';
+  // On AWS the sandbox is AgentCore Code Interpreter: Amazon Linux 2023 on aarch64 (glibc). Locally it's a Docker
+  // container on the host, so the host's platform. The bundle's key is the lockfile's hash only, so its platform is
+  // recorded beside it, and a bundle built for another platform is rebuilt.
+  const platform = options['sandbox-platform'] ?? (s3 ? 'linux/arm64' : undefined);
+  const recorded = JSON.parse((await get(`toolchains/${lockfileHash}.json`))?.toString('utf8') ?? 'null');
+  if ((await exists(toolchainKey)) && (recorded?.platform ?? null) === (platform ?? null)) out.toolchain = 'cached';
   else {
     const args = [path.join(here, 'bundle.mjs'), `--design=${templateDir}`, `--registry=${options['sandbox-registry'] ?? 'http://host.docker.internal:4873'}`];
+    if (platform) args.push(`--platform=${platform}`);
     if (s3) args.push(`--s3=${s3}/toolchains`, `--cache=${path.join(os.tmpdir(), 'studio-toolchains')}`);
     else args.push(`--cache=${path.join(storageDir, 'toolchains')}`);
     out.toolchain = JSON.parse((await run('node', args, { cwd: repo, maxBuffer: 16 * 1024 * 1024 })).stdout);
+    const meta = path.join(os.tmpdir(), `toolchain-${lockfileHash}.json`);
+    await writeFile(meta, JSON.stringify({ platform: platform ?? null, builtAt: new Date().toISOString() }));
+    await put(`toolchains/${lockfileHash}.json`, meta);
+    await rm(meta, { force: true });
   }
   await mkdir(path.join(templateDir, '.studio/toolchain'), { recursive: true });
   for (const script of ['sync.mjs', 'vendor.mjs']) await writeFile(path.join(templateDir, '.studio/toolchain', script), await readFile(path.join(engineToolchain, script)));

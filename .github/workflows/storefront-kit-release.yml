@@ -60,8 +60,14 @@ jobs:
           HOST="${URL#https://}"
           npm config set "//${HOST}:_authToken" "$TOKEN"
 
+      # The AgentCore sandbox runs on aarch64, so the toolchain bundle installs there (under QEMU on this x86 runner).
+      - name: Emulate arm64
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
       - name: Build the sandbox image for the toolchain bundle
-        run: docker build -t endofszn/studio-sandbox:local tools/studio-toolchain
+        run: docker build --platform linux/arm64 -t endofszn/studio-sandbox:local tools/studio-toolchain
 
       - name: Publish the kit, the template and the bundles
         run: |
