@@ -281,6 +281,169 @@ Resources:
       AlarmActions:
         - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
 
+  DatabaseCpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-${Environment}-db-cpu
+      AlarmDescription: The database used more than 80% CPU for 15 minutes
+      Namespace: AWS/RDS
+      MetricName: CPUUtilization
+      Dimensions:
+        - Name: DBInstanceIdentifier
+          Value: !Sub endofszn-db-${Environment}
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  DatabaseStorageAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-${Environment}-db-storage
+      AlarmDescription: The database has less than 2 GB of storage left
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions:
+        - Name: DBInstanceIdentifier
+          Value: !Sub endofszn-db-${Environment}
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 2147483648
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  DatabaseConnectionsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-${Environment}-db-connections
+      AlarmDescription: The database held more than 150 connections for 10 minutes
+      Namespace: AWS/RDS
+      MetricName: DatabaseConnections
+      Dimensions:
+        - Name: DBInstanceIdentifier
+          Value: !Sub endofszn-db-${Environment}
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 150
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  CacheCpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-${Environment}-cache-cpu
+      AlarmDescription: The cache used more than 80% CPU for 15 minutes
+      Namespace: AWS/ElastiCache
+      MetricName: EngineCPUUtilization
+      Dimensions:
+        - Name: CacheClusterId
+          Value: !Sub endofszn-cache-${Environment}-001
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  CacheMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-${Environment}-cache-memory
+      AlarmDescription: The cache used more than 85% of its memory
+      Namespace: AWS/ElastiCache
+      MetricName: DatabaseMemoryUsagePercentage
+      Dimensions:
+        - Name: CacheClusterId
+          Value: !Sub endofszn-cache-${Environment}-001
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 85
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  CacheEvictionsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-${Environment}-cache-evictions
+      AlarmDescription: The cache evicted keys (jobs or sessions may be lost)
+      Namespace: AWS/ElastiCache
+      MetricName: Evictions
+      Dimensions:
+        - Name: CacheClusterId
+          Value: !Sub endofszn-cache-${Environment}-001
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  WorkerDownAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-${Environment}-commerce-worker-down
+      AlarmDescription: No commerce worker has been running for 10 minutes, so jobs, emails and re-renders are stalled
+      Namespace: ECS/ContainerInsights
+      MetricName: RunningTaskCount
+      Dimensions:
+        - Name: ClusterName
+          Value:
+            Fn::ImportValue: !Sub endofszn-${Environment}-cluster-name
+        - Name: ServiceName
+          Value: !GetAtt WorkerService.Name
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  PaymentErrorsMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '{ $.level = "error" && $.context = "Payments" }'
+      MetricTransformations:
+        - MetricNamespace: !Sub EndofSzn/${Environment}
+          MetricName: PaymentErrors
+          MetricValue: '1'
+          DefaultValue: 0
+
+  PaymentErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-${Environment}-payment-errors
+      AlarmDescription: A Stripe event (payment or refund) could not be applied to its order
+      Namespace: !Sub EndofSzn/${Environment}
+      MetricName: PaymentErrors
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
   ShopListenerRule:
     Type: AWS::ElasticLoadBalancingV2::ListenerRule
     Properties:

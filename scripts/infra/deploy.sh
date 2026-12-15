@@ -177,6 +177,10 @@ run_stack() {
       ;;
     edge)
       # The environment's domain and certificate come from the dns stack (endofszn-dns).
+      if [ "$ENV" != dev ] && [ -z "${ALARM_EMAIL:-}" ]; then
+        echo "set ALARM_EMAIL for $ENV: its alarms must reach someone (the address confirms an SNS subscription)" >&2
+        exit 1
+      fi
       local edge_domain edge_certificate
       edge_domain="$(env_domain)"
       edge_certificate="${CERTIFICATE_ARN:-$(env_certificate)}"
