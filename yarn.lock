@@ -42,6 +42,21 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@a2ui/web_core@npm:0.15.0":
+  version: 0.15.0
+  resolution: "@a2ui/web_core@npm:0.15.0"
+  dependencies:
+    "@lit/context": "npm:^1.1.6"
+    "@preact/signals-core": "npm:^1.14.2"
+    lit: "npm:^3.3.3"
+    redos-detector: "npm:^6.1.4"
+    validate-color: "npm:^2.2.4"
+    zod: "npm:^3.25.76"
+    zod-to-json-schema: "npm:^3.25.2"
+  checksum: 10c0/9c235ef60bf87003120d1f336dd5d6a9b04db5f3e018f86633c502d7eb5b6bc17b2267a9514f160d84591615210b79dcd3367e7377d0a4601eaec86fc06f589f
+  languageName: node
+  linkType: hard
+
 "@adobe/css-tools@npm:^4.4.0":
   version: 4.5.0
   resolution: "@adobe/css-tools@npm:4.5.0"
@@ -62,10 +77,30 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@ag-ui/a2ui-middleware@npm:0.0.16":
+  version: 0.0.16
+  resolution: "@ag-ui/a2ui-middleware@npm:0.0.16"
+  dependencies:
+    "@ag-ui/a2ui-toolkit": "npm:0.0.5"
+    clarinet: "npm:^0.12.6"
+  peerDependencies:
+    "@ag-ui/client": ">=1.0.0"
+    rxjs: 7.8.1
+  checksum: 10c0/e1c54540ec4656d16bb79e49bd2ddfd6898f8e26dfaa548bb21bd980765179e7abff3a4adb68917ec801541ca186937ed30b539438e8fd07a89dda4f68a91df9
+  languageName: node
+  linkType: hard
+
 "@ag-ui/a2ui-toolkit@npm:0.0.4":
   version: 0.0.4
   resolution: "@ag-ui/a2ui-toolkit@npm:0.0.4"
   checksum: 10c0/dbb5ddc5ecbcc8022d939c04edb115a9971e1985027855f4d2af5b265726003efb5db7cbb0ec5e698deeb54014fa64f12c159f36a8cb8054fd35162bf1f871fa
+  languageName: node
+  linkType: hard
+
+"@ag-ui/a2ui-toolkit@npm:0.0.5":
+  version: 0.0.5
+  resolution: "@ag-ui/a2ui-toolkit@npm:0.0.5"
+  checksum: 10c0/c60287e3af57e5e23df65389f700c3cec0a634eb771011960bfdb63abe046a966afb3d8435de2b48e46f38768db912430599aaaf0cd77bd980e616af608339f8
   languageName: node
   linkType: hard
 
@@ -105,6 +140,25 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@ag-ui/client@npm:1.0.5":
+  version: 1.0.5
+  resolution: "@ag-ui/client@npm:1.0.5"
+  dependencies:
+    "@ag-ui/core": "npm:1.0.5"
+    "@ag-ui/encoder": "npm:1.0.5"
+    "@ag-ui/proto": "npm:1.0.5"
+    "@types/uuid": "npm:^10.0.0"
+    compare-versions: "npm:^6.1.1"
+    fast-json-patch: "npm:^3.1.1"
+    rxjs: "npm:7.8.1"
+    untruncate-json: "npm:^0.0.1"
+    uuid: "npm:^11.1.0"
+  peerDependencies:
+    zod: ^3.25.18 || ^4.0.0
+  checksum: 10c0/ac2feba2f86296e9f68e6109bbe6dce1a188ed72ab19203a0cdbc8a72f3395e0127b9ca1b49df700e6e284d9cbe7f24851956f81f3fa8597d4b86e8bdf76adcb
+  languageName: node
+  linkType: hard
+
 "@ag-ui/core@npm:0.0.59":
   version: 0.0.59
   resolution: "@ag-ui/core@npm:0.0.59"
@@ -126,6 +180,18 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@ag-ui/core@npm:1.0.5":
+  version: 1.0.5
+  resolution: "@ag-ui/core@npm:1.0.5"
+  peerDependencies:
+    zod: ^3.25.18 || ^4.0.0
+  peerDependenciesMeta:
+    zod:
+      optional: true
+  checksum: 10c0/47c8db11c2cce8f64492a0db98a4cf0983f77a3ce9eb0087bf524ca03d8c1d7e070790353cc693ed5c4cc9438bf61fb5bc7b635b2bd593b1732726326aa757f0
+  languageName: node
+  linkType: hard
+
 "@ag-ui/encoder@npm:0.0.59":
   version: 0.0.59
   resolution: "@ag-ui/encoder@npm:0.0.59"
@@ -143,6 +209,18 @@ __metadata:
     "@ag-ui/core": "npm:1.0.2"
     "@ag-ui/proto": "npm:1.0.2"
   checksum: 10c0/73366e05a1183e96b86fb030adcd4349b5cd29ce528a94f7d623b4600bb8b5feb9837613adb8b0419bc9c85c4f5a10c2beb6df749d4474b47460dedeefec2db7
+  languageName: node
+  linkType: hard
+
+"@ag-ui/encoder@npm:1.0.5":
+  version: 1.0.5
+  resolution: "@ag-ui/encoder@npm:1.0.5"
+  dependencies:
+    "@ag-ui/core": "npm:1.0.5"
+    "@ag-ui/proto": "npm:1.0.5"
+  peerDependencies:
+    zod: ^3.25.18 || ^4.0.0
+  checksum: 10c0/4afca1d5d838568855e430c49e9d3593b6986d6541cfd8f2c0223d99659ceb432cd48b7e772871bb9ba454c1a5c6012b6825e0a9947e7c0ca3fa03e48fca9449
   languageName: node
   linkType: hard
 
@@ -207,6 +285,19 @@ __metadata:
     "@protobuf-ts/protoc": "npm:^2.11.1"
     zod: "npm:^3.25.76"
   checksum: 10c0/926512fc139d5e7b95cedc559b025a8307d12eab0075c639e7306948634a2736df119dc67201c9a67ce1f1d29be27819fb4531537b51ddcf50a60a5f65541321
+  languageName: node
+  linkType: hard
+
+"@ag-ui/proto@npm:1.0.5":
+  version: 1.0.5
+  resolution: "@ag-ui/proto@npm:1.0.5"
+  dependencies:
+    "@ag-ui/core": "npm:1.0.5"
+    "@bufbuild/protobuf": "npm:^2.2.5"
+    "@protobuf-ts/protoc": "npm:^2.11.1"
+  peerDependencies:
+    zod: ^3.25.18 || ^4.0.0
+  checksum: 10c0/aa6a2c28ec47267c923c52387679742e97418224ea9e7c07ccee35473740d4e25d15bcb370c241a4a2ff6142951621f102e62cc94ba72899236050bb8c243845
   languageName: node
   linkType: hard
 
@@ -2957,9 +3048,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@copilotkit/a2ui-renderer@npm:1.78.0":
-  version: 1.78.0
-  resolution: "@copilotkit/a2ui-renderer@npm:1.78.0"
+"@copilotkit/a2ui-renderer@npm:1.79.1":
+  version: 1.79.1
+  resolution: "@copilotkit/a2ui-renderer@npm:1.79.1"
   dependencies:
     "@a2ui/web_core": "npm:0.10.4"
     clsx: "npm:^2.1.1"
@@ -2973,7 +3064,7 @@ __metadata:
       optional: true
     react-dom:
       optional: true
-  checksum: 10c0/0a2dcd435e100d51a94f92e68bc4e242c2520f8b534701358e237e1f864f95f565361296b09ec65a71b09947e2b563c992c9d4ca5c688ffc65b8fc2eee90f996
+  checksum: 10c0/7bb7dfaf3800938c2946e8198d07656c438bb697a5b76bdb316725417064806567ea98a172b4a6a3e7e1b22b04ee5e8483640d37d115f26f196491bf6b81ce37
   languageName: node
   linkType: hard
 
@@ -2996,48 +3087,62 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@copilotkit/channels-intelligence@npm:0.11.0":
-  version: 0.11.0
-  resolution: "@copilotkit/channels-intelligence@npm:0.11.0"
+"@copilotkit/channels-core@npm:^0.11.1":
+  version: 0.11.1
+  resolution: "@copilotkit/channels-core@npm:0.11.1"
   dependencies:
-    "@ag-ui/client": "npm:0.0.59"
-    "@copilotkit/channels-core": "npm:^0.11.0"
-    "@copilotkit/channels-slack": "npm:^0.11.0"
-    "@copilotkit/channels-teams": "npm:^0.11.0"
-    "@copilotkit/channels-ui": "npm:^0.11.0"
-    phoenix: "npm:^1.8.4"
-  checksum: 10c0/c464d1942e87f5ff7e4036d5600042a5d5c763602633e0bfb838b6d299d12f5178b15bf04e3baaf4989a23a666a017fb2b372a670e452c70e86f71e8cd383a23
+    "@ag-ui/client": "npm:1.0.2"
+    "@ag-ui/core": "npm:1.0.2"
+    "@copilotkit/channels-ui": "npm:~0.11.1"
+    "@copilotkit/core": "npm:^1.79.1"
+    "@copilotkit/shared": "npm:^1.79.1"
+    zod-to-json-schema: "npm:^3.24.1"
+  checksum: 10c0/79ec7a3ba682cfa31a15def2f8038d6c6a9dd9d47e8bdb6be2f3b3c46bac98bb489ded8af3228d1bc3de8e8cbf4ba02029d25c20a6e7dd2992c52d3796e6e9a8
   languageName: node
   linkType: hard
 
-"@copilotkit/channels-slack@npm:^0.11.0":
-  version: 0.11.0
-  resolution: "@copilotkit/channels-slack@npm:0.11.0"
+"@copilotkit/channels-intelligence@npm:^0.11.0":
+  version: 0.11.1
+  resolution: "@copilotkit/channels-intelligence@npm:0.11.1"
   dependencies:
-    "@ag-ui/client": "npm:0.0.59"
-    "@ag-ui/core": "npm:0.0.59"
-    "@copilotkit/channels-core": "npm:^0.11.0"
-    "@copilotkit/channels-ui": "npm:^0.11.0"
-    "@copilotkit/core": "npm:^1.73.1"
-    "@copilotkit/shared": "npm:^1.73.1"
+    "@ag-ui/client": "npm:1.0.2"
+    "@copilotkit/channels-core": "npm:^0.11.1"
+    "@copilotkit/channels-slack": "npm:^0.11.1"
+    "@copilotkit/channels-teams": "npm:^0.11.1"
+    "@copilotkit/channels-ui": "npm:^0.11.1"
+    phoenix: "npm:^1.8.4"
+  checksum: 10c0/cf1e8c190db6beff8cc4a8aff699b3377886867d66fa6d65215d7be56b9073b4b4ff6cc3452ba934584d04e521246cb1eb3836ddcba8bf9c034676a851668e8d
+  languageName: node
+  linkType: hard
+
+"@copilotkit/channels-slack@npm:^0.11.1":
+  version: 0.11.1
+  resolution: "@copilotkit/channels-slack@npm:0.11.1"
+  dependencies:
+    "@ag-ui/client": "npm:1.0.2"
+    "@ag-ui/core": "npm:1.0.2"
+    "@copilotkit/channels-core": "npm:^0.11.1"
+    "@copilotkit/channels-ui": "npm:^0.11.1"
+    "@copilotkit/core": "npm:^1.79.1"
+    "@copilotkit/shared": "npm:^1.79.1"
     "@slack/bolt": "npm:^4.2.0"
     "@slack/types": "npm:^2.21.1"
     "@slack/web-api": "npm:^7.16.0"
     rxjs: "npm:^7.8.1"
-  checksum: 10c0/0b1298fdfc00feef97f683a76935e85e32f183a0f6aa5276170787a5e7a6649745bb30b2bc09a1af5d6b2b27d65eeb79d90b77a6580d17486a5704da630e9d83
+  checksum: 10c0/be5c835777ed5e926755ad599f64b71c958aba9952bb499522115086cb3727db29cbb9bce9402099dd8535f4cc92f37688a4dc86526a57c2bbcb722e95bd9bb6
   languageName: node
   linkType: hard
 
-"@copilotkit/channels-teams@npm:^0.11.0":
-  version: 0.11.0
-  resolution: "@copilotkit/channels-teams@npm:0.11.0"
+"@copilotkit/channels-teams@npm:^0.11.1":
+  version: 0.11.1
+  resolution: "@copilotkit/channels-teams@npm:0.11.1"
   dependencies:
-    "@ag-ui/client": "npm:0.0.59"
-    "@ag-ui/core": "npm:0.0.59"
-    "@copilotkit/channels-core": "npm:^0.11.0"
-    "@copilotkit/channels-ui": "npm:^0.11.0"
-    "@copilotkit/core": "npm:^1.73.1"
-    "@copilotkit/shared": "npm:^1.73.1"
+    "@ag-ui/client": "npm:1.0.2"
+    "@ag-ui/core": "npm:1.0.2"
+    "@copilotkit/channels-core": "npm:^0.11.1"
+    "@copilotkit/channels-ui": "npm:^0.11.1"
+    "@copilotkit/core": "npm:^1.79.1"
+    "@copilotkit/shared": "npm:^1.79.1"
     rxjs: "npm:^7.8.1"
   peerDependencies:
     "@microsoft/agents-activity": ^1.5.3
@@ -3050,11 +3155,20 @@ __metadata:
       optional: true
     express:
       optional: true
-  checksum: 10c0/eda7e434d4a42617f1ff5b915c2af038a37408bc55e431e87a99936511ab0c0635d5355cf68053c4f2eb5e8c4e2eb8c96e0cb8eeb87e41f57fc5919ea2a4f635
+  checksum: 10c0/b25e1ee08969e9bad0c2d64787e8fad07da1b33a17ef114ca22d8dc027b0bd7e5b1d91df7e6b4faddf7573db08678b58cc61d2c6432b976d8f3dd3c1dd9466c3
   languageName: node
   linkType: hard
 
-"@copilotkit/channels-ui@npm:^0.11.0, @copilotkit/channels-ui@npm:~0.11.0":
+"@copilotkit/channels-ui@npm:^0.11.1, @copilotkit/channels-ui@npm:~0.11.1":
+  version: 0.11.1
+  resolution: "@copilotkit/channels-ui@npm:0.11.1"
+  dependencies:
+    "@copilotkit/shared": "npm:^1.79.1"
+  checksum: 10c0/f134fa998790b58657daf10916a1e5ab99bc79cc2cdf3863a1bc9377904b5dbc29e66973fd6c9133dbde0ca0cc02c4e9773659dec6caea3b2b107c5e47cb5a9a
+  languageName: node
+  linkType: hard
+
+"@copilotkit/channels-ui@npm:~0.11.0":
   version: 0.11.0
   resolution: "@copilotkit/channels-ui@npm:0.11.0"
   dependencies:
@@ -3063,18 +3177,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@copilotkit/core@npm:1.78.0":
-  version: 1.78.0
-  resolution: "@copilotkit/core@npm:1.78.0"
+"@copilotkit/core@npm:1.79.1":
+  version: 1.79.1
+  resolution: "@copilotkit/core@npm:1.79.1"
   dependencies:
     "@ag-ui/client": "npm:1.0.2"
-    "@copilotkit/learning": "npm:0.0.1"
-    "@copilotkit/shared": "npm:1.78.0"
+    "@copilotkit/learning": "npm:^0.0.1"
+    "@copilotkit/shared": "npm:1.79.1"
     "@tanstack/pacer": "npm:^0.20.1"
     phoenix: "npm:^1.8.4"
     rxjs: "npm:7.8.1"
     zod-to-json-schema: "npm:^3.24.6"
-  checksum: 10c0/6427df4f8e725624ca7c07918f198725bcada9ffc0f2b71d2abeadc6a0f204af936c7a9a555b8a35629d9bd8645fbd45ae60c031a8d640d949f08642407d057c
+  checksum: 10c0/e832d77a15ec6d38ec39a6b450e2e8fe999a4a7901106eb7fa82c07b011f29d86cd7e519a984ac519a6b60428ae0d8fd14faed3f7f4a9d291fc593e56c22cb2e
   languageName: node
   linkType: hard
 
@@ -3093,10 +3207,35 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@copilotkit/learning@npm:0.0.1":
+"@copilotkit/core@npm:^1.79.1":
+  version: 1.92.1
+  resolution: "@copilotkit/core@npm:1.92.1"
+  dependencies:
+    "@a2ui/web_core": "npm:0.15.0"
+    "@ag-ui/client": "npm:1.0.5"
+    "@copilotkit/learning": "npm:1.92.1"
+    "@copilotkit/shared": "npm:1.92.1"
+    "@tanstack/pacer": "npm:^0.20.1"
+    jsonrepair: "npm:^3.15.0"
+    phoenix: "npm:^1.8.4"
+    rxjs: "npm:7.8.1"
+    zod: "npm:^3.25.75"
+    zod-to-json-schema: "npm:^3.24.6"
+  checksum: 10c0/7cd98d6ff86b52ccd7c4ad11965e6f5e2b918d43569773e2b262ff394b4951380dbcb7442e3b3ee7eb6281f544a8617d1346b7637b5b3dced60bb68d10484887
+  languageName: node
+  linkType: hard
+
+"@copilotkit/learning@npm:0.0.1, @copilotkit/learning@npm:^0.0.1":
   version: 0.0.1
   resolution: "@copilotkit/learning@npm:0.0.1"
   checksum: 10c0/92b792c8d6abecc404a909636ac444bf4a92049b781f5457b7689e10dc64d5008efe53d9d155ff5c8b753ab9f48cf99efe78caf54f5b8fc4f0be84ffa9994063
+  languageName: node
+  linkType: hard
+
+"@copilotkit/learning@npm:1.92.1":
+  version: 1.92.1
+  resolution: "@copilotkit/learning@npm:1.92.1"
+  checksum: 10c0/5029e06640bb6a7d69a06cc5e0ff079230a05deab471c4f15830183d0d8f5724f5ca5308c2efc797d8eb66557ed30d6249b3519e604221249cc214b189a7ddd6
   languageName: node
   linkType: hard
 
@@ -3107,33 +3246,33 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@copilotkit/mcp-apps-renderer@npm:1.78.0":
-  version: 1.78.0
-  resolution: "@copilotkit/mcp-apps-renderer@npm:1.78.0"
+"@copilotkit/mcp-apps-renderer@npm:1.79.1":
+  version: 1.79.1
+  resolution: "@copilotkit/mcp-apps-renderer@npm:1.79.1"
   dependencies:
-    "@copilotkit/shared": "npm:1.78.0"
+    "@copilotkit/shared": "npm:1.79.1"
     "@modelcontextprotocol/ext-apps": "npm:^1.7.5"
     "@modelcontextprotocol/sdk": "npm:^1.29.0"
   peerDependencies:
     "@ag-ui/client": ">=0.0.59"
     zod: ">=3.25"
-  checksum: 10c0/f270c65a00f539a9e5287809ecd57e51d4a9bf8a58b64cf0caff1f0c13ed62c61533b6ae223ac9e00810a59fe9efb21c7a4002fa0d7b47cdc45233113ad9dff6
+  checksum: 10c0/92184bee633b9d3c7eadcdaee301dde1328f30bd29148a1cfc5dfba87e226109981cc5d134f22518562a98bb5b793f6efbfca3102441f995f2ec3426d73928b7
   languageName: node
   linkType: hard
 
-"@copilotkit/react-core@npm:1.78.0":
-  version: 1.78.0
-  resolution: "@copilotkit/react-core@npm:1.78.0"
+"@copilotkit/react-core@npm:1.79.1":
+  version: 1.79.1
+  resolution: "@copilotkit/react-core@npm:1.79.1"
   dependencies:
     "@ag-ui/client": "npm:1.0.2"
     "@ag-ui/core": "npm:1.0.2"
-    "@copilotkit/a2ui-renderer": "npm:1.78.0"
-    "@copilotkit/core": "npm:1.78.0"
-    "@copilotkit/mcp-apps-renderer": "npm:1.78.0"
-    "@copilotkit/runtime-client-gql": "npm:1.78.0"
-    "@copilotkit/shared": "npm:1.78.0"
-    "@copilotkit/web-components": "npm:1.78.0"
-    "@copilotkit/web-inspector": "npm:1.78.0"
+    "@copilotkit/a2ui-renderer": "npm:1.79.1"
+    "@copilotkit/core": "npm:1.79.1"
+    "@copilotkit/mcp-apps-renderer": "npm:1.79.1"
+    "@copilotkit/runtime-client-gql": "npm:1.79.1"
+    "@copilotkit/shared": "npm:1.79.1"
+    "@copilotkit/web-components": "npm:1.79.1"
+    "@copilotkit/web-inspector": "npm:1.79.1"
     "@jetbrains/websandbox": "npm:^1.1.3"
     "@radix-ui/react-dropdown-menu": "npm:^2.1.15"
     "@radix-ui/react-slot": "npm:^1.2.3"
@@ -3157,27 +3296,27 @@ __metadata:
     react: ^18 || ^19 || ^19.0.0-rc
     react-dom: ^18 || ^19 || ^19.0.0-rc
     zod: ">=3.25"
-  checksum: 10c0/87942d6c4bb1b3b7bfe7931da03eb2e5c9693ac0133bd4d461870f49ce04f40bcd02ee8d64aaf1ed063de3eba8ee22fdcd0eb8e6f1e6bbbefc15a1a1cf41aced
+  checksum: 10c0/773dc708c200a0cdb0c4b2df74104839ebe0c5f852abb697612764e4c3ea889d10a479a9fe4319a8c250032cff218c06b25c9e7dce6b0b3995663158ad5515b1
   languageName: node
   linkType: hard
 
-"@copilotkit/runtime-client-gql@npm:1.78.0":
-  version: 1.78.0
-  resolution: "@copilotkit/runtime-client-gql@npm:1.78.0"
+"@copilotkit/runtime-client-gql@npm:1.79.1":
+  version: 1.79.1
+  resolution: "@copilotkit/runtime-client-gql@npm:1.79.1"
   dependencies:
-    "@copilotkit/shared": "npm:1.78.0"
+    "@copilotkit/shared": "npm:1.79.1"
     "@urql/core": "npm:^5.0.3"
     untruncate-json: "npm:^0.0.1"
     urql: "npm:^4.1.0"
   peerDependencies:
     react: ^18 || ^19 || ^19.0.0-rc
-  checksum: 10c0/002f48188e2185b77c35e30f221987d01ac3a711d3f41be1723124bfce2637ab806d3fc890153970e6fedc2bfe7803aa8f7ddc24bc55924c9a08f8de9fb49dfd
+  checksum: 10c0/6c0d49026e1c6548b4484b7a65911da4acb1943d627a02914b69556be374e694bbf1a2cc0c4c4a7bdc735d615a6aed343dfd24f09585c7e1eb16adc5ee7884d6
   languageName: node
   linkType: hard
 
-"@copilotkit/runtime@npm:1.78.0":
-  version: 1.78.0
-  resolution: "@copilotkit/runtime@npm:1.78.0"
+"@copilotkit/runtime@npm:1.79.1":
+  version: 1.79.1
+  resolution: "@copilotkit/runtime@npm:1.79.1"
   dependencies:
     "@ag-ui/a2ui-middleware": "npm:0.0.10"
     "@ag-ui/client": "npm:1.0.2"
@@ -3193,9 +3332,9 @@ __metadata:
     "@ai-sdk/openai": "npm:^3.0.36"
     "@cfworker/json-schema": "npm:^4.1.1"
     "@copilotkit/channels-core": "npm:^0.11.0"
-    "@copilotkit/channels-intelligence": "npm:0.11.0"
+    "@copilotkit/channels-intelligence": "npm:^0.11.0"
     "@copilotkit/license-verifier": "npm:~0.5.0"
-    "@copilotkit/shared": "npm:1.78.0"
+    "@copilotkit/shared": "npm:1.79.1"
     "@graphql-yoga/plugin-defer-stream": "npm:^3.3.1"
     "@hono/node-server": "npm:^1.13.5"
     "@modelcontextprotocol/sdk": "npm:^1.18.2"
@@ -3254,30 +3393,7 @@ __metadata:
       optional: true
     langchain:
       optional: true
-  checksum: 10c0/47272578e9f9d0da6b3739184f1be56ce697537db03526cbd2e83d2df78e731f45f6308611f09d3eb53936f2aff533755ebcc822510b3322a435ec8dad75be19
-  languageName: node
-  linkType: hard
-
-"@copilotkit/shared@npm:1.78.0":
-  version: 1.78.0
-  resolution: "@copilotkit/shared@npm:1.78.0"
-  dependencies:
-    "@ag-ui/a2ui-middleware": "npm:0.0.10"
-    "@ag-ui/client": "npm:1.0.2"
-    "@copilotkit/license-verifier": "npm:~0.5.0"
-    "@segment/analytics-node": "npm:^2.1.2"
-    "@standard-schema/spec": "npm:^1.0.0"
-    chalk: "npm:4.1.2"
-    clarinet: "npm:^0.12.4"
-    graphql: "npm:^16.8.1"
-    partial-json: "npm:^0.1.7"
-    rxjs: "npm:7.8.1"
-    uuid: "npm:^11.1.0"
-    zod: "npm:^3.23.3"
-    zod-to-json-schema: "npm:^3.23.5"
-  peerDependencies:
-    "@ag-ui/core": ">=0.0.48"
-  checksum: 10c0/a99cd65a30898d28ba9dfa346cb27ae292dbbd69f445d665f4081f9c0bd339351ca900ab80ce18dc88c0b06e9b3b36b6c35d8e4fbda963a2fa1b0f936c61993d
+  checksum: 10c0/c5353bbdf4becbae472e2cafbaf822ad2b90241b151f7ee3445b8342a23a1ab93de57c638a950e3bf29526e17c59b9f6fd153b92ec8a10690782f7ca6f921116
   languageName: node
   linkType: hard
 
@@ -3304,27 +3420,72 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@copilotkit/web-components@npm:1.78.0":
-  version: 1.78.0
-  resolution: "@copilotkit/web-components@npm:1.78.0"
+"@copilotkit/shared@npm:1.79.1":
+  version: 1.79.1
+  resolution: "@copilotkit/shared@npm:1.79.1"
+  dependencies:
+    "@ag-ui/a2ui-middleware": "npm:0.0.10"
+    "@ag-ui/client": "npm:1.0.2"
+    "@copilotkit/license-verifier": "npm:~0.5.0"
+    "@segment/analytics-node": "npm:^2.1.2"
+    "@standard-schema/spec": "npm:^1.0.0"
+    chalk: "npm:4.1.2"
+    clarinet: "npm:^0.12.4"
+    graphql: "npm:^16.8.1"
+    partial-json: "npm:^0.1.7"
+    rxjs: "npm:7.8.1"
+    uuid: "npm:^11.1.0"
+    zod: "npm:^3.23.3"
+    zod-to-json-schema: "npm:^3.23.5"
   peerDependencies:
-    lit: ^3.3.2
-  checksum: 10c0/ed68f57a3b3e1e0ef04c5090295b57d2302aacf7ee25539d989ffe571cde1d0dc38ecebdba8d8cc38a1661d4027fa70e03eab51b386c4873a3174961ec56ec70
+    "@ag-ui/core": ">=0.0.48"
+  checksum: 10c0/75218a30db8876005697d358028f9b45fd153de7bf7ff96d41d5ff2de1b9ed16aafeabc97e4f93b667b3cf9f501bb9fcfd5d3ca77212bf7e665f86d96ab2544a
   languageName: node
   linkType: hard
 
-"@copilotkit/web-inspector@npm:1.78.0":
-  version: 1.78.0
-  resolution: "@copilotkit/web-inspector@npm:1.78.0"
+"@copilotkit/shared@npm:1.92.1, @copilotkit/shared@npm:^1.79.1":
+  version: 1.92.1
+  resolution: "@copilotkit/shared@npm:1.92.1"
+  dependencies:
+    "@ag-ui/a2ui-middleware": "npm:0.0.16"
+    "@ag-ui/client": "npm:1.0.5"
+    "@copilotkit/license-verifier": "npm:~0.5.0"
+    "@segment/analytics-node": "npm:^2.1.2"
+    "@standard-schema/spec": "npm:^1.0.0"
+    clarinet: "npm:^0.12.4"
+    graphql: "npm:^16.8.1"
+    partial-json: "npm:^0.1.7"
+    rxjs: "npm:7.8.1"
+    uuid: "npm:^11.1.0"
+    zod: "npm:^3.23.3"
+    zod-to-json-schema: "npm:^3.23.5"
+  peerDependencies:
+    "@ag-ui/core": ">=0.0.48"
+  checksum: 10c0/24e2f371b36de09141a594601cf93280b8275df76829c4295cdb8ae4886b8accae5e90dea0cc13f853c1cee47500dd5d41967d8c6aa4969f959d3aea79d20b08
+  languageName: node
+  linkType: hard
+
+"@copilotkit/web-components@npm:1.79.1":
+  version: 1.79.1
+  resolution: "@copilotkit/web-components@npm:1.79.1"
+  peerDependencies:
+    lit: ^3.3.2
+  checksum: 10c0/ad41a0ab3775b78d5bb57524a08df054046af86176cd3bb2ce26149a081c944eadf32e7ee2720290c37ccff6796394c9210ba9e839a48d9d0bffccb33c8d0020
+  languageName: node
+  linkType: hard
+
+"@copilotkit/web-inspector@npm:1.79.1":
+  version: 1.79.1
+  resolution: "@copilotkit/web-inspector@npm:1.79.1"
   dependencies:
     "@ag-ui/client": "npm:1.0.2"
-    "@copilotkit/core": "npm:1.78.0"
-    "@copilotkit/shared": "npm:1.78.0"
+    "@copilotkit/core": "npm:1.79.1"
+    "@copilotkit/shared": "npm:1.79.1"
     lit: "npm:^3.2.0"
     lucide: "npm:^0.525.0"
     marked: "npm:^12.0.2"
     semver: "npm:^7.8.5"
-  checksum: 10c0/343ef47ef0da6bbe32f915932faf7bfa62b37a02ce5645cc0f8e2fdbb0bdf7788233a3f0ceb1bb831c75b56366de651f5dabe19bbf4cf14e0c787e2341071f19
+  checksum: 10c0/850e1ea3047150870c0ce12b70ea79376354cf2190350b54e56d5674b81e8244b7e7a26296b26316a2fa8a145de8283cd9c7914887ecb70b46dfa32d4e6932d1
   languageName: node
   linkType: hard
 
@@ -3591,14 +3752,14 @@ __metadata:
     "@ag-ui/client": "npm:1.0.2"
     "@aws-crypto/sha256-js": "npm:5.2.0"
     "@aws-sdk/credential-providers": "npm:3.1150.0"
-    "@copilotkit/runtime": "npm:1.78.0"
+    "@copilotkit/runtime": "npm:1.79.1"
     "@endofszn/service-kit": "workspace:*"
     "@nestjs/cli": "npm:12.0.8"
     "@nestjs/common": "npm:12.1.2"
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/platform-express": "npm:12.1.2"
     "@nestjs/schematics": "npm:12.0.7"
-    "@pgege/kaboo-runtime": "npm:0.7.1"
+    "@pgege/kaboo-runtime": "npm:0.10.0"
     "@prisma/adapter-pg": "npm:7.10.0"
     "@prisma/client": "npm:7.10.0"
     "@smithy/signature-v4": "npm:5.7.4"
@@ -3627,7 +3788,7 @@ __metadata:
     "@aws-sdk/client-sesv2": "npm:3.1150.0"
     "@aws-sdk/credential-providers": "npm:3.1150.0"
     "@aws-sdk/lib-storage": "npm:3.1150.0"
-    "@copilotkit/react-core": "npm:1.78.0"
+    "@copilotkit/react-core": "npm:1.79.1"
     "@endofszn/service-kit": "workspace:*"
     "@endofszn/store-brand": "workspace:*"
     "@endofszn/studio-contract": "workspace:*"
@@ -3636,7 +3797,7 @@ __metadata:
     "@nestjs/common": "npm:12.1.2"
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/graphql": "npm:14.0.3"
-    "@pgege/kaboo-react": "npm:0.11.3"
+    "@pgege/kaboo-react": "npm:0.14.3"
     "@stripe/connect-js": "npm:3.4.6"
     "@stripe/react-connect-js": "npm:3.4.4"
     "@types/cookie-session": "npm:2.0.49"
@@ -3673,7 +3834,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@endofszn/preview@workspace:apps/preview"
   dependencies:
-    "@pgege/kaboo-studio": "npm:0.2.10"
+    "@pgege/kaboo-studio": "npm:0.2.12"
     vite: "npm:8.3.4"
   languageName: unknown
   linkType: soft
@@ -3766,7 +3927,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@endofszn/studio-contract@workspace:libs/studio-contract"
   dependencies:
-    "@pgege/kaboo-studio": "npm:0.2.10"
+    "@pgege/kaboo-studio": "npm:0.2.12"
     "@types/node": "npm:24.19.2"
     graphql: "npm:16.14.2"
     typescript: "npm:6.0.3"
@@ -3799,7 +3960,7 @@ __metadata:
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/platform-express": "npm:12.1.2"
     "@nestjs/schematics": "npm:12.0.7"
-    "@pgege/kaboo-studio": "npm:0.2.10"
+    "@pgege/kaboo-studio": "npm:0.2.12"
     "@smithy/signature-v4": "npm:5.7.4"
     "@types/express": "npm:5.0.6"
     "@types/node": "npm:24.19.2"
@@ -3824,10 +3985,10 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@endofszn/web@workspace:apps/web"
   dependencies:
-    "@copilotkit/react-core": "npm:1.78.0"
+    "@copilotkit/react-core": "npm:1.79.1"
     "@endofszn/store-brand": "workspace:*"
     "@hookform/resolvers": "npm:5.9.1"
-    "@pgege/kaboo-react": "npm:0.11.3"
+    "@pgege/kaboo-react": "npm:0.14.3"
     "@radix-ui/react-accordion": "npm:1.3.1"
     "@radix-ui/react-alert-dialog": "npm:1.2.1"
     "@radix-ui/react-aspect-ratio": "npm:1.2.0"
@@ -5817,7 +5978,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lit/reactive-element@npm:^2.1.0":
+"@lit/context@npm:^1.1.6":
+  version: 1.1.6
+  resolution: "@lit/context@npm:1.1.6"
+  dependencies:
+    "@lit/reactive-element": "npm:^1.6.2 || ^2.1.0"
+  checksum: 10c0/203f761eda19c8b37d77f01d9a0148535c5b28c47b76e28b321cb6e5ed0546c45332512e68b1647ce92ca67690d8c66de31972ec115410b080d69fa25a5d86f3
+  languageName: node
+  linkType: hard
+
+"@lit/reactive-element@npm:^1.6.2 || ^2.1.0, @lit/reactive-element@npm:^2.1.0":
   version: 2.1.2
   resolution: "@lit/reactive-element@npm:2.1.2"
   dependencies:
@@ -6759,22 +6929,25 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pgege/kaboo-react@npm:0.11.3":
-  version: 0.11.3
-  resolution: "@pgege/kaboo-react@npm:0.11.3"
+"@pgege/kaboo-react@npm:0.14.3":
+  version: 0.14.3
+  resolution: "@pgege/kaboo-react@npm:0.14.3"
   dependencies:
-    fast-json-patch: "npm:^3.1.1"
+    "@tanstack/react-virtual": "npm:^3.14.13"
+    streamdown: "npm:^1.3.0"
   peerDependencies:
-    "@copilotkit/react-core": ">=1.78.0 <2"
+    "@copilotkit/react-core": ">=1.79.1 <2"
     react: ">=18.0.0"
     react-dom: ">=18.0.0"
-  checksum: 10c0/dd6b82b6d54134381f68c2bc7a2f9b3eb4967ca0a3a3c89b90edae4f861235625d3d6b6aafda7cf8f0cefd7640b1d4153de51911a0594f121c2b154c7ae0be5e
+  checksum: 10c0/d037ee461e900ca48b23e62671191ea7a1b06a984bc1906cc55ee6b9a54af9ad99f266c5d9eeb3c9bad2b5b760a8b70d23f021dcfeb43815ec2c9bbce1997aba
   languageName: node
   linkType: hard
 
-"@pgege/kaboo-runtime@npm:0.7.1":
-  version: 0.7.1
-  resolution: "@pgege/kaboo-runtime@npm:0.7.1"
+"@pgege/kaboo-runtime@npm:0.10.0":
+  version: 0.10.0
+  resolution: "@pgege/kaboo-runtime@npm:0.10.0"
+  dependencies:
+    fast-json-patch: "npm:^3.1.1"
   peerDependencies:
     "@ag-ui/client": ">=1.0.2 <2"
     "@copilotkit/runtime": ">=1.78.0 <2"
@@ -6783,13 +6956,13 @@ __metadata:
   peerDependenciesMeta:
     pg:
       optional: true
-  checksum: 10c0/253300241f8716abb12e44e2765614a733f073ec57eb301f3c3f60fafbf754994bee437252a208e3034d411261a5ada8f922fb1ab481fbfa2acdd218e0d77e62
+  checksum: 10c0/bee232afcd0825d8cf8fb3e022e7bee50860a62967c56287abd35101cbb3bb5a92835cc8ea12c4ff7029138cb1a7772f7636f2d6edcf1d55350c3db6584f3e57
   languageName: node
   linkType: hard
 
-"@pgege/kaboo-studio@npm:0.2.10":
-  version: 0.2.10
-  resolution: "@pgege/kaboo-studio@npm:0.2.10"
+"@pgege/kaboo-studio@npm:0.2.12":
+  version: 0.2.12
+  resolution: "@pgege/kaboo-studio@npm:0.2.12"
   dependencies:
     "@aws-crypto/sha256-js": "npm:5.2.0"
     "@aws-sdk/client-bedrock-agentcore": "npm:3.1150.0"
@@ -6823,7 +6996,7 @@ __metadata:
     rxjs: ^7.8.1
   bin:
     kaboo-studio-migrate: bin/migrate.mjs
-  checksum: 10c0/2bfd655ac5448a0cdee45c4efc85cd1fa3644abc4fb042bc98b5a79583410f7c9013d2e48e1e32ae6af88f6afbf1739e641174db7d919e273f2a22a3314fdbb2
+  checksum: 10c0/10bb9ede1b7ef0400a0bd775ec1eac64112acce4de38679e3ab0c1475b7d56145452b16a42dcfa4f8d87734b3da5ffa7642f194170ba3cc404d227146f82fbc5
   languageName: node
   linkType: hard
 
@@ -18125,6 +18298,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"jsonrepair@npm:^3.15.0":
+  version: 3.15.0
+  resolution: "jsonrepair@npm:3.15.0"
+  bin:
+    jsonrepair: bin/cli.js
+  checksum: 10c0/9e3e18e6ab1d00731731bd21bffba4e3f0238c581da7824a0b28c410690ecf52601c6fae3f4913a49d03daed6b47f807ac3ede938990168ed08aef87e2bf58d2
+  languageName: node
+  linkType: hard
+
 "jsonwebtoken@npm:^9":
   version: 9.0.3
   resolution: "jsonwebtoken@npm:9.0.3"
@@ -18596,7 +18778,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lit@npm:^3.2.0, lit@npm:^3.3.2":
+"lit@npm:^3.2.0, lit@npm:^3.3.2, lit@npm:^3.3.3":
   version: 3.3.3
   resolution: "lit@npm:3.3.3"
   dependencies:
@@ -23520,6 +23702,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"redos-detector@npm:^6.1.4":
+  version: 6.1.4
+  resolution: "redos-detector@npm:6.1.4"
+  dependencies:
+    regjsparser: "npm:0.13.0"
+  bin:
+    redos-detector: bin.js
+  checksum: 10c0/5119a875985da41a83883f533cd5117048ba2f418a0f4f00aa8825489ee3bdc391c47ead0d1936e64edc584c47a4997fe85d671037a539ee926f883a67a44c60
+  languageName: node
+  linkType: hard
+
 "redux-thunk@npm:^3.1.0":
   version: 3.1.0
   resolution: "redux-thunk@npm:3.1.0"
@@ -23605,7 +23798,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"regjsparser@npm:^0.13.0":
+"regjsparser@npm:0.13.0, regjsparser@npm:^0.13.0":
   version: 0.13.0
   resolution: "regjsparser@npm:0.13.0"
   dependencies:
@@ -26296,6 +26489,13 @@ __metadata:
   version: 3.0.1
   resolution: "valid-data-url@npm:3.0.1"
   checksum: 10c0/ffc7cac681976ca2db01003dc14286f75241309e90d96e505580469125c83c2de6b5203f0222226cb08f6daf0aff7de9855655c28a64e8590e7b58c01694a896
+  languageName: node
+  linkType: hard
+
+"validate-color@npm:^2.2.4":
+  version: 2.2.4
+  resolution: "validate-color@npm:2.2.4"
+  checksum: 10c0/597a88adff8d1a235e6f2597df3ea5c1aaa1a6b6d3ea725135c6557c55a0960cb022858ecd7b1b53820cb939263fe095fbcc343aec8a2a66a1063a41dc92e23c
   languageName: node
   linkType: hard
 

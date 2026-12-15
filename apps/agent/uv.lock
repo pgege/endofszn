@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.13.*"
 
 [[package]]
@@ -25,7 +25,7 @@ wheels = [
 
 [[package]]
 name = "ag-ui-strands"
-version = "1.0.1"
+version = "1.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ag-ui-a2ui-toolkit" },
@@ -34,9 +34,9 @@ dependencies = [
     { name = "pydantic" },
     { name = "strands-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/75/27/184c195469dc711c9b472cab1b068b443dfebf3b55368e17c909518f0a41/ag_ui_strands-1.0.1.tar.gz", hash = "sha256:90a8c8f938afcbd6c9b98e2908f213223d2fd8d032d632c2802e42bf51da963e", size = 601444, upload-time = "2026-10-12T10:22:31.396Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/47/0c/e7e8746662495f1a71c91809baeb7d04ba19169aee94f030c2499017299a/ag_ui_strands-1.2.0.tar.gz", hash = "sha256:861e42fd113c11b090cea2825523dd4b7bde289002558489e34d5d4dd8897ce9", size = 682837, upload-time = "2026-12-08T11:07:11.516Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/92/9a/4a002e3b6b6d2daf5d7f76501c1e9741536a2290d9345e70c264b265b535/ag_ui_strands-1.0.1-py3-none-any.whl", hash = "sha256:7540549022ef8897c2166bb1bf3a0745a7223cba99e099f5c066a72251e9b3aa", size = 180610, upload-time = "2026-10-12T10:22:29.825Z" },
+    { url = "https://files.pythonhosted.org/packages/79/bb/1bf8517b5e85f72f06bc7e9dcbb722a8dfe030abb699ac4c776634cb1d3d/ag_ui_strands-1.2.0-py3-none-any.whl", hash = "sha256:229c3e76fdb23d6f58a66cffa7213917716dd23e2b54a2d5af95da156b91f014", size = 212245, upload-time = "2026-12-08T11:07:10.295Z" },
 ]
 
 [[package]]
@@ -236,7 +236,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "kaboo-workflows", specifier = "==0.28.4" },
+    { name = "kaboo-workflows", specifier = "==0.34.5" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.13" },
 ]
 
@@ -416,7 +416,7 @@ wheels = [
 
 [[package]]
 name = "kaboo-workflows"
-version = "0.28.4"
+version = "0.34.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ag-ui-protocol" },
@@ -430,9 +430,9 @@ dependencies = [
     { name = "strands-agents" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/00/ca/2a52a7ff02b4335b660ecfbddd71c8c7b8b0b4e1d972bade4d24523ab51c/kaboo_workflows-0.28.4.tar.gz", hash = "sha256:0f611cd4588067aa030cb4249782a712c9f4569879cbe2ce13d89d0b9df81609", size = 884172, upload-time = "2026-10-20T00:27:12.295Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/eb/1b/68123d32073c710db6db34f775cf4314360aa47a177da9f8849d33bbd953/kaboo_workflows-0.34.5.tar.gz", hash = "sha256:128dac0f74c246482cff91b3105169f1bcb855c49e351555b986671beb66f716", size = 910654, upload-time = "2026-11-07T19:08:15.033Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5b/81/43c4b29870275d4ee608284b4026f8ed7cbd2c419f06acd7f4dd6f76f325/kaboo_workflows-0.28.4-py3-none-any.whl", hash = "sha256:bb18340cbdf8b6c5d25be93f8402c8a51dd0de88549616a5b5fa5033a6cff003", size = 263826, upload-time = "2026-10-20T00:27:10.962Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/42/5d45429ed9b6823f4abc671e84b12dc4ac195ed486123c2acf0fa1c3da69/kaboo_workflows-0.34.5-py3-none-any.whl", hash = "sha256:2fa6597268e436f56341fe64308c074264388753f6e0e47b060e550f9270d412", size = 271792, upload-time = "2026-11-07T19:08:13.435Z" },
 ]
 
 [[package]]
@@ -793,7 +793,7 @@ wheels = [
 
 [[package]]
 name = "strands-agents"
-version = "1.60.0"
+version = "1.69.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "boto3" },
@@ -810,9 +810,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "watchdog" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5a/04/2eba3ef1d72d8bfe78d103ca5aa46001085eeee877bc16e2a89308253758/strands_agents-1.60.0.tar.gz", hash = "sha256:14afec652c6f3ae88ed65e1098db21297ff6daf7ddaa7f6eff6250f6a7c160a3", size = 1760086, upload-time = "2026-10-12T19:37:48.139Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/23/23/e47df933f6684829d971142c1939f8b313d26914530e4271ff3d79aa35e4/strands_agents-1.69.0.tar.gz", hash = "sha256:591f4da5407a7635793c09af3e1fc4ed351a0c4737e01126c4f2632e99962977", size = 2184658, upload-time = "2026-12-03T00:21:51.624Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/e8/a449e98c09edcf270a54fb2707ce0d28d86b7fbfef577bcd4b827c80f7ed/strands_agents-1.60.0-py3-none-any.whl", hash = "sha256:3d0c9f6cb263c1d7f54ebd0f653d873deb8b1d88d1f3c161bc71515c5d616b27", size = 885125, upload-time = "2026-10-12T19:37:45.667Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/97/c8f9ce7a5cd551b522b6bc9df73890bde228380774aac2386d0ae8adee1d/strands_agents-1.69.0-py3-none-any.whl", hash = "sha256:6b814764e8679ca609b5d09df3cd8ce442cdd09f5c8d3bccecbed48ca24854b9", size = 1099491, upload-time = "2026-12-03T00:21:49.433Z" },
 ]
 
 [[package]]

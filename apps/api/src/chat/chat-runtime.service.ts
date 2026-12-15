@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { type ActivityDeltaEvent, type ActivitySnapshotEvent, EventType, HttpAgent, type RunAgentInput, type RunErrorEvent, type TextMessageContentEvent } from '@ag-ui/client';
+import { EventType, HttpAgent, type RunAgentInput, type RunErrorEvent, type TextMessageContentEvent } from '@ag-ui/client';
 import {
   CopilotRuntime,
   type AgentRunner,
@@ -13,6 +13,7 @@ import {
   createKabooRunner,
   type KabooAgentRunner,
   type KabooRunContext,
+  PostgresThreadFeed,
   PostgresThreadStore,
 } from '@pgege/kaboo-runtime';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -70,18 +71,19 @@ function logAgentFailure(agentId: string | undefined, input: RunAgentInput, reas
 
 type RunEndHook = (input: RunAgentInput, outcome: 'finished' | 'stopped' | 'failed', text: string, usage: TokenUsage | null) => void;
 
-function applyPatch(target: Record<string, unknown>, operations: Array<{ op: string; path: string; value?: unknown }>) {
-  for (const operation of operations) {
-    const parts = operation.path.split('/').slice(1).map(part => part.replace(/~1/g, '/').replace(/~0/g, '~'));
-    const last = parts.pop() ?? '';
-    let node = target as Record<string, unknown>;
-    for (const part of parts) node = (node[part] ??= {}) as Record<string, unknown>;
-    if (operation.op === 'remove') {
-      if (Array.isArray(node)) node.splice(Number(last), 1);
-      else delete node[last];
-    } else if (Array.isArray(node) && last === '-') node.push(operation.value);
-    else node[last] = operation.value;
-  }
+/** RUN_FINISHED.usage lists one entry per agent the run used (kaboo-workflows 0.29+). */
+function runUsage(entries: unknown): TokenUsage | null {
+  if (!Array.isArray(entries) || !entries.length) return null;
+  const sum = (key: string) => entries.reduce((total: number, entry: Record<string, unknown>) => total + (Number(entry?.[key]) || 0), 0);
+  const cacheRead = sum('cachedInputTokens');
+  const cacheWrite = sum('cacheWriteInputTokens');
+  // AG-UI counts cache reads and writes inside inputTokens; TokenUsage (Bedrock's convention) keeps them apart.
+  return {
+    inputTokens: Math.max(0, sum('inputTokens') - cacheRead - cacheWrite),
+    outputTokens: sum('outputTokens'),
+    ...(cacheRead ? { cacheReadInputTokens: cacheRead } : {}),
+    ...(cacheWrite ? { cacheWriteInputTokens: cacheWrite } : {}),
+  };
 }
 
 class MonitoredAgent extends HttpAgent {
@@ -97,7 +99,7 @@ class MonitoredAgent extends HttpAgent {
     let outcome: 'finished' | 'failed' | null = null;
     const texts = new Map<string, string>();
     let last = '';
-    let activity: Record<string, unknown> = {};
+    let usage: TokenUsage | null = null;
     return super.run(input).pipe(
       tap({
         next: event => {
@@ -107,14 +109,12 @@ class MonitoredAgent extends HttpAgent {
             logAgentFailure(this.agentId, input, (event as RunErrorEvent).message);
           } else if (event.type === EventType.RUN_FINISHED) {
             outcome = 'finished';
-          } else if (event.type === EventType.TEXT_MESSAGE_CONTENT) {
+            usage = runUsage((event as { usage?: unknown }).usage) ?? usage;
+          } else if (event.type === EventType.TEXT_MESSAGE_CONTENT && !(event as { subagentRunId?: string }).subagentRunId) {
+            // Only the entry agent's text is the reply; a sub-agent's is tagged with its run.
             const content = event as TextMessageContentEvent;
             last = content.messageId;
             texts.set(last, (texts.get(last) ?? '') + content.delta);
-          } else if (event.type === EventType.ACTIVITY_SNAPSHOT && (event as ActivitySnapshotEvent).activityType === 'kaboo.activity') {
-            activity = structuredClone((event as ActivitySnapshotEvent).content as Record<string, unknown>);
-          } else if (event.type === EventType.ACTIVITY_DELTA && (event as ActivityDeltaEvent).activityType === 'kaboo.activity') {
-            applyPatch(activity, (event as ActivityDeltaEvent).patch as Array<{ op: string; path: string; value?: unknown }>);
           }
         },
         error: (error: unknown) => {
@@ -124,7 +124,7 @@ class MonitoredAgent extends HttpAgent {
         },
       }),
       endWithNotice(),
-      finalize(() => this.onEnd?.(input, outcome ?? 'stopped', texts.get(last) ?? '', (activity['usageByRun'] as Record<string, TokenUsage> | undefined)?.[input.runId] ?? null)),
+      finalize(() => this.onEnd?.(input, outcome ?? 'stopped', texts.get(last) ?? '', usage)),
     );
   }
 }
@@ -139,6 +139,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
   private readonly logger = new Logger(ChatRuntimeService.name);
   private pool: Pool | null = null;
   private store: PostgresThreadStore | null = null;
+  private readonly runners: KabooAgentRunner[] = [];
   private readonly callers = new AsyncLocalStorage<{ caller?: Caller }>();
   private handlers: Array<{ basePath: string; handle: Handler }> | null = null;
 
@@ -195,13 +196,16 @@ export class ChatRuntimeService implements OnModuleDestroy {
 
   private runner(audience: Audience): KabooAgentRunner {
     const runner = createKabooRunner(this.threadStore(), {
+      // Several api tasks share runs: a reconnect that lands on another task follows the run live.
+      feed: new PostgresThreadFeed({ dsn: process.env.DATABASE_URL }),
       onStoreError: (error, context) =>
         this.logger.warn(`thread store ${context.op} failed for ${context.threadId}: ${String(error)}`),
       accessPolicy: { ownerOf: threadOwner, allowClearAll: false },
-      enrich: ({ input }) => this.forwardedProps(audience, input),
+      enrich: async ({ input }) => ({ forwardedProps: await this.forwardedProps(audience, input) }),
       approvals: { onDecision: (decisions, context) => this.forwardDecisions(decisions, context) },
     });
     void runner.hydrate().catch(error => this.logger.warn(`thread index hydration failed: ${String(error)}`));
+    this.runners.push(runner);
     return runner;
   }
 
@@ -337,6 +341,10 @@ export class ChatRuntimeService implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
+    for (const runner of this.runners) {
+      await runner.drain().catch(() => false);
+      await runner.close().catch(() => undefined);
+    }
     await this.pool?.end();
   }
 }

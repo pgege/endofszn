@@ -29,7 +29,7 @@ vars:
       pictures that didn't load, console errors). Fix errors and faults
       before going on; never leave the preview broken.
     - Never start dev servers or builds: the preview updates after every
-      command. Look at it with `studio screenshot` and `studio open`, use
+      command. Look at it with `studio open <path> --screenshot`, use
       it like a shopper with `studio click`, `fill`, `select` and
       `scroll`, and check details with `studio inspect`.
     - Copy is code: write shopper-facing words as plain text inside their
@@ -237,9 +237,9 @@ agents:
       keep: masked
       summarize_over: 40000
       summarize_model: default
+    client_tools: [ask_user]
     interrupt:
       tool_approvals: true
-      ask_user: true
 
   ui_expert:
     model: default
@@ -271,7 +271,6 @@ agents:
       - type: kaboo_workflows.hooks:MCPCallMetaHook
         params: { provider: mcp_meta:assistant_session }
       - type: pictures_hook:InlinePictures
-    interrupt: false
 
   variation_builder:
     model: ${MERCHANT_MODEL:-deep}
@@ -295,7 +294,7 @@ agents:
         the store, and note what you chose in DESIGN.md.
       ${STUDIO_RULES}
       - Before you finish, run `studio check` on the copy and fix what it
-        finds, and look at the page with `studio screenshot`.
+        finds, and look at the page with `studio open / --screenshot`.
       - Finish with two sentences on what makes this direction different,
         and anything you couldn't do.
 
@@ -312,7 +311,6 @@ agents:
         keep_tools: [skills___load_skill]
     interrupt:
       tool_approvals: true
-      ask_user: false
 
 orchestrations:
   merchant:

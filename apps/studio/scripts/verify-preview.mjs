@@ -30,6 +30,13 @@ const terminal = async command => {
   ).runStudioCommand;
   return { ...result, compileErrors: result.diagnostics.filter(item => item.kind === 'compile') };
 };
+const healthUntil = async (done, timeoutMs = 30_000) => {
+  for (const started = Date.now(); Date.now() - started < timeoutMs; await new Promise(resolve => setTimeout(resolve, 1000))) {
+    const health = (await as(owner)('query($design: String!) { studioDesignHealth(design: $design) { errors loading } }', { design: design.id })).studioDesignHealth;
+    if (done(health)) return true;
+  }
+  return false;
+};
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const pageErrors = [];
@@ -82,11 +89,13 @@ try {
   });
 
   await step('a render error rolls back to the last good render and is reported', async () => {
-    const result = await terminal("sed -i 's/export function Hero() {/export function Hero() {\\n  if (typeof window !== \"undefined\") throw new Error(\"Hero exploded\");/' app/blocks/Hero.tsx");
-    assert.ok(result.preview?.errors.some(error => error.includes('Hero exploded')), JSON.stringify(result.preview));
+    await terminal("sed -i 's/export function Hero() {/export function Hero() {\\n  if (typeof window !== \"undefined\") throw new Error(\"Hero exploded\");/' app/blocks/Hero.tsx");
+    // kaboo-studio 0.2.6+: a change no longer waits for the preview to render; health draws the page and reports what it threw.
+    const exploded = await healthUntil(health => health.errors.some(error => error.includes('Hero exploded')));
+    assert.ok(exploded, 'health never reported the render error');
     assert.ok(await heading().isVisible());
-    const fixed = await terminal("sed -i '/Hero exploded/d' app/blocks/Hero.tsx");
-    assert.deepEqual(fixed.preview?.errors, []);
+    await terminal("sed -i '/Hero exploded/d' app/blocks/Hero.tsx");
+    assert.ok(await healthUntil(health => health.errors.length === 0), 'health still reports errors after the fix');
   });
 
   await step('a routes change reloads the preview from the manifest and the new page works', async () => {

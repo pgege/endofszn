@@ -16,7 +16,7 @@ Every command result says what it found:
 ## Find the cause
 - `cat -n` the file around the line; `rg -n "name" app` for where something is defined or used.
 - `studio diff` shows what changed since the last version. If a working version exists, `studio diff --version N` narrows it down.
-- On the page: `studio screenshot`, then `studio eval "document.querySelector('main')?.innerText.slice(0, 300)"` to see what rendered.
+- On the page: `studio open / --screenshot`, then `studio eval "document.querySelector('main')?.innerText.slice(0, 300)"` to see what rendered.
 - Route data: run the route's `load` logic with the same slug in run_query terms (the kit's `shop.*` calls map to the Shop API).
 
 ## Fix, then prove it

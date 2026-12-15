@@ -133,7 +133,10 @@ export const APPROVAL_POLICY: ChangeKind[] = [
 ];
 
 const READ_ONLY_PROGRAMS = new Set(['cat', 'ls', 'head', 'tail', 'wc', 'rg', 'grep', 'find', 'pwd']);
-const READ_ONLY_STUDIO = new Set(['status', 'diff', 'versions', 'help', 'check', 'bg-status', 'screenshot', 'inspect', 'audit', 'compare']);
+// `open` (with or without --screenshot) only looks at the preview; kaboo-studio 0.2.6 replaced `screenshot` with it.
+// `screenshot` stays: it can't change anything, and running it lets the engine's reply point the agent at `open`
+// instead of asking the person about a command that only errors.
+const READ_ONLY_STUDIO = new Set(['status', 'diff', 'versions', 'help', 'check', 'bg-status', 'open', 'screenshot', 'inspect', 'audit', 'compare']);
 const SHELL_SYNTAX = /[;&|<>()$`\\\n\r]/;
 const WRITING_FLAGS: Record<string, RegExp> = {
     find: /^-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)$/,

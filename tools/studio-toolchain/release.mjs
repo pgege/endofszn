@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { templateFiles } from './template-files.mjs';
@@ -12,6 +13,8 @@ import { templateFiles } from './template-files.mjs';
 const run = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../..');
+// The sandbox scripts (sync, vendor) ship in the studio engine, the version apps/studio depends on.
+const engineToolchain = path.join(path.dirname(createRequire(path.join(repo, 'apps/studio/package.json')).resolve('@pgege/kaboo-studio/package.json')), 'toolchain');
 const options = Object.fromEntries(
   process.argv.slice(2).map(arg => {
     const [key, ...value] = arg.replace(/^--/, '').split('=');
@@ -119,7 +122,7 @@ async function bundles(lockfileHash) {
     out.toolchain = JSON.parse((await run('node', args, { cwd: repo, maxBuffer: 16 * 1024 * 1024 })).stdout);
   }
   await mkdir(path.join(templateDir, '.studio/toolchain'), { recursive: true });
-  for (const script of ['sync.mjs', 'vendor.mjs']) await writeFile(path.join(templateDir, '.studio/toolchain', script), await readFile(path.join(here, script)));
+  for (const script of ['sync.mjs', 'vendor.mjs']) await writeFile(path.join(templateDir, '.studio/toolchain', script), await readFile(path.join(engineToolchain, script)));
   const auth = local ? [`--//${new URL(registry).host}/:_authToken=local`] : [];
   await run('npm', ['ci', '--ignore-scripts', '--loglevel=error', `--registry=${registry}`, '--replace-registry-host=always', ...auth], { cwd: templateDir, maxBuffer: 16 * 1024 * 1024 });
   const work = await mkdtemp(path.join(os.tmpdir(), 'vendor-release-'));

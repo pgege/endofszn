@@ -13,7 +13,13 @@ export class KitChecks extends CheckPack {
     await settleNetwork(page);
     const allow = page.getByRole('button', { name: /^(allow|accept)/i }).first();
     const decline = page.getByRole('button', { name: /^(decline|reject)/i }).first();
-    if ((await allow.count()) && (await decline.count())) {
+    // Health (kaboo-studio 0.2.6+) runs the pack on the preview, where the kit never asks for consent
+    // because preview visits aren't counted; the built pages the version checks visit do ask.
+    const preview = /^\/d\/[^/]+\/[^/]+\//.test(new URL(url).pathname);
+    const banner = !preview && (await allow.count()) > 0 && (await decline.count()) > 0;
+    if (preview) {
+      checks.push({ check: 'previews never ask for consent', ok: true });
+    } else if (banner) {
       const [a, d] = [await allow.boundingBox(), await decline.boundingBox()];
       const equal = Boolean(a && d && Math.abs(a.height - d.height) <= 2 && Math.min(a.width, d.width) / Math.max(a.width, d.width) >= 0.75);
       checks.push({ check: 'the consent choice offers Allow and Decline with equal weight', ok: equal, ...(equal ? {} : { detail: 'the two buttons differ in size' }) });
@@ -21,6 +27,9 @@ export class KitChecks extends CheckPack {
     } else {
       checks.push({ check: 'the consent choice offers Allow and Decline with equal weight', ok: false, detail: 'no consent banner with Allow and Decline appeared for a new visitor' });
     }
+    // kaboo-studio 0.2.2+ runs the pack on every prerendered page (up to eight); the cart contract
+    // belongs to product pages, so other pages only answer for consent.
+    if (!/\/products\/[^/]+\/?$/.test(new URL(url).pathname)) return checks;
     const cartButton = page.getByRole('button', { name: /^cart/i }).first();
     const before = (await cartButton.getAttribute('aria-label').catch(() => null)) ?? (await cartButton.textContent().catch(() => null));
     const add = page.getByRole('button', { name: /add to (cart|bag)/i }).first();

@@ -111,9 +111,9 @@ agents:
     hooks:
       - type: kaboo_workflows.hooks:MCPCallMetaHook
         params: { provider: mcp_meta:assistant_session }
+    client_tools: [ask_user]
     interrupt:
       tool_approvals: true
-      ask_user: true
 
 entry: shopper
 

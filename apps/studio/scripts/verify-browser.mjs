@@ -85,9 +85,9 @@ try {
   });
 
   await step('screenshots come back as pictures, and inspect explains an element', async () => {
-    const shot = await terminal('studio screenshot / --desktop');
+    const shot = await terminal('studio open / --desktop --screenshot');
     assert.equal(shot.images.length, 1);
-    assert.match(shot.text, /^Screenshot of \/ on a desktop/);
+    assert.match(shot.text, /^Opened \//);
     const ref = shot.text.match(/(e\d+) heading h1/)[1];
     const inspected = await terminal(`studio inspect ${ref}`);
     assert.match(inspected.text, /"contrast": "\d+\.\d\d:1 \(passes WCAG AA/);
@@ -104,7 +104,7 @@ try {
   await step('studio check builds the draft from the store alone and passes the smoke tests, contract and flows', async () => {
     const checked = await terminal('studio check');
     assert.match(checked.text, /^Checks passed for [0-9a-f]{8}: Built \d+ pages/, checked.text);
-    assert.match(checked.text, /✓ adding to the cart works/);
+    assert.match(checked.text, /✓ (\/\S* )?adding to the cart works/);
     assert.match(checked.text, /✓ flow add-to-cart/);
     const versions = (await as(owner)('query($design: String!) { studioDesignVersions(design: $design, take: 1) { number checks { status } } }', { design: design.id })).studioDesignVersions;
     return checked.text.split('\n')[1] + ` · version checks ${versions[0].checks?.status ?? 'running'}`;

@@ -6,7 +6,7 @@ audience: [merchant]
 ---
 
 ## Build small first
-Write classes for the phone, then add `md:` and `lg:` for larger screens. Check every change with `studio screenshot <path> --phone` before `--desktop`.
+Write classes for the phone, then add `md:` and `lg:` for larger screens. Check every change with `studio open <path> --phone --screenshot` before `--desktop`.
 
 ## On a phone
 - The first screen shows what the store is and a way in: a headline and a button, or products. A hero taller than the screen hides everything.
@@ -17,6 +17,6 @@ Write classes for the phone, then add `md:` and `lg:` for larger screens. Check 
 
 ## Check like a shopper
 - `studio open /products/<slug> --phone`, `studio select "Size" M`, `studio click "Add to cart"`: the result says what changed.
-- `studio scroll bottom` on the home page, then `studio screenshot --full`.
+- `studio scroll bottom` on the home page, with `--screenshot` to see the end of the page.
 - `studio hover` refuses on phones on purpose: nothing should depend on hover.
 - The outline marks where the phone screen ends; key content above that line is what most shoppers see first.

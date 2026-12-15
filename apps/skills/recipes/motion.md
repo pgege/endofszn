@@ -21,4 +21,4 @@ audience: [merchant]
 - Hover-only reveals: phones have no hover, so anything hidden behind it must be reachable another way.
 
 ## Check
-`studio screenshot` catches the settled state; `studio audit` reports layout shift. The agent's preview pauses animations, so judge motion from the code and keep it simple.
+`studio open <path> --screenshot` catches the settled state; `studio audit` reports layout shift. The agent's preview pauses animations, so judge motion from the code and keep it simple.

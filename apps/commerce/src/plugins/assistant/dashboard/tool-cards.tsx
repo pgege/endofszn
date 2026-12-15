@@ -6,9 +6,6 @@ import {
     type ToolRenderers,
     ToolRow,
     useActivity,
-    useInterruptBridge,
-    useInterruptFor,
-    useInterruptRenderer,
 } from '@pgege/kaboo-react';
 import { useChannel } from '@vendure/dashboard';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
@@ -84,7 +81,7 @@ interface CommandOutcome {
     output?: string;
     summary?: string;
     exitCode?: number | null;
-    screenshots?: Array<{ file?: unknown }>;
+    screenshots?: Array<{ url?: unknown; file?: unknown }>;
 }
 
 function CommandStep({ step, input, result, done }: { step: ToolCall; input: unknown; result: unknown; done: boolean }) {
@@ -92,7 +89,8 @@ function CommandStep({ step, input, result, done }: { step: ToolCall; input: unk
     const outcome = resultData(result)?.runStudioCommand as CommandOutcome | undefined;
     const error = resultError(result);
     const failed = !!error || (typeof outcome?.exitCode === 'number' && outcome.exitCode !== 0);
-    const shots = (outcome?.screenshots ?? []).map(shot => shot.file).filter((file): file is string => typeof file === 'string');
+    // The MCP keeps each picture as a chat file (`file`) and replaces its data URL with a note; a real link is the fallback.
+    const shots = (outcome?.screenshots ?? []).map(shot => shot.file ?? (typeof shot.url === 'string' && /^(https?:|data:|\/)/.test(shot.url) ? shot.url : undefined)).filter((file): file is string => typeof file === 'string');
     const output = error ?? outcome?.output;
     return (
         <>
@@ -319,18 +317,10 @@ function ToolCard({ tool, input, result, done }: { tool: string; input: unknown;
     return <One value={value} field={field} currency={currency} />;
 }
 
-function InlineGate({ toolCallId }: { toolCallId?: string }) {
-    const interrupt = useInterruptFor(toolCallId);
-    const { answered } = useInterruptBridge();
-    const Renderer = useInterruptRenderer(interrupt?.reason.type ?? 'approval');
-    if (!interrupt) return null;
-    if (answered.has(interrupt.id)) return <p className="my-2 text-sm text-muted-foreground">Answer sent</p>;
-    return <Renderer reason={interrupt.reason} toolCallId={interrupt.toolCallId} onResolve={interrupt.onResolve} onCancel={interrupt.onCancel} />;
-}
-
 function ChatToolCard({ tool, toolCallId, input, result, done }: { tool: string; toolCallId?: string; input: unknown; result: unknown; done: boolean }) {
     const { groups } = useActivity();
-    const interrupt = useInterruptFor(toolCallId);
+    // kaboo-react 0.12+ draws the approval itself (KabooInterruptHandler); the card waits for it.
+    const interrupt = waitsForApproval(result);
     const step: ToolCall = findTool(groups, toolCallId) ?? {
         toolUseId: toolCallId ?? tool,
         toolName: tool,
@@ -349,7 +339,6 @@ function ChatToolCard({ tool, toolCallId, input, result, done }: { tool: string;
         <div className="kaboo-inline-tool">
             <ToolRow tool={stepOf(step)} />
             {!interrupt && <ToolCard tool={tool} input={input} result={result} done={done} />}
-            <InlineGate toolCallId={toolCallId} />
         </div>
     );
 }

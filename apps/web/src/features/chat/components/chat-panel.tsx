@@ -1,8 +1,8 @@
 import '@copilotkit/react-core/v2/styles.css'
 import '@pgege/kaboo-react/styles.css'
 import { CopilotChat } from '@copilotkit/react-core/v2'
-import { KabooProvider } from '@pgege/kaboo-react'
-import { KabooMessageView } from '@pgege/kaboo-react/copilotkit'
+import { KabooProvider, useAskUserTool } from '@pgege/kaboo-react'
+import { KabooChatInput, KabooMessageView } from '@pgege/kaboo-react/copilotkit'
 import { MessageCircle, SquarePen, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -12,6 +12,12 @@ import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useChatThread } from '../thread'
 import { ShopperToolCards, shopperToolRenderers } from './tool-cards'
+
+/** Questions are a tool the browser runs (kaboo-workflows client_tools: [ask_user]). */
+function BrowserTools() {
+  useAskUserTool()
+  return null
+}
 
 function ChatPanel({ store, storeName, customerId, firstName }: { store: string; storeName: string; customerId: string; firstName: string }) {
   const [open, setOpen] = useState(false)
@@ -26,6 +32,7 @@ function ChatPanel({ store, storeName, customerId, firstName }: { store: string;
       onInterruptError={(message) => toast.error(message)}
     >
       <ShopperToolCards />
+      <BrowserTools />
       <section
         aria-label="Shopping assistant"
         className={cn(
@@ -51,6 +58,7 @@ function ChatPanel({ store, storeName, customerId, firstName }: { store: string;
           <CopilotChat
             key={threadId}
             messageView={KabooMessageView}
+            input={KabooChatInput as never}
             className="h-full"
             labels={{
               chatInputPlaceholder: 'Ask about products, sizes or your cart',

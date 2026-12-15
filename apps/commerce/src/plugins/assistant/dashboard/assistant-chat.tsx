@@ -1,8 +1,8 @@
 import '@copilotkit/react-core/v2/styles.css';
 import '@pgege/kaboo-react/styles.css';
 import { type AttachmentsConfig, CopilotChat, type CopilotChatInput, type ToolsMenuItem, useAgent, useAgentContext, UseAgentUpdate, useCopilotKit } from '@copilotkit/react-core/v2';
-import { type ApprovalScope, DrillDetailView, GlassTabs, KabooProvider, type KabooSlots, type PendingReference, useInterruptBridge, useReferences } from '@pgege/kaboo-react';
-import { KabooMessageView } from '@pgege/kaboo-react/copilotkit';
+import { type ApprovalScope, DrillDetailView, GlassTabs, KabooProvider, type KabooSlots, type PendingReference, useAskUserTool, useKabooSend, useReferences } from '@pgege/kaboo-react';
+import { KabooChatInput, KabooMessageView } from '@pgege/kaboo-react/copilotkit';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Button, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Popover, PopoverContent, PopoverTrigger, toast } from '@vendure/dashboard';
 import { History, Paperclip, Plus, X } from 'lucide-react';
@@ -222,7 +222,11 @@ function AddMenu({ onAddFile, toolsMenu, disabled }: ComponentProps<typeof Copil
     );
 }
 
-const CHAT_INPUT = { addMenuButton: AddMenu };
+/** The composer: a new message skips anything waiting for the person (AGENTS.md), and keeps the add menu. */
+function ChatInput(props: ComponentProps<typeof KabooChatInput>) {
+    return <KabooChatInput {...props} addMenuButton={AddMenu} />;
+}
+const CHAT_INPUT = ChatInput as unknown as ComponentProps<typeof CopilotChat>['input'];
 
 function showInterruptError(message: string) {
     toast.error(message);
@@ -239,11 +243,25 @@ function lastReply(messages: ReadonlyArray<{ role: string; content?: unknown }>)
 
 function StatusSync({ onStatus }: { onStatus: (status: AssistantStatus) => void }) {
     const { agent } = useAgent({ agentId: 'merchant', updates: [UseAgentUpdate.OnRunStatusChanged, UseAgentUpdate.OnMessagesChanged] });
-    const { active, answered } = useInterruptBridge();
-    const waiting = active.filter(item => !answered.has(item.id)).length;
+    const [waiting, setWaiting] = useState(0);
+    useEffect(() => {
+        // A run that stops for the person ends with its open approvals (interrupts) or questions (pending browser tools).
+        const subscription = agent.subscribe({
+            onRunStartedEvent: () => setWaiting(0),
+            onRunFinishedEvent: params => setWaiting(params.outcome === 'interrupt' ? params.interrupts.length : params.outcome === 'success' ? params.pendingToolCallIds.length : 0),
+            onRunFailed: () => setWaiting(0),
+        });
+        return () => subscription.unsubscribe();
+    }, [agent]);
     const running = agent.isRunning;
     const reply = lastReply(agent.messages);
     useEffect(() => onStatus({ running, waiting, reply }), [onStatus, running, waiting, reply]);
+    return null;
+}
+
+/** Questions are a tool the browser runs (kaboo-workflows client_tools: [ask_user]). */
+function BrowserTools() {
+    useAskUserTool();
     return null;
 }
 
@@ -271,20 +289,15 @@ function ContextSync({ storeName, storeCode, currency, firstName, role, pathname
 
 function OutboxSync({ outbox, onTaken }: { outbox: Outgoing[]; onTaken: (count: number) => void }) {
     const { addReference } = useReferences();
-    const { agent } = useAgent({ agentId: 'merchant' });
-    const { copilotkit } = useCopilotKit();
+    const send = useKabooSend('merchant');
     useEffect(() => {
         if (!outbox.length) return;
         for (const item of outbox) {
-            if (item.kind === 'reference') {
-                addReference(item.reference);
-            } else {
-                agent.addMessage({ id: crypto.randomUUID(), role: 'user', content: item.text });
-                void copilotkit.runAgent({ agent });
-            }
+            if (item.kind === 'reference') addReference(item.reference);
+            else void send(item.text);
         }
         onTaken(outbox.length);
-    }, [outbox, addReference, agent, copilotkit, onTaken]);
+    }, [outbox, addReference, send, onTaken]);
     return null;
 }
 
@@ -292,7 +305,8 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
     const design = studio?.design.id;
     const canRestore = role === 'owner';
     const slots = useMemo<KabooSlots>(() => ({ turnFooter: ({ runIds }) => <TurnVersions runIds={runIds} canRestore={canRestore} /> }), [canRestore]);
-    const copilotKitProps = useMemo(() => ({ headers: { 'vendure-token': channelToken }, ...(design ? { properties: { design } } : {}) }), [channelToken, design]);
+    const copilotKitProps = useMemo(() => ({ headers: { 'vendure-token': channelToken } }), [channelToken]);
+    const properties = useMemo(() => (design ? { design } : undefined), [design]);
     const attachments = useFileUploads(threadId);
 
     return (
@@ -305,10 +319,12 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
                 interruptRenderers={INTERRUPT_RENDERERS}
                 approvalScopes={APPROVAL_SCOPES}
                 copilotKitProps={copilotKitProps}
+                properties={properties}
                 slots={slots}
                 onInterruptError={showInterruptError}
             >
                 <MerchantToolCards />
+                <BrowserTools />
                 <StatusSync onStatus={onStatus} />
                 <ContextSync
                     storeName={storeName}

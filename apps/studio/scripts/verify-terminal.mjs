@@ -49,7 +49,7 @@ try {
     assert.match(answer.text, /^\(no output\)\n— exit 0 in \d+\.\d s/m);
     assert.match(answer.text, /Changed: app\/blocks\/Hero\.tsx/);
     assert.match(answer.text, /Draft: [0-9a-f]{8} \(was [0-9a-f]{8}\)/);
-    assert.match(answer.text, /Preview: rendered [0-9a-f]{8} on \/ in \d+ ms, no errors/);
+    assert.match(answer.text, /Preview: (rendered [0-9a-f]{8} on \/ in \d+ ms, no errors|updated to [0-9a-f]{8})/);
     assert.match(answer.text, /Types: no errors/);
     assert.match(answer.text, /Lint \(changed files\): no errors/);
     assert.equal(answer.label, 'Edited Hero.tsx');
@@ -61,7 +61,7 @@ try {
     assert.equal(answer.isError, false);
     assert.match(answer.text, /^\$ head -1 STOREFRONT\.md\n.+\n— exit 0/m);
     assert.match(answer.text, /\$ studio status\n/);
-    assert.match(answer.text, /Template \d+\.\d+\.\d+, storefront kit/);
+    assert.match(answer.text, /Template \d+\.\d+\.\d+, kit \S+/);
   });
 
   await step('type errors anywhere in the project come back', async () => {
@@ -78,19 +78,33 @@ try {
 
   await step('a picture from another site comes back as a fault that says why and what to do', async () => {
     const answer = await terminal(`sed -i 's#<section className="bg-inverse text-inverse-foreground">#<section className="bg-inverse text-inverse-foreground"><img src="https://images.example.com/hero.jpg" alt="Hero" />#' app/blocks/Hero.tsx`);
-    assert.match(answer.text, /Faults: 1\n {2}The picture https:\/\/images\.example\.com\/hero\.jpg .*importAssetFromUrl/, answer.text);
+    // kaboo-studio 0.2.6+: the command doesn't wait for the page; health draws it and lists its faults.
+    let faults = [];
+    for (const started = Date.now(); Date.now() - started < 30_000; await new Promise(resolve => setTimeout(resolve, 1000))) {
+      faults = (await as(owner)('query($design: String!) { studioDesignHealth(design: $design) { faults } }', { design: design.id })).studioDesignHealth.faults;
+      if (faults.some(fault => fault.includes('images.example.com'))) break;
+    }
+    assert.ok(faults.some(fault => /The picture https:\/\/images\.example\.com\/hero\.jpg .*importAssetFromUrl/.test(fault)), `${answer.text}\n${faults.join(' | ')}`);
     await terminal(`sed -i 's#<img src="https://images.example.com/hero.jpg" alt="Hero" />##' app/blocks/Hero.tsx`);
   });
 
   await step('the design health names what is left, and clears once it is fixed', async () => {
-    const health = async () => (await as(owner)('query($design: String!) { studioDesignHealth(design: $design) { ok diagnosed problems } }', { design: design.id })).studioDesignHealth;
-    await terminal("printf 'export const price: number = \"free\";\\n' > app/lib/price.ts");
-    const broken = await health();
+    const health = async () => (await as(owner)('query($design: String!) { studioDesignHealth(design: $design) { ok diagnosed problems draft } }', { design: design.id })).studioDesignHealth;
+    // Health is assembled in the background since kaboo-studio 0.2.6: ask until it speaks for the draft the command made.
+    const draftOf = result => result.text.match(/Draft: ([0-9a-f]{8})/)?.[1] ?? '';
+    const settled = async (result, done) => {
+      const draft = draftOf(result);
+      let answer = await health();
+      for (const started = Date.now(); !(draft && answer.draft.startsWith(draft) && done(answer)) && Date.now() - started < 90_000; answer = await health()) await new Promise(resolve => setTimeout(resolve, 1000));
+      return answer;
+    };
+    const wrote = await terminal("printf 'export const price: number = \"free\";\\n' > app/lib/price.ts");
+    const broken = await settled(wrote, answer => answer.problems.length > 0);
     assert.equal(broken.ok, false);
     assert.equal(broken.diagnosed, true);
     assert.ok(broken.problems.some(problem => /^Type error in app\/lib\/price\.ts:1: /.test(problem)), broken.problems.join(' | '));
-    await terminal('rm app/lib/price.ts');
-    const fixed = await health();
+    const removed = await terminal('rm app/lib/price.ts');
+    const fixed = await settled(removed, answer => answer.ok);
     assert.equal(fixed.ok, true, fixed.problems.join(' | '));
   });
 

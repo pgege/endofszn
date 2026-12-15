@@ -180,9 +180,6 @@ def create_app(config: Path = CONFIG):
         config,
         auth=verify_run_token,
         ping_path=None,
-        # A turn too big for one response pauses at the next tool call and
-        # continues in the next response, before the hard budget is reached.
-        response_budget=_RESPONSE_BUDGET * 3 // 4,
     )
     agui_utils._fetch_url_bytes = _fetch_url_bytes
     kaboo_agui._parse_references = _chat_references

@@ -15,7 +15,7 @@ For each, run `studio variation new <name>` with runStudioCommand on the design.
 Ask `variation_builder` once per variation, in one message each: its design id, name and brief. The builders take turns, each on its own copy, their work shows as cards the person can open, and each answers with what makes its direction different. Don't build them yourself.
 
 ## 4. Check each one
-For each variation, run `studio check` on its copy and look at it with `studio screenshot / --phone` and `--desktop`. If one is broken or misses its brief, fix it on its copy, or say what's wrong with it.
+For each variation, run `studio check` on its copy and look at it with `studio open / --phone --screenshot` and `--desktop`. If one is broken or misses its brief, fix it on its copy, or say what's wrong with it.
 
 ## 5. Let the person choose
 Say in one line what each looks like, and ask with ask_user which to use, offering each name plus "None of these". Each variation's new version shows as a card with a preview.

@@ -127,17 +127,19 @@ try {
         await check('after the answer, the run continues with it', continued);
     }
 
-    await send('Set the sales tax rate for New York State to 7.5%.');
+    // A target that differs from the current rate, so an earlier run's change can't pass for this one.
+    const target = (await newYork()) === 7.5 ? 8.25 : 7.5;
+    await send(`Set the sales tax rate for New York State to ${target}%.`);
     const step = await panel.getByText(/Setting store tax rate|Looking up store tax|Reading a recipe/).first().waitFor({ timeout: WAIT }).then(() => true, () => false);
     await check('steps show in the panel while the run works', step);
     const approve = panel.getByRole('button', { name: /^Approve$/ }).first();
     const waiting = await approve.waitFor({ timeout: WAIT }).then(() => true, () => false);
-    await check('the change waits for approval in the panel', waiting && (await newYork()) !== 7.5);
+    await check('the change waits for approval in the panel', waiting && (await newYork()) !== target);
     if (waiting) {
         await approve.click();
         let rate = await newYork();
-        for (const started = Date.now(); rate !== 7.5 && Date.now() - started < WAIT; rate = await newYork()) await page.waitForTimeout(2000);
-        await check('after approving, the run continues and the change is made', rate === 7.5, String(rate));
+        for (const started = Date.now(); rate !== target && Date.now() - started < WAIT; rate = await newYork()) await page.waitForTimeout(2000);
+        await check('after approving, the run continues and the change is made', rate === target, String(rate));
     }
 
     const stamp = Date.now();
@@ -201,15 +203,15 @@ try {
     await panel.getByRole('button', { name: 'New conversation' }).click();
     const approveOnce = panel.getByRole('button', { name: /^Approve$/ });
     const approveAll = panel.getByRole('button', { name: /^Approve all$/ });
-    const answerSent = panel.getByText('Answer sent');
+    const answerSent = panel.getByText(/^(Answer sent|Response submitted)$/);
 
-    await send('Take a phone screenshot of the home page with runStudioCommand (studio screenshot / --phone) and tell me in one sentence what it shows.');
+    await send('Take a phone screenshot of the home page with runStudioCommand (studio open / --phone --screenshot) and tell me in one sentence what it shows.');
     const shot = panel.locator('img[alt="Screenshot of the preview"]').first();
     const shown = await shot.waitFor({ timeout: WAIT }).then(() => true, () => false);
     const loaded = shown && (await shot.evaluate(image => image.complete && image.naturalWidth > 0).catch(() => false));
     await check('a read-only studio command runs without an approval card', shown && (await approveOnce.count()) === 0);
     await check('a studio command step shows its screenshot in the panel', loaded);
-    await check('the step shows the command and its output', shown && (await panel.getByText('studio screenshot / --phone').count()) > 0 && (await panel.getByText('Output', { exact: true }).count()) > 0);
+    await check('the step shows the command and its output', shown && (await panel.getByText('studio open / --phone --screenshot').count()) > 0 && (await panel.getByText('Output', { exact: true }).count()) > 0);
 
     await send(
         'Make two runStudioCommand calls at the same time, as parallel tool calls in one step: printf \'export const one = 1;\\n\' > app/one.ts and printf \'export const two = 2;\\n\' > app/two.ts. When both have run, reply with the words BOTH DONE.',

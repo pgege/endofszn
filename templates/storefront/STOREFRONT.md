@@ -26,4 +26,4 @@ This is a React Router 7 storefront for one EndofSzn store. Pages are prerendere
 ## Commands
 
 - `npx react-router typegen && npx tsc`: types. `npx eslint app`: lint. `npx prettier --write app`: formatting.
-- `studio screenshot / --phone`, `studio check` and the other studio commands look at and test the site.
+- `studio open / --phone --screenshot`, `studio check` and the other studio commands look at and test the site.
