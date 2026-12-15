@@ -3,12 +3,14 @@ import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
 import {
     CollectionEvent,
     CollectionModificationEvent,
+    Channel,
     CollectionService,
     EventBus,
     ID,
     Product,
     ProductEvent,
     ProductVariantEvent,
+    ProcessContext,
     RequestContext,
     StockMovementEvent,
     TransactionalConnection,
@@ -27,6 +29,8 @@ interface Batch {
 }
 
 const BATCH_MS = 2000;
+// After the worker starts: long enough for the studio to be up when an environment comes up together.
+const RESYNC_DELAY_MS = 60_000;
 const MAX_PATHS = 500;
 const STORE_WIDE = ['name', 'address', 'currencyCode', 'pricesIncludeTax'];
 
@@ -40,6 +44,7 @@ export class StudioRenderTriggers implements OnApplicationBootstrap {
         private client: StudioClient,
         private collections: CollectionService,
         private connection: TransactionalConnection,
+        private processContext: ProcessContext,
     ) {}
 
     onApplicationBootstrap() {
@@ -56,6 +61,27 @@ export class StudioRenderTriggers implements OnApplicationBootstrap {
                 this.add(event.ctx, { all: true }, 'soon');
             }),
         );
+        if (this.processContext.isWorker) setTimeout(() => void this.resyncRouting(), RESYNC_DELAY_MS).unref();
+    }
+
+    /**
+     * Rewrites every store's live routing at the edge. An environment brought up again (yarn aws:up) has a
+     * new, empty CloudFront KeyValueStore while the studio's database still knows what each store has
+     * live; the worker runs this once as it starts, one store at a time. Idempotent.
+     */
+    async resyncRouting(): Promise<void> {
+        const stores = await this.connection.rawConnection.getRepository(Channel).find({ select: { code: true } });
+        let synced = 0;
+        for (const { code } of stores) {
+            if (code === DEFAULT_CHANNEL_CODE) continue;
+            try {
+                await this.client.syncRouting(code);
+                synced++;
+            } catch (error) {
+                this.logger.warn(`Syncing ${code}'s routing at the edge failed: ${String(error)}`);
+            }
+        }
+        this.logger.log(`Synced the edge routing of ${synced} of ${stores.length - 1} stores`);
     }
 
     private async product(event: ProductEvent) {

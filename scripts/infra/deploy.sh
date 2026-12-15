@@ -46,6 +46,19 @@ ensure_image() {
   "$INFRA_DIR/build-push-images.sh" "$ENV" "$service"
 }
 
+# A restored instance keeps the snapshot's master password; give it this stack's secret, which the
+# services' database URLs are built from.
+reset_db_password() {
+  local id="endofszn-db-$ENV" password
+  password="$(aws secretsmanager get-secret-value --region "$REGION" --secret-id "endofszn-db-master-$ENV" \
+    --query SecretString --output text | jq -r .password)"
+  echo "==> setting $id's master password from endofszn-db-master-$ENV" >&2
+  aws rds modify-db-instance --region "$REGION" --db-instance-identifier "$id" \
+    --master-user-password "$password" --apply-immediately >/dev/null
+  sleep 30
+  aws rds wait db-instance-available --region "$REGION" --db-instance-identifier "$id"
+}
+
 platform_domain() {
   local domain="${PLATFORM_DOMAIN:-$(env_domain)}"
   [ -n "$domain" ] || domain="$(stack_param commerce-service PlatformDomain)"
@@ -152,7 +165,11 @@ run_stack() {
       deploy packages
       ;;
     database)
-      deploy database "DBInstanceClass=$DB_INSTANCE_CLASS" "CacheNumNodes=$CACHE_NODES"
+      # Keep the snapshot the instance came from: dropping DBSnapshotIdentifier would replace it with an empty one.
+      local snapshot="${DB_SNAPSHOT:-$(stack_param database DBSnapshotIdentifier)}"
+      [ "$snapshot" != None ] || snapshot=
+      deploy database "DBInstanceClass=$DB_INSTANCE_CLASS" "CacheNumNodes=$CACHE_NODES" ${snapshot:+"DBSnapshotIdentifier=$snapshot"}
+      [ -z "${DB_SNAPSHOT:-}" ] || reset_db_password
       ;;
     edge)
       # The environment's domain and certificate come from the dns stack (endofszn-dns).

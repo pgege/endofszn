@@ -37,6 +37,13 @@ Parameters:
       node-postgres reads sslmode=require as verify-full, which fails unless the image trusts the
       RDS CA bundle.
 
+  DBSnapshotIdentifier:
+    Type: String
+    Default: ''
+    Description: >-
+      Restore the database from this RDS snapshot (yarn aws:up <env> --from-snapshot). Empty creates an
+      empty one. deploy.sh resets the restored instance's password to this stack's secret.
+
   CacheNodeType:
     Type: String
     Default: cache.t4g.micro
@@ -52,6 +59,7 @@ Conditions:
   # staging is production-grade (it runs real stores); dev stays small.
   IsProd: !Or [!Equals [!Ref Environment, prod], !Equals [!Ref Environment, staging]]
   CacheHasReplicas: !Not [!Equals [!Ref CacheNumNodes, 1]]
+  FromSnapshot: !Not [!Equals [!Ref DBSnapshotIdentifier, '']]
 
 Resources:
   DBSubnetGroup:
@@ -103,8 +111,9 @@ Resources:
       AllocatedStorage: !Ref DBAllocatedStorage
       StorageType: gp3
       StorageEncrypted: true
-      DBName: endofszn
-      MasterUsername: !Ref DBMasterUsername
+      DBSnapshotIdentifier: !If [FromSnapshot, !Ref DBSnapshotIdentifier, !Ref AWS::NoValue]
+      DBName: !If [FromSnapshot, !Ref AWS::NoValue, endofszn]
+      MasterUsername: !If [FromSnapshot, !Ref AWS::NoValue, !Ref DBMasterUsername]
       MasterUserPassword: !Sub '{{resolve:secretsmanager:${DBMasterSecret}:SecretString:password}}'
       DBSubnetGroupName: !Ref DBSubnetGroup
       VPCSecurityGroups:
