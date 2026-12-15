@@ -7,7 +7,7 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
 
 ## Running
 
-- **Start:** `yarn dev` runs `docker compose up -d --wait` and then `nx run-many -t serve --parallel=8`. The studio's serve target applies its Prisma migrations first (`studio:db:migrate:prod`, which is `prisma migrate deploy`).
+- **Start:** `yarn dev` runs `docker compose up -d --wait` and then `nx run-many -t serve --parallel=8`. The studio's serve target applies its migrations first (`studio:db:migrate:prod`, which runs kaboo-studio's `kaboo-studio-migrate`).
 - **Stop:** kill the whole process tree of `yarn dev` before restarting.
 - **Env:** `.env` is generated from the `endofszn-local` secret (`yarn setup:local`). Nx loads `.env` for targets and refills variables that are set but empty, so overrides need explicit values. Scripts run with plain `node` don't load `.env`. Commerce's Nx targets also set `TZ=UTC` and `VENDURE_DISABLE_TELEMETRY=true` themselves.
 - **Signing out** ends all of that person's sessions, so a check suite that signs out a seeded admin (such as `admin@northside.test`) also signs that admin out of an open dashboard tab.
@@ -22,7 +22,7 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
 | local edge | 4400 | Live deployments on `<address>.localhost:4400`, served by the studio in place of CloudFront |
 | Verdaccio | 4873 | Local npm registry for the storefront kit and the template's packages (CodeArtifact on AWS); publish with `--//localhost:4873/:_authToken=local` |
 | web | 4210 | Accounts hub on `localhost`, dashboard on `admin.localhost`, checkout and order pages on `checkout.localhost`, stores on `<code>.localhost`. Vite's `strictPort` stops it rather than moving to another port |
-| gateway | 8091 | lcgw MCP gateway, local only: never built, pushed or deployed (AWS uses AgentCore Gateway; `build-push-images.sh` builds only the api, commerce, skills, studio and the agent). MCP targets `shopper` and `merchant` on commerce, and `skills`; it waits for commerce and skills before starting |
+| gateway | 8091 | lcgw MCP gateway, local only: never built, pushed or deployed (AWS uses AgentCore Gateway; `build-push-images.sh` builds only the api, commerce, skills, studio and the agent). MCP targets `shopper` and `merchant` on commerce, and `skills`; it waits for commerce and skills before starting. It runs from a vendored `localcore-gateway` 0.3.0 wheel because the PyPI 0.3.0 release lacks the `passthrough` auth type (checked 2026-12-14) |
 | agent | 8101, 8102 | Shopper agent (`config.yaml`) and merchant agent (`merchant.yaml`, which also builds storefronts, with the UI expert and variation builders as delegates in the same process; the UI expert's own process on 8103 is gone), both from `nx run agent:serve` |
 | test issuer | 8092 | Started in-process by the scripts |
 | Postgres (api) | 5434 | Database `endofszn`; Prisma in schemas `app` (api) and `studio` (studio) |
@@ -72,7 +72,7 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
   - `node apps/commerce/scripts/shopper-session.mjs <store> <email>` prints a shopper session.
 - **Seeding a scratch database:** isolate Redis too (another port and container). The seed otherwise shares the cache and job queue with the running stack.
 - **Releasing the kit and template locally** (`tools/studio-toolchain/release.mjs`): bump `libs/storefront-kit`'s version, run `release.mjs --skip-bundles` to publish the kit to Verdaccio, put the new version in `templates/storefront`'s `package.json`, its `package-lock.json` (version, `resolved` and the `integrity` from `npm view @endofszn/storefront-kit@<version> dist.integrity --registry=http://localhost:4873`) and `.studio/manifest.json`'s `templateVersion`, then `release.mjs --skip-kit` for the template and the preview's vendor bundle. Packing the kit is reproducible, so a fresh Verdaccio (CI) can take `release.mjs` with no flags and the lockfile still matches.
-- **Studio migrations:** write the SQL with `yarn prisma migrate diff --config=prisma.config.ts --from-config-datasource --to-schema=prisma/schema.prisma --script` into `prisma/migrations/<timestamp>_<name>/migration.sql`, then `nx run studio:db:migrate:prod` and `nx run studio:db:generate` (or restart `yarn dev`).
+- **Studio migrations:** they ship inside `@pgege/kaboo-studio` (its `prisma/` folder) and `kaboo-studio-migrate` applies them (`nx run studio:db:migrate:prod`, or restart `yarn dev`). A schema change is a kaboo-studio release, then a version bump here.
 
 ## Quirks
 

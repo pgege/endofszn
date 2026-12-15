@@ -34,7 +34,7 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 - **Migrations:**
   - Commerce: Vendure migrations. The dev server applies them on restart; on AWS the deploy runs them.
   - api: Prisma migrations in schema `app`, applied with `prisma migrate deploy`. The kaboo tables live in `public`, so never run `migrate dev` against it.
-  - studio: Prisma migrations in schema `studio`. `yarn dev` applies them before the studio starts; on AWS `api-migrate.yml` runs `yarn db:migrate:prod` (api and studio) when either's migrations change.
+  - studio: kaboo-studio's own migrations in schema `studio`, applied by its `kaboo-studio-migrate`. `yarn dev` applies them before the studio starts; on AWS a one-off ECS task runs them before the service scales up (`scripts/infra/migrate.sh`, Phase 1; the old `api-migrate.yml` couldn't reach the private database and is gone).
 - **CI:**
   - Every workflow installs with `yarn install --immutable`, which fails if the `@vendure/dashboard` patch stops applying after an upgrade.
   - `commerce-ci.yml`: the server and dashboard type checks, `yarn build` (Vendure's build is stricter than the plain type check) and the dashboard build, then the image; `api-ci.yml` and `web-ci.yml` likewise for theirs; `skills-ci.yml`: type check, build, the recipe tests (a bad recipe fails them), then the image.

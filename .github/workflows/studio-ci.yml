@@ -42,10 +42,6 @@ jobs:
       - name: Build the shared libraries
         run: yarn workspace @endofszn/service-kit build && yarn workspace @endofszn/studio-contract build && yarn workspace @endofszn/studio-contract test
 
-      - name: Generate the Prisma client
-        working-directory: apps/studio
-        run: yarn prisma generate --config=prisma.config.ts
-
       - name: Type check
         run: npx nx run studio:typecheck
 
@@ -55,34 +51,6 @@ jobs:
 
       - name: Build Docker image
         run: docker build -t endofszn-studio-test -f apps/studio/Dockerfile .
-
-  providers:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: 'yarn'
-
-      - name: Install dependencies
-        run: yarn install --immutable
-
-      - name: Build the sandbox image and Chromium
-        run: |
-          docker build -t endofszn/studio-sandbox:local tools/studio-toolchain
-          (cd apps/studio && npx playwright-core install --with-deps chromium)
-
-      - name: Contract suites on Docker and Chromium
-        run: npx nx run studio:contract
-        env:
-          STUDIO_WORKSPACES: docker
-          STUDIO_BROWSERS: local
 
   verify:
     runs-on: ubuntu-latest

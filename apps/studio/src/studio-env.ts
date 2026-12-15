@@ -15,6 +15,8 @@ const defaults: Record<string, string> = {
   STUDIO_PREVIEW_ORIGIN: 'http://preview.localhost:4310',
   STUDIO_PREVIEW_PARENT_ORIGINS: 'http://admin.localhost:4210,http://localhost:4210,http://localhost:4211',
   STUDIO_LOCAL_EDGE_PLATFORM_PATHS: '^/(shop-api|admin-api|media/|api/|dashboard)',
+  // The local edge (4400) sends the standard storefront and platform paths to web, which runs on 4210.
+  STUDIO_LOCAL_EDGE_UPSTREAM: 'http://localhost:4210',
   ...(process.env.STOREFRONT_URL_TEMPLATE ? { STUDIO_SITE_URL_TEMPLATE: process.env.STOREFRONT_URL_TEMPLATE } : {}),
 };
 
