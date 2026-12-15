@@ -90,7 +90,12 @@ stack_param() {
 
 identity_params() {
   local params=() ses_arn ses_from
-  [ -n "${ACCOUNTS_ORIGIN:-}" ] && params+=("AccountsOrigin=$ACCOUNTS_ORIGIN")
+  local accounts="${ACCOUNTS_ORIGIN:-}" domain
+  if [ -z "$accounts" ]; then
+    domain="$(env_domain)"
+    [ -z "$domain" ] || accounts="https://accounts.$domain"
+  fi
+  [ -n "$accounts" ] && params+=("AccountsOrigin=$accounts")
   ses_arn="${SES_SOURCE_ARN:-$(stack_param identity SesSourceArn)}"
   ses_from="${SES_FROM_ADDRESS:-$(stack_param identity SesFromAddress)}"
   if [ -n "$ses_arn" ] && [ "$ses_arn" != None ]; then
