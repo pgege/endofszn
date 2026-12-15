@@ -53,7 +53,9 @@ jobs:
 
     env:
       COMMERCE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/commerce
-      REDIS_URL: redis://localhost:6379
+      # Commerce reads REDIS_HOST and REDIS_PORT (its default port is 6380, the local dev one).
+      REDIS_HOST: localhost
+      REDIS_PORT: '6379'
       COMMERCE_PORT: '3101'
       COMMERCE_PUBLIC_URL: http://localhost:3101
       COMMERCE_INTERNAL_KEY: ci-internal-key
