@@ -15,4 +15,7 @@ RUN uv sync --frozen --no-dev
 # 8101 locally and in compose; AgentCore Runtime sets PORT=8080.
 EXPOSE 8101 8080
 
-CMD ["uv", "run", "--no-dev", "python", "serve.py", "--host", "0.0.0.0"]
+# The environment's own Python, not `uv run`: AgentCore Runtime's filesystem is read-only, and `uv run`
+# opens its cache and re-syncs at every start, which fails there before the agent starts.
+ENV PATH="/app/.venv/bin:$PATH"
+CMD ["python", "serve.py", "--host", "0.0.0.0"]

@@ -1,6 +1,9 @@
 STACKS=(bedrock dns registry ci-identity identity network packages database storage edge commerce-service skills-service studio-service agent-gateway agentcore api-service)
 REGION="${AWS_REGION:-us-east-1}"
 INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# An IMAGE_TAG set by the caller pins every service's image (see service_tag).
+IMAGE_TAG_OVERRIDE="${IMAGE_TAG_OVERRIDE:-${IMAGE_TAG:-}}"
+export IMAGE_TAG_OVERRIDE
 ROOT="$(cd "$INFRA_DIR/../.." && pwd)"
 
 init_env() {
@@ -79,6 +82,37 @@ out() {
   if [ "$value" != None ]; then
     echo "$value"
   fi
+}
+
+# What each image is built from (its Dockerfile's COPY sources).
+service_inputs() {
+  local node=(package.json yarn.lock .yarnrc.yml .yarn tsconfig.base.json 'apps/*/package.json' 'libs/*/package.json')
+  case "$1" in
+    api) echo "${node[*]} apps/api libs/service-kit" ;;
+    commerce) echo "${node[*]} apps/commerce libs/service-kit libs/store-brand libs/studio-contract" ;;
+    skills) echo "${node[*]} apps/skills libs/service-kit" ;;
+    studio) echo "${node[*]} apps/studio libs/service-kit libs/studio-contract" ;;
+    agent) echo "apps/agent" ;;
+    *) echo "service_inputs: unknown service $1" >&2; return 1 ;;
+  esac
+}
+
+# An image's tag: the last commit that changed what it is built from, so a commit that touches only
+# infrastructure (or another service) reuses the images already in ECR. IMAGE_TAG overrides every service.
+service_tag() {
+  if [ -n "${IMAGE_TAG_OVERRIDE:-}" ]; then
+    echo "$IMAGE_TAG_OVERRIDE"
+    return 0
+  fi
+  local inputs
+  inputs="$(service_inputs "$1")" || return 1
+  # shellcheck disable=SC2086
+  if [ -n "$(git -C "$ROOT" status --porcelain -- $inputs)" ]; then
+    echo "service_tag: $1 has uncommitted changes in its build inputs; commit them first (or set IMAGE_TAG)" >&2
+    return 1
+  fi
+  # shellcheck disable=SC2086
+  git -C "$ROOT" log -1 --format=%H -- $inputs | cut -c1-12
 }
 
 image_tag() {

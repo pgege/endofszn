@@ -30,7 +30,7 @@ SUBNETS="$(export_value "endofszn-$ENV-private-subnet-1"),$(export_value "endofs
 SECURITY_GROUP="$(export_value "endofszn-$ENV-ecs-sg-id")"
 FAMILY="endofszn-$SERVICE-$ENV"
 IMAGE="$(aws ecr describe-repositories --region "$REGION" --repository-names "endofszn-$SERVICE" \
-  --query 'repositories[0].repositoryUri' --output text):$(image_tag)"
+  --query 'repositories[0].repositoryUri' --output text):$(service_tag "$SERVICE")"
 # Migrate with the commit being deployed, before the service moves to it (migrations stay compatible
 # with the previous release): the service's task definition, re-registered with this commit's image.
 DEFINITION_FILE="$(mktemp)"

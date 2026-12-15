@@ -18,12 +18,12 @@ for service in "${SERVICES[@]}"; do
       ;;
   esac
 done
-TAG="$(image_tag)"
 REGISTRY="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$REGION.amazonaws.com"
 
 build() {
   local service="$1" stack="$2" platform="$3" dockerfile="$4" context="$5"
-  local repo="endofszn-$service"
+  local repo="endofszn-$service" TAG
+  TAG="$(service_tag "$service")" || exit 1
   if ! repo_exists "$repo"; then
     echo "ECR repository $repo not found; deploy the registry first (scripts/infra/deploy.sh $ENV registry)" >&2
     exit 1

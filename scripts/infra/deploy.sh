@@ -39,17 +39,18 @@ deploy() {
 # Images live in the shared registry stack, tagged with the commit; build the commit's image once,
 # and every environment deploys that same image.
 ensure_image() {
-  local service="$2" repo="endofszn-$2"
+  local service="$2" repo="endofszn-$2" tag
+  tag="$(service_tag "$2")" || exit 1
   [ "$#" -le 2 ] || echo "ensure_image: extra arguments are ignored" >&2
   if ! repo_exists "$repo"; then
     echo "ECR repository $repo not found; deploy the registry first: scripts/infra/deploy.sh $ENV registry" >&2
     exit 1
   fi
   if aws ecr describe-images --region "$REGION" --repository-name "$repo" \
-    --image-ids "imageTag=$IMAGE_TAG" >/dev/null 2>&1; then
+    --image-ids "imageTag=$tag" >/dev/null 2>&1; then
     return 0
   fi
-  echo "==> $repo:$IMAGE_TAG is not in ECR, building it" >&2
+  echo "==> $repo:$tag is not in ECR, building it" >&2
   "$INFRA_DIR/build-push-images.sh" "$ENV" "$service"
 }
 
@@ -217,21 +218,21 @@ run_stack() {
       while IFS= read -r line; do [ -n "$line" ] && ses+=("$line"); done < <(ses_params)
       while IFS= read -r line; do [ -n "$line" ] && stripe+=("$line"); done < <(stripe_params)
       ensure_image commerce-service commerce
-      deploy commerce-service "ImageTag=$IMAGE_TAG" "$domain" \
+      deploy commerce-service "ImageTag=$(service_tag commerce)" "$domain" \
         "ServerDesiredCount=${COMMERCE_SERVER_DESIRED_COUNT:-$SERVICE_COUNT}" \
         "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}" \
         ${ses[@]+"${ses[@]}"} ${stripe[@]+"${stripe[@]}"}
       ;;
     skills-service)
       ensure_image skills-service skills
-      deploy skills-service "ImageTag=$IMAGE_TAG" "DesiredCount=${SKILLS_DESIRED_COUNT:-1}"
+      deploy skills-service "ImageTag=$(service_tag skills)" "DesiredCount=${SKILLS_DESIRED_COUNT:-1}"
       ;;
     studio-service)
       domain="$(platform_domain)"
       ensure_image studio-service studio
-      stack_ready studio-service || deploy studio-service "ImageTag=$IMAGE_TAG" "$domain" DesiredCount=0 WorkerDesiredCount=0
+      stack_ready studio-service || deploy studio-service "ImageTag=$(service_tag studio)" "$domain" DesiredCount=0 WorkerDesiredCount=0
       "$INFRA_DIR/migrate.sh" "$ENV" studio
-      deploy studio-service "ImageTag=$IMAGE_TAG" "$domain" \
+      deploy studio-service "ImageTag=$(service_tag studio)" "$domain" \
         "DesiredCount=${STUDIO_DESIRED_COUNT:-$SERVICE_COUNT}" "WorkerDesiredCount=${STUDIO_WORKER_DESIRED_COUNT:-1}"
       ;;
     agent-gateway)
@@ -240,14 +241,14 @@ run_stack() {
     agentcore)
       require_bedrock_export
       ensure_image agentcore agent
-      deploy agentcore "ImageTag=$IMAGE_TAG" ${BEDROCK_MODEL_ID:+"BedrockModelId=$BEDROCK_MODEL_ID"}
+      deploy agentcore "ImageTag=$(service_tag agent)" ${BEDROCK_MODEL_ID:+"BedrockModelId=$BEDROCK_MODEL_ID"}
       ;;
     api-service)
       domain="$(platform_domain)"
       ensure_image api-service api
-      stack_ready api-service || deploy api-service "ImageTag=$IMAGE_TAG" "$domain" DesiredCount=0
+      stack_ready api-service || deploy api-service "ImageTag=$(service_tag api)" "$domain" DesiredCount=0
       "$INFRA_DIR/migrate.sh" "$ENV" api
-      deploy api-service "ImageTag=$IMAGE_TAG" "$domain" "DesiredCount=${API_DESIRED_COUNT:-$SERVICE_COUNT}"
+      deploy api-service "ImageTag=$(service_tag api)" "$domain" "DesiredCount=${API_DESIRED_COUNT:-$SERVICE_COUNT}"
       ;;
   esac
 }

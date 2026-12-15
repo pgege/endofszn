@@ -180,6 +180,11 @@ def create_app(config: Path = CONFIG):
         config,
         auth=verify_run_token,
         ping_path=None,
+        # Each run builds its own agents and MCP client sessions, closed when its stream ends. The
+        # clients relay the run's token, which only exists per run: a client opened at boot has no
+        # caller, so AgentCore Gateway refuses it and the process exits before serving. No submitted
+        # workflow ever reaches here: the api removes workflow_config from forwardedProps.
+        session_config_key="workflow_config",
     )
     agui_utils._fetch_url_bytes = _fetch_url_bytes
     kaboo_agui._parse_references = _chat_references
