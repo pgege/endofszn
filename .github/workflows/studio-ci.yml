@@ -91,6 +91,9 @@ jobs:
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v6
+        with:
+          # The pruning at the end of the job waits on the cache lock the running agents hold, then fails.
+          prune-cache: false
 
       - name: Install dependencies
         run: yarn install --immutable && (cd apps/agent && uv sync)
@@ -126,3 +129,11 @@ jobs:
       - name: Stack log
         if: failure()
         run: tail -n 300 /tmp/endofszn-dev.log || true
+
+      - name: Stop the stack
+        if: always()
+        run: |
+          pkill -f "yarn dev" || true
+          pkill -f "apps/agent" || true
+          pkill -f "uv run" || true
+          docker compose down --remove-orphans > /dev/null 2>&1 || true
