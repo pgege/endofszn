@@ -16,7 +16,8 @@ fi
 failures=0
 check() {
   local label="$1" url="$2" expect="$3" code
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url" || true)"
+  shift 3
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@" "$url" || true)"
   if [[ "$code" =~ ^($expect)$ ]]; then
     echo "  ok    $label ($code)"
   else
@@ -31,7 +32,8 @@ check "dashboard" "https://admin.$DOMAIN/dashboard/" '200|301|302'
 check "checkout host" "https://checkout.$DOMAIN/" '200|302|404'
 check "preview host" "https://preview.$DOMAIN/" '200|404'
 check "api health" "https://accounts.$DOMAIN/api/health" '200'
-check "shop api" "https://accounts.$DOMAIN/shop-api?query=%7B__typename%7D" '200'
+# A real GraphQL POST: a bare GET is refused as possible CSRF, as it should be.
+check "shop api" "https://accounts.$DOMAIN/shop-api" '200' -X POST -H 'content-type: application/json' --data '{"query":"{ __typename }"}'
 [ -z "$STORE" ] || check "store $STORE" "https://$STORE.$DOMAIN/" '200'
 
 DISTRIBUTION_ID="$(out edge DistributionId)"
