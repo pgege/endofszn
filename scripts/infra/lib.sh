@@ -1,4 +1,4 @@
-STACKS=(bedrock dns registry identity network packages database edge commerce-service skills-service studio-service agent-gateway agentcore api-service)
+STACKS=(bedrock dns registry ci-identity identity network packages database edge commerce-service skills-service studio-service agent-gateway agentcore api-service)
 REGION="${AWS_REGION:-us-east-1}"
 INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$INFRA_DIR/../.." && pwd)"
@@ -47,7 +47,7 @@ env_certificate() {
 # Foundation stacks are shared by every environment and never torn down.
 is_foundation() {
   case "$1" in
-    bedrock | dns | registry) return 0 ;;
+    bedrock | dns | registry | ci-identity) return 0 ;;
     *) return 1 ;;
   esac
 }

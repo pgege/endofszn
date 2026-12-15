@@ -9,14 +9,24 @@ on:
     paths:
       - 'apps/commerce/**'
       - 'libs/service-kit/**'
-      - 'libs/storefront-design/**'
+      - '.yarn/patches/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/commerce-ci.yml'
+  push:
+    branches:
+      - dev
+      - staging
+    paths:
+      - 'apps/commerce/**'
+      - 'libs/service-kit/**'
       - '.yarn/patches/**'
       - 'package.json'
       - 'yarn.lock'
       - '.github/workflows/commerce-ci.yml'
 
 concurrency:
-  group: ci-commerce-${{ github.head_ref }}
+  group: ci-commerce-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,9 +48,6 @@ jobs:
 
       - name: Build service-kit
         run: yarn workspace @endofszn/service-kit build
-
-      - name: Build and test the storefront design library
-        run: yarn workspace @endofszn/storefront-design build && yarn workspace @endofszn/storefront-design test
 
       - name: Type check the server
         run: yarn workspace @endofszn/commerce typecheck

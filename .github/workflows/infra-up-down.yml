@@ -1,0 +1,86 @@
+name: Environment up or down
+
+# Brings a whole environment up (yarn aws:up) or takes it down (yarn aws:down). Down keeps the
+# foundation and the environment's Cognito pools, and snapshots the database; up can restore it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: up or down
+        type: choice
+        options: [up, down]
+      environment:
+        description: Environment
+        type: choice
+        options: [dev, staging]
+        default: dev
+      from_snapshot:
+        description: "up only: restore the database from a snapshot id, or 'latest' (empty: new or existing)"
+        required: false
+        default: ''
+      confirm:
+        description: "down only: type endofszn-<environment> to confirm"
+        required: false
+        default: ''
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  environment:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 180
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      AWS_REGION: us-east-1
+      ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Docker Buildx (amd64 and arm64)
+        if: inputs.action == 'up'
+        uses: docker/setup-qemu-action@v3
+      - if: inputs.action == 'up'
+        uses: docker/setup-buildx-action@v3
+
+      - name: AWS credentials (OIDC, no stored keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          role-session-name: endofszn-${{ inputs.action }}-${{ github.run_id }}
+          role-duration-seconds: 7200
+
+      - name: Up
+        if: inputs.action == 'up'
+        run: |
+          yarn aws:images "$ENVIRONMENT"
+          if [ -n "${{ inputs.from_snapshot }}" ]; then
+            yarn aws:up "$ENVIRONMENT" --from-snapshot "${{ inputs.from_snapshot }}"
+          else
+            yarn aws:up "$ENVIRONMENT"
+          fi
+
+      - name: Down
+        if: inputs.action == 'down'
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: yarn aws:down "$ENVIRONMENT"

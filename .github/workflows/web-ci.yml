@@ -8,13 +8,21 @@ on:
       - prod
     paths:
       - 'apps/web/**'
-      - 'libs/storefront-design/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/web-ci.yml'
+  push:
+    branches:
+      - dev
+      - staging
+    paths:
+      - 'apps/web/**'
       - 'package.json'
       - 'yarn.lock'
       - '.github/workflows/web-ci.yml'
 
 concurrency:
-  group: ci-web-${{ github.head_ref }}
+  group: ci-web-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:

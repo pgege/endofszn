@@ -12,9 +12,19 @@ on:
       - 'package.json'
       - 'yarn.lock'
       - '.github/workflows/skills-ci.yml'
+  push:
+    branches:
+      - dev
+      - staging
+    paths:
+      - 'apps/skills/**'
+      - 'libs/service-kit/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/skills-ci.yml'
 
 concurrency:
-  group: ci-skills-${{ github.head_ref }}
+  group: ci-skills-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:

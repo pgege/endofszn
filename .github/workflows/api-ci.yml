@@ -11,9 +11,18 @@ on:
       - 'package.json'
       - 'yarn.lock'
       - '.github/workflows/api-ci.yml'
+  push:
+    branches:
+      - dev
+      - staging
+    paths:
+      - 'apps/api/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/api-ci.yml'
 
 concurrency:
-  group: ci-api-${{ github.head_ref }}
+  group: ci-api-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:

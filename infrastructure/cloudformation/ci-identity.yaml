@@ -1,0 +1,63 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn CI identity (foundation) - the role GitHub Actions assumes through OIDC to build images and
+  deploy environments, with no stored AWS keys. Only this repository's dev and staging branches and
+  its dev and staging GitHub environments can assume it.
+
+Parameters:
+  Repository:
+    Type: String
+    Default: pgege/endofszn
+    Description: owner/name of the GitHub repository
+
+  OidcProviderArn:
+    Type: String
+    Default: ''
+    Description: >-
+      The account's existing token.actions.githubusercontent.com provider (an account holds one).
+      Empty uses arn:aws:iam::<account>:oidc-provider/token.actions.githubusercontent.com.
+
+Conditions:
+  DefaultProvider: !Equals [!Ref OidcProviderArn, '']
+
+Resources:
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: endofszn-deploy
+      Description: GitHub Actions deploys of EndofSzn (dev and staging), through OIDC
+      MaxSessionDuration: 7200
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - DefaultProvider
+                - !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+                - !Ref OidcProviderArn
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${Repository}:ref:refs/heads/dev
+                  - !Sub repo:${Repository}:ref:refs/heads/staging
+                  - !Sub repo:${Repository}:environment:dev
+                  - !Sub repo:${Repository}:environment:staging
+      # A deploy creates and replaces IAM roles, VPCs, databases, CloudFront and AgentCore resources
+      # across a dozen stacks, so the role can do what an operator can; the trust policy above is
+      # the boundary (two branches and two environments of one repository, staging behind a reviewer).
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess
+      Tags:
+        - Key: Project
+          Value: endofszn
+
+Outputs:
+  DeployRoleArn:
+    Description: Set as the repository variable AWS_DEPLOY_ROLE_ARN
+    Value: !GetAtt DeployRole.Arn
+    Export:
+      Name: endofszn-ci-deploy-role-arn

@@ -10,9 +10,17 @@ on:
       - 'infrastructure/**'
       - 'scripts/infra/**'
       - '.github/workflows/infra-ci.yml'
+  push:
+    branches:
+      - dev
+      - staging
+    paths:
+      - 'infrastructure/**'
+      - 'scripts/infra/**'
+      - '.github/workflows/infra-ci.yml'
 
 concurrency:
-  group: ci-infra-${{ github.head_ref }}
+  group: ci-infra-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -17,9 +17,24 @@ on:
       - 'package.json'
       - 'yarn.lock'
       - '.github/workflows/studio-ci.yml'
+  push:
+    branches:
+      - dev
+      - staging
+    paths:
+      - 'apps/studio/**'
+      - 'apps/preview/**'
+      - 'libs/studio-contract/**'
+      - 'libs/service-kit/**'
+      - 'libs/storefront-kit/**'
+      - 'templates/storefront/**'
+      - 'tools/studio-toolchain/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/studio-ci.yml'
 
 concurrency:
-  group: ci-studio-${{ github.head_ref }}
+  group: ci-studio-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:

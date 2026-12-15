@@ -14,9 +14,21 @@ on:
       - 'apps/studio/scripts/template-ci.mjs'
       - 'infrastructure/verdaccio/**'
       - '.github/workflows/storefront-kit-ci.yml'
+  push:
+    branches:
+      - dev
+      - staging
+    paths:
+      - 'libs/storefront-kit/**'
+      - 'templates/storefront/**'
+      - 'tools/studio-toolchain/**'
+      - 'apps/studio/scripts/check-template.mjs'
+      - 'apps/studio/scripts/template-ci.mjs'
+      - 'infrastructure/verdaccio/**'
+      - '.github/workflows/storefront-kit-ci.yml'
 
 concurrency:
-  group: ci-storefront-kit-${{ github.head_ref }}
+  group: ci-storefront-kit-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -78,7 +90,6 @@ jobs:
       - name: Start commerce with a seeded store
         run: |
           yarn workspace @endofszn/service-kit build
-          yarn workspace @endofszn/storefront-design build
           yarn workspace @endofszn/commerce build
           npx nx run commerce:migrate
           npx nx run commerce:seed

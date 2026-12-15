@@ -19,7 +19,12 @@ echo "This deletes, in this order, in $REGION:"
 for stack in "${REVERSED[@]}"; do
   echo "  $(stack_name "$stack")"
 done
-read -r -p "Type endofszn-$ENV to confirm: " answer
+# CONFIRM=endofszn-<env> answers the prompt (for CI, where nobody can type).
+if [ -n "${CONFIRM:-}" ]; then
+  answer="$CONFIRM"
+else
+  read -r -p "Type endofszn-$ENV to confirm: " answer
+fi
 if [ "$answer" != "endofszn-$ENV" ]; then
   echo "aborted" >&2
   exit 1

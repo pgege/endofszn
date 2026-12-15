@@ -148,6 +148,10 @@ run_stack() {
     registry)
       deploy registry
       ;;
+    ci-identity)
+      deploy ci-identity
+      echo "set the repository variable AWS_DEPLOY_ROLE_ARN to $(out ci-identity DeployRoleArn)" >&2
+      ;;
     dns)
       # DNS_CERTIFICATES=true once the registrar's nameservers point at the zone (dev's certificate validates through it).
       deploy dns ${PLATFORM_DOMAIN:+"DomainName=$PLATFORM_DOMAIN"} ${DNS_CERTIFICATES:+"Certificates=$DNS_CERTIFICATES"}
