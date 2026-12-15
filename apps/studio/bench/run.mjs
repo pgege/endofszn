@@ -65,10 +65,9 @@ async function runAssistant(input, timeoutMs) {
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok || !response.body) throw new Error(`The assistant answered ${response.status}`);
-  const result = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], state: null, messages: null };
+  const result = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], questions: 0, state: null, messages: null };
   const texts = new Map();
   let last = '';
-  const activity = {};
   const calls = new Map();
   const runStarted = Date.now();
   let buffer = '';
@@ -95,14 +94,10 @@ async function runAssistant(input, timeoutMs) {
             if (typeof command === 'string') result.commands.push({ at: call.at, command });
           } catch {}
         }
-      } else if (event.type === 'TEXT_MESSAGE_CONTENT') {
+      } else if (event.type === 'TEXT_MESSAGE_CONTENT' && !event.subagentRunId) {
+        // Only the entry agent's text is the reply; a sub-agent's is tagged with its run.
         last = event.messageId;
         texts.set(last, (texts.get(last) ?? '') + event.delta);
-      } else if (event.type === 'ACTIVITY_SNAPSHOT' && event.activityType === 'kaboo.activity') {
-        Object.keys(activity).forEach(name => delete activity[name]);
-        Object.assign(activity, structuredClone(event.content));
-      } else if (event.type === 'ACTIVITY_DELTA' && event.activityType === 'kaboo.activity') {
-        applyPatch(activity, event.patch ?? []);
       } else if (event.type === 'STATE_SNAPSHOT') {
         result.state = structuredClone(event.snapshot ?? {});
       } else if (event.type === 'STATE_DELTA') {
@@ -113,14 +108,30 @@ async function runAssistant(input, timeoutMs) {
       } else if (event.type === 'RUN_FINISHED') {
         result.finished = true;
         result.interrupts = event.outcome?.type === 'interrupt' ? (event.outcome.interrupts ?? []) : [];
+        // kaboo-workflows 0.29+: a question is a browser tool left pending, and usage lists one entry per agent.
+        result.questions = (event.outcome?.pendingToolCallIds ?? []).filter(id => calls.get(id)?.name === 'ask_user').length;
+        result.usage = runUsage(event.usage);
       } else if (event.type === 'RUN_ERROR') {
         result.error = event.message ?? 'the run failed';
       }
     }
   }
   result.text = texts.get(last) ?? '';
-  result.usage = activity.usageByRun?.[input.runId] ?? null;
   return result;
+}
+
+function runUsage(entries) {
+  if (!Array.isArray(entries) || !entries.length) return null;
+  const sum = key => entries.reduce((total, entry) => total + (Number(entry?.[key]) || 0), 0);
+  const cacheRead = sum('cachedInputTokens');
+  const cacheWrite = sum('cacheWriteInputTokens');
+  // AG-UI counts cache reads and writes inside inputTokens; the price table (like Bedrock) prices them apart.
+  return {
+    inputTokens: Math.max(0, sum('inputTokens') - cacheRead - cacheWrite),
+    outputTokens: sum('outputTokens'),
+    cacheReadInputTokens: cacheRead,
+    cacheWriteInputTokens: cacheWrite,
+  };
 }
 
 function addUsage(total, usage) {
@@ -141,6 +152,7 @@ async function converse(chat, brief) {
     for (const [name, count] of Object.entries(run.tools)) total.tools[name] = (total.tools[name] ?? 0) + count;
     total.commands.push(...run.commands);
     total.usage = addUsage(total.usage, run.usage);
+    total.questions += run.questions ?? 0;
     if (run.text) total.text = run.text;
     total.error = run.error;
     total.finished = run.finished && !run.interrupts.length;
@@ -155,8 +167,6 @@ async function converse(chat, brief) {
         }
         total.approvals++;
         resume.push({ interruptId: interrupt.id, status: 'resolved', payload: { status: 'approved', scope } });
-      } else if (interrupt.reason === 'continuation') {
-        resume.push({ interruptId: interrupt.id, status: 'resolved' });
       } else {
         total.questions++;
         resume.push({ interruptId: interrupt.id, status: 'cancelled' });

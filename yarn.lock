@@ -3759,7 +3759,7 @@ __metadata:
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/platform-express": "npm:12.1.2"
     "@nestjs/schematics": "npm:12.0.7"
-    "@pgege/kaboo-runtime": "npm:0.10.0"
+    "@pgege/kaboo-runtime": "npm:0.11.0"
     "@prisma/adapter-pg": "npm:7.10.0"
     "@prisma/client": "npm:7.10.0"
     "@smithy/signature-v4": "npm:5.7.4"
@@ -6943,9 +6943,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pgege/kaboo-runtime@npm:0.10.0":
-  version: 0.10.0
-  resolution: "@pgege/kaboo-runtime@npm:0.10.0"
+"@pgege/kaboo-runtime@npm:0.11.0":
+  version: 0.11.0
+  resolution: "@pgege/kaboo-runtime@npm:0.11.0"
   dependencies:
     fast-json-patch: "npm:^3.1.1"
   peerDependencies:
@@ -6956,7 +6956,7 @@ __metadata:
   peerDependenciesMeta:
     pg:
       optional: true
-  checksum: 10c0/bee232afcd0825d8cf8fb3e022e7bee50860a62967c56287abd35101cbb3bb5a92835cc8ea12c4ff7029138cb1a7772f7636f2d6edcf1d55350c3db6584f3e57
+  checksum: 10c0/92a0e13f850e0e886da2bfe6fdac767130e058404d26c35fb1e6318a6dc3be5e46dab44836207f941526bc6e772f8ca0f3a942c0a998917e98072a34ec5df3c3
   languageName: node
   linkType: hard
 
