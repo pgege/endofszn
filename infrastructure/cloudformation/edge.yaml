@@ -39,6 +39,13 @@ Parameters:
     Default: ''
     Description: Optional address subscribed to the platform's alarm topic (it must confirm the subscription)
 
+  HostedZoneId:
+    Type: String
+    Default: ''
+    Description: >-
+      Route 53 zone of the platform domain (the dns stack's). With DomainName, the stack points the
+      DomainName record (such as *.dev.endofszn.com) at the distribution.
+
   PlatformDomain:
     Type: String
     Default: ''
@@ -48,6 +55,9 @@ Parameters:
       previews in a frame; without it, pages can only be framed by their own origin
 
 Conditions:
+  HasZoneRecord: !And
+    - !Not [!Equals [!Ref HostedZoneId, '']]
+    - !Not [!Equals [!Ref DomainName, '']]
   HasCustomDomain: !And
     - !Not [!Equals [!Ref DomainName, '']]
     - !Not [!Equals [!Ref CertificateArn, '']]
@@ -412,6 +422,7 @@ Resources:
         Comment: !Sub endofszn-${Environment}
         DefaultRootObject: index.html
         HttpVersion: http2and3
+        IPV6Enabled: true
         PriceClass: !Ref PriceClass
         WebACLId: !GetAtt WebAcl.Arn
         Aliases: !If
@@ -545,6 +556,30 @@ Resources:
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
 
+  # The environment's hosts (accounts., admin., checkout., preview. and each store) resolve to the
+  # distribution. Explicit records in the zone, such as the apex, are unaffected by the wildcard.
+  DomainRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasZoneRecord
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt Distribution.DomainName
+        HostedZoneId: Z2FDTNDATAQYW2
+
+  DomainRecordIpv6:
+    Type: AWS::Route53::RecordSet
+    Condition: HasZoneRecord
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: AAAA
+      AliasTarget:
+        DNSName: !GetAtt Distribution.DomainName
+        HostedZoneId: Z2FDTNDATAQYW2
+
 Outputs:
   AlbDnsName:
     Value: !GetAtt ApplicationLoadBalancer.DNSName
@@ -596,10 +631,13 @@ Outputs:
       Name: !Sub endofszn-${Environment}-distribution-domain
 
   SiteUrl:
-    Description: Public origin of the SPA, the commerce public URL and the CORS origin
+    Description: Public origin of the SPA, the commerce public URL and the CORS origin (the accounts host)
     Value: !If
-      - HasCustomDomain
-      - !Sub https://${DomainName}
-      - !Sub https://${Distribution.DomainName}
+      - HasPlatformDomain
+      - !Sub https://accounts.${PlatformDomain}
+      - !If
+        - HasCustomDomain
+        - !Sub https://${DomainName}
+        - !Sub https://${Distribution.DomainName}
     Export:
       Name: !Sub endofszn-${Environment}-site-url
