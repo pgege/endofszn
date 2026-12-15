@@ -20,10 +20,10 @@ deploy() {
     --no-fail-on-empty-changeset
   )
   if is_foundation "$stack"; then
-    args+=(--tags Project=endofszn)
+    args+=(--tags Project=endofszn "Commit=$IMAGE_TAG")
     [ $# -gt 0 ] && args+=(--parameter-overrides "$@")
   else
-    args+=(--tags Project=endofszn "Environment=$ENV" --parameter-overrides "Environment=$ENV" "$@")
+    args+=(--tags Project=endofszn "Environment=$ENV" "Commit=$IMAGE_TAG" --parameter-overrides "Environment=$ENV" "$@")
   fi
   echo "==> deploying $(stack_name "$stack")" >&2
   aws cloudformation deploy "${args[@]}"
@@ -223,6 +223,12 @@ run_stack() {
 for stack in "${SELECTED[@]}"; do
   run_stack "$stack"
 done
+
+# The checkpoint: which commit this environment runs, when and by whom (see also each stack's Commit tag).
+if [ "${#SELECTED[@]}" -gt 0 ] && ! is_foundation "${SELECTED[0]}"; then
+  aws ssm put-parameter --region "$REGION" --name "/endofszn/$ENV/deployed-commit" --type String --overwrite \
+    --value "$(git -C "$ROOT" rev-parse HEAD) $(date -u +%Y-%m-%dT%H:%M:%SZ) ${GITHUB_ACTOR:-$(whoami)} stacks=${SELECTED[*]}" >/dev/null
+fi
 
 SITE_URL="$(out edge SiteUrl)"
 echo "done${SITE_URL:+. site: $SITE_URL}"
