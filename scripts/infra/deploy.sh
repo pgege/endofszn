@@ -76,6 +76,14 @@ platform_domain() {
   echo "PlatformDomain=$domain"
 }
 
+# The first two zones, by name, among those AgentCore's Code Interpreter supports (by zone ID).
+sandbox_zones() {
+  local ids="${SANDBOX_ZONE_IDS:-use1-az1 use1-az2 use1-az4}" names
+  names=($(aws ec2 describe-availability-zones --region "$REGION" --zone-ids $ids \
+    --query 'sort_by(AvailabilityZones,&ZoneName)[].ZoneName' --output text 2>/dev/null || true))
+  [ "${#names[@]}" -ge 2 ] && echo "SandboxZone1=${names[0]} SandboxZone2=${names[1]}"
+}
+
 cloudfront_prefix_list() {
   aws ec2 describe-managed-prefix-lists --region "$REGION" \
     --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
@@ -175,7 +183,7 @@ run_stack() {
       deploy identity "${identity[@]}"
       ;;
     network)
-      deploy network "CloudFrontPrefixListId=$(cloudfront_prefix_list)"
+      deploy network "CloudFrontPrefixListId=$(cloudfront_prefix_list)" $(sandbox_zones)
       ;;
     packages)
       deploy packages

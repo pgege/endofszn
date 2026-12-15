@@ -14,6 +14,19 @@ Parameters:
     Type: String
     Default: '10.0.0.0/16'
 
+  SandboxZone1:
+    Type: String
+    Default: ''
+    Description: >-
+      Availability zone (name) for the first storefront-sandbox subnet. AgentCore's Code Interpreter runs
+      only in some zones (use1-az1, use1-az2, use1-az4 in us-east-1), which have different names in each
+      account; deploy.sh looks them up by zone ID. Empty uses the region's third zone.
+
+  SandboxZone2:
+    Type: String
+    Default: ''
+    Description: Availability zone (name) for the second storefront-sandbox subnet; empty uses the fourth
+
   CloudFrontPrefixListId:
     Type: String
     Default: pl-3b927c52
@@ -23,6 +36,8 @@ Parameters:
       The ALB admits only CloudFront; deploy.sh looks the ID up for the target region.
 
 Conditions:
+  HasSandboxZone1: !Not [!Equals [!Ref SandboxZone1, '']]
+  HasSandboxZone2: !Not [!Equals [!Ref SandboxZone2, '']]
   # staging is production-grade (it runs real stores); dev stays small.
   Production: !Or [!Equals [!Ref Environment, prod], !Equals [!Ref Environment, staging]]
 
@@ -91,6 +106,40 @@ Resources:
       Tags:
         - Key: Name
           Value: !Sub endofszn-private-2-${Environment}
+
+  # Storefront sandboxes (the studio's AgentCore Code Interpreter) run here: zones it supports, which the
+  # private subnets above may not be in. Private routing; the sandbox security group allows no internet.
+  SandboxSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !If [HasSandboxZone1, !Ref SandboxZone1, !Select [2, !GetAZs '']]
+      CidrBlock: !Select [4, !Cidr [!Ref VpcCidr, 6, 8]]
+      Tags:
+        - Key: Name
+          Value: !Sub endofszn-sandbox-1-${Environment}
+
+  SandboxSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !If [HasSandboxZone2, !Ref SandboxZone2, !Select [3, !GetAZs '']]
+      CidrBlock: !Select [5, !Cidr [!Ref VpcCidr, 6, 8]]
+      Tags:
+        - Key: Name
+          Value: !Sub endofszn-sandbox-2-${Environment}
+
+  SandboxSubnet1RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SandboxSubnet1
+      RouteTableId: !Ref PrivateRouteTable
+
+  SandboxSubnet2RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SandboxSubnet2
+      RouteTableId: !Ref PrivateRouteTable
 
   NatGatewayEIP:
     Type: AWS::EC2::EIP
@@ -320,6 +369,16 @@ Outputs:
     Value: !Ref PrivateSubnet2
     Export:
       Name: !Sub endofszn-${Environment}-private-subnet-2
+
+  SandboxSubnet1Id:
+    Value: !Ref SandboxSubnet1
+    Export:
+      Name: !Sub endofszn-${Environment}-sandbox-subnet-1
+
+  SandboxSubnet2Id:
+    Value: !Ref SandboxSubnet2
+    Export:
+      Name: !Sub endofszn-${Environment}-sandbox-subnet-2
 
   ALBSecurityGroupId:
     Value: !Ref ALBSecurityGroup

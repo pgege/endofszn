@@ -352,9 +352,10 @@ Resources:
         VpcConfig:
           SecurityGroups:
             - !Ref SandboxSecurityGroup
+          # Zones the Code Interpreter supports (network.yaml's sandbox subnets).
           Subnets:
-            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
-            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
+            - Fn::ImportValue: !Sub endofszn-${Environment}-sandbox-subnet-1
+            - Fn::ImportValue: !Sub endofszn-${Environment}-sandbox-subnet-2
 
   TargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
