@@ -103,6 +103,15 @@ jobs:
           (cd apps/commerce && nohup node ./dist/index.js > /tmp/commerce.log 2>&1 &)
           for i in $(seq 1 90); do curl -sf "http://localhost:3101/api/commerce/storefront?store=northside" > /dev/null && break; sleep 2; done
           curl -sf "http://localhost:3101/api/commerce/storefront?store=northside" > /dev/null || (tail -n 100 /tmp/commerce.log; exit 1)
+          # The worker builds the search index the kit lists products from; without it the prerender has no product pages.
+          (cd apps/commerce && nohup node ./dist/index-worker.js > /tmp/commerce-worker.log 2>&1 &)
+          TOKEN="$(curl -sf "http://localhost:3101/api/commerce/storefront?store=northside" | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')"
+          searchable() {
+            curl -sf http://localhost:3101/shop-api -H 'content-type: application/json' -H "vendure-token: $TOKEN" \
+              --data '{"query":"{ search(input: { take: 1 }) { totalItems } }"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.search.totalItems'
+          }
+          for i in $(seq 1 90); do [ "$(searchable 2>/dev/null || echo 0)" -gt 0 ] && break; sleep 2; done
+          [ "$(searchable 2>/dev/null || echo 0)" -gt 0 ] || (echo "northside's products never became searchable"; tail -n 100 /tmp/commerce-worker.log; exit 1)
 
       - name: Install Chromium
         working-directory: apps/studio
@@ -114,4 +123,4 @@ jobs:
 
       - name: Commerce log
         if: failure()
-        run: tail -n 200 /tmp/commerce.log || true
+        run: tail -n 200 /tmp/commerce.log /tmp/commerce-worker.log || true
