@@ -1,21 +1,8 @@
 name: Storefront assistant benchmark
 
 on:
-  # Prompt, recipe and tool changes go through the benchmark (AGENTS.md); it signs in to AWS for Bedrock,
-  # which only pushes to dev and staging can.
-  push:
-    branches:
-      - dev
-      - staging
-    paths:
-      - 'apps/agent/merchant.yaml'
-      - 'apps/agent/*.py'
-      - 'apps/skills/recipes/**'
-      - 'templates/storefront/**'
-      - 'libs/storefront-kit/**'
-      - 'apps/studio/src/**'
-      - 'apps/studio/bench/**'
-      - '.github/workflows/assistant-bench.yml'
+  # Manual only: every run has the real assistant build storefronts on Bedrock, which costs model spend.
+  # Run it (here or with `nx run studio:bench`) when a change touches prompts, recipes or tools (AGENTS.md).
   workflow_dispatch:
     inputs:
       tasks:
