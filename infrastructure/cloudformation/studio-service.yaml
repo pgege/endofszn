@@ -283,7 +283,7 @@ Resources:
           ToPort: 3101
           DestinationSecurityGroupId:
             Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
-          Description: Commerce's Shop API for builds
+          Description: Commerce Shop API for builds
       Tags:
         - Key: Name
           Value: !Sub endofszn-studio-sandboxes-${Environment}
@@ -340,7 +340,7 @@ Resources:
       FromPort: 3101
       ToPort: 3101
       SourceSecurityGroupId: !Ref SandboxSecurityGroup
-      Description: Storefront sandboxes to commerce's Shop API
+      Description: Storefront sandboxes to the commerce Shop API
 
   Sandbox:
     Type: AWS::BedrockAgentCore::CodeInterpreterCustom
