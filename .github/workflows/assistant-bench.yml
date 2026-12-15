@@ -1,11 +1,12 @@
 name: Storefront assistant benchmark
 
 on:
-  pull_request:
+  # Prompt, recipe and tool changes go through the benchmark (AGENTS.md); it signs in to AWS for Bedrock,
+  # which only pushes to dev and staging can.
+  push:
     branches:
       - dev
       - staging
-      - prod
     paths:
       - 'apps/agent/merchant.yaml'
       - 'apps/agent/*.py'
@@ -24,6 +25,11 @@ on:
 concurrency:
   group: assistant-bench-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
+
+# OIDC: the endofszn-deploy role (ci-identity stack), which trusts pushes to dev and staging, not pull requests.
+permissions:
+  id-token: write
+  contents: read
 
 jobs:
   bench:
@@ -50,9 +56,8 @@ jobs:
       - name: Configure AWS credentials for Bedrock
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
 
       - name: Environment
         run: |
