@@ -8,6 +8,7 @@ on:
       - prod
     paths:
       - 'apps/api/**'
+      - 'libs/service-kit/**'
       - 'package.json'
       - 'yarn.lock'
       - '.github/workflows/api-ci.yml'
@@ -17,6 +18,7 @@ on:
       - staging
     paths:
       - 'apps/api/**'
+      - 'libs/service-kit/**'
       - 'package.json'
       - 'yarn.lock'
       - '.github/workflows/api-ci.yml'
@@ -42,8 +44,12 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
+      - name: Build service-kit
+        run: yarn workspace @endofszn/service-kit build
+
+      # The api's own target: Prisma is the api's dependency (not the root's) and reads prisma.config.ts.
       - name: Generate Prisma client
-        run: npx prisma generate --schema=apps/api/prisma/schema.prisma
+        run: npx nx run api:db:generate
 
       - name: Type check
         run: npx nx run api:typecheck
