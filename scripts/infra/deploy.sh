@@ -6,8 +6,9 @@ init_env "${1:-dev}"
 [ $# -gt 0 ] && shift
 select_stacks "$@"
 TEMPLATES="$ROOT/infrastructure/cloudformation"
-IMAGE_TAG="$(image_tag)"
-export IMAGE_TAG
+# The commit being deployed, recorded on every stack. Not exported, and not IMAGE_TAG: a child script
+# (migrate.sh, build-push-images.sh) would read an inherited IMAGE_TAG as pinning every image to it.
+COMMIT_TAG="$(git -C "$ROOT" rev-parse --short=12 HEAD)"
 
 deploy() {
   local stack="$1"
@@ -20,10 +21,10 @@ deploy() {
     --no-fail-on-empty-changeset
   )
   if is_foundation "$stack"; then
-    args+=(--tags Project=endofszn "Commit=$IMAGE_TAG")
+    args+=(--tags Project=endofszn "Commit=$COMMIT_TAG")
     [ $# -gt 0 ] && args+=(--parameter-overrides "$@")
   else
-    args+=(--tags Project=endofszn "Environment=$ENV" "Commit=$IMAGE_TAG" --parameter-overrides "Environment=$ENV" "$@")
+    args+=(--tags Project=endofszn "Environment=$ENV" "Commit=$COMMIT_TAG" --parameter-overrides "Environment=$ENV" "$@")
   fi
   # A first create that rolled back leaves a stack that owns nothing and can't be updated; clear it.
   if [ "$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$(stack_name "$stack")" \
