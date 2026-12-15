@@ -89,7 +89,7 @@ jobs:
 
       - name: Start commerce with a seeded store
         run: |
-          yarn workspace @endofszn/service-kit build
+          yarn workspace @endofszn/service-kit build && yarn workspace @endofszn/store-brand build && yarn workspace @endofszn/studio-contract build
           yarn workspace @endofszn/commerce build
           npx nx run commerce:migrate
           npx nx run commerce:seed

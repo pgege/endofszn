@@ -46,8 +46,8 @@ jobs:
       - name: Install dependencies (fails if the dashboard patch no longer applies)
         run: yarn install --immutable
 
-      - name: Build service-kit
-        run: yarn workspace @endofszn/service-kit build
+      - name: Build the workspace libraries
+        run: yarn workspace @endofszn/service-kit build && yarn workspace @endofszn/store-brand build && yarn workspace @endofszn/studio-contract build
 
       - name: Type check the server
         run: yarn workspace @endofszn/commerce typecheck
