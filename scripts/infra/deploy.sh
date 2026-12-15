@@ -221,7 +221,7 @@ run_stack() {
     studio-service)
       domain="$(platform_domain)"
       ensure_image studio-service studio
-      stack_exists studio-service || deploy studio-service "ImageTag=$IMAGE_TAG" "$domain" DesiredCount=0 WorkerDesiredCount=0
+      stack_ready studio-service || deploy studio-service "ImageTag=$IMAGE_TAG" "$domain" DesiredCount=0 WorkerDesiredCount=0
       "$INFRA_DIR/migrate.sh" "$ENV" studio
       deploy studio-service "ImageTag=$IMAGE_TAG" "$domain" \
         "DesiredCount=${STUDIO_DESIRED_COUNT:-$SERVICE_COUNT}" "WorkerDesiredCount=${STUDIO_WORKER_DESIRED_COUNT:-1}"
@@ -237,7 +237,7 @@ run_stack() {
     api-service)
       domain="$(platform_domain)"
       ensure_image api-service api
-      stack_exists api-service || deploy api-service "ImageTag=$IMAGE_TAG" "$domain" DesiredCount=0
+      stack_ready api-service || deploy api-service "ImageTag=$IMAGE_TAG" "$domain" DesiredCount=0
       "$INFRA_DIR/migrate.sh" "$ENV" api
       deploy api-service "ImageTag=$IMAGE_TAG" "$domain" "DesiredCount=${API_DESIRED_COUNT:-$SERVICE_COUNT}"
       ;;

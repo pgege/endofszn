@@ -60,6 +60,14 @@ stack_name() {
   fi
 }
 
+# A stack that is there and usable: a first create that rolled back (ROLLBACK_COMPLETE) owns nothing.
+stack_ready() {
+  local status
+  status="$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$(stack_name "$1")" \
+    --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)"
+  [ -n "$status" ] && [ "$status" != ROLLBACK_COMPLETE ] && [ "$status" != DELETE_COMPLETE ]
+}
+
 stack_exists() {
   aws cloudformation describe-stacks --region "$REGION" --stack-name "$(stack_name "$1")" >/dev/null 2>&1
 }
