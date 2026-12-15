@@ -33,12 +33,15 @@ IMAGE="$(aws ecr describe-repositories --region "$REGION" --repository-names "en
   --query 'repositories[0].repositoryUri' --output text):$(image_tag)"
 # Migrate with the commit being deployed, before the service moves to it (migrations stay compatible
 # with the previous release): the service's task definition, re-registered with this commit's image.
-TASK_DEFINITION="$(aws ecs describe-task-definition --region "$REGION" --task-definition "$FAMILY" --output json |
+DEFINITION_FILE="$(mktemp)"
+trap 'rm -f "$DEFINITION_FILE"' EXIT
+aws ecs describe-task-definition --region "$REGION" --task-definition "$FAMILY" --output json |
   jq --arg image "$IMAGE" --arg name "$SERVICE" '.taskDefinition
-    | .containerDefinitions |= map(if .name == $name then .image = $image else . end)
-    | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)' |
-  aws ecs register-task-definition --region "$REGION" --cli-input-json file:///dev/stdin \
-    --query 'taskDefinition.taskDefinitionArn' --output text)"
+    | .containerDefinitions |= map(if .name == $name then .image = $image | .user = "0" else . end)
+    | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)' \
+  >"$DEFINITION_FILE"
+TASK_DEFINITION="$(aws ecs register-task-definition --region "$REGION" --cli-input-json "file://$DEFINITION_FILE" \
+  --query 'taskDefinition.taskDefinitionArn' --output text)"
 
 if [ "$ENV" != dev ]; then
   SNAPSHOT="endofszn-db-$ENV-pre-$(image_tag)-$SERVICE-$(date -u +%Y%m%d%H%M)"
@@ -59,12 +62,13 @@ aws ecs wait tasks-stopped --region "$REGION" --cluster "$CLUSTER" --tasks "$TAS
 
 EXIT_CODE="$(aws ecs describe-tasks --region "$REGION" --cluster "$CLUSTER" --tasks "$TASK" \
   --query "tasks[0].containers[?name=='$SERVICE'].exitCode | [0]" --output text)"
-LOG_GROUP="/ecs/endofszn-$SERVICE-$ENV"
-LOG_STREAM="$(aws logs describe-log-streams --region "$REGION" --log-group-name "$LOG_GROUP" \
-  --order-by LastEventTime --descending --max-items 1 --query 'logStreams[0].logStreamName' --output text 2>/dev/null || true)"
-if [ -n "$LOG_STREAM" ] && [ "$LOG_STREAM" != None ]; then
-  aws logs get-log-events --region "$REGION" --log-group-name "$LOG_GROUP" --log-stream-name "$LOG_STREAM" \
-    --limit 40 --query 'events[].message' --output text | tr '\t' '\n' >&2 || true
+# The task's own log: awslogs names the stream <prefix>/<container>/<task id>.
+LOG_GROUP="$(jq -r --arg name "$SERVICE" '.containerDefinitions[] | select(.name == $name) | .logConfiguration.options["awslogs-group"] // empty' "$DEFINITION_FILE")"
+LOG_PREFIX="$(jq -r --arg name "$SERVICE" '.containerDefinitions[] | select(.name == $name) | .logConfiguration.options["awslogs-stream-prefix"] // empty' "$DEFINITION_FILE")"
+if [ -n "$LOG_GROUP" ] && [ -n "$LOG_PREFIX" ]; then
+  aws logs get-log-events --region "$REGION" --log-group-name "$LOG_GROUP" \
+    --log-stream-name "$LOG_PREFIX/$SERVICE/${TASK##*/}" --limit 40 \
+    --query 'events[].message' --output text 2>/dev/null | tr '\t' '\n' >&2 || true
 fi
 
 if [ "$EXIT_CODE" != 0 ]; then
