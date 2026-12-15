@@ -152,9 +152,8 @@ stripe_params() {
 
 require_bedrock_export() {
   local value
-  value="$(aws cloudformation list-exports --region "$REGION" \
-    --query "Exports[?Name=='endofszn-bedrock-invoke-policy-arn'].Value | [0]" --output text)"
-  if [ -z "$value" ] || [ "$value" = None ]; then
+  value="$(export_value endofszn-bedrock-invoke-policy-arn)"
+  if [ -z "$value" ]; then
     echo "export endofszn-bedrock-invoke-policy-arn not found; deploy the endofszn-bedrock stack first:" >&2
     echo "  scripts/infra/deploy.sh $ENV bedrock" >&2
     exit 1
@@ -211,7 +210,7 @@ run_stack() {
       edge_certificate="${CERTIFICATE_ARN:-$(env_certificate)}"
       deploy edge ${edge_domain:+"DomainName=${DOMAIN_NAME:-*.$edge_domain}"} ${edge_certificate:+"CertificateArn=$edge_certificate"} \
         ${ALARM_EMAIL:+"AlarmEmail=$ALARM_EMAIL"} ${edge_domain:+"PlatformDomain=$edge_domain"} \
-        ${edge_domain:+"HostedZoneId=$(aws cloudformation list-exports --region "$REGION" --query "Exports[?Name=='endofszn-dns-HostedZoneId'].Value | [0]" --output text)"}
+        ${edge_domain:+"HostedZoneId=$(export_value endofszn-dns-HostedZoneId)"}
       ;;
     commerce-service)
       domain="$(platform_domain)"

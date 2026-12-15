@@ -71,6 +71,13 @@ stack_ready() {
   [ -n "$status" ] && [ "$status" != ROLLBACK_COMPLETE ] && [ "$status" != DELETE_COMPLETE ]
 }
 
+# A CloudFormation export's value, or nothing. The CLI pages list-exports (100 a page) and applies the
+# query to each page, printing None for pages without the name, so only a real value is kept.
+export_value() {
+  aws cloudformation list-exports --region "$REGION" --query "Exports[?Name=='$1'].Value" --output text 2>/dev/null |
+    tr '\t' '\n' | grep -v -x -e None -e '' | head -1
+}
+
 stack_exists() {
   aws cloudformation describe-stacks --region "$REGION" --stack-name "$(stack_name "$1")" >/dev/null 2>&1
 }

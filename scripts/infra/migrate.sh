@@ -20,10 +20,6 @@ case "$SERVICE" in
     ;;
 esac
 
-export_value() {
-  aws cloudformation list-exports --region "$REGION" \
-    --query "Exports[?Name=='$1'].Value | [0]" --output text
-}
 
 CLUSTER="$(export_value "endofszn-$ENV-cluster-name")"
 SUBNETS="$(export_value "endofszn-$ENV-private-subnet-1"),$(export_value "endofszn-$ENV-private-subnet-2")"
