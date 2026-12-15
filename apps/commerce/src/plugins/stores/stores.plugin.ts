@@ -9,6 +9,7 @@ import { StoreTaxAdminResolver, StoreTaxShopResolver } from './api/store-tax.res
 import { StorefrontController } from './api/storefront.controller';
 import { StoresAdminResolver } from './api/stores-admin.resolver';
 import { StoreDomain } from './entities/store-domain.entity';
+import { ReferenceDataService } from './services/reference-data.service';
 import { StoreDomainService } from './services/store-domain.service';
 import { StoreProfileService } from './services/store-profile.service';
 import { StoreProvisioningService } from './services/store-provisioning.service';
@@ -22,7 +23,7 @@ Object.assign(rateColumn?.options ?? {}, { precision: 6, scale: 3 });
 @VendurePlugin({
     imports: [PluginCommonModule, TenancyPlugin],
     entities: [StoreDomain],
-    providers: [StoreDomainService, StoreTaxService, StoreProfileService, StoreProvisioningService],
+    providers: [StoreDomainService, StoreTaxService, StoreProfileService, StoreProvisioningService, ReferenceDataService],
     exports: [StoreDomainService, StoreTaxService, StoreProfileService, StoreProvisioningService],
     controllers: [StorefrontController],
     adminApiExtensions: { schema: storesAdminApiExtensions, resolvers: [StoresAdminResolver, StoreTaxAdminResolver] },
@@ -43,6 +44,7 @@ export class StoresPlugin implements OnApplicationBootstrap {
         private domains: StoreDomainService,
         private tax: StoreTaxService,
         private search: SearchService,
+        private referenceData: ReferenceDataService,
     ) {}
 
     async onApplicationBootstrap() {
@@ -58,6 +60,7 @@ export class StoresPlugin implements OnApplicationBootstrap {
                 this.search.reindex(event.ctx).catch(error => Logger.error(`Reindexing ${event.store.code} failed: ${String(error)}`, 'StoresPlugin'));
             });
         if (this.processContext.isServer) {
+            await this.referenceData.ensure();
             await this.tax.alignRegions();
             await this.tax.alignStores();
         }

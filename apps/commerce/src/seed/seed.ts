@@ -4,7 +4,6 @@ import {
     ChannelService,
     ConfigService,
     CountryService,
-    InitialData,
     LanguageCode,
     Logger,
     ProductVariantPrice,
@@ -14,15 +13,14 @@ import {
     User,
 } from '@vendure/core';
 import { importProductsFromCsv, populateCollections, populateInitialData } from '@vendure/core/cli';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { referenceData } from '../plugins/stores/reference-data';
 import { StoreProvisioningService } from '../plugins/stores/services/store-provisioning.service';
 import { StoreTaxService } from '../plugins/stores/services/store-tax.service';
 import { config } from '../vendure-config';
 import { MERCHANTS } from './merchants';
 
 const LOG = 'seed';
-const referenceData = JSON.parse(readFileSync(path.join(__dirname, 'reference-data.json'), 'utf8')) as InitialData;
 
 async function main() {
     const { app } = await bootstrapWorker(config);
