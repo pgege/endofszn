@@ -63,6 +63,11 @@ jobs:
       VENDURE_DISABLE_TELEMETRY: 'true'
       APP_ENV: ci
       TZ: UTC
+      # Commerce requires an issuer per audience at startup; signing keys load only on a sign-in, which CI never does.
+      OIDC_MERCHANT_ISSUER: https://issuer.ci.invalid/merchant
+      OIDC_MERCHANT_CLIENT_ID: ci-merchant
+      OIDC_SHOPPER_ISSUER: https://issuer.ci.invalid/shopper
+      OIDC_SHOPPER_CLIENT_ID: ci-shopper
 
     steps:
       - name: Checkout
