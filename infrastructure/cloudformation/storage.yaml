@@ -1,0 +1,154 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn environment storage - the S3 buckets whose contents the database points at: store media
+  (commerce assets), the studio's design files and versions, and the web bucket with every store's
+  published site and the web app. yarn aws:down keeps this stack, like the Cognito pools, so an
+  environment brought up again from a database snapshot finds its files where it left them.
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Default: dev
+
+Resources:
+  # The web app, the preview runtime (_preview/) and every published store site (d/<store>/<deployment>/).
+  # CloudFront reads it through the edge stack's origin access control; edge.yaml owns its bucket policy.
+  WebBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub endofszn-web-${Environment}-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteOldVersions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+      Tags:
+        - Key: Project
+          Value: endofszn
+
+  # Commerce's assets: product, collection and brand pictures, and files attached to assistant chats.
+  AssetBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub endofszn-commerce-assets-${Environment}-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteOldVersions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+      Tags:
+        - Key: Project
+          Value: endofszn
+
+  # The studio's content-addressed design files (each version names its blobs), build archives and transfers.
+  StudioBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub endofszn-studio-${Environment}-${AWS::AccountId}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 2
+          - Id: contract-leftovers
+            Status: Enabled
+            Prefix: contract/
+            ExpirationInDays: 1
+      Tags:
+        - Key: Project
+          Value: endofszn
+
+  StudioBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StudioBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt StudioBucket.Arn
+              - !Sub ${StudioBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+Outputs:
+  WebBucketName:
+    Value: !Ref WebBucket
+    Export:
+      Name: !Sub endofszn-${Environment}-web-bucket-name
+  WebBucketArn:
+    Value: !GetAtt WebBucket.Arn
+    Export:
+      Name: !Sub endofszn-${Environment}-web-bucket-arn
+  WebBucketRegionalDomainName:
+    Value: !GetAtt WebBucket.RegionalDomainName
+    Export:
+      Name: !Sub endofszn-${Environment}-web-bucket-regional-domain
+  AssetBucketName:
+    Value: !Ref AssetBucket
+    Export:
+      Name: !Sub endofszn-${Environment}-commerce-asset-bucket
+  AssetBucketArn:
+    Value: !GetAtt AssetBucket.Arn
+    Export:
+      Name: !Sub endofszn-${Environment}-commerce-asset-bucket-arn
+  StudioBucketName:
+    Value: !Ref StudioBucket
+    Export:
+      Name: !Sub endofszn-${Environment}-studio-bucket-name
+  StudioBucketArn:
+    Value: !GetAtt StudioBucket.Arn
+    Export:
+      Name: !Sub endofszn-${Environment}-studio-bucket-arn

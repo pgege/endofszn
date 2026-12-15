@@ -134,32 +134,11 @@ Resources:
             ContentType: text/plain
             MessageBody: Not Found
 
-  WebBucket:
-    Type: AWS::S3::Bucket
-    Properties:
-      BucketName: !Sub endofszn-web-${Environment}-${AWS::AccountId}
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
-      VersioningConfiguration:
-        Status: Enabled
-      LifecycleConfiguration:
-        Rules:
-          - Id: DeleteOldVersions
-            Status: Enabled
-            NoncurrentVersionExpiration:
-              NoncurrentDays: 30
-
   WebBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
-      Bucket: !Ref WebBucket
+      Bucket:
+        Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-name
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -168,7 +147,10 @@ Resources:
             Principal:
               Service: cloudfront.amazonaws.com
             Action: s3:GetObject
-            Resource: !Sub ${WebBucket.Arn}/*
+            Resource: !Sub
+              - ${Arn}/*
+              - Arn:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-arn
             Condition:
               StringEquals:
                 AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}
@@ -437,7 +419,8 @@ Resources:
           - CloudFrontDefaultCertificate: true
         Origins:
           - Id: web
-            DomainName: !GetAtt WebBucket.RegionalDomainName
+            DomainName:
+              Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-regional-domain
             OriginAccessControlId: !GetAtt WebOriginAccessControl.Id
             S3OriginConfig:
               OriginAccessIdentity: ''
@@ -609,10 +592,6 @@ Outputs:
     Export:
       Name: !Sub endofszn-${Environment}-alb-listener-arn
 
-  WebBucketName:
-    Value: !Ref WebBucket
-    Export:
-      Name: !Sub endofszn-${Environment}-web-bucket-name
 
   RoutingStoreArn:
     Description: The KeyValueStore the studio writes live deployments to

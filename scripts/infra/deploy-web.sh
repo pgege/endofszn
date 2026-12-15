@@ -4,7 +4,7 @@ set -euo pipefail
 
 init_env "${1:-dev}"
 
-BUCKET="$(out edge WebBucketName)"
+BUCKET="$(out storage WebBucketName)"
 DISTRIBUTION_ID="$(out edge DistributionId)"
 if [ -z "$BUCKET" ] || [ -z "$DISTRIBUTION_ID" ]; then
   echo "edge stack outputs not found; deploy it first (scripts/infra/deploy.sh $ENV edge)" >&2

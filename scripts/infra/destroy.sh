@@ -12,6 +12,9 @@ for stack in "${SELECTED[@]}"; do
     echo "skipping $(stack_name "$stack"): foundation stacks are shared by every environment and never torn down" >&2
     continue
   fi
+  if [ "$stack" = storage ]; then
+    echo "note: removing endofszn-storage-$ENV leaves its buckets (DeletionPolicy: Retain); empty and delete them by hand to lose the files" >&2
+  fi
   REVERSED=("$stack" ${REVERSED[@]+"${REVERSED[@]}"})
 done
 
@@ -69,11 +72,7 @@ for stack in "${REVERSED[@]}"; do
     continue
   fi
   case "$stack" in
-    edge) empty_bucket "$(out edge WebBucketName)" ;;
     database) allow_db_deletion ;;
-    commerce-service)
-      empty_bucket "$(out commerce-service AssetBucketName)"
-      ;;
     agent-gateway) empty_bucket "$(out agent-gateway SpecsBucketName)" ;;
   esac
   echo "==> deleting $name" >&2

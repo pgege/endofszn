@@ -55,7 +55,7 @@ jobs:
           out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
           echo "deployed=true" >> "$GITHUB_OUTPUT"
           echo "interpreter=$(out SandboxCodeInterpreterId)" >> "$GITHUB_OUTPUT"
-          echo "bucket=$(out StudioBucketName)" >> "$GITHUB_OUTPUT"
+          echo "bucket=$(aws cloudformation describe-stacks --stack-name "endofszn-storage-${STACK##*-}" --query "Stacks[0].Outputs[?OutputKey=='StudioBucketName'].OutputValue" --output text)" >> "$GITHUB_OUTPUT"
 
       - name: Contract suites on AgentCore Code Interpreter and Browser
         if: steps.stack.outputs.deployed == 'true'

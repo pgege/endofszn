@@ -109,53 +109,6 @@ Resources:
       LogGroupName: !Sub /ecs/endofszn-studio-${Environment}
       RetentionInDays: 30
 
-  Bucket:
-    Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      BucketName: !Sub endofszn-studio-${Environment}-${AWS::AccountId}
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-      OwnershipControls:
-        Rules:
-          - ObjectOwnership: BucketOwnerEnforced
-      LifecycleConfiguration:
-        Rules:
-          - Id: abort-incomplete-uploads
-            Status: Enabled
-            AbortIncompleteMultipartUpload:
-              DaysAfterInitiation: 2
-          - Id: contract-leftovers
-            Status: Enabled
-            Prefix: contract/
-            ExpirationInDays: 1
-
-  BucketPolicy:
-    Type: AWS::S3::BucketPolicy
-    Properties:
-      Bucket: !Ref Bucket
-      PolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Sid: TlsOnly
-            Effect: Deny
-            Principal: '*'
-            Action: s3:*
-            Resource:
-              - !GetAtt Bucket.Arn
-              - !Sub ${Bucket.Arn}/*
-            Condition:
-              Bool:
-                aws:SecureTransport: 'false'
-
   ExecutionRole:
     Type: AWS::IAM::Role
     Properties:
@@ -220,11 +173,15 @@ Resources:
                   - s3:GetObject
                   - s3:PutObject
                   - s3:DeleteObject
-                Resource: !Sub ${Bucket.Arn}/*
+                Resource: !Sub
+                  - '${Arn}/*'
+                  - Arn:
+                      Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-arn
               - Sid: StudioBucketList
                 Effect: Allow
                 Action: s3:ListBucket
-                Resource: !GetAtt Bucket.Arn
+                Resource:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-arn
               - Sid: Deployments
                 Effect: Allow
                 Action:
@@ -361,11 +318,15 @@ Resources:
               - s3:GetObject
               - s3:PutObject
               - s3:DeleteObject
-            Resource: !Sub ${Bucket.Arn}/contract/*
+            Resource: !Sub
+              - '${Arn}/contract/*'
+              - Arn:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-arn
           - Sid: TransfersList
             Effect: Allow
             Action: s3:ListBucket
-            Resource: !GetAtt Bucket.Arn
+            Resource:
+              Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-arn
             Condition:
               StringLike:
                 s3:prefix: contract/*
@@ -486,7 +447,8 @@ Resources:
             - Name: STUDIO_STORAGE
               Value: s3
             - Name: STUDIO_BUCKET
-              Value: !Ref Bucket
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-name
             - Name: STUDIO_DEPLOY_STORAGE
               Value: s3
             - Name: STUDIO_DEPLOY_BUCKET
@@ -601,7 +563,8 @@ Resources:
             - Name: STUDIO_STORAGE
               Value: s3
             - Name: STUDIO_BUCKET
-              Value: !Ref Bucket
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-name
             - Name: STUDIO_DEPLOY_STORAGE
               Value: s3
             - Name: STUDIO_DEPLOY_BUCKET
@@ -1033,15 +996,7 @@ Outputs:
     Export:
       Name: !Sub endofszn-${Environment}-studio-worker-service-name
 
-  StudioBucketName:
-    Value: !Ref Bucket
-    Export:
-      Name: !Sub endofszn-${Environment}-studio-bucket-name
 
-  StudioBucketArn:
-    Value: !GetAtt Bucket.Arn
-    Export:
-      Name: !Sub endofszn-${Environment}-studio-bucket-arn
 
   SandboxCodeInterpreterId:
     Value: !GetAtt Sandbox.CodeInterpreterId

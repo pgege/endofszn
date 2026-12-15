@@ -1,4 +1,4 @@
-STACKS=(bedrock dns registry ci-identity identity network packages database edge commerce-service skills-service studio-service agent-gateway agentcore api-service)
+STACKS=(bedrock dns registry ci-identity identity network packages database storage edge commerce-service skills-service studio-service agent-gateway agentcore api-service)
 REGION="${AWS_REGION:-us-east-1}"
 INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$INFRA_DIR/../.." && pwd)"

@@ -168,6 +168,9 @@ run_stack() {
     packages)
       deploy packages
       ;;
+    storage)
+      deploy storage
+      ;;
     database)
       # Keep the snapshot the instance came from: dropping DBSnapshotIdentifier would replace it with an empty one.
       local snapshot="${DB_SNAPSHOT:-$(stack_param database DBSnapshotIdentifier)}"

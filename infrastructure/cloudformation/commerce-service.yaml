@@ -95,28 +95,6 @@ Resources:
       LogGroupName: !Sub /ecs/endofszn-commerce-${Environment}
       RetentionInDays: 30
 
-  AssetBucket:
-    Type: AWS::S3::Bucket
-    Properties:
-      BucketName: !Sub endofszn-commerce-assets-${Environment}-${AWS::AccountId}
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
-      VersioningConfiguration:
-        Status: Enabled
-      LifecycleConfiguration:
-        Rules:
-          - Id: DeleteOldVersions
-            Status: Enabled
-            NoncurrentVersionExpiration:
-              NoncurrentDays: 30
-
   SuperadminPasswordSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
@@ -222,13 +200,17 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: s3:ListBucket
-                Resource: !GetAtt AssetBucket.Arn
+                Resource: !ImportValue
+                  'Fn::Sub': endofszn-${Environment}-commerce-asset-bucket-arn
               - Effect: Allow
                 Action:
                   - s3:GetObject
                   - s3:PutObject
                   - s3:DeleteObject
-                Resource: !Sub ${AssetBucket.Arn}/*
+                Resource: !Sub
+                  - ${Arn}/*
+                  - Arn:
+                      Fn::ImportValue: !Sub endofszn-${Environment}-commerce-asset-bucket-arn
         - !If
           - HasSes
           - PolicyName: send-email
@@ -588,7 +570,8 @@ Resources:
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
             - Name: COMMERCE_ASSET_BUCKET
-              Value: !Ref AssetBucket
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-commerce-asset-bucket
             - Name: CORS_ORIGINS
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
@@ -746,7 +729,8 @@ Resources:
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
             - Name: COMMERCE_ASSET_BUCKET
-              Value: !Ref AssetBucket
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-commerce-asset-bucket
             - Name: CORS_ORIGINS
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
@@ -896,10 +880,6 @@ Resources:
 
 Outputs:
 
-  AssetBucketName:
-    Value: !Ref AssetBucket
-    Export:
-      Name: !Sub endofszn-${Environment}-commerce-asset-bucket
 
   ServerServiceName:
     Value: !GetAtt ServerService.Name
