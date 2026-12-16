@@ -1,10 +1,10 @@
 name: Deploy
 
 # Deploys an environment from a commit: dev from the dev branch, staging from the staging branch.
-# A push deploys when the repository variable DEPLOY_ON_PUSH is 'true'; otherwise run it by hand.
+# A push deploys when the environment's variable DEPLOY_ON_PUSH is 'true'; otherwise run it by hand.
 # Rolling back is running this with an earlier commit (images are tagged by commit and never change).
-# Needs the repository variable AWS_DEPLOY_ROLE_ARN (the ci-identity stack's DeployRoleArn), and the
-# GitHub environment 'staging' with a required reviewer.
+# Needs the environment variable AWS_DEPLOY_ROLE_ARN (the ci-identity stack's DeployRoleArn) in each GitHub
+# environment (dev, staging), and the environment 'staging' with a required reviewer.
 
 on:
   push:
@@ -32,8 +32,20 @@ permissions:
   contents: read
 
 jobs:
+  # Environment variables reach only a job in that environment, and never a job-level if, so a small job in
+  # the environment reads DEPLOY_ON_PUSH and the deploy runs on its answer.
+  gate:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || github.ref_name }}
+    outputs:
+      deploy: ${{ steps.gate.outputs.deploy }}
+    steps:
+      - id: gate
+        run: echo "deploy=${{ github.event_name == 'workflow_dispatch' || vars.DEPLOY_ON_PUSH == 'true' }}" >> "$GITHUB_OUTPUT"
+
   deploy:
-    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_ON_PUSH == 'true'
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || github.ref_name }}
     timeout-minutes: 120
