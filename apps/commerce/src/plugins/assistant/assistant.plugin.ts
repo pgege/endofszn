@@ -17,6 +17,7 @@ import { AssistantAdminResolver } from './api/assistant-admin.resolver';
 import { AssistantFileResolver } from './api/assistant-file.resolver';
 import { AssistantFilesController } from './api/assistant-files.controller';
 import { AssistantGuardPlugin } from './api/assistant-guard.apollo-plugin';
+import { AssistantUploadsController, LocalUploadParts } from './api/assistant-uploads.controller';
 import { InternalApprovalsController } from './api/internal-approvals.controller';
 import { InternalAssistantSessionsController } from './api/internal-assistant-sessions.controller';
 import { InternalSkillUsesController } from './api/internal-skill-uses.controller';
@@ -43,6 +44,15 @@ const removeOldSkillUses = new ScheduledTask({
     },
 });
 
+const removeOldChatFiles = new ScheduledTask({
+    id: 'endofszn-remove-old-chat-files',
+    description: 'Removes chat files 90 days after their chat was last used, and uploads abandoned for a day',
+    schedule: cron => cron.everyDayAt(4, 15),
+    async execute({ injector }) {
+        return await injector.get(AssistantFileService).removeOld();
+    },
+});
+
 const endExpiredAssistantSessions = new ScheduledTask({
     id: 'endofszn-end-expired-assistant-sessions',
     description: 'Ends assistant sessions after their 15 minutes',
@@ -62,6 +72,7 @@ const endExpiredAssistantSessions = new ScheduledTask({
         AssistantFileService,
         AssistantSkillUseService,
         AssistantMcpService,
+        LocalUploadParts,
     ],
     exports: [AssistantSessionService, AssistantSchemaService, AssistantApprovalService, AssistantFileService, AssistantSkillUseService],
     controllers: [
@@ -70,11 +81,12 @@ const endExpiredAssistantSessions = new ScheduledTask({
         InternalSkillUsesController,
         AssistantMcpController,
         AssistantFilesController,
+        AssistantUploadsController,
     ],
     adminApiExtensions: { schema: assistantAdminApiExtensions, resolvers: [AssistantAdminResolver, AssistantFileResolver] },
     configuration: config => {
         config.apiOptions.apolloServerPlugins.push(assistantGuard);
-        config.schedulerOptions.tasks.push(endExpiredAssistantSessions, removeOldSkillUses);
+        config.schedulerOptions.tasks.push(endExpiredAssistantSessions, removeOldSkillUses, removeOldChatFiles);
         const { cookieOptions } = config.authOptions;
         if (cookieOptions && typeof cookieOptions.name === 'object') {
             config.apiOptions.middleware.push({

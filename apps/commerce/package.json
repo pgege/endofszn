@@ -20,6 +20,7 @@
     "@aws-sdk/client-sesv2": "3.1150.0",
     "@aws-sdk/credential-providers": "3.1150.0",
     "@aws-sdk/lib-storage": "3.1150.0",
+    "@aws-sdk/s3-request-presigner": "3.1150.0",
     "@copilotkit/react-core": "1.79.1",
     "@endofszn/service-kit": "workspace:*",
     "@endofszn/store-brand": "workspace:*",

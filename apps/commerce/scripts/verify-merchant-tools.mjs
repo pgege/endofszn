@@ -40,9 +40,10 @@ const anonymous = await connect('merchant');
 const { tools } = await anonymous.listTools();
 const byName = Object.fromEntries(tools.map(tool => [tool.name, tool]));
 check(
-    'the merchant MCP lists the five GraphQL tools and the six web tools (preset GraphQL operations)',
-    ['search_schema', 'describe_types', 'validate', 'run_query', 'run_mutation', 'web_search', 'browser_open', 'browser_act', 'browser_look', 'browser_read', 'browser_close'].every(name => byName[name]) &&
-        tools.length === 11,
+    'the merchant MCP lists the five GraphQL tools and the seven preset ones (files and web)',
+    ['search_schema', 'describe_types', 'validate', 'run_query', 'run_mutation', 'files_run', 'web_search', 'browser_open', 'browser_act', 'browser_look', 'browser_read', 'browser_close'].every(
+        name => byName[name],
+    ) && tools.length === 12,
     tools.map(tool => tool.name).join(','),
 );
 check(

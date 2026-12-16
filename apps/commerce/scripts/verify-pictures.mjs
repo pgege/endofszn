@@ -4,6 +4,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { execFileSync } from 'node:child_process';
 import sharp from 'sharp';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
+import { uploadChatFile } from './chat-upload.mjs';
 
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
 const stamp = Date.now();
@@ -157,12 +158,8 @@ check('the activity log records the picture made, with its provider and model', 
 check('the activity log records the edits', entries.some(item => /^Gave a new setting to /.test(item.summary)) && entries.some(item => /^Removed the background of /.test(item.summary) && item.source === 'assistant'));
 check('the activity log records the picture added to the product', entries.some(item => /^Added a picture made with .+ to Picture check/.test(item.summary)), entries.map(item => item.summary).join(' | ').slice(0, 300));
 
-const attach = new FormData();
-attach.set('operations', JSON.stringify({ query: `mutation($file: Upload!) { uploadAssistantFile(conversation: "${conversation}", file: $file) { id } }`, variables: { file: null } }));
-attach.set('map', JSON.stringify({ 0: ['variables.file'] }));
-attach.set('0', new Blob([photo], { type: 'image/jpeg' }), 'swatch.jpg');
-const attached = await (await fetch(`${base}/admin-api`, { method: 'POST', headers: { 'vendure-token': north.token, authorization: `Bearer ${owner.token}`, 'apollo-require-preflight': 'true' }, body: attach })).json();
-check("made pictures don't count as uploads", !!attached.data?.uploadAssistantFile?.id, errorOf(attached));
+const attached = await uploadChatFile({ base, storeToken: north.token, bearer: owner.token, conversation, name: 'swatch.jpg', bytes: photo });
+check("made pictures don't count as uploads", !!attached.file?.id, attached.error);
 
 await client.close();
 await asOwner(`mutation { deleteProduct(id: "${product?.id}") { result } }`);

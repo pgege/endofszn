@@ -85,6 +85,14 @@ Parameters:
     Default: tavily
     Description: The web search provider (WEB_SEARCH_PROVIDER) when WebSearchSecretArn is set.
 
+  S3PrefixListId:
+    Type: String
+    Default: pl-63a5400a
+    AllowedPattern: '^pl-[0-9a-f]+$'
+    Description: >-
+      The com.amazonaws.<region>.s3 managed prefix list (pl-63a5400a in us-east-1): the files sandbox reaches S3, and
+      nothing else, through the VPC's gateway endpoint.
+
   PicturesProvider:
     Type: String
     Default: bedrock-stability
@@ -198,6 +206,40 @@ Resources:
       NetworkConfiguration:
         NetworkMode: PUBLIC
 
+  # The chat's files sandbox (files_run): AWS's Code Interpreter in our VPC, whose only way out is S3 through the
+  # gateway endpoint, where commerce's presigned URLs copy chat files in and outputs back.
+  FilesSandboxSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub endofszn-files-sandboxes-${Environment}
+      GroupDescription: Chat files sandboxes - out only to S3
+      VpcId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          DestinationPrefixListId: !Ref S3PrefixListId
+          Description: S3 through the gateway endpoint
+      Tags:
+        - Key: Name
+          Value: !Sub endofszn-files-sandboxes-${Environment}
+
+  FilesSandbox:
+    Type: AWS::BedrockAgentCore::CodeInterpreterCustom
+    Properties:
+      Name: !Sub endofszn_files_${Environment}
+      Description: Chat files sandboxes in the VPC, without internet access
+      NetworkConfiguration:
+        NetworkMode: VPC
+        VpcConfig:
+          SecurityGroups:
+            - !Ref FilesSandboxSecurityGroup
+          # Zones the Code Interpreter supports (network.yaml's sandbox subnets).
+          Subnets:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-sandbox-subnet-1
+            - Fn::ImportValue: !Sub endofszn-${Environment}-sandbox-subnet-2
+
   TaskRole:
     Type: AWS::IAM::Role
     Properties:
@@ -219,6 +261,17 @@ Resources:
         - - !ImportValue endofszn-bedrock-pictures-policy-arn
         - !Ref AWS::NoValue
       Policies:
+        - PolicyName: files-sandbox
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:StartCodeInterpreterSession
+                  - bedrock-agentcore:InvokeCodeInterpreter
+                  - bedrock-agentcore:GetCodeInterpreterSession
+                  - bedrock-agentcore:StopCodeInterpreterSession
+                Resource: !GetAtt FilesSandbox.CodeInterpreterArn
         - PolicyName: web-browser
           PolicyDocument:
             Version: '2012-10-17'
@@ -243,6 +296,8 @@ Resources:
                   - s3:GetObject
                   - s3:PutObject
                   - s3:DeleteObject
+                  # Chat files the browser started uploading in parts and never finished.
+                  - s3:AbortMultipartUpload
                 Resource: !Sub
                   - ${Arn}/*
                   - Arn:
@@ -633,6 +688,10 @@ Resources:
               Value: !GetAtt WebBrowser.BrowserId
             - Name: WEB_BROWSER_REGION
               Value: !Ref AWS::Region
+            - Name: FILES_SANDBOX_PROVIDER
+              Value: agentcore
+            - Name: FILES_SANDBOX_ID
+              Value: !GetAtt FilesSandbox.CodeInterpreterId
           Secrets:
             - !If
               - HasWebSearch

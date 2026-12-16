@@ -131,6 +131,14 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         scopes: 'never',
     },
     {
+        kind: 'files',
+        label: "working with the chat's files in its sandbox",
+        api: 'admin',
+        mutations: ['runFilesCommand'],
+        per: 'store',
+        scopes: 'never',
+    },
+    {
         kind: 'cart',
         label: 'cart changes',
         api: 'shop',

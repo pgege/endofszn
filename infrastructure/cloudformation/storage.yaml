@@ -14,6 +14,16 @@ Parameters:
       - prod
     Default: dev
 
+  PlatformDomain:
+    Type: String
+    Default: ''
+    Description: >-
+      The environment's domain, such as dev.endofszn.com: the dashboard (admin.<domain>) uploads chat files straight
+      to the asset bucket. Empty allows no browser uploads.
+
+Conditions:
+  HasDomain: !Not [!Equals [!Ref PlatformDomain, '']]
+
 Resources:
   # The web app, the preview runtime (_preview/) and every published store site (d/<store>/<deployment>/).
   # CloudFront reads it through the edge stack's origin access control; edge.yaml owns its bucket policy.
@@ -68,6 +78,22 @@ Resources:
             Status: Enabled
             NoncurrentVersionExpiration:
               NoncurrentDays: 30
+          # Chat files upload in parts straight from the browser; parts of an upload never completed are removed.
+          - Id: AbortUnfinishedUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      # The dashboard PUTs chat files (whole or in parts) with presigned URLs, and needs each part's ETag.
+      CorsConfiguration: !If
+        - HasDomain
+        - CorsRules:
+            - AllowedOrigins:
+                - !Sub https://admin.${PlatformDomain}
+              AllowedMethods: [PUT]
+              AllowedHeaders: ['*']
+              ExposedHeaders: [ETag]
+              MaxAge: 3600
+        - !Ref AWS::NoValue
       Tags:
         - Key: Project
           Value: endofszn

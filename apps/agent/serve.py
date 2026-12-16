@@ -27,12 +27,10 @@ from ag_ui.core import (
     TextMessageStartEvent,
 )
 from ag_ui.encoder import EventEncoder
-from ag_ui_strands import utils as agui_utils
 
 from auth import verify_run_token
 from kaboo_workflows.adapters import agui as kaboo_agui
 from kaboo_workflows.adapters import create_agui_app
-from kaboo_workflows.tools import fetch_reference_bytes
 
 CONFIG = Path(__file__).parent / os.environ.get("AGENT_CONFIG", "config.yaml")
 
@@ -154,10 +152,6 @@ class _Invocations:
             self.runs.active = max(0, self.runs.active - 1)
 
 
-def _fetch_url_bytes(url: str, policy: object = None, budget: object = None) -> bytes | None:
-    return fetch_reference_bytes(url)
-
-
 _parse_references = kaboo_agui._parse_references
 
 
@@ -186,7 +180,6 @@ def create_app(config: Path = CONFIG):
         # workflow ever reaches here: the api removes workflow_config from forwardedProps.
         session_config_key="workflow_config",
     )
-    agui_utils._fetch_url_bytes = _fetch_url_bytes
     kaboo_agui._parse_references = _chat_references
 
     @app.get("/ping")

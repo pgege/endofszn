@@ -12,16 +12,17 @@ export class AssistantFilesController {
     @Allow(Permission.Authenticated)
     @Header('Cache-Control', 'private, max-age=3600')
     @Header('X-Content-Type-Options', 'nosniff')
-    async content(@Ctx() ctx: RequestContext, @Param('id') id: string, @Query('max') max?: string): Promise<StreamableFile> {
-        const found = await this.files.content(ctx, id, Number(max) || undefined);
+    async content(@Ctx() ctx: RequestContext, @Param('id') id: string, @Query('max') max?: string, @Query('for') purpose?: string): Promise<StreamableFile> {
+        const found = await this.files.serve(ctx, id, { max: Number(max) || undefined, forAssistant: purpose === 'assistant' });
         if (!found) {
             throw new NotFoundException();
         }
-        const { file, data, mimeType } = found;
-        return new StreamableFile(data, {
+        const { file, body, length, mimeType } = found;
+        const options = {
             type: mimeType,
-            length: data.length,
-            disposition: `${INLINE.test(mimeType) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
-        });
+            length,
+            disposition: `${INLINE.test(mimeType) || mimeType.startsWith('text/plain') ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+        };
+        return Buffer.isBuffer(body) ? new StreamableFile(body, options) : new StreamableFile(body, options);
     }
 }

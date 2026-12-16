@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "EndofSzn shopper agent: kaboo-workflows on Amazon Bedrock, served over AG-UI SSE"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "kaboo-workflows==0.34.7",
+    "kaboo-workflows==0.35.0",
     "pyjwt[crypto]>=2.13",
 ]
 

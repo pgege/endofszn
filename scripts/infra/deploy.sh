@@ -212,7 +212,7 @@ run_stack() {
       deploy packages
       ;;
     storage)
-      deploy storage
+      deploy storage "$(platform_domain)"
       ;;
     database)
       # Keep the snapshot the instance came from: dropping DBSnapshotIdentifier would replace it with an empty one.

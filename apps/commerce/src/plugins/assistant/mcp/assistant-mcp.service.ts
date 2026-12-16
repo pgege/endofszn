@@ -15,7 +15,7 @@ import { AssistantFileService } from '../services/assistant-file.service';
 import { AssistantApi, AssistantSchemaService, ownApiUrl } from './assistant-schema.service';
 import { MERCHANT_GUIDE, SHOPPER_GUIDE } from './guides';
 import { capResponse, RUN_TIMEOUT_MS, withImages } from './limits';
-import { formatWebResult, WEB_TOOLS } from './web-tools';
+import { formatWebResult, PRESET_TOOLS } from './preset-tools';
 
 export type Audience = 'merchant' | 'shopper';
 
@@ -217,7 +217,7 @@ export class AssistantMcpService {
         );
 
         if (audience === 'merchant') {
-            for (const tool of WEB_TOOLS) {
+            for (const tool of PRESET_TOOLS) {
                 server.registerTool(
                     tool.name,
                     {

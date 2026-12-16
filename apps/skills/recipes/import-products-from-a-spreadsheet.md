@@ -6,12 +6,14 @@ audience: [merchant]
 ---
 
 ## Read the file
-1. Open it with `fetch_attachment(id)`; its id is under Referenced items.
+The file is in the chat's files sandbox, whatever its size: work with it with `files_run` (work-with-files). Never paste the whole sheet into the chat.
+1. Print each sheet's shape, its columns and 5 rows (`pd.read_excel('files/<name>', sheet_name=None)`, or `pd.read_csv`).
 2. Work out which columns are the name, SKU, price, stock, description and options (size, colour). If a column's meaning isn't clear, ask with ask_user, offering the likely ones.
-3. Check the rows: missing names or SKUs, prices that aren't numbers, duplicate SKUs. Tell the person how many rows are fine and which ones aren't, before changing anything.
+3. Check the rows in the sandbox: missing names or SKUs, prices that aren't numbers, duplicate SKUs. Tell the person how many rows are fine and which ones aren't (by row number), before changing anything.
+4. Save the rows to import to `work/import.csv`, with the columns you mapped.
 
 ## New or existing
-Look up the SKUs that already exist, in batches of up to 50:
+Look up the SKUs that already exist, in batches of up to 50 (print the next 50 SKUs from `work/import.csv` with files_run):
 
 ```graphql
 query ExistingSkus {
@@ -27,5 +29,6 @@ query ExistingSkus {
 ## Doing it
 - Say the plan in numbers first ("Create 12 products and update 30 prices") and keep a running count.
 - Prices in a spreadsheet are usually in major units: 68 or 68.00 becomes 6800.
-- Send changes in batches of up to 50; "Allow for this chat" on the first approval covers the rest of this store's catalogue changes.
+- Work in batches of up to 50: print the next batch from `work/import.csv` as compact JSON with files_run, then send it with run_mutation. Keep the count of rows done in `work/` so a long import can carry on after a break.
+- "Allow for this chat" on the first approval covers the rest of this store's catalogue changes.
 - If a batch fails, stop, report which rows were done and which weren't, and ask how to go on.

@@ -14,8 +14,9 @@ PLACEHOLDER = re.compile(r"^\(image (\d+) below\)$")
 CHAT_FILE = re.compile(r'"?file"?\s*:\s*"?(/api/commerce/assistant-files/\d+)')
 MAX_PICTURES = 4
 SIZE = 1024
-# The GraphQL tools, and the web tools that run fixed GraphQL operations and answer in text with "file: …" lines.
-TOOLS = ("run_query", "run_mutation", "web_search", "browser_open", "browser_act", "browser_look")
+# The GraphQL tools, and the preset tools (web, files) that run fixed GraphQL operations and answer in text with
+# "file: …" lines for their pictures.
+TOOLS = ("run_query", "run_mutation", "web_search", "browser_open", "browser_act", "browser_look", "files_run")
 
 
 def picture_files(value: Any, found: list[tuple[int, str]]) -> None:

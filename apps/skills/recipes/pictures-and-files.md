@@ -6,9 +6,9 @@ audience: [merchant]
 ---
 
 ## Reading what was attached
-- Files the person attached in this chat are listed under Referenced items, each with its id.
-- You see a file on the turn it's attached. On later turns, `fetch_attachment(id)` opens it again.
-- Pictures are PNG, JPEG, GIF or WebP up to 3.75 MB; documents are PDF, CSV, text, Markdown, Word and Excel up to 4.5 MB.
+- Files the person attached in this chat are listed under Referenced items, each with its id. People attach pictures (PNG, JPEG, GIF, WebP), PDF, CSV, text, Markdown, Word and Excel files, up to 500 MB each.
+- Small files are shown to you on the turn they're attached, and `fetch_attachment(id)` shows them again later. Pictures come as a copy at most 1568 px across; PDFs, Word and Excel files up to 4.5 MB; text and CSV up to 200 KB.
+- Anything bigger is shown as a note: it's in the chat's files sandbox. Work with it with `files_run` (work-with-files). To look at a page, render it to `output/` there.
 
 ## Adding a picture to the store
 Files stay in the chat until the person asks for one in the store, and so do pictures made or edited in the chat (make-and-edit-pictures). Then copy it into the media library, and put it on a product, variant or collection in the same step:

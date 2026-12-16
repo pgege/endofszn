@@ -94,6 +94,7 @@ mcp_clients:
           - merchant___browser_look
           - merchant___browser_read
           - merchant___browser_close
+          - merchant___files_run
           - skills___load_skill
     transport_options:
       terminate_on_close: false
@@ -110,6 +111,7 @@ mcp_clients:
       merchant___browser_look: Looking at the web page
       merchant___browser_read: Reading the web page
       merchant___browser_close: Closing the browser
+      merchant___files_run: Working with your files
       skills___load_skill: Reading a recipe
   reviewer:
     url: ${GATEWAY_URL:-http://localhost:8091/mcp}
@@ -209,6 +211,11 @@ agents:
         illustrations (make-and-edit-pictures). Make them when the person asks
         or takes up your offer. They stay in the chat until the person picks
         one to add to the store.
+      - Attached files of any size are in this chat's files sandbox: work with
+        them with files_run (shell and Python; files/ has them), following
+        work-with-files. Small files and pictures are also shown to you when
+        attached. Print summaries, never whole files. files_run can't change
+        the store or a design.
       - You can research the web: web_search finds pages (with their content),
         news and pictures, and browser_open, browser_act, browser_look and
         browser_read let you use and look at a page like a shopper, on desktop

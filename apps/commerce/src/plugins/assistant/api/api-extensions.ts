@@ -42,9 +42,43 @@ export const assistantAdminApiExtensions = gql`
         """
         size: Int!
         """
-        Where the person's browser and the chat's assistant read its content.
+        Where the person's browser reads its content.
         """
         url: String!
+        """
+        uploading until completeAssistantFileUpload, then ready.
+        """
+        status: String!
+        """
+        What the chat's assistant is given for the file when it's attached: the file itself when the model can read it
+        whole, otherwise a short note saying it's at /files/<name> for files_run.
+        """
+        assistantUrl: String!
+        """
+        The type of what assistantUrl returns: the file's type, or text/plain for the note.
+        """
+        assistantMimeType: String!
+    }
+
+    "A part of a file to upload, with the URL to PUT its bytes to."
+    type AssistantFileUploadPart {
+        number: Int!
+        url: String!
+    }
+
+    "Where to upload a chat file: PUT each part (partSize bytes, the last one smaller), then completeAssistantFileUpload."
+    type AssistantFileUpload {
+        file: AssistantFile!
+        "Pass back to completeAssistantFileUpload; null for a single-part upload."
+        uploadId: String
+        partSize: Int!
+        parts: [AssistantFileUploadPart!]!
+    }
+
+    input AssistantFileUploadedPart {
+        number: Int!
+        "The ETag header the PUT answered with."
+        etag: String!
     }
 
     extend type Query {
@@ -60,19 +94,34 @@ export const assistantAdminApiExtensions = gql`
         """
         revokeAssistantApproval(id: ID!): Boolean!
         """
-        Attaches a file to an assistant chat in the selected store: pictures (PNG, JPEG, GIF, WebP) up to 3.75 MB, and PDF,
-        CSV, text, Markdown, Word and Excel files up to 4.5 MB; at most 30 an hour per person.
+        Starts attaching a file to an assistant chat in the selected store: pictures (PNG, JPEG, GIF, WebP), PDF, CSV,
+        text, Markdown, Word and Excel files, up to 500 MB each; at most 30 an hour per person, within the store's storage
+        for chat files. The browser uploads the bytes straight to storage with the returned URLs, then calls
+        completeAssistantFileUpload.
         """
-        uploadAssistantFile(
+        startAssistantFileUpload(
             """
             The chat the file belongs to.
             """
             conversation: String!
             """
-            The file, sent as a multipart GraphQL upload.
+            The file's name, with its extension.
             """
-            file: Upload!
-        ): AssistantFile!
+            name: String!
+            """
+            Its size in bytes.
+            """
+            size: Int!
+        ): AssistantFileUpload!
+        """
+        Finishes an upload started with startAssistantFileUpload, checks the file is what its name says, and returns it,
+        ready to attach.
+        """
+        completeAssistantFileUpload(id: ID!, uploadId: String, parts: [AssistantFileUploadedPart!]!): AssistantFile!
+        """
+        Abandons an upload started with startAssistantFileUpload.
+        """
+        abortAssistantFileUpload(id: ID!): Boolean!
         """
         Adds a picture or PDF from this chat (attached, or made with generatePicture or editPicture) to the store's media
         library, and returns the new asset. Give productId, variantId or collectionId to put the picture on that item in the

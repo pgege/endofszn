@@ -1,5 +1,5 @@
 import { Args, Mutation, Resolver } from '@nestjs/graphql';
-import { Allow, Asset, Ctx, ID, Permission, RequestContext, StoredMediaUpload, Transaction } from '@vendure/core';
+import { Allow, Asset, Ctx, ID, Permission, RequestContext, Transaction } from '@vendure/core';
 import { AssistantFileService, assistantFileView, PicturePlace } from '../services/assistant-file.service';
 
 @Resolver()
@@ -8,8 +8,20 @@ export class AssistantFileResolver {
 
     @Mutation()
     @Allow(Permission.ReadCatalog)
-    async uploadAssistantFile(@Ctx() ctx: RequestContext, @Args() args: { conversation: string; file: Promise<StoredMediaUpload> }) {
-        return assistantFileView(await this.files.upload(ctx, args.conversation, args.file));
+    startAssistantFileUpload(@Ctx() ctx: RequestContext, @Args() args: { conversation: string; name: string; size: number }) {
+        return this.files.startUpload(ctx, args);
+    }
+
+    @Mutation()
+    @Allow(Permission.ReadCatalog)
+    async completeAssistantFileUpload(@Ctx() ctx: RequestContext, @Args() args: { id: ID; parts: Array<{ number: number; etag: string }> }) {
+        return assistantFileView(await this.files.completeUpload(ctx, args.id, args.parts));
+    }
+
+    @Mutation()
+    @Allow(Permission.ReadCatalog)
+    abortAssistantFileUpload(@Ctx() ctx: RequestContext, @Args() args: { id: ID }) {
+        return this.files.abortUpload(ctx, args.id);
     }
 
     @Mutation()

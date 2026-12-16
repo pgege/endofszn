@@ -16,14 +16,37 @@ export const revokeAssistantApprovalDocument = graphql(`
     }
 `);
 
-export const uploadAssistantFileDocument = graphql(`
-    mutation EndofsznUploadAssistantFile($conversation: String!, $file: Upload!) {
-        uploadAssistantFile(conversation: $conversation, file: $file) {
+export const startAssistantFileUploadDocument = graphql(`
+    mutation EndofsznStartAssistantFileUpload($conversation: String!, $name: String!, $size: Int!) {
+        startAssistantFileUpload(conversation: $conversation, name: $name, size: $size) {
+            file {
+                id
+            }
+            uploadId
+            partSize
+            parts {
+                number
+                url
+            }
+        }
+    }
+`);
+
+export const completeAssistantFileUploadDocument = graphql(`
+    mutation EndofsznCompleteAssistantFileUpload($id: ID!, $uploadId: String, $parts: [AssistantFileUploadedPart!]!) {
+        completeAssistantFileUpload(id: $id, uploadId: $uploadId, parts: $parts) {
             id
             name
             mimeType
-            url
+            assistantUrl
+            assistantMimeType
         }
+    }
+`);
+
+export const abortAssistantFileUploadDocument = graphql(`
+    mutation EndofsznAbortAssistantFileUpload($id: ID!) {
+        abortAssistantFileUpload(id: $id)
     }
 `);
 

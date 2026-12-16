@@ -8,7 +8,8 @@ import { api, Button, Command, CommandEmpty, CommandGroup, CommandInput, Command
 import { History, Paperclip, Plus, X } from 'lucide-react';
 import { type ComponentProps, useContext, useEffect, useMemo, useState } from 'react';
 import { ApprovalCard } from './approval-card';
-import { restoreRunVersionDocument, runVersionsDocument, uploadAssistantFileDocument } from './operations';
+import { restoreRunVersionDocument, runVersionsDocument } from './operations';
+import { uploadChatFile } from './upload-file';
 import { MERCHANT_RUNTIME_URL } from './threads';
 import { MerchantToolCards, merchantToolRenderers, NavigateContext } from './tool-cards';
 
@@ -53,7 +54,8 @@ export interface AssistantChatProps {
 const INTERRUPT_RENDERERS = { approval: ApprovalCard };
 const APPROVAL_SCOPES: ApprovalScope[] = ['once', 'thread'];
 const FILE_TYPES = 'image/png,image/jpeg,image/gif,image/webp,.pdf,.csv,.txt,.md,.doc,.docx,.xls,.xlsx';
-const MAX_FILE_BYTES = 4_500_000;
+// Large files go straight to storage and are worked with in the files sandbox (files_run), so the limit is storage's.
+const MAX_FILE_BYTES = 500 * 1024 * 1024;
 
 function useFileUploads(conversation: string): AttachmentsConfig {
     return useMemo(
@@ -62,15 +64,12 @@ function useFileUploads(conversation: string): AttachmentsConfig {
             accept: FILE_TYPES,
             maxSize: MAX_FILE_BYTES,
             onUpload: async (file: File) => {
-                const result = await api.uploadWithProgress(uploadAssistantFileDocument, { conversation, file });
-                if (!result.success) {
-                    throw new Error(('detail' in result && result.detail) || `${file.name} couldn't be attached`);
-                }
-                const uploaded = result.data.uploadAssistantFile;
+                const uploaded = await uploadChatFile(conversation, file);
+                // What the model is given: the file when it can read it whole, otherwise a note pointing to files_run.
                 return {
                     type: 'url',
-                    value: uploaded.url,
-                    mimeType: uploaded.mimeType,
+                    value: uploaded.assistantUrl,
+                    mimeType: uploaded.assistantMimeType,
                     metadata: { kaboo_id: uploaded.id, kaboo_kind: 'file', kaboo_name: uploaded.name },
                 };
             },

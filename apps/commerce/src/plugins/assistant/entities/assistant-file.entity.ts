@@ -1,7 +1,8 @@
 import { Channel, DeepPartial, EntityId, ID, User, VendureEntity } from '@vendure/core';
 import { Column, Entity, Index, ManyToOne } from 'typeorm';
 
-export type AssistantFileOrigin = 'upload' | 'screenshot' | 'made';
+/** upload: attached by the person; screenshot: kept from a tool; made: a picture made or edited; output: written by files_run. */
+export type AssistantFileOrigin = 'upload' | 'screenshot' | 'made' | 'output';
 
 export interface PictureMade {
     job: string;
@@ -53,6 +54,14 @@ export class AssistantFile extends VendureEntity {
 
     @Column({ type: 'varchar', length: 16, default: 'upload' })
     origin: AssistantFileOrigin;
+
+    /** uploading until the browser's upload is completed; files made by commerce are ready at once. */
+    @Column({ type: 'varchar', length: 16, default: 'ready' })
+    status: 'uploading' | 'ready';
+
+    /** The storage's multipart upload, while uploading. */
+    @Column({ type: 'varchar', length: 1024, nullable: true })
+    uploadId: string | null;
 
     @Column('simple-json', { nullable: true })
     madeWith: PictureMade | null;
