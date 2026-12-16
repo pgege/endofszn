@@ -7,7 +7,7 @@ export const filesAdminApiExtensions = gql`
         exitCode: Int!
         "What it printed (stdout, then [stderr]), cut to its start and end past 20,000 characters."
         output: String!
-        "Files it wrote to output/: now chat files, and in files/ for the next command."
+        "Files it wrote to output/ (up to 100 and 1 GB a command; the rest wait for the next): now chat files, and in files/ for the next command."
         files: [AssistantFile!]!
     }
 

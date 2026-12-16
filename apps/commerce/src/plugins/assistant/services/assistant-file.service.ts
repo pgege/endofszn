@@ -44,7 +44,7 @@ const storeQuotaBytes = () => Number(process.env.ASSISTANT_FILES_GB_PER_STORE ||
  */
 interface FileType {
     mimeType: string;
-    reads: 'image' | 'document' | 'text';
+    reads: 'image' | 'document' | 'text' | 'archive';
     wholeBytes: number;
     signature?: RegExp;
 }
@@ -52,6 +52,8 @@ interface FileType {
 const image = (mimeType: string, signature: RegExp): FileType => ({ mimeType, reads: 'image', wholeBytes: 50 * MB, signature });
 const document = (mimeType: string, signature?: RegExp): FileType => ({ mimeType, reads: 'document', wholeBytes: 4_500_000, signature });
 const text = (mimeType: string): FileType => ({ mimeType, reads: 'text', wholeBytes: 200_000 });
+// The model can't read an archive: it's always unpacked in the files sandbox.
+const archive = (mimeType: string, signature: RegExp): FileType => ({ mimeType, reads: 'archive', wholeBytes: 0, signature });
 
 const FILE_TYPES: Record<string, FileType> = {
     png: image('image/png', /^\x89PNG\r\n\x1a\n/),
@@ -67,6 +69,7 @@ const FILE_TYPES: Record<string, FileType> = {
     docx: document('application/vnd.openxmlformats-officedocument.wordprocessingml.document', /^PK\x03\x04/),
     xls: document('application/vnd.ms-excel', /^\xd0\xcf\x11\xe0/),
     xlsx: document('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', /^PK\x03\x04/),
+    zip: archive('application/zip', /^PK\x03\x04/),
 };
 
 export const ASSISTANT_FILE_EXTENSIONS = Object.keys(FILE_TYPES);
@@ -117,8 +120,8 @@ export function sandboxName(file: Pick<AssistantFile, 'name'> & { id?: ID }): st
 export function sandboxNote(file: Pick<AssistantFile, 'name' | 'size' | 'mimeType'>): string {
     const size = file.size >= MB ? `${(file.size / MB).toFixed(1)} MB` : `${Math.ceil(file.size / 1024)} KB`;
     return (
-        `${file.name} (${file.mimeType}, ${size}) is too large to show you whole. It's at files/${sandboxName(file)} in this ` +
-        `chat's files sandbox: work with it with files_run (follow work-with-files).`
+        `${file.name} (${file.mimeType}, ${size}) ${typeOf(file)?.reads === 'archive' ? "is a zip archive, which can't be shown to you" : 'is too large to show you whole'}. ` +
+        `It's at files/${sandboxName(file)} in this chat's files sandbox: work with it with files_run (follow work-with-files).`
     );
 }
 
@@ -177,7 +180,7 @@ export class AssistantFileService {
         const name = path.basename(input.name).replace(/[\u0000-\u001f/\\]/g, '').slice(0, 255);
         const type = typeOf({ name });
         if (!name || !type) {
-            throw new UserInputError('The assistant reads pictures (PNG, JPEG, GIF, WebP), PDFs, CSV, text, Markdown, Word and Excel files');
+            throw new UserInputError('The assistant reads pictures (PNG, JPEG, GIF, WebP), PDFs, CSV, text, Markdown, Word and Excel files, and zip archives of them');
         }
         if (!Number.isInteger(input.size) || input.size < 1) {
             throw new UserInputError(`${name} is empty`);

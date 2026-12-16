@@ -95,7 +95,7 @@ export const assistantAdminApiExtensions = gql`
         revokeAssistantApproval(id: ID!): Boolean!
         """
         Starts attaching a file to an assistant chat in the selected store: pictures (PNG, JPEG, GIF, WebP), PDF, CSV,
-        text, Markdown, Word and Excel files, up to 500 MB each; at most 30 an hour per person, within the store's storage
+        text, Markdown, Word and Excel files, and zip archives, up to 500 MB each; at most 30 an hour per person, within the store's storage
         for chat files. The browser uploads the bytes straight to storage with the returned URLs, then calls
         completeAssistantFileUpload.
         """

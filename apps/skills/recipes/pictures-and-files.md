@@ -6,7 +6,7 @@ audience: [merchant]
 ---
 
 ## Reading what was attached
-- Files the person attached in this chat are listed under Referenced items, each with its id. People attach pictures (PNG, JPEG, GIF, WebP), PDF, CSV, text, Markdown, Word and Excel files, up to 500 MB each.
+- Files the person attached in this chat are listed under Referenced items, each with its id. People attach pictures (PNG, JPEG, GIF, WebP), PDF, CSV, text, Markdown, Word and Excel files, and zip archives of them, up to 500 MB each. A zip is always unpacked in the files sandbox.
 - Small files are shown to you on the turn they're attached, and `fetch_attachment(id)` shows them again later. Pictures come as a copy at most 1568 px across; PDFs, Word and Excel files up to 4.5 MB; text and CSV up to 200 KB.
 - Anything bigger is shown as a note: it's in the chat's files sandbox. Work with it with `files_run` (work-with-files). To look at a page, render it to `output/` there.
 

@@ -53,7 +53,7 @@ export interface AssistantChatProps {
 
 const INTERRUPT_RENDERERS = { approval: ApprovalCard };
 const APPROVAL_SCOPES: ApprovalScope[] = ['once', 'thread'];
-const FILE_TYPES = 'image/png,image/jpeg,image/gif,image/webp,.pdf,.csv,.txt,.md,.doc,.docx,.xls,.xlsx';
+const FILE_TYPES = 'image/png,image/jpeg,image/gif,image/webp,.pdf,.csv,.txt,.md,.doc,.docx,.xls,.xlsx,.zip';
 // Large files go straight to storage and are worked with in the files sandbox (files_run), so the limit is storage's.
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
 

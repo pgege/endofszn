@@ -26,6 +26,9 @@ query ExistingSkus {
 - Existing SKUs: update their price or stock with `updateProductVariants` (see change-prices-and-stock).
 - New SKUs: create the product and its variants (see create-a-product). Rows that share a product name are variants of one product.
 
+## Photos
+If the person also attached the photos (a zip, or the pictures themselves), match them to the rows by SKU or file name in the sandbox and add them after the products exist (work-with-files: "A zip of pictures"). An image column with file names tells you which photo goes where.
+
 ## Doing it
 - Say the plan in numbers first ("Create 12 products and update 30 prices") and keep a running count.
 - Prices in a spreadsheet are usually in major units: 68 or 68.00 becomes 6800.

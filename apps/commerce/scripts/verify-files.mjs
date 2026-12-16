@@ -156,6 +156,42 @@ check('a command is stopped after 45 seconds', /exit 124/.test(slow.text) && !/l
 const failed = await run(client, 'python3 -c "raise SystemExit(3)"');
 check('an exit code comes back', /^exit 3/.test(failed.text), failed.text);
 
+// A zip of product photos: unpacked in the sandbox; up to 100 outputs a command, the rest on the next.
+const zip = await upload(conversation, path.join(dir, 'product-images.zip'));
+check('a zip of photos uploads', zip.file?.status === 'ready', zip.error);
+const zipView = await asAssistant(zip.file);
+check('the model gets a note for a zip, whatever its size', zip.file.assistantMimeType === 'text/plain' && /zip archive/.test(zipView.text), zipView.text);
+const unzipped = await run(
+    client,
+    [
+        "python3 - <<'EOF'",
+        'import zipfile',
+        "z = zipfile.ZipFile('files/product-images.zip')",
+        "print('entries', len(z.infolist()))",
+        "z.extractall('work/photos')",
+        'EOF',
+        'ls work/photos/product-images | wc -l',
+    ].join('\n'),
+);
+check('the zip unpacks into work/', /entries 120/.test(unzipped.text) && /\n\s*120\s*$/.test(unzipped.text), unzipped.text);
+const prepared = await run(
+    client,
+    [
+        "python3 - <<'EOF'",
+        'from pathlib import Path',
+        'from PIL import Image',
+        "for photo in sorted(Path('work/photos/product-images').glob('*.jpg')):",
+        '    image = Image.open(photo); image.thumbnail((800, 800)); image.save(f"output/{photo.stem}.jpg", quality=82)',
+        "print('prepared')",
+        'EOF',
+    ].join('\n'),
+);
+const firstBatch = (prepared.text.match(/chat file \d+/g) || []).length;
+check('100 outputs come back from one command', firstBatch === 100, `${firstBatch} chat files`);
+const rest = await run(client, 'ls output | wc -l');
+const restFiles = (rest.text.match(/chat file \d+/g) || []).length;
+check('the other 20 come back with the next command', restFiles === 20, `${restFiles} chat files; ${rest.text.split('\n')[1]}`);
+
 // Another chat sees only its own files.
 const otherToken = await exchange(`${conversation}-other`);
 const other = await mcp(otherToken);

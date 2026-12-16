@@ -81,7 +81,8 @@ export const PRESET_TOOLS: WebTool[] = [
             'search, convert, check, split, analyse. The files are in files/ (ls files). Python 3.12 has pandas, polars, ' +
             'openpyxl, xlrd, pypdf, pdfplumber, pypdfium2, pdf2image, python-docx, docx2txt, markitdown, Pillow and matplotlib; ' +
             "`markitdown files/<name> | head -200` reads a PDF, Word or Excel file as text. Run Python with python3 - <<'EOF' ... EOF. " +
-            'work/ keeps anything between commands; files written to output/ come back as chat files, and pictures there (a ' +
+            'A zip is unpacked with python3 zipfile. work/ keeps anything between commands; files written to output/ (up to 100 a ' +
+            'command) come back as chat files with ids for saveAssistantFileAsAsset, and pictures there (a ' +
             'rendered page, a chart) are shown to you. 45 seconds per command (save to work/ and continue in steps); print summaries, not whole files. No internet ' +
             'and no store access: change the store with run_mutation. Never for storefront code (that is runStudioCommand). ' +
             'Follow work-with-files.',

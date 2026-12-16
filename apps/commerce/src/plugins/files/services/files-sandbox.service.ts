@@ -15,8 +15,9 @@ const LONGEST_MS = 60 * 60 * 1000;
 // Under the MCP endpoint's 55-second limit on a call, with room to copy files in and out.
 const COMMAND_SECONDS = 45;
 const MAX_ANSWER = 20_000;
-const MAX_OUTPUTS = 8;
+const MAX_OUTPUTS = 100;
 const MAX_OUTPUT_BYTES = 200 * 1024 * 1024;
+const MAX_OUTPUT_TOTAL = 1024 * 1024 * 1024;
 const perStore = () => Number(process.env.FILES_SANDBOXES_PER_STORE || 2);
 const runsPerDay = () => Number(process.env.FILES_RUNS_PER_STORE_PER_DAY || 300);
 const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
@@ -163,27 +164,52 @@ export class FilesSandboxService implements OnApplicationBootstrap, OnApplicatio
         }
     }
 
-    /** Uploads what the command wrote to output/ as chat files, and moves each to files/, where the next command finds it. */
+    /**
+     * Uploads what the command wrote to output/ as chat files, all in one sandbox call (up to 100 files and 1 GB a
+     * command), and moves each to files/, where the next command finds it. What's left over stays in output/ for the
+     * next command.
+     */
     private async copyOut(owner: ChatOwner, session: FilesSession, provider: SandboxProvider): Promise<AssistantFile[]> {
-        const listing = await provider.exec(session.sandboxId, `cd "$HOME" && mkdir -p output && find output -maxdepth 1 -type f -printf '%s\\t%f\\n'`);
+        const listing = await provider.exec(session.sandboxId, `cd "$HOME" && mkdir -p output && find output -maxdepth 1 -type f -printf '%s\\t%f\\n' | sort -k2`);
         const found = listing.stdout
             .split('\n')
             .map(line => line.split('\t'))
-            .filter(([size, name]) => name && Number(size) > 0)
+            .filter(([size, name]) => name && Number(size) > 0 && Number(size) <= MAX_OUTPUT_BYTES)
             .map(([size, name]) => ({ size: Number(size), name }));
+        const chosen: typeof found = [];
+        let total = 0;
+        for (const file of found) {
+            if (chosen.length >= MAX_OUTPUTS || total + file.size > MAX_OUTPUT_TOTAL) break;
+            chosen.push(file);
+            total += file.size;
+        }
+        if (!chosen.length) return [];
         const transfer = this.files.transfer();
+        const planned = await Promise.all(
+            chosen.map(async file => {
+                const storageKey = `assistant-files/${randomUUID()}`;
+                return { ...file, storageKey, url: await transfer.putUrl(storageKey, '') };
+            }),
+        );
+        // One call: each upload prints "ok <index>" when it worked, so one failure doesn't stop the rest.
+        const script = planned.map((file, index) => `curl -sSf -X PUT -T ${quote(`output/${file.name}`)} ${quote(file.url)} > /dev/null && echo "ok ${index}"`).join('\n');
+        const upload = await provider.exec(session.sandboxId, `cd "$HOME" && echo ${Buffer.from(script).toString('base64')} | base64 -d > .upload.sh && bash .upload.sh`);
+        const uploaded = new Set(
+            upload.stdout
+                .split('\n')
+                .map(line => line.match(/^ok (\d+)$/)?.[1])
+                .filter((index): index is string => index !== undefined)
+                .map(Number),
+        );
+        if (uploaded.size < planned.length) {
+            Logger.warn(`Uploading ${planned.length - uploaded.size} of ${planned.length} outputs from sandbox ${session.sandboxId} failed: ${upload.stderr.slice(0, 300)}`, LOG);
+        }
         const kept: AssistantFile[] = [];
         const moves: string[] = [];
         const taken = new Set(Object.values(session.synced));
-        for (const file of found.slice(0, MAX_OUTPUTS)) {
-            if (file.size > MAX_OUTPUT_BYTES) continue;
-            const storageKey = `assistant-files/${randomUUID()}`;
-            const upload = await provider.exec(session.sandboxId, `cd "$HOME" && curl -sSf -X PUT -T ${quote(`output/${file.name}`)} ${quote(await transfer.putUrl(storageKey, ''))}`);
-            if (upload.exitCode !== 0) {
-                Logger.warn(`Uploading ${file.name} from sandbox ${session.sandboxId} failed: ${upload.stderr.slice(0, 300)}`, LOG);
-                continue;
-            }
-            const saved = await this.files.keepOutput(owner, { name: file.name, size: file.size, storageKey });
+        for (const [index, file] of planned.entries()) {
+            if (!uploaded.has(index)) continue;
+            const saved = await this.files.keepOutput(owner, { name: file.name, size: file.size, storageKey: file.storageKey });
             kept.push(saved);
             let name = sandboxName(saved);
             if (taken.has(name)) name = name.replace(/(\.[^.]*)?$/, ` (${String(saved.id)})$1`);
@@ -191,7 +217,10 @@ export class FilesSandboxService implements OnApplicationBootstrap, OnApplicatio
             session.synced[String(saved.id)] = name;
             moves.push(`mv -f ${quote(`output/${file.name}`)} ${quote(`files/${name}`)}`);
         }
-        if (found.length) await provider.exec(session.sandboxId, `cd "$HOME" && mkdir -p files && ${[...moves, 'rm -f output/*'].join(' ; ')}`);
+        if (moves.length) {
+            const script2 = moves.join('\n');
+            await provider.exec(session.sandboxId, `cd "$HOME" && mkdir -p files && echo ${Buffer.from(script2).toString('base64')} | base64 -d > .move.sh && bash .move.sh`);
+        }
         return kept;
     }
 
