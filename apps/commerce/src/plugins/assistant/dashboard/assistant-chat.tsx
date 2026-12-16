@@ -9,7 +9,7 @@ import { History, Paperclip, Plus, X } from 'lucide-react';
 import { type ComponentProps, useContext, useEffect, useMemo, useState } from 'react';
 import { ApprovalCard } from './approval-card';
 import { restoreRunVersionDocument, runVersionsDocument } from './operations';
-import { uploadChatFile } from './upload-file';
+import { uploadChatFile, useChatUploads } from './upload-file';
 import { MERCHANT_RUNTIME_URL } from './threads';
 import { MerchantToolCards, merchantToolRenderers, NavigateContext } from './tool-cards';
 
@@ -63,6 +63,8 @@ function useFileUploads(conversation: string): AttachmentsConfig {
             enabled: true,
             accept: FILE_TYPES,
             maxSize: MAX_FILE_BYTES,
+            // Files upload side by side (each in parallel parts); the person can attach a zip and a sheet at once.
+            maxConcurrentUploads: 3,
             onUpload: async (file: File) => {
                 const uploaded = await uploadChatFile(conversation, file);
                 // What the model is given: the file when it can read it whole, otherwise a note pointing to files_run.
@@ -221,9 +223,46 @@ function AddMenu({ onAddFile, toolsMenu, disabled }: ComponentProps<typeof Copil
     );
 }
 
+const megabytes = (bytes: number) => (bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0);
+
+/** Each file still uploading, with real progress; CopilotKit's attachment chip only spins. */
+function UploadStatus() {
+    const uploads = useChatUploads();
+    if (!uploads.length) return null;
+    return (
+        <div className="flex flex-col gap-1.5 px-3 pb-2" role="status" aria-live="polite">
+            {uploads.map(upload => {
+                const percent = upload.total ? Math.min(100, Math.round((upload.sent / upload.total) * 100)) : 0;
+                return (
+                    <div key={upload.id} className="text-xs">
+                        <div className="flex items-baseline justify-between gap-2">
+                            <span className="truncate">{upload.state === 'failed' ? upload.error : `Uploading ${upload.name}`}</span>
+                            {upload.state !== 'failed' && (
+                                <span className="shrink-0 tabular-nums text-muted-foreground">
+                                    {upload.state === 'finishing' ? 'Checking…' : `${percent}% · ${megabytes(upload.sent)} of ${megabytes(upload.total)} MB`}
+                                </span>
+                            )}
+                        </div>
+                        {upload.state !== 'failed' && (
+                            <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
+                                <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${upload.state === 'finishing' ? 100 : percent}%` }} />
+                            </div>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
 /** The composer: a new message skips anything waiting for the person (AGENTS.md), and keeps the add menu. */
 function ChatInput(props: ComponentProps<typeof KabooChatInput>) {
-    return <KabooChatInput {...props} addMenuButton={AddMenu} />;
+    return (
+        <>
+            <UploadStatus />
+            <KabooChatInput {...props} addMenuButton={AddMenu} />
+        </>
+    );
 }
 const CHAT_INPUT = ChatInput as unknown as ComponentProps<typeof CopilotChat>['input'];
 

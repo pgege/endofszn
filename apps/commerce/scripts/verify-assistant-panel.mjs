@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import { mintIdToken, signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
@@ -97,6 +98,33 @@ try {
         await chooser?.setFiles({ name: 'swatch.png', mimeType: 'image/png', buffer: Buffer.from(SWATCH, 'base64') });
         const queued = panel.locator('[data-testid="copilot-attachment-queue"] img[alt="swatch.png"]');
         await check('the picked picture waits in the message', await queued.waitFor({ timeout: 20_000 }).then(() => true, () => false));
+
+        // A large file on a slow connection: it goes up in parts straight to storage, with real progress by the input.
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Network.enable');
+        await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 4 * 1024 * 1024, uploadThroughput: 2 * 1024 * 1024 });
+        await panel.getByRole('button', { name: 'Add to your message' }).click();
+        await addSearch.fill('attach');
+        const bigChooser = await Promise.all([page.waitForEvent('filechooser', { timeout: 10_000 }), page.getByRole('option', { name: /^Attach a picture or file/ }).click({ timeout: 10_000 })]).then(
+            ([found]) => found,
+            () => null,
+        );
+        const big = Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(20 * 1024 * 1024)]);
+        await bigChooser?.setFiles({ name: 'big-menu.pdf', mimeType: 'application/pdf', buffer: big });
+        const progress = panel.getByText(/^Uploading big-menu\.pdf$/);
+        const shown = await progress.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+        const percent = shown ? await panel.getByText(/^\d+% · [\d.]+ of 20 MB$/).first().innerText({ timeout: 5_000 }).catch(() => '') : '';
+        await check('a large upload shows its name and progress by the input', shown && /%/.test(percent), percent);
+        const moving = await panel
+            .getByText(/^([1-9]\d?)% · [\d.]+ of 20 MB$/)
+            .first()
+            .waitFor({ timeout: 60_000 })
+            .then(() => panel.getByText(/^\d+% · [\d.]+ of 20 MB$/).first().innerText().catch(() => ''), () => '');
+        await check('the progress moves while it uploads', !!moving, moving);
+        const done = await progress.waitFor({ state: 'detached', timeout: 120_000 }).then(() => true, () => false);
+        await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+        await check('the large file finishes uploading over the slow connection', done);
+        await check('the large file waits in the message with its name', await panel.locator('[data-testid="copilot-attachment-queue"]').getByText('big-menu.pdf').first().waitFor({ timeout: 20_000 }).then(() => true, () => false));
     }
     await panel.getByRole('button', { name: 'New conversation' }).click();
     const composer = panel.locator('[contenteditable="true"], textarea').first();

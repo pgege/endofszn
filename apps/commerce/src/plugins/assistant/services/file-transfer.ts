@@ -16,7 +16,7 @@ import type { Readable } from 'node:stream';
 /**
  * How chat files move without passing through commerce's memory: the browser uploads straight to storage, and the
  * files sandbox copies files in and out with short-lived signed URLs. On AWS that's S3 (presigned URLs, multipart
- * above PART_SIZE); locally, commerce's own signed upload route writing to disk (UPLOAD_ROUTE).
+ * above PART_SIZE, 8 MB); locally, commerce's own signed upload route writing to disk (UPLOAD_ROUTE).
  */
 
 export const UPLOAD_ROUTE = 'api/commerce/assistant-uploads';
@@ -28,8 +28,10 @@ export const UPLOAD_ROUTE = 'api/commerce/assistant-uploads';
 export function rawStream(storage: AssetStorageStrategy, key: string): Promise<Readable> {
     return (storage.readFileToStream as (identifier: string, encoding?: null) => Promise<Readable>).call(storage, key, null);
 }
-export const PART_SIZE = 64 * 1024 * 1024;
-const SINGLE_PUT_MAX = 100 * 1024 * 1024;
+// 8 MB parts, sent 4 at a time by the browser: on a slow or flaky connection a failed part is retried on its own, and
+// parallel parts use a high-latency link better than one long request. S3 allows 10,000 parts (80 GB at this size).
+export const PART_SIZE = 8 * 1024 * 1024;
+const SINGLE_PUT_MAX = PART_SIZE;
 const URL_SECONDS = 60 * 60;
 
 export interface UploadPlan {
