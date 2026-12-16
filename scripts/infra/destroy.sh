@@ -73,7 +73,6 @@ for stack in "${REVERSED[@]}"; do
   fi
   case "$stack" in
     database) allow_db_deletion ;;
-    agent-gateway) empty_bucket "$(out agent-gateway SpecsBucketName)" ;;
   esac
   echo "==> deleting $name" >&2
   aws cloudformation delete-stack --region "$REGION" --stack-name "$name"

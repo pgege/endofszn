@@ -11,7 +11,10 @@ export interface PublicResponse {
     body: Buffer;
 }
 
-const BLOCKED = new BlockList();
+// Separate lists: Node checks an IPv4 address against IPv6 rules too, through IPv4-mapped addresses, so one list with
+// ::ffff:0:0/96 in it refused every IPv4 address.
+const BLOCKED_V4 = new BlockList();
+const BLOCKED_V6 = new BlockList();
 for (const [address, prefix] of [
     ['0.0.0.0', 8],
     ['10.0.0.0', 8],
@@ -28,11 +31,10 @@ for (const [address, prefix] of [
     ['224.0.0.0', 4],
     ['240.0.0.0', 4],
 ] as const) {
-    BLOCKED.addSubnet(address, prefix, 'ipv4');
+    BLOCKED_V4.addSubnet(address, prefix, 'ipv4');
 }
 for (const [address, prefix] of [
     ['::', 127],
-    ['::ffff:0:0', 96],
     ['64:ff9b::', 96],
     ['100::', 64],
     ['2001:db8::', 32],
@@ -40,12 +42,26 @@ for (const [address, prefix] of [
     ['fe80::', 10],
     ['ff00::', 8],
 ] as const) {
-    BLOCKED.addSubnet(address, prefix, 'ipv6');
+    BLOCKED_V6.addSubnet(address, prefix, 'ipv6');
+}
+
+/** An IPv4 address written as IPv6 (::ffff:1.2.3.4 or ::ffff:102:304), as IPv4; otherwise null. */
+function mappedIpv4(address: string): string | null {
+    const dotted = address.match(/^(?:0{0,4}:){0,5}:?ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i);
+    if (dotted) return dotted[1];
+    const hex = address.match(/^(?:0{0,4}:){0,5}:?ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+    if (!hex) return null;
+    const high = parseInt(hex[1], 16);
+    const low = parseInt(hex[2], 16);
+    return [high >> 8, high & 255, low >> 8, low & 255].join('.');
 }
 
 export function isPublicAddress(address: string): boolean {
     const family = isIP(address);
-    return family !== 0 && !BLOCKED.check(address, family === 6 ? 'ipv6' : 'ipv4');
+    if (family === 4) return !BLOCKED_V4.check(address, 'ipv4');
+    if (family !== 6) return false;
+    const ipv4 = mappedIpv4(address);
+    return ipv4 ? isPublicAddress(ipv4) : !BLOCKED_V6.check(address, 'ipv6');
 }
 
 const notPublic = (hostname: string) => new PublicFetchError(`${hostname} isn't a public website`);
@@ -60,7 +76,7 @@ const publicLookup = ((hostname: string, options: { all?: boolean }, callback: (
     });
 }) as unknown as LookupFunction;
 
-function checkedUrl(input: string): URL {
+export function checkedUrl(input: string): URL {
     let url: URL;
     try {
         url = new URL(input.trim());

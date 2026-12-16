@@ -41,6 +41,7 @@ import { STOREFRONT_SETTING_LABELS, StorefrontSettingsEvent } from '../../checko
 import { StoreEvent, StoreTaxEvent } from '../../stores/store.events';
 import { StudioDesignEvent, type StudioOrigin } from '../../studio/studio.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../../team/team.events';
+import { WebResearchEvent } from '../../web/web.events';
 import { ActivitySource, StoreAuditEvent } from '../entities/store-audit-event.entity';
 import { takePreviousPrice } from '../previous-prices.subscriber';
 
@@ -70,6 +71,7 @@ export const RECORDED_EVENTS = [
     StoreInvitationEvent,
     AssistantApprovalEvent,
     AssistantPictureEvent,
+    WebResearchEvent,
     StorePaymentsEvent,
     PlatformFeeEvent,
     StoreTaxEvent,
@@ -270,6 +272,19 @@ export class StoreActivityService {
     }
 
     private async entriesOf(event: VendureEvent): Promise<Entry[]> {
+        if (event instanceof WebResearchEvent) {
+            const { detail } = event;
+            const changes = Object.fromEntries(
+                Object.entries({ query: detail.query, kind: detail.kind, url: detail.url, provider: detail.provider })
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [key, { before: null, after: value }]),
+            );
+            const summary =
+                event.type === 'searched'
+                    ? `Searched the web${detail.kind && detail.kind !== 'web' ? ` (${detail.kind})` : ''} for “${(detail.query ?? '').slice(0, 300)}”`
+                    : `Opened ${detail.url?.slice(0, 500) ?? 'a web page'} to research it`;
+            return [{ action: event.type, entity: 'WebResearch', entityId: null, summary, changes }];
+        }
         if (event instanceof AssistantPictureEvent) {
             const { made } = event;
             const changes = Object.fromEntries(

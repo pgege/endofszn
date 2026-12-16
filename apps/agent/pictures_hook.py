@@ -11,10 +11,11 @@ from strands.hooks import HookProvider, HookRegistry
 from strands.hooks.events import AfterToolCallEvent
 
 PLACEHOLDER = re.compile(r"^\(image (\d+) below\)$")
-CHAT_FILE = re.compile(r'"file"\s*:\s*"(/api/commerce/assistant-files/\d+)"')
+CHAT_FILE = re.compile(r'"?file"?\s*:\s*"?(/api/commerce/assistant-files/\d+)')
 MAX_PICTURES = 4
 SIZE = 1024
-TOOLS = ("run_query", "run_mutation")
+# The GraphQL tools, and the web tools that run fixed GraphQL operations and answer in text with "file: …" lines.
+TOOLS = ("run_query", "run_mutation", "web_search", "browser_open", "browser_act", "browser_look")
 
 
 def picture_files(value: Any, found: list[tuple[int, str]]) -> None:

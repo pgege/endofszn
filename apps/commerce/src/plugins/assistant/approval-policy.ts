@@ -123,6 +123,14 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         scopes: 'never',
     },
     {
+        kind: 'web',
+        label: 'browsing the web for research',
+        api: 'admin',
+        mutations: ['openBrowser', 'browserAct', 'browserLook', 'closeBrowser'],
+        per: 'store',
+        scopes: 'never',
+    },
+    {
         kind: 'cart',
         label: 'cart changes',
         api: 'shop',

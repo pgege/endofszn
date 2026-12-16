@@ -73,6 +73,18 @@ Parameters:
       ARN of the endofszn-<env>-stripe secret, with STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY,
       STRIPE_CONNECT_WEBHOOK_SECRET and STRIPE_EVENTS_WEBHOOK_SECRET. Empty leaves card payments off.
 
+  WebSearchSecretArn:
+    Type: String
+    Default: ''
+    Description: >-
+      ARN of the endofszn-<env>-web-search secret, with TAVILY_API_KEY, for the assistants' web search.
+      Empty turns web search off; the browser still works.
+
+  WebSearchProvider:
+    Type: String
+    Default: tavily
+    Description: The web search provider (WEB_SEARCH_PROVIDER) when WebSearchSecretArn is set.
+
   PicturesProvider:
     Type: String
     Default: bedrock-stability
@@ -87,6 +99,7 @@ Conditions:
     - !Not [!Equals [!Ref SesFromAddress, '']]
   HasStripe: !Not [!Equals [!Ref StripeSecretArn, '']]
   UsesBedrockPictures: !Equals [!Ref PicturesProvider, bedrock-stability]
+  HasWebSearch: !Not [!Equals [!Ref WebSearchSecretArn, '']]
 
 Resources:
   LogGroup:
@@ -172,6 +185,19 @@ Resources:
                   - !Ref InternalKeySecret
                   - Fn::ImportValue: !Sub endofszn-${Environment}-oidc-secret-arn
                   - !If [HasStripe, !Ref StripeSecretArn, !Ref AWS::NoValue]
+                  - !If [HasWebSearch, !Ref WebSearchSecretArn, !Ref AWS::NoValue]
+
+  # The assistants' research browser (the web plugin): AWS-run Chrome outside our network, so it reaches only the
+  # public web. Signed as a bot (Web Bot Auth), so bot protection blocks it less. Separate from the studio's browser.
+  WebBrowser:
+    Type: AWS::BedrockAgentCore::BrowserCustom
+    Properties:
+      Name: !Sub endofszn_web_${Environment}
+      Description: Read-only browser the assistants research public websites with
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      BrowserSigning:
+        Enabled: true
 
   TaskRole:
     Type: AWS::IAM::Role
@@ -194,6 +220,17 @@ Resources:
         - - !ImportValue endofszn-bedrock-pictures-policy-arn
         - !Ref AWS::NoValue
       Policies:
+        - PolicyName: web-browser
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:StartBrowserSession
+                  - bedrock-agentcore:StopBrowserSession
+                  - bedrock-agentcore:GetBrowserSession
+                  - bedrock-agentcore:ConnectBrowserAutomationStream
+                Resource: !GetAtt WebBrowser.BrowserArn
         - PolicyName: asset-bucket
           PolicyDocument:
             Version: '2012-10-17'
@@ -589,7 +626,20 @@ Resources:
               Value: '10'
             - Name: PICTURES_PROVIDER
               Value: !Ref PicturesProvider
+            - Name: WEB_SEARCH_PROVIDER
+              Value: !If [HasWebSearch, !Ref WebSearchProvider, none]
+            - Name: WEB_BROWSER_PROVIDER
+              Value: agentcore
+            - Name: WEB_BROWSER_ID
+              Value: !GetAtt WebBrowser.BrowserId
+            - Name: WEB_BROWSER_REGION
+              Value: !Ref AWS::Region
           Secrets:
+            - !If
+              - HasWebSearch
+              - Name: TAVILY_API_KEY
+                ValueFrom: !Sub '${WebSearchSecretArn}:TAVILY_API_KEY::'
+              - !Ref AWS::NoValue
             - Name: COMMERCE_DATABASE_URL
               ValueFrom:
                 Fn::ImportValue: !Sub endofszn-${Environment}-commerce-database-url-secret-arn

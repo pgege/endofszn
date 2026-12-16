@@ -196,3 +196,68 @@ export function brandKitFrom(html: string, css: string[], baseUrl: string): Bran
             .slice(0, 4),
     };
 }
+
+/** What a page shows once a browser has rendered it, collected in the page (see the web plugin's page renderer). */
+export interface RenderedPage {
+    url: string;
+    name: string | null;
+    description: string | null;
+    /** Computed colours (any CSS colour) with how much of the screen, text or buttons they cover. */
+    colors: Array<[string, number]>;
+    /** Computed font-family lists of the headings, and of body text and links, one entry per element. */
+    headingFonts: string[];
+    bodyFonts: string[];
+    /** The logo picture's address, found in the page header. */
+    logo: string | null;
+    /** The largest pictures on the page, largest first. */
+    images: string[];
+}
+
+function familyOf(fontFamily: string): string | null {
+    return (
+        fontFamily
+            .split(',')
+            .map(part => part.replace(/["']/g, '').trim())
+            .find(part => part && !GENERIC_FONTS.has(part.toLowerCase())) ?? null
+    );
+}
+
+function rankedFamilies(lists: string[]): string[] {
+    const counts = new Map<string, number>();
+    for (const list of lists) {
+        const family = familyOf(list);
+        if (family) counts.set(family, (counts.get(family) ?? 0) + 1);
+    }
+    return ranked(counts, 3);
+}
+
+/**
+ * The brand kit from a rendered page: the colours people actually see (weighted by area, text and buttons), the fonts
+ * the headings and text actually use, and the logo from the header. Sites built by JavaScript work, unlike
+ * brandKitFrom, which reads the page's code.
+ */
+export function brandKitFromRendered(page: RenderedPage): BrandKit {
+    const colors = new Map<string, number>();
+    const neutrals = new Map<string, number>();
+    for (const [value, weight] of page.colors) {
+        const hex = hexOf(value.trim());
+        if (!hex || !(weight > 0)) continue;
+        const target = saturation(hex) < 0.12 ? neutrals : colors;
+        target.set(hex, (target.get(hex) ?? 0) + weight);
+    }
+    const heading = rankedFamilies(page.headingFonts);
+    const body = rankedFamilies(page.bodyFonts);
+    const fonts = [...new Set([...heading, ...body])].slice(0, 6);
+    const logo = absolute(page.logo ?? undefined, page.url);
+    return {
+        name: page.name,
+        description: page.description,
+        colors: ranked(colors, 6),
+        neutrals: ranked(neutrals, 4),
+        fonts,
+        suggestedFonts: { heading: fontFor(heading.length ? heading : body, 'Inter'), body: fontFor(body.length ? body : heading, 'Inter') },
+        logo,
+        images: [...new Set(page.images.map(image => absolute(image, page.url)).filter((image): image is string => !!image && image !== logo))].slice(0, 6),
+        stylesheets: [],
+    };
+}

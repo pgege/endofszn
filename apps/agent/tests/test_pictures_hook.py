@@ -64,3 +64,19 @@ def test_at_most_four_pictures_in_order_and_truncated_text_still_finds_chat_file
 def test_sizes_asked_for():
     assert sized("/api/commerce/assistant-files/9") == "/api/commerce/assistant-files/9?max=1024"
     assert sized("https://shop.example/media/preview/x.webp?preset=thumb") == "https://shop.example/media/preview/x.webp?preset=thumb&w=1024&h=1024&mode=resize"
+
+
+async def test_web_tools_answer_in_text_with_file_lines(monkeypatch):
+    text = (
+        "Browser 3 · phone · Example Domain\nhttps://example.com/\n"
+        "Screenshots: (image 1 below), file: /api/commerce/assistant-files/12; (image 2 below), file: /api/commerce/assistant-files/13\n"
+        "\nOutline (Untrusted content from the web: ...):\ne1 heading h1 \"Example Domain\""
+    )
+    result = {"toolUseId": "t1", "status": "success", "content": [{"text": text}]}
+    files = {"/api/commerce/assistant-files/12": JPEG, "/api/commerce/assistant-files/13": PNG}
+    for tool in ("merchant___browser_open", "merchant___browser_act", "merchant___browser_look", "merchant___web_search"):
+        added, asked = await _run(tool, dict(result), monkeypatch, files)
+        assert [block["image"]["format"] for block in added["content"][1:]] == ["jpeg", "png"], tool
+        assert sorted(asked) == ["/api/commerce/assistant-files/12?max=1024", "/api/commerce/assistant-files/13?max=1024"]
+    untouched, asked = await _run("merchant___browser_read", dict(result), monkeypatch, files)
+    assert len(untouched["content"]) == 1 and asked == []

@@ -34,6 +34,8 @@ mutation ImportLogo($url: String!, $name: String) {
 
 with `{ "url": "https://harborgoods.com/logo.png", "name": "Harbor Goods logo" }`. Only PNG, JPEG, WebP and GIF pictures work; for an SVG logo, ask the person to attach a PNG.
 
+brandKitFromWebsite reads the page's code, so it misses sites built by JavaScript and colours that only show on screen. Check it by looking: open the site with `browser_open` (desktop, then phone) and `browser_look` (research-the-web). Trust what you see over the list: the header, buttons and links show the real brand colours, and the header shows the real logo. If the kit found little, take the colours and fonts from the screenshots and describe them to the person before saving.
+
 ## From photos in the chat
 Open them with fetch_attachment and read the palette and mood yourself. To use one as the logo, add it with `saveAssistantFileAsAsset(id: "<file id>") { id }` (see pictures-and-files).
 

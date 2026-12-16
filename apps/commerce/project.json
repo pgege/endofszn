@@ -183,6 +183,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-web": {
+      "command": "node ./scripts/verify-web.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "verify-pictures": {
       "command": "node ./scripts/verify-pictures.mjs",
       "options": {

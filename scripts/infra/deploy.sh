@@ -150,6 +150,28 @@ stripe_params() {
   fi
 }
 
+# AgentCore Gateway caches an MCP target's tool list; commerce may have added or changed assistant tools, so refresh it.
+sync_merchant_tools() {
+  local gateway target
+  gateway="$(out agent-gateway GatewayId)"
+  target="$(out agent-gateway MerchantTargetId)"
+  [ -n "$gateway" ] && [ -n "$target" ] || return 0
+  echo "==> refreshing the gateway's merchant tools" >&2
+  aws bedrock-agentcore-control synchronize-gateway-targets --region "$REGION" \
+    --gateway-identifier "$gateway" --target-id-list "$target" > /dev/null ||
+    echo "    the merchant tools couldn't be refreshed; run: aws bedrock-agentcore-control synchronize-gateway-targets --gateway-identifier $gateway --target-id-list $target" >&2
+}
+
+web_search_params() {
+  local name="${WEB_SEARCH_SECRET_NAME:-endofszn-$ENV-web-search}" arn
+  arn="$(aws secretsmanager describe-secret --region "$REGION" --secret-id "$name" --query ARN --output text 2>/dev/null || true)"
+  if [ -n "$arn" ] && [ "$arn" != None ]; then
+    printf '%s\n' "WebSearchSecretArn=$arn"
+  else
+    echo "    no $name secret (WEB_SEARCH_SECRET_NAME); the assistants' web search stays off" >&2
+  fi
+}
+
 require_bedrock_export() {
   local value
   value="$(export_value endofszn-bedrock-invoke-policy-arn)"
@@ -214,14 +236,16 @@ run_stack() {
       ;;
     commerce-service)
       domain="$(platform_domain)"
-      local ses=() stripe=()
+      local ses=() stripe=() search=()
       while IFS= read -r line; do [ -n "$line" ] && ses+=("$line"); done < <(ses_params)
       while IFS= read -r line; do [ -n "$line" ] && stripe+=("$line"); done < <(stripe_params)
+      while IFS= read -r line; do [ -n "$line" ] && search+=("$line"); done < <(web_search_params)
       ensure_image commerce-service commerce
       deploy commerce-service "ImageTag=$(service_tag commerce)" "$domain" \
         "ServerDesiredCount=${COMMERCE_SERVER_DESIRED_COUNT:-$SERVICE_COUNT}" \
         "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}" \
-        ${ses[@]+"${ses[@]}"} ${stripe[@]+"${stripe[@]}"}
+        ${ses[@]+"${ses[@]}"} ${stripe[@]+"${stripe[@]}"} ${search[@]+"${search[@]}"}
+      sync_merchant_tools
       ;;
     skills-service)
       ensure_image skills-service skills

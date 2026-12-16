@@ -73,22 +73,6 @@ Resources:
       Description: GATEWAY_M2M_CLIENT_SECRET for the api
       SecretString: !GetAtt M2MClient.ClientSecret
 
-  SpecsBucket:
-    Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      BucketName: !Sub endofszn-gateway-specs-${Environment}-${AWS::AccountId}
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
-
   ApiKeyProvider:
     Type: AWS::BedrockAgentCore::ApiKeyCredentialProvider
     Properties:
@@ -256,11 +240,6 @@ Outputs:
     Value: !GetAtt Gateway.GatewayIdentifier
     Export:
       Name: !Sub endofszn-${Environment}-gateway-id
-
-  SpecsBucketName:
-    Value: !Ref SpecsBucket
-    Export:
-      Name: !Sub endofszn-${Environment}-gateway-specs-bucket
 
   UserPoolId:
     Value: !Ref UserPool

@@ -15,6 +15,7 @@ import { AssistantFileService } from '../services/assistant-file.service';
 import { AssistantApi, AssistantSchemaService, ownApiUrl } from './assistant-schema.service';
 import { MERCHANT_GUIDE, SHOPPER_GUIDE } from './guides';
 import { capResponse, RUN_TIMEOUT_MS, withImages } from './limits';
+import { formatWebResult, WEB_TOOLS } from './web-tools';
 
 export type Audience = 'merchant' | 'shopper';
 
@@ -214,6 +215,25 @@ export class AssistantMcpService {
             },
             async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'mutation', traceOf(req, extra._meta)),
         );
+
+        if (audience === 'merchant') {
+            for (const tool of WEB_TOOLS) {
+                server.registerTool(
+                    tool.name,
+                    {
+                        title: tool.title,
+                        description: tool.description,
+                        inputSchema: tool.inputSchema,
+                        annotations: { readOnlyHint: tool.readOnly, openWorldHint: true },
+                    },
+                    async (args: Record<string, unknown>, extra) =>
+                        formatWebResult(
+                            tool,
+                            await this.run(await caller(extra._meta), api, { document: tool.document, variables: tool.variables(args) }, tool.kind, traceOf(req, extra._meta)),
+                        ),
+                );
+            }
+        }
 
         return server;
     }

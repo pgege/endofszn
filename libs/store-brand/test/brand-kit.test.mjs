@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brandKitFrom } from '../dist/index.js';
+import { brandKitFrom, brandKitFromRendered } from '../dist/index.js';
 
 const html = `<!doctype html><html><head>
   <title>Harbor Goods &amp; Co</title>
@@ -38,4 +38,31 @@ test('an empty page gives an empty kit', () => {
     assert.deepEqual(kit.colors, []);
     assert.equal(kit.logo, null);
     assert.deepEqual(kit.suggestedFonts, { heading: 'Inter', body: 'Inter' });
+});
+
+test('a brand kit is read from what a rendered page shows', () => {
+    const kit = brandKitFromRendered({
+        url: 'https://fahmee.example/',
+        name: 'Fahmee Bakery',
+        description: 'Sourdough in Toronto',
+        colors: [
+            ['rgb(255, 255, 255)', 900],
+            ['rgb(124, 45, 18)', 300],
+            ['rgba(0, 0, 0, 0)', 5000],
+            ['rgb(234, 179, 8)', 120],
+            ['rgb(17, 17, 17)', 200],
+            ['not a colour', 50],
+        ],
+        headingFonts: ['"Fraunces", Georgia, serif', '"Fraunces", serif', 'Inter, sans-serif'],
+        bodyFonts: ['Inter, system-ui, sans-serif', 'Inter, sans-serif', '-apple-system, sans-serif'],
+        logo: '/img/logo.png',
+        images: ['/img/hero.jpg', '/img/logo.png', 'data:image/png;base64,xx', '/img/hero.jpg', '/img/loaf.jpg'],
+    });
+    assert.equal(kit.name, 'Fahmee Bakery');
+    assert.deepEqual(kit.colors, ['#7C2D12', '#EAB308'], 'saturated colours, most seen first; transparent and invalid ones dropped');
+    assert.deepEqual(kit.neutrals, ['#FFFFFF', '#111111']);
+    assert.deepEqual(kit.fonts, ['Fraunces', 'Inter']);
+    assert.deepEqual(kit.suggestedFonts, { heading: 'Georgia', body: 'Inter' });
+    assert.equal(kit.logo, 'https://fahmee.example/img/logo.png');
+    assert.deepEqual(kit.images, ['https://fahmee.example/img/hero.jpg', 'https://fahmee.example/img/loaf.jpg'], 'absolute, deduplicated, without the logo or data URLs');
 });

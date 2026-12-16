@@ -73,6 +73,12 @@ Picture making and editing goes to whichever provider the platform chooses, so n
 - **Per provider:** one adapter class in `pictures/providers/`, one line in `PICTURE_PROVIDERS`, its credentials, and a pass of the contract check (`nx run commerce:check-picture-providers`, `CHECK_PICTURE_PROVIDERS=<name>`). No new service or deployment. The adapters now: `bedrock-stability` (generation with Stable Image Ultra in `us-west-2`, `BEDROCK_PICTURE_MODEL` and `BEDROCK_PICTURE_REGION`; edits through `us.stability.*` profiles) and `local` (pictures drawn with sharp, free, for checks and offline work).
 - **Choosing:** `PICTURES_PROVIDER` (default `bedrock-stability`), `PICTURES_PROVIDER_<JOB>` for one job (`PICTURES_PROVIDER_REMOVE_BACKGROUND=photoroom`), `none` to turn a job off. Switching is a restart; the activity log records which provider and model made each picture.
 
+- **Web research** (2026-12-15) has two ports in `web/providers/`: `WebSearchProvider` (`tavily`, `local`; `WEB_SEARCH_PROVIDER`) and `BrowserProvider` (`agentcore`, `local`; `WEB_BROWSER_PROVIDER`), mirroring kaboo-studio's browser port. Everything above the browser port (outline, actions, reading, screenshots) runs on any Playwright CDP browser, so another vendor is one adapter.
+
+## Preset GraphQL tools (2026-12-15)
+
+An assistant may get a dedicated MCP tool for a capability it uses step by step, such as browsing, where writing a GraphQL document for every click costs tokens and reliability. Such a tool is a **preset GraphQL operation**: it runs one fixed operation with the agent's arguments through the MCP endpoint's normal path (Admin API, assistant session, approval guard, limits), so the capability exists only once, as GraphQL, and the dashboard can use it too. It's not a second API: no logic lives in the tool. The web tools (`assistant/mcp/web-tools.ts`) are the example.
+
 ## Checklist for every new capability
 
 1. Entity or custom field (store-scoped), plus a migration.
@@ -132,6 +138,7 @@ The assistants can't reach these, so anything an assistant should be able to do 
 | Date | Decision | Status |
 |---|---|---|
 | 2026-10-13 | GraphQL is the single UI-to-API path; outside it only for technical constraints | Planned, Increment 2 |
+| 2026-12-15 | Preset GraphQL tools: an MCP tool may run one fixed GraphQL operation for agent ergonomics (the web tools) | Implemented |
 | 2026-10-13 | Domain plugins layered as entities, services, api and dashboard, with exported services | Planned, Increment 2 |
 | 2026-10-13 | Assistants use the same GraphQL through an MCP; assistant-specific GraphQL operations allowed | Planned, Increment 2 |
 | 2026-10-13 | SSE for all live updates; WebSockets only when truly necessary | Shopper and dashboard streams implemented (2026-10-14) |
