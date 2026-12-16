@@ -17,7 +17,8 @@ Resources:
     Type: AWS::IAM::ManagedPolicy
     Properties:
       ManagedPolicyName: endofszn-bedrock-invoke
-      Description: Invoke Claude through us. and global. inference profiles, and accept the model agreements on first use
+      # Changing Description replaces the policy, which its fixed name doesn't allow: it says us. but covers global. too.
+      Description: Invoke Claude through us. inference profiles, and accept the model agreements on first use
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
