@@ -188,7 +188,8 @@ Resources:
                   - !If [HasWebSearch, !Ref WebSearchSecretArn, !Ref AWS::NoValue]
 
   # The assistants' research browser (the web plugin): AWS-run Chrome outside our network, so it reaches only the
-  # public web. Signed as a bot (Web Bot Auth), so bot protection blocks it less. Separate from the studio's browser.
+  # public web. Separate from the studio's browser. Web Bot Auth signing (BrowserSigning) would let bot protection
+  # recognise it, but needs an ExecutionRoleArn; not set up yet.
   WebBrowser:
     Type: AWS::BedrockAgentCore::BrowserCustom
     Properties:
@@ -196,8 +197,6 @@ Resources:
       Description: Read-only browser the assistants research public websites with
       NetworkConfiguration:
         NetworkMode: PUBLIC
-      BrowserSigning:
-        Enabled: true
 
   TaskRole:
     Type: AWS::IAM::Role
