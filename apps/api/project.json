@@ -10,7 +10,9 @@
         "cwd": "apps/api"
       },
       "dependsOn": [
-        "^build"
+        "^build",
+        "db:generate",
+        "db:migrate:prod"
       ]
     },
     "build": {
@@ -20,6 +22,9 @@
       },
       "outputs": [
         "{projectRoot}/dist"
+      ],
+      "dependsOn": [
+        "db:generate"
       ]
     },
     "start": {
@@ -65,7 +70,11 @@
       "command": "yarn tsc --noEmit",
       "options": {
         "cwd": "apps/api"
-      }
+      },
+      "dependsOn": [
+        "^build",
+        "db:generate"
+      ]
     },
     "test": {
       "command": "node --test test/*.test.mjs",

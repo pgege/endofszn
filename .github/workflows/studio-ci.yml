@@ -117,8 +117,18 @@ jobs:
       - name: Start the stack with seeded stores
         run: |
           nohup yarn dev > /tmp/endofszn-dev.log 2>&1 &
-          for i in $(seq 1 180); do curl -sf http://localhost:3105/api/studio/health >/dev/null && curl -sf "http://localhost:3101/api/commerce/storefront?store=northside" >/dev/null && break; sleep 5; done
-          npx nx run commerce:seed || true
+          # Each piece answers, or the step fails with the stack log. The api and studio migrate when they start.
+          ready() {
+            for i in $(seq 1 120); do curl -sf "$1" > /dev/null && return 0; sleep 5; done
+            echo "::error::$1 never answered"; tail -n 300 /tmp/endofszn-dev.log; return 1
+          }
+          ready http://localhost:3101/api/commerce/health
+          npx nx run commerce:seed
+          ready "http://localhost:3101/api/commerce/storefront?store=northside"
+          ready http://localhost:3105/api/studio/health
+          ready http://localhost:3100/api/health
+          ready http://localhost:8101/ping
+          ready http://localhost:8102/ping
 
       - name: Publish the kit, the template and the bundles to the local registry
         run: node tools/studio-toolchain/release.mjs
