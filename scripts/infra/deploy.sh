@@ -6,9 +6,9 @@ init_env "${1:-dev}"
 [ $# -gt 0 ] && shift
 select_stacks "$@"
 TEMPLATES="$ROOT/infrastructure/cloudformation"
-# The commit being deployed, recorded on every stack. Not exported, and not IMAGE_TAG: a child script
-# (migrate.sh, build-push-images.sh) would read an inherited IMAGE_TAG as pinning every image to it.
-COMMIT_TAG="$(git -C "$ROOT" rev-parse --short=12 HEAD)"
+# Stacks carry no commit tag: CloudFormation copies stack tags onto every resource, so a tag that changes each
+# deploy turned every stack into an update and rolled every ECS service, changed or not. The deployed commit is
+# recorded once, in SSM (below), and each service's image tag names the commit it was built from.
 
 deploy() {
   local stack="$1"
@@ -21,10 +21,10 @@ deploy() {
     --no-fail-on-empty-changeset
   )
   if is_foundation "$stack"; then
-    args+=(--tags Project=endofszn "Commit=$COMMIT_TAG")
+    args+=(--tags Project=endofszn)
     [ $# -gt 0 ] && args+=(--parameter-overrides "$@")
   else
-    args+=(--tags Project=endofszn "Environment=$ENV" "Commit=$COMMIT_TAG" --parameter-overrides "Environment=$ENV" "$@")
+    args+=(--tags Project=endofszn "Environment=$ENV" --parameter-overrides "Environment=$ENV" "$@")
   fi
   # A first create that rolled back leaves a stack that owns nothing and can't be updated; clear it.
   if [ "$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$(stack_name "$stack")" \
@@ -172,6 +172,16 @@ web_search_params() {
   fi
 }
 
+# Migrations run only when the service's image changes: the database already matches the image it runs.
+# $2 is the image the service ran before this deploy (read before a first create, which uses the new one).
+migrate_if_changed() {
+  if [ "$2" = "$(service_tag "$1")" ]; then
+    echo "==> $1 runs $2 already; no migrations to run" >&2
+    return 0
+  fi
+  "$INFRA_DIR/migrate.sh" "$ENV" "$1"
+}
+
 require_bedrock_export() {
   local value
   value="$(export_value endofszn-bedrock-invoke-policy-arn)"
@@ -254,8 +264,11 @@ run_stack() {
     studio-service)
       domain="$(platform_domain)"
       ensure_image studio-service studio
+      local running
+      running=""
+      ! stack_ready studio-service || running="$(stack_param studio-service ImageTag)"
       stack_ready studio-service || deploy studio-service "ImageTag=$(service_tag studio)" "$domain" DesiredCount=0 WorkerDesiredCount=0
-      "$INFRA_DIR/migrate.sh" "$ENV" studio
+      migrate_if_changed studio "$running"
       deploy studio-service "ImageTag=$(service_tag studio)" "$domain" \
         "DesiredCount=${STUDIO_DESIRED_COUNT:-$SERVICE_COUNT}" "WorkerDesiredCount=${STUDIO_WORKER_DESIRED_COUNT:-1}"
       ;;
@@ -270,8 +283,11 @@ run_stack() {
     api-service)
       domain="$(platform_domain)"
       ensure_image api-service api
+      local running
+      running=""
+      ! stack_ready api-service || running="$(stack_param api-service ImageTag)"
       stack_ready api-service || deploy api-service "ImageTag=$(service_tag api)" "$domain" DesiredCount=0
-      "$INFRA_DIR/migrate.sh" "$ENV" api
+      migrate_if_changed api "$running"
       deploy api-service "ImageTag=$(service_tag api)" "$domain" "DesiredCount=${API_DESIRED_COUNT:-$SERVICE_COUNT}"
       ;;
   esac
@@ -281,7 +297,7 @@ for stack in "${SELECTED[@]}"; do
   run_stack "$stack"
 done
 
-# The checkpoint: which commit this environment runs, when and by whom (see also each stack's Commit tag).
+# The checkpoint: which commit this environment runs, when and by whom (images are tagged with the commits they were built from).
 if [ "${#SELECTED[@]}" -gt 0 ] && ! is_foundation "${SELECTED[0]}"; then
   aws ssm put-parameter --region "$REGION" --name "/endofszn/$ENV/deployed-commit" --type String --overwrite \
     --value "$(git -C "$ROOT" rev-parse HEAD) $(date -u +%Y-%m-%dT%H:%M:%SZ) ${GITHUB_ACTOR:-$(whoami)} stacks=${SELECTED[*]}" >/dev/null

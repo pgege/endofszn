@@ -37,7 +37,13 @@ build() {
     exit 1
   fi
   echo "==> building $repo:$TAG for $platform" >&2
-  docker buildx build --platform "$platform" --provenance=false \
+  # In GitHub Actions, layers are cached per service between runs (ECR tags are immutable, so the cache can't
+  # live there): a commit that changes only source code reuses the dependency install.
+  local cache=()
+  if [ -n "${ACTIONS_RUNTIME_TOKEN:-}" ] && [ -n "${ACTIONS_CACHE_URL:-${ACTIONS_RESULTS_URL:-}}" ]; then
+    cache=(--cache-from "type=gha,scope=$service" --cache-to "type=gha,scope=$service,mode=max")
+  fi
+  docker buildx build --platform "$platform" --provenance=false ${cache[@]+"${cache[@]}"} \
     -f "$ROOT/$dockerfile" \
     -t "$REGISTRY/$repo:$TAG" \
     --push "$ROOT/$context"
