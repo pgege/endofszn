@@ -57,7 +57,8 @@ models:
     thinking: false
   deep:
     provider: bedrock
-    model_id: us.anthropic.claude-opus-5-5
+    # Global routing: Bedrock's US route stopped serving Opus 5.5 on 2026-12-16. DEEP_MODEL_ID switches back.
+    model_id: ${DEEP_MODEL_ID:-global.anthropic.claude-opus-5-5}
     params:
       region_name: ${BEDROCK_REGION:-us-east-1}
       client_config: *bedrock_client

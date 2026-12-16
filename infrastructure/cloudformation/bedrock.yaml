@@ -17,7 +17,7 @@ Resources:
     Type: AWS::IAM::ManagedPolicy
     Properties:
       ManagedPolicyName: endofszn-bedrock-invoke
-      Description: Invoke Claude through us. inference profiles, and accept the model agreements on first use
+      Description: Invoke Claude through us. and global. inference profiles, and accept the model agreements on first use
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -28,6 +28,9 @@ Resources:
               - bedrock:InvokeModelWithResponseStream
             Resource:
               - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.anthropic.claude-*
+              # Global routing (any AWS commercial region): the merchant assistant's Opus uses it since the US route
+              # stopped serving Opus 5.5 (2026-12-16).
+              - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-*
           - Sid: InvokeRoutedFoundationModels
             Effect: Allow
             Action:
@@ -36,6 +39,10 @@ Resources:
             Resource:
               - !Sub
                 - arn:aws:bedrock:${InferenceRegions}::foundation-model/${Family}
+                - Family: !Select [0, !Ref ModelFamilies]
+              # A global profile's model, which has no region in its ARN.
+              - !Sub
+                - arn:aws:bedrock:::foundation-model/${Family}
                 - Family: !Select [0, !Ref ModelFamilies]
           - Sid: ReadModelCatalog
             Effect: Allow
