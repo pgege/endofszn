@@ -94,7 +94,11 @@ try {
     await page.locator('.monaco-editor .view-line', { hasText: 'export function Hero' }).first().waitFor({ timeout: 120_000 });
     await page.locator('.monaco-editor .view-lines').click({ position: { x: 5, y: 5 } });
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
-    await page.keyboard.type('// Saved from the Code tab\n', { delay: 40 });
+    // Escape before Enter: on a slow machine the editor may not know the line is a comment yet and offer a
+    // completion for "tab", which Enter would accept instead of ending the line (commenting out the import below).
+    await page.keyboard.type('// Saved from the Code tab', { delay: 40 });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
     const save = page.getByRole('button', { name: /^Save/ });
     check('an edit makes Save available', await save.isEnabled());
     await save.click();
