@@ -19,4 +19,4 @@ audience: [merchant]
 Alternate dense and calm sections (a product row, then a story, then a grid). Start with what the store most wants shoppers to do, and put the products within the first two screens on a phone.
 
 ## Check
-`studio open / --phone --screenshot`, then `studio scroll bottom --screenshot` for the rest of the page; repeat with `--desktop`. Look for: sideways scrolling (never), crowded edges on phones, a hero taller than the screen hiding everything else, misaligned headings, and sections that end without a clear next step.
+`studio open / --phone --desktop --screenshot` for both screens, then `studio scroll bottom --screenshot` for the rest of the page (on the desktop, where the page stays) and again after `studio open / --phone`. Look for: sideways scrolling (never), crowded edges on phones, a hero taller than the screen hiding everything else, misaligned headings, and sections that end without a clear next step.

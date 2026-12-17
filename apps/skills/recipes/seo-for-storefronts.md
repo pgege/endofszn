@@ -22,4 +22,4 @@ Every page is prerendered as static HTML, so search engines see the full page. T
 ## Speed is SEO
 - Only the hero image gets `priority`; everything else lazy-loads through `Image` and `Picture`.
 - Keep fonts to two families and avoid large packages (add-a-package).
-- `studio audit / --phone` reports Largest Contentful Paint, layout shift and blocking time against the budgets; fix what's over before publishing.
+- `studio audit /` (phone and desktop) reports Largest Contentful Paint, layout shift and blocking time against the budgets; fix what's over before publishing.

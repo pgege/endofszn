@@ -25,4 +25,4 @@ Picture, name, price, options and Add to cart, in that order. The shopper should
 Description (the product's own, through `RichText`), details and care, shipping and returns copy written in the block, then related products from the same collection. Keep `ProductJsonLd` and `Seo` (seo-for-storefronts).
 
 ## Check
-`studio open /products/<slug> --phone`, choose an option with `studio select`, `studio click "Add to cart"`, and confirm the result shows the cart opened. Save it as a flow (`studio flow save add-to-cart`) so every version check repeats it.
+Look at it with `studio open /products/<slug> --phone --desktop --screenshot`. Then, on the phone (`studio open /products/<slug> --phone`), choose an option with `studio select`, `studio click "Add to cart"`, and confirm the result shows the cart opened. Save it as a flow (`studio flow save add-to-cart`) so every version check repeats it.

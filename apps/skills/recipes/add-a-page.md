@@ -13,7 +13,7 @@ For a page with its own layout or data:
 1. Write the route module in `app/routes/` (for example `size-guide.tsx`) with a default component, `Seo` with a title and description, and, if it loads data, `load` exported as both `loader` and `clientLoader = clientLoaderFor(load)`.
 2. Register it in `app/routes.ts`: `route('size-guide', 'routes/size-guide.tsx')`, before the `*` route.
 3. Only products and collections are prerendered from store data, and `react-router.config.ts` is protected, so give each page a static path (`guides/sizing`) rather than a dynamic segment (`guides/:slug`). `node_modules/@endofszn/storefront-kit/docs/react-router.md` covers routes and route modules.
-4. Link to it, then `studio open /size-guide --phone` and check it.
+4. Link to it, then `studio open /size-guide --phone --desktop --screenshot` and check it on both screens.
 
 ## Every page
 - One `h1`, a clear title in `Seo`, and a description that says what the page offers.

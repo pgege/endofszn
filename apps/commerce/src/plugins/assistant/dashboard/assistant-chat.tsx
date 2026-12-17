@@ -29,6 +29,8 @@ export interface PageContext {
 export interface StudioShare {
     design: { id: string; name: string };
     path: string;
+    /** The screen the person previews on, so the agent looks at what they see (and checks the other too). */
+    device: 'phone' | 'desktop';
     selection: { source: string; text: string; tag: string } | null;
 }
 
@@ -311,14 +313,14 @@ function today() {
 function ContextSync({ storeName, storeCode, currency, firstName, role, pathname, page, studio }: Omit<AssistantChatProps, 'threadId' | 'channelToken' | 'navigate' | 'onStatus' | 'outbox' | 'onOutboxTaken'>) {
     useAgentContext({
         description:
-            'Where the person is in the EndofSzn dashboard: the store they selected (work in it), who they are, today\'s date in their time zone, and the page they have open. "This product", "this order" or "this customer" means page.item. In the Storefront studio, studio names the design they have open (its id, for GraphQL), the page its preview shows and the element they picked in it.',
+            'Where the person is in the EndofSzn dashboard: the store they selected (work in it), who they are, today\'s date in their time zone, and the page they have open. "This product", "this order" or "this customer" means page.item. In the Storefront studio, studio names the design they have open (its id, for GraphQL), the page its preview shows, the screen they preview it on (phone or desktop) and the element they picked in it.',
         value: {
             store: { name: storeName, code: storeCode, currency },
             person: { firstName, role },
             today: today(),
             ...(pathname ? { page: { path: pathname, ...(page ? { item: { kind: page.kind, id: page.id, name: page.name } } : {}) } } : {}),
             ...(studio
-                ? { studio: { design: studio.design, preview: { path: studio.path, ...(studio.selection ? { picked: { source: studio.selection.source, text: studio.selection.text } } : {}) } } }
+                ? { studio: { design: studio.design, preview: { path: studio.path, device: studio.device, ...(studio.selection ? { picked: { source: studio.selection.source, text: studio.selection.text } } : {}) } } }
                 : {}),
         },
     });

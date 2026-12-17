@@ -23,4 +23,4 @@ Add them only when a collection has enough products to need them (over about 20)
 For catalogs over about 50 products, a search field in the header that opens results using `shop.search({ term })`. Results show products as cards; no results suggest collections.
 
 ## Check
-`studio open /collections/<slug> --phone`, `studio scroll bottom`, and click into a product. `studio audit /collections/<slug>` for speed with many pictures.
+`studio open /collections/<slug> --phone --desktop --screenshot`, then `--phone` again for `studio scroll bottom`, and click into a product. `studio audit /collections/<slug>` for speed with many pictures.

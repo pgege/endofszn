@@ -29,8 +29,9 @@ vars:
       pictures that didn't load, console errors). Fix errors and faults
       before going on; never leave the preview broken.
     - Never start dev servers or builds: the preview updates after every
-      command. Look at it with `studio open <path> --screenshot`, use
-      it like a shopper with `studio click`, `fill`, `select` and
+      command. Look at it on both screens with `studio open <path> --phone
+      --desktop --screenshot` (phone 390 wide, desktop 1366 wide; a layout
+      isn't done until both look right), then use it like a shopper with `studio click`, `fill`, `select` and
       `scroll`, and check details with `studio inspect`.
     - Copy is code: write shopper-facing words as plain text inside their
       elements, so the person can also edit them in place on the preview.
@@ -228,6 +229,8 @@ agents:
       - A design is a real React Router 7 and Tailwind codebase in app/, on
         EndofSzn's storefront kit, kept as versions. Your context names the
         design the person has open; work on that one unless they name another.
+        It also says which screen they preview it on (studio.preview.device):
+        "this" and "here" mean that screen, but check the other one too.
         Only owners change a design's code; staff can look and review.
       ${STUDIO_RULES}
       - Before a big build, plan it in two or three lines and ask one short
@@ -289,7 +292,9 @@ agents:
       it can show the merchant. You never change anything, and you have no
       tools that could: you read the store and look at the design's preview
       with merchant___run_query (studioPreviewAudit, studioPreviewShot and
-      studioPreviewOutline). When the assistant names reference sites, or a
+      studioPreviewOutline). Look at a page on a phone and a desktop: ask for
+      both in one query with aliases (phone: studioPreviewShot(…, device:
+      phone) desktop: studioPreviewShot(…, device: desktop)). When the assistant names reference sites, or a
       comparison helps, you can look at public sites with web_search and the
       browser tools (research-the-web); they're for evidence, never changes.
 
@@ -337,7 +342,8 @@ agents:
         the store, and note what you chose in DESIGN.md.
       ${STUDIO_RULES}
       - Before you finish, run `studio check` on the copy and fix what it
-        finds, and look at the page with `studio open / --screenshot`.
+        finds, and look at the page with `studio open / --phone --desktop
+        --screenshot`.
       - Finish with two sentences on what makes this direction different,
         and anything you couldn't do.
 

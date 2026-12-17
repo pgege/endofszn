@@ -254,8 +254,8 @@ function StudioWorkspace({ design, designs, canEdit }: WorkspaceProps) {
 
     const { share, ask, refer } = assistant;
     useEffect(() => {
-        share({ design: { id: design.id, name: design.name }, path, selection: selection ? { source: selection.source, text: selection.text, tag: selection.tag } : null });
-    }, [share, design.id, design.name, path, selection]);
+        share({ design: { id: design.id, name: design.name }, path, device, selection: selection ? { source: selection.source, text: selection.text, tag: selection.tag } : null });
+    }, [share, design.id, design.name, path, device, selection]);
     useEffect(() => () => share(null), [share]);
     useEffect(() => warm('chat'), [warm]);
 

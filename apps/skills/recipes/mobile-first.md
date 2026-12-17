@@ -6,7 +6,7 @@ audience: [merchant]
 ---
 
 ## Build small first
-Write classes for the phone, then add `md:` and `lg:` for larger screens. Check every change with `studio open <path> --phone --screenshot` before `--desktop`.
+Write classes for the phone, then add `md:` and `lg:` for larger screens. Check every change with `studio open <path> --phone --desktop --screenshot`: designed for the phone first, but not done until the desktop looks right too.
 
 ## On a phone
 - The first screen shows what the store is and a way in: a headline and a button, or products. A hero taller than the screen hides everything.

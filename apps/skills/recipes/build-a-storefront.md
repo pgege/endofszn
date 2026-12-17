@@ -21,7 +21,7 @@ Say what you will build: the direction, the home page's sections in order, and w
 4. Compose the home page in `app/routes/home.tsx` from the blocks.
 
 ## 5. Look at it like a shopper
-After each step: `studio open / --phone --screenshot`, then `--desktop`. Open a product and a collection, add to cart with `studio click "Add to cart"`, and scroll the home page to the bottom. Fix what looks wrong before moving on: spacing, contrast, long words, empty states.
+After each step: `studio open / --phone --desktop --screenshot` (both screens in one call). Open a product and a collection, add to cart with `studio click "Add to cart"`, and scroll the home page to the bottom. Fix what looks wrong before moving on: spacing, contrast, long words, empty states.
 
 ## 6. Finish
 Update DESIGN.md with the direction, fonts, colours and the person's preferences. Run `studio check` and fix what it reports. Ask the UI expert (`ui_expert`) once for the draft, following review-the-storefront: check its findings, then apply the ones the person accepts. End with two sentences on what you built and what to look at.
