@@ -60,7 +60,7 @@ export class AssistantSkillUseService {
             throw new UnauthorizedException('No assistant session was forwarded. Ask the person to reload the chat.');
         }
         if (assistant === 'expired') {
-            throw new UnauthorizedException('The assistant session has expired. Ask the person to send their message again.');
+            throw new UnauthorizedException("The person's sign-in has ended (they signed out, or it timed out). Tell them to sign in again, then ask you to carry on; nothing done so far is lost.");
         }
         if (!input.audiences.some(audience => ACTOR_AUDIENCES[assistant.actor]?.includes(audience))) {
             throw new ForbiddenException(`"${input.title}" is a recipe for the ${input.audiences.join(' and ')} assistant.`);

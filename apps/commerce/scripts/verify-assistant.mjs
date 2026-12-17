@@ -101,6 +101,25 @@ check(
     forbidden(await gql('admin-api', '{ me { id } }', { token: north.token, bearer: other.body.token })),
 );
 
+// A session lives while it is used: using it near its end moves the end out again, so a long run never loses it.
+const psql = sql => execFileSync('psql', [process.env.COMMERCE_DATABASE_URL, '-qc', sql]);
+const busyBody = { ...merchantBody, conversation: `${merchantBody.conversation}-busy` };
+const busy = await exchange(busyBody);
+psql(`UPDATE assistant_session SET "expiresAt" = "expiresAt" - interval '14 minutes 30 seconds' WHERE "conversation" = '${busyBody.conversation}'`);
+const usedLate = (await gql('admin-api', '{ me { id } }', { token: north.token, bearer: busy.body.token })).data?.me;
+const afterUse = await exchange(busyBody);
+const left = Math.round((Date.parse(afterUse.body.expiresAt) - Date.now()) / 60_000);
+check('a session used in its last minute keeps going for another 15 minutes', !!usedLate && afterUse.body.token === busy.body.token && left === 15, `${left} minutes left`);
+
+// Another commerce task may keep a session going after this one saw it end; this one must look again, not refuse.
+const staleBody = { ...merchantBody, conversation: `${merchantBody.conversation}-stale` };
+const stale = await exchange(staleBody);
+psql(`UPDATE assistant_session SET "expiresAt" = "expiresAt" - interval '16 minutes' WHERE "conversation" = '${staleBody.conversation}'`);
+const refused = forbidden(await gql('admin-api', '{ me { id } }', { token: north.token, bearer: stale.body.token }));
+psql(`UPDATE assistant_session SET "expiresAt" = "expiresAt" + interval '26 minutes' WHERE "conversation" = '${staleBody.conversation}'`);
+const backAgain = (await gql('admin-api', '{ me { id } }', { token: north.token, bearer: stale.body.token })).data?.me;
+check('a session kept going elsewhere is not refused from an old memory of it', refused && !!backAgain);
+
 await gql('admin-api', 'mutation { logout { success } }', { bearer: merchant.token });
 let ended = false;
 for (let attempt = 0; attempt < 10 && !ended; attempt++) {

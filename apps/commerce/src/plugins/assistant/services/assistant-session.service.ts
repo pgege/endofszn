@@ -19,8 +19,14 @@ import { In, LessThan, MoreThan } from 'typeorm';
 import { AssistantActor, AssistantSession } from '../entities/assistant-session.entity';
 
 export const ASSISTANT_STRATEGY = 'endofszn-assistant';
-const LIFETIME_MS = 15 * 60_000;
-const REUSE_MARGIN_MS = 2 * 60_000;
+/**
+ * An assistant session lives while it is used and while the person's sign-in lasts: every use moves its end to
+ * IDLE_MS from now, so a run of any length keeps working, and one left unused, or whose person signed out, ends.
+ * (It used to end 15 minutes after it was made, whatever the run was doing.)
+ */
+const IDLE_MS = Number(process.env.ASSISTANT_SESSION_IDLE_MINUTES ?? 15) * 60_000;
+/** How often a session in use is written back: a burst of tool calls costs one write. */
+const REFRESH_EVERY_MS = Math.min(60_000, IDLE_MS / 4);
 const MAX_KNOWN = 5_000;
 const ACTOR_API: Record<AssistantActor, 'admin' | 'shop'> = {
     'merchant-assistant': 'admin',
@@ -87,7 +93,7 @@ export class AssistantSessionService {
                 throw new UnauthorizedException('The session has expired or was signed out');
             }
             const session = await this.sessionService.createNewAuthenticatedSession(tx, user, ASSISTANT_STRATEGY, undefined, apiType);
-            const expiresAt = new Date(Date.now() + LIFETIME_MS);
+            const expiresAt = new Date(Date.now() + IDLE_MS);
             await this.connection.getRepository(tx, AuthenticatedSession).update(session.id, { expires: expiresAt });
             session.expires = expiresAt;
             await this.configService.authOptions.sessionCacheStrategy.set(this.sessionService.serializeSession(session));
@@ -113,14 +119,39 @@ export class AssistantSessionService {
         }
         const key = String(session.id);
         let record = this.known.get(key);
-        if (record === undefined) {
+        // What this task remembers may be behind: another task may have kept the session going since.
+        if (record === undefined || (record && !live(record))) {
             record = await this.connection.rawConnection.getRepository(AssistantSession).findOne({ where: { sessionId: session.id } });
             if (this.known.size >= MAX_KNOWN) {
                 this.known.clear();
             }
             this.known.set(key, record);
         }
-        return record && record.expiresAt.getTime() > Date.now() ? record : 'expired';
+        if (!record || !live(record) || !(await this.keepGoing(record))) {
+            return 'expired';
+        }
+        return record;
+    }
+
+    /** Moves the session's end to IDLE_MS from now while the person's sign-in lasts; false once it has ended. */
+    private async keepGoing(record: AssistantSession, parentChecked = false): Promise<boolean> {
+        const now = Date.now();
+        if (record.expiresAt.getTime() - now > IDLE_MS - REFRESH_EVERY_MS) {
+            return true;
+        }
+        if (!parentChecked) {
+            const parent = await this.connection.rawConnection
+                .getRepository(Session)
+                .findOne({ where: { id: record.parentSessionId }, select: { id: true, expires: true, invalidated: true } });
+            if (!parent || parent.invalidated || parent.expires.getTime() <= now) {
+                record.expiresAt = new Date(now);
+                return false;
+            }
+        }
+        const expiresAt = new Date(now + IDLE_MS);
+        await this.connection.rawConnection.getRepository(AssistantSession).update({ id: record.id }, { expiresAt });
+        record.expiresAt = expiresAt;
+        return true;
     }
 
     async revokeForParent(parentSessionId: ID): Promise<void> {
@@ -161,14 +192,18 @@ export class AssistantSessionService {
                 conversation,
                 actor,
                 channelId: store.id,
-                expiresAt: MoreThan(new Date(Date.now() + REUSE_MARGIN_MS)),
+                expiresAt: MoreThan(new Date()),
             },
             relations: { session: true },
             order: { expiresAt: 'DESC' },
         });
-        return found?.session && !found.session.invalidated
-            ? { token: found.session.token, expiresAt: found.expiresAt, store: store.code }
-            : undefined;
+        if (!found?.session || found.session.invalidated) {
+            return undefined;
+        }
+        // The person's sign-in was just checked, so reusing the session keeps it going.
+        await this.keepGoing(found, true);
+        this.known.delete(String(found.sessionId));
+        return { token: found.session.token, expiresAt: found.expiresAt, store: store.code };
     }
 
     private async defaultStore(parent: CachedSession, apiType: 'admin' | 'shop', requested?: string): Promise<Channel> {
@@ -194,4 +229,8 @@ export class AssistantSessionService {
         }
         return store;
     }
+}
+
+function live(record: AssistantSession): boolean {
+    return record.expiresAt.getTime() > Date.now();
 }

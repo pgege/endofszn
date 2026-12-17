@@ -23,10 +23,11 @@ Implemented in the `assistant` plugin (`AssistantSessionService`), and used by t
 - **Exchange:** `POST /internal/assistant-sessions`, with `x-internal-key` (`COMMERCE_INTERNAL_KEY`), called by the api only (`CommerceClient.assistantSession`). It takes the person's session token, the actor (`merchant-assistant` or `shopper-assistant`), the conversation, the default store (the selected store for merchants; the shopper's own store) and the agent runtime. Commerce checks the session again, the actor against its API, and the person's access to the store.
 - **The session:**
   - A new Vendure session for that person, created with `SessionService.createNewAuthenticatedSession` and the API type of the actor, under the strategy name `endofszn-assistant`. An assistant session can't start another.
-  - Valid 15 minutes, enforced by commerce: Vendure extends any session used past half its `sessionDuration`, so the `AssistantGuardPlugin` (Apollo, both APIs) and the shopper tools refuse an assistant session once its `AssistantSession.expiresAt` passes, and a scheduled task ends expired ones every 5 minutes.
+  - Lives while it is used and while the person's sign-in lasts. Every use moves `AssistantSession.expiresAt` to 15 minutes from now (`ASSISTANT_SESSION_IDLE_MINUTES`; written at most once a minute), but only while the parent session exists and hasn't expired. So a run of any length keeps its session, and one left unused, or whose person signed out, ends. Commerce enforces it, because Vendure extends any session used past half its `sessionDuration`: the `AssistantGuardPlugin` (Apollo, both APIs), the MCP endpoint and the shopper tools refuse an assistant session whose `expiresAt` has passed. A task re-reads the row before refusing, since another task may have kept it going. A scheduled task ends expired ones every 5 minutes.
+  - A refusal tells the agent the person's sign-in has ended and to ask them to sign in again. It never asks them to resend.
   - One API: Vendure refuses shop sessions on the Admin API, and the tenancy interceptor refuses non-shopper sessions on the Shop API.
   - Recorded in an `AssistantSession`: session, actor, runtime, parent session, person, conversation, default store, expiry.
-- **Reuse:** one session per conversation, parent session and store; a new one when less than 2 minutes remain. The api caches it too, so a conversation costs one exchange per 13 minutes.
+- **Reuse:** one session per conversation, parent session and store, reused (and so kept going) on every run while it lives. The api asks commerce on every run and keeps no copy.
 - **Revocation:** Vendure's logout deletes all of the person's sessions, and a `LogoutEvent` subscriber also ends assistant sessions whose parent signed out. Team changes refresh them.
 - **Vendure checks it like any session,** so it can never exceed the person's permissions.
 - **Checks:** `nx run commerce:verify-assistant`.
@@ -235,6 +236,7 @@ The assistant plugin's dashboard extension (`apps/commerce/src/plugins/assistant
 | 2026-10-13 | Shopper assistant through gateway OpenAPI tools with the shopper session | Superseded 2026-10-14 (below) |
 | 2026-10-14 | Shopper assistant on the shopper GraphQL MCP with an assistant session; guides loaded into the prompt from commerce | Implemented |
 | 2026-10-13 | Assistant sessions as the on-behalf-of credential | Implemented 2026-10-14; the 15 minutes are enforced by commerce, because Vendure extends sessions in use |
+| 2026-12-16 | The assistant session lives while it is used (15 idle minutes, within the person's sign-in), with no fixed lifetime and no reuse margins | Implemented |
 | 2026-10-13 | GraphQL MCP as the only assistant tools; approvals enforced in Vendure | MCP implemented 2026-10-14; approvals planned |
 | 2026-12-16 | Chat files up to 500 MB, uploaded straight to storage; the model gets small files whole and a note for large ones; the agents work with files in a per-chat sandbox through one terminal tool, `files_run` (AgentCore Code Interpreter), instead of readers per format | Implemented |
 | 2026-12-15 | Web search and a read-only browser for the merchant-side agents, as GraphQL operations of a web plugin with preset GraphQL tools on the merchant endpoint; Tavily for search, AgentCore Browser on AWS | Implemented |
@@ -273,6 +275,8 @@ The assistant plugin's dashboard extension (`apps/commerce/src/plugins/assistant
 | 2026-10-19 | Pictures in tool results reach the agents through their own `InlinePictures` hook, which fetches each named chat file at 1024 px, because the gateways drop MCP image blocks | Implemented (checked in the panel: a UI expert review got its phone and desktop shots as pictures, and its card opened while it worked and when it was done) |
 
 ## Superseded
+
+- **A fixed 15-minute assistant session, reused while more than 2 minutes remained, and cached by the api with the same margin** (2026-10-13). Replaced (2026-12-16) because a run kept its token from start to finish: one that started with 2 minutes left lost it partway through a build-and-review turn, every later tool call failed, and the agent asked the person to send their message again. The margins only hid a credential that was never refreshed. The session now lives while it is used.
 
 - **Generated images for backgrounds only, saved straight to Assets with Nova Canvas and approved under `design`** (designed 2026-10-17 in the storefront builder plan, not built). Replaced (2026-10-19): Nova Canvas reached end of life on 2026-09-30 with no Amazon successor, the person wants product pictures too, and saving every try to Assets would fill the library with pictures nobody picked. Pictures now stay in the chat until one is added, and providers sit behind a port.
 - **CopilotKit's own "+" menu** (2026-10-15). Replaced (2026-10-19) because its one "Add attachments" item, in a small dropdown under a hover hint, read as a tooltip, so attaching a file looked broken. The searchable menu is clearly a menu and finds attaching by what the person types.

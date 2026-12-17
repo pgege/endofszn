@@ -49,7 +49,7 @@ export class AssistantGuardPlugin implements ApolloServerPlugin {
                     return;
                 }
                 if (assistant === 'expired') {
-                    throw new GraphQLError('The assistant session has expired', { extensions: { code: 'FORBIDDEN' } });
+                    throw new GraphQLError("The person's sign-in has ended (they signed out, or it timed out). Tell them to sign in again, then ask you to carry on; nothing done so far is lost.", { extensions: { code: 'FORBIDDEN' } });
                 }
                 const info: AssistantRequestInfo = {
                     assistantSessionId: assistant.id,

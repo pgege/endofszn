@@ -1,5 +1,4 @@
 import { BadGatewayException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { createHash } from 'node:crypto';
 
 export interface ShopperSession {
   token: string;
@@ -42,14 +41,12 @@ export interface ApprovalDecisionBody {
 }
 
 const SESSION_CACHE_MS = 60_000;
-const ASSISTANT_REUSE_MARGIN_MS = 2 * 60_000;
-const MAX_ASSISTANT_SESSIONS = 5_000;
+const MAX_ADMIN_SESSIONS = 5_000;
 
 @Injectable()
 export class CommerceClient {
   private readonly base = (process.env.COMMERCE_URL ?? 'http://localhost:3101').replace(/\/$/, '');
   private readonly sessions = new Map<string, { session: ShopperSession | null; expires: number }>();
-  private readonly assistants = new Map<string, AssistantSession>();
   private readonly adminSessions = new Map<string, { session: AdminSession | null; expires: number }>();
 
   async adminSession(token: string, storeToken: string): Promise<AdminSession | null> {
@@ -64,21 +61,18 @@ export class CommerceClient {
     }
     const body = res.ok ? ((await res.json()) as { administrator_id: string; name: string; store: string }) : null;
     const session = body ? { token, administratorId: body.administrator_id, name: body.name, store: body.store } : null;
-    if (this.adminSessions.size >= MAX_ASSISTANT_SESSIONS) {
+    if (this.adminSessions.size >= MAX_ADMIN_SESSIONS) {
       this.adminSessions.clear();
     }
     this.adminSessions.set(key, { session, expires: Date.now() + SESSION_CACHE_MS });
     return session;
   }
 
+  /**
+   * The run's assistant session. Asked of commerce on every run, never cached here: commerce hands back the chat's
+   * session, kept going by its use, or starts one.
+   */
   async assistantSession(request: AssistantSessionRequest): Promise<AssistantSession> {
-    const key = createHash('sha256')
-      .update(JSON.stringify([request.session, request.actor, request.conversation, request.store]))
-      .digest('hex');
-    const cached = this.assistants.get(key);
-    if (cached && cached.expiresAt - Date.now() > ASSISTANT_REUSE_MARGIN_MS) {
-      return cached;
-    }
     const res = await fetch(`${this.base}/internal/assistant-sessions`, {
       method: 'POST',
       headers: {
@@ -95,12 +89,7 @@ export class CommerceClient {
       throw new BadGatewayException('The commerce service could not start the assistant session');
     }
     const body = (await res.json()) as { token: string; expiresAt: string; store: string };
-    const issued = { token: body.token, expiresAt: Date.parse(body.expiresAt), store: body.store };
-    if (this.assistants.size >= MAX_ASSISTANT_SESSIONS) {
-      this.assistants.clear();
-    }
-    this.assistants.set(key, issued);
-    return issued;
+    return { token: body.token, expiresAt: Date.parse(body.expiresAt), store: body.store };
   }
 
   async decideApproval(request: string, body: ApprovalDecisionBody): Promise<void> {

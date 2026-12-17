@@ -249,7 +249,7 @@ export class AssistantMcpService {
         const session = await this.sessionService.getSessionFromToken(token);
         const assistant = await this.assistants.assistantOf(session);
         if (!assistant || assistant === 'expired') {
-            return 'The assistant session has expired. Ask the person to send their message again.';
+            return "The person's sign-in has ended (they signed out, or it timed out). Tell them to sign in again, then ask you to carry on; nothing done so far is lost.";
         }
         if (session?.apiType !== api) {
             return 'This assistant session belongs to the other API.';
