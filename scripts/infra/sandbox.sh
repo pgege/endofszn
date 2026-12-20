@@ -69,10 +69,19 @@ case "$ACTION" in
     printf 'E2B_API_URL=http://localhost:%s\nE2B_SANDBOX_URL=http://localhost:%s\nE2B_API_KEY=%s\n' "$api_port" "$proxy_port" "$key" \
       > "$ROOT/.env.sandbox.local"
     echo "wrote .env.sandbox.local; forwarding localhost:$api_port and :$proxy_port to $ENV's E2B (Ctrl-C to stop)"
+    # Session Manager ends a session after 20 idle minutes (and on network blips), so each forward reconnects,
+    # following the machine if it was replaced.
     forward() {
-      aws ssm start-session --region "$REGION" --target "$id" \
-        --document-name AWS-StartPortForwardingSession \
-        --parameters "{\"portNumber\":[\"$1\"],\"localPortNumber\":[\"$2\"]}" >/dev/null
+      while true; do
+        aws ssm start-session --region "$REGION" --target "$id" \
+          --document-name AWS-StartPortForwardingSession \
+          --parameters "{\"portNumber\":[\"$1\"],\"localPortNumber\":[\"$2\"]}" >/dev/null 2>&1 || true
+        sleep 2
+        next="$(instance)"
+        [ "$next" = None ] && { echo "the machine stopped; waiting for it" >&2; sleep 30; continue; }
+        [ "$next" != "$id" ] && echo "now forwarding to $next" >&2
+        id="$next"
+      done
     }
     forward 3000 "$api_port" & forward 3002 "$proxy_port" &
     trap 'kill 0' INT TERM EXIT
