@@ -3,7 +3,7 @@
 #   yarn aws:sandbox <env> start   start the machine (about 5 minutes to healthy)
 #   yarn aws:sandbox <env> stop    stop it; the data volume, load balancer and key stay
 #   yarn aws:sandbox <env> status
-#   yarn aws:sandbox <env> tunnel  forward localhost:3000 (API) and :3002 (sandboxes) over SSM,
+#   yarn aws:sandbox <env> tunnel  forward localhost:13000 (API) and :13002 (sandboxes) over SSM,
 #                                  and write .env.sandbox.local (E2B_API_URL, E2B_SANDBOX_URL, E2B_API_KEY)
 # The tunnel needs the Session Manager plugin: brew install --cask session-manager-plugin
 set -euo pipefail
@@ -59,19 +59,22 @@ case "$ACTION" in
     }
     id="$(instance)"
     [ "$id" != None ] || { echo "the machine is stopped; run: yarn aws:sandbox $ENV start" >&2; exit 1; }
-    host="$(output LoadBalancerDns)"
+    # Straight to E2B's ports on the machine: the session already runs there, and a network load balancer
+    # drops traffic that a target sends back to itself.
     key="$(aws secretsmanager get-secret-value --region "$REGION" --secret-id "$(output ApiKeySecretArn)" \
       --query SecretString --output text | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).apiKey))')"
     umask 077
-    printf 'E2B_API_URL=http://localhost:3000\nE2B_SANDBOX_URL=http://localhost:3002\nE2B_API_KEY=%s\n' "$key" \
+    # Local ports clear of the dev stack (the api is on 3000); SANDBOX_API_PORT / SANDBOX_PROXY_PORT override.
+    api_port="${SANDBOX_API_PORT:-13000}" proxy_port="${SANDBOX_PROXY_PORT:-13002}"
+    printf 'E2B_API_URL=http://localhost:%s\nE2B_SANDBOX_URL=http://localhost:%s\nE2B_API_KEY=%s\n' "$api_port" "$proxy_port" "$key" \
       > "$ROOT/.env.sandbox.local"
-    echo "wrote .env.sandbox.local; forwarding localhost:3000 and :3002 to $ENV's E2B (Ctrl-C to stop)"
+    echo "wrote .env.sandbox.local; forwarding localhost:$api_port and :$proxy_port to $ENV's E2B (Ctrl-C to stop)"
     forward() {
       aws ssm start-session --region "$REGION" --target "$id" \
-        --document-name AWS-StartPortForwardingSessionToRemoteHost \
-        --parameters "{\"host\":[\"$host\"],\"portNumber\":[\"$1\"],\"localPortNumber\":[\"$1\"]}" >/dev/null
+        --document-name AWS-StartPortForwardingSession \
+        --parameters "{\"portNumber\":[\"$1\"],\"localPortNumber\":[\"$2\"]}" >/dev/null
     }
-    forward 3000 & forward 3002 &
+    forward 3000 "$api_port" & forward 3002 "$proxy_port" &
     trap 'kill 0' INT TERM EXIT
     wait
     ;;
