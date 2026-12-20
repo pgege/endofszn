@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Reach an environment's E2B machine from this computer.
+#   yarn aws:sandbox <env> start   start the machine (about 5 minutes to healthy)
+#   yarn aws:sandbox <env> stop    stop it; the data volume, load balancer and key stay
+#   yarn aws:sandbox <env> status
+#   yarn aws:sandbox <env> tunnel  forward localhost:3000 (API) and :3002 (sandboxes) over SSM,
+#                                  and write .env.sandbox.local (E2B_API_URL, E2B_SANDBOX_URL, E2B_API_KEY)
+# The tunnel needs the Session Manager plugin: brew install --cask session-manager-plugin
+set -euo pipefail
+source "$(dirname "$0")/lib.sh"
+init_env "${1:?usage: sandbox.sh <env> start|stop|status|tunnel}"
+ACTION="${2:-status}"
+STACK="endofszn-sandboxes-$ENV"
+
+output() {
+  aws cloudformation describe-stacks --region "$REGION" --stack-name "$STACK" \
+    --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+}
+GROUP="$(output HostGroupName)"
+
+instance() {
+  aws autoscaling describe-auto-scaling-groups --region "$REGION" --auto-scaling-group-names "$GROUP" \
+    --query "AutoScalingGroups[0].Instances[?LifecycleState=='InService'].InstanceId | [0]" --output text
+}
+
+healthy() {
+  local arn
+  arn="$(aws elbv2 describe-target-groups --region "$REGION" \
+    --load-balancer-arn "$(aws elbv2 describe-load-balancers --region "$REGION" \
+      --query "LoadBalancers[?DNSName=='$(output LoadBalancerDns)'].LoadBalancerArn | [0]" --output text)" \
+    --query "TargetGroups[?Port==\`3000\`].TargetGroupArn | [0]" --output text)"
+  aws elbv2 describe-target-health --region "$REGION" --target-group-arn "$arn" \
+    --query "TargetHealthDescriptions[?TargetHealth.State=='healthy'] | length(@)" --output text
+}
+
+case "$ACTION" in
+  start)
+    SANDBOX_HOSTS=1 "$INFRA_DIR/deploy.sh" "$ENV" sandboxes
+    echo "starting; waiting for the API to be healthy (about 5 minutes)"
+    for _ in $(seq 1 90); do
+      [ "$(healthy)" = 1 ] && { echo "healthy: $(instance)"; exit 0; }
+      sleep 10
+    done
+    echo "not healthy after 15 minutes; check the instance's console output" >&2
+    exit 1
+    ;;
+  stop)
+    SANDBOX_HOSTS=0 "$INFRA_DIR/deploy.sh" "$ENV" sandboxes
+    echo "stopping; the data volume, load balancer and key are kept"
+    ;;
+  status)
+    id="$(instance)"
+    if [ "$id" = None ]; then echo "stopped"; else echo "running: $id, healthy targets: $(healthy)"; fi
+    ;;
+  tunnel)
+    command -v session-manager-plugin >/dev/null || {
+      echo "install the Session Manager plugin first: brew install --cask session-manager-plugin" >&2
+      exit 1
+    }
+    id="$(instance)"
+    [ "$id" != None ] || { echo "the machine is stopped; run: yarn aws:sandbox $ENV start" >&2; exit 1; }
+    host="$(output LoadBalancerDns)"
+    key="$(aws secretsmanager get-secret-value --region "$REGION" --secret-id "$(output ApiKeySecretArn)" \
+      --query SecretString --output text | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).apiKey))')"
+    umask 077
+    printf 'E2B_API_URL=http://localhost:3000\nE2B_SANDBOX_URL=http://localhost:3002\nE2B_API_KEY=%s\n' "$key" \
+      > "$ROOT/.env.sandbox.local"
+    echo "wrote .env.sandbox.local; forwarding localhost:3000 and :3002 to $ENV's E2B (Ctrl-C to stop)"
+    forward() {
+      aws ssm start-session --region "$REGION" --target "$id" \
+        --document-name AWS-StartPortForwardingSessionToRemoteHost \
+        --parameters "{\"host\":[\"$host\"],\"portNumber\":[\"$1\"],\"localPortNumber\":[\"$1\"]}" >/dev/null
+    }
+    forward 3000 & forward 3002 &
+    trap 'kill 0' INT TERM EXIT
+    wait
+    ;;
+  *)
+    echo "unknown action '$ACTION' (start, stop, status, tunnel)" >&2
+    exit 1
+    ;;
+esac

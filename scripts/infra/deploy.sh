@@ -280,6 +280,17 @@ run_stack() {
       ensure_image agentcore agent
       deploy agentcore "ImageTag=$(service_tag agent)" ${BEDROCK_MODEL_ID:+"BedrockModelId=$BEDROCK_MODEL_ID"}
       ;;
+    sandboxes)
+      # Keep the machine as it is (started or stopped) unless SANDBOX_HOSTS says otherwise.
+      local hosts="${SANDBOX_HOSTS:-}"
+      if [ -z "$hosts" ]; then
+        hosts="$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$(stack_name sandboxes)" \
+          --query "Stacks[0].Parameters[?ParameterKey=='HostCount'].ParameterValue | [0]" --output text 2>/dev/null || true)"
+        case "$hosts" in 0 | 1) ;; *) hosts=1 ;; esac
+      fi
+      deploy sandboxes "HostCount=$hosts" ${SANDBOX_INSTANCE_TYPE:+"InstanceType=$SANDBOX_INSTANCE_TYPE"}
+      echo "E2B api: $(out sandboxes ApiUrl) (inside the VPC); team key in secret $(out sandboxes ApiKeySecretArn)" >&2
+      ;;
     api-service)
       domain="$(platform_domain)"
       ensure_image api-service api
@@ -298,7 +309,10 @@ for stack in "${SELECTED[@]}"; do
 done
 
 # The checkpoint: which commit this environment runs, when and by whom (images are tagged with the commits they were built from).
-if [ "${#SELECTED[@]}" -gt 0 ] && ! is_foundation "${SELECTED[0]}"; then
+# A deploy of optional stacks alone (sandboxes) is not a deploy of the environment's code, so it records nothing.
+recorded=()
+for stack in "${SELECTED[@]}"; do is_foundation "$stack" || is_optional "$stack" || recorded+=("$stack"); done
+if [ "${#recorded[@]}" -gt 0 ]; then
   aws ssm put-parameter --region "$REGION" --name "/endofszn/$ENV/deployed-commit" --type String --overwrite \
     --value "$(git -C "$ROOT" rev-parse HEAD) $(date -u +%Y-%m-%dT%H:%M:%SZ) ${GITHUB_ACTOR:-$(whoami)} stacks=${SELECTED[*]}" >/dev/null
 fi

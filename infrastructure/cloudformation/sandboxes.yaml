@@ -1,0 +1,418 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn sandboxes: E2B Embed (github.com/e2b-dev/runtime, Apache-2.0) on one EC2 instance with nested
+  virtualization, in the environment's first private subnet. One machine by design (Embed is single-node), made to
+  fail safely: an Auto Scaling group of one replaces it when the load balancer's health check fails, E2B's data
+  (databases, templates, snapshots, images) lives on its own EBS volume that the replacement re-attaches and that is
+  snapshotted daily, and clients reach it at a stable internal load balancer address. Sandboxes themselves are
+  disposable: their callers keep the files. Optional stack: deployed only when named (scripts/infra/deploy.sh dev
+  sandboxes).
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [dev, staging, prod]
+  HostCount:
+    Type: Number
+    Default: 1
+    AllowedValues: [0, 1]
+    Description: 1 runs the machine, 0 stops it (the data volume, load balancer and key stay). yarn aws:sandbox <env> start|stop
+  InstanceType:
+    Type: String
+    Default: m8i.2xlarge
+    Description: A nested-virtualization type (m8i, c8i, r8i, m7i, c7i, r7i and their -flex variants) or an x86-64 .metal type.
+  HugePages:
+    Type: Number
+    Default: 8192
+    Description: 2 MiB hugepages reserved for sandbox memory (Embed's HUGEPAGES). 8192 is 16 GiB, half of an m8i.2xlarge.
+  DataVolumeGiB:
+    Type: Number
+    Default: 200
+    MinValue: 50
+  RuntimeCommit:
+    Type: String
+    Default: 1de8e2060e206d3b2f18974096cca5378601385c
+    Description: The e2b-dev/runtime commit whose embed/compose files the instance installs. Upgrading is changing this and the two checksums.
+  ComposeSha256:
+    Type: String
+    Default: 3badde3c34c40cda42619b3edb1391a6341ca65df0afffa5ca1c43a9ee70a7dc
+  EnvSha256:
+    Type: String
+    Default: 09f92009b0614fbecbbd754cba0765a8ad03a58ff58e2b703c2891109013245c
+  UbuntuAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: Embed requires Ubuntu 24.04 on x86-64.
+
+Conditions:
+  IsMetal: !Equals [!Select [1, !Split ['.', !Ref InstanceType]], metal]
+
+Resources:
+  # The team API key the SDK and kaboo-sandbox use; the instance generates it on its first boot and writes it here.
+  ApiKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub endofszn-${Environment}-e2b-api-key
+      Description: E2B Embed team API key (written by the sandbox host on its first boot)
+      SecretString: '{}'
+      Tags:
+        - { Key: Project, Value: endofszn }
+        - { Key: Environment, Value: !Ref Environment }
+
+  # E2B's state, kept across instance replacement: Docker's named volumes (Postgres, Redis, ClickHouse and the
+  # seed-state volume with the api's secrets), /var/lib/e2b (templates, snapshots, build cache) and /opt/e2b.
+  # Docker's own files (containers, image layers) stay on the root disk: an abrupt stop can leave them broken,
+  # and containers are recreated from the pinned images on every boot anyway.
+  DataVolume:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Size: !Ref DataVolumeGiB
+      VolumeType: gp3
+      Iops: 6000
+      Throughput: 250
+      Encrypted: true
+      Tags:
+        - { Key: Name, Value: !Sub 'endofszn-${Environment}-e2b-data' }
+        - { Key: Project, Value: endofszn }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: endofszn:snapshot, Value: daily }
+
+  SnapshotRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: dlm.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole
+
+  DailySnapshots:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: !Sub endofszn-${Environment} E2B data volume daily 7 kept
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt SnapshotRole.Arn
+      PolicyDetails:
+        ResourceTypes: [VOLUME]
+        TargetTags:
+          - { Key: Name, Value: !Sub 'endofszn-${Environment}-e2b-data' }
+        Schedules:
+          - Name: daily
+            CreateRule: { Interval: 24, IntervalUnit: HOURS, Times: ['07:00'] }
+            RetainRule: { Count: 7 }
+            CopyTags: true
+
+  HostSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: E2B sandbox host. api (3000), client-proxy (3002) and its health (3003) from inside the VPC only (the dashboard, 3001, through Session Manager); every other Embed port stays unreachable.
+      VpcId: !ImportValue
+        Fn::Sub: endofszn-${Environment}-vpc-id
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3000
+          ToPort: 3000
+          CidrIp: !ImportValue
+            Fn::Sub: endofszn-${Environment}-vpc-cidr
+        - IpProtocol: tcp
+          FromPort: 3002
+          ToPort: 3003
+          CidrIp: !ImportValue
+            Fn::Sub: endofszn-${Environment}-vpc-cidr
+      SecurityGroupEgress:
+        - IpProtocol: '-1'
+          CidrIp: 0.0.0.0/0
+          Description: Installs, image pulls and template builds through the NAT; sandbox egress itself is limited per sandbox by E2B network rules
+      Tags:
+        - { Key: Name, Value: !Sub 'endofszn-${Environment}-e2b-host' }
+
+  HostRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        # Session Manager: shell and port forwarding, no SSH and no public address.
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: e2b-host
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: AttachTheDataVolume
+                Effect: Allow
+                Action: ec2:AttachVolume
+                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:volume/${DataVolume}
+              - Sid: OntoThisStacksInstance
+                Effect: Allow
+                Action: ec2:AttachVolume
+                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*
+                Condition:
+                  ArnEquals:
+                    ec2:InstanceProfile: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/endofszn-${Environment}-e2b-host
+              - Sid: PublishTheApiKey
+                Effect: Allow
+                Action: secretsmanager:PutSecretValue
+                Resource: !Ref ApiKeySecret
+
+  HostInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub endofszn-${Environment}-e2b-host
+      Roles: [!Ref HostRole]
+
+  HostLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref UbuntuAmi
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile: { Arn: !GetAtt HostInstanceProfile.Arn }
+        SecurityGroupIds: [!Ref HostSecurityGroup]
+        CpuOptions: !If [IsMetal, !Ref AWS::NoValue, { NestedVirtualization: enabled }]
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs: { VolumeSize: 40, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - { Key: Name, Value: !Sub 'endofszn-${Environment}-e2b' }
+              - { Key: Project, Value: endofszn }
+              - { Key: Environment, Value: !Ref Environment }
+        UserData:
+          Fn::Base64: !Sub
+            - |
+              #!/bin/sh
+              # First boot of each instance, run once by cloud-init as root. Ported from E2B Embed's AWS module
+              # (embed/terraform/aws/startup.sh.tftpl at the pinned commit): signed AWS calls with curl and the
+              # instance role, then Docker and the two shipped compose files. Changes from it: the data volume is
+              # attached and mounted first, so E2B's state survives a replacement; the load balancer's health check
+              # replaces the module's watchdog; the dashboard is reached through Session Manager (localhost).
+              set -eu
+              export DEBIAN_FRONTEND=noninteractive
+
+              tok=$(curl -fsS -m 5 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 900' http://169.254.169.254/latest/api/token)
+              imds() { curl -fsS -m 5 -H "X-aws-ec2-metadata-token: $tok" "http://169.254.169.254/latest/meta-data/$1"; }
+              INSTANCE_ID=$(imds instance-id)
+              role=$(imds iam/security-credentials/)
+              creds=$(imds "iam/security-credentials/$role")
+              field() { printf '%s\n' "$creds" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p"; }
+              AK=$(field AccessKeyId); SK=$(field SecretAccessKey); ST=$(field Token)
+              aws_curl() {
+                svc=$1; url=$2; shift 2
+                printf 'user = "%s:%s"\nheader = "x-amz-security-token: %s"\n' "$AK" "$SK" "$ST" |
+                  curl -sS -m 60 -K - --aws-sigv4 "aws:amz:${AWS::Region}:$svc" --fail-with-body "$@" "$url"
+              }
+              retry() { n=$1; shift; until "$@"; do n=$((n - 1)); [ "$n" -gt 0 ] || return 1; sleep 10; done; }
+
+              # Public DNS for the whole machine. Sandbox egress is allow-listed by hostname, and E2B's proxy
+              # refuses any name that resolves to a private address (hard-coded, against reaching internal
+              # services). The VPC resolver answers CodeArtifact with its private endpoint, so the machine resolves
+              # publicly, as the sandboxes do, and reaches CodeArtifact and the AWS APIs through the NAT gateway.
+              iface=$(ip route show default | awk '{print $5; exit}')
+              printf 'network:\n  version: 2\n  ethernets:\n    %s:\n      dhcp4-overrides:\n        use-dns: false\n      nameservers:\n        addresses: [1.1.1.1, 8.8.8.8]\n' "$iface" > /etc/netplan/90-public-dns.yaml
+              chmod 600 /etc/netplan/90-public-dns.yaml
+              netplan apply
+              resolvectl flush-caches || true
+
+              # The data volume: attach (the previous instance may still be letting go of it), format once, mount,
+              # and keep Docker's and E2B's directories on it.
+              dev=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${VolumeIdNoDash}
+              attach() { aws_curl ec2 "https://ec2.${AWS::Region}.amazonaws.com/" --data "Action=AttachVolume&Version=2016-11-15&VolumeId=${DataVolume}&InstanceId=$INSTANCE_ID&Device=/dev/sdf" >/dev/null; }
+              [ -e "$dev" ] || retry 60 attach
+              retry 30 test -e "$dev"
+              # Formatted only when it has no filesystem at all; any other answer leaves it alone.
+              [ -n "$(lsblk -ndo FSTYPE "$dev")" ] || mkfs.ext4 -q -L e2b-data "$dev"
+              install -d /data
+              grep -q ' /data ' /etc/fstab || echo "LABEL=e2b-data /data ext4 defaults,nofail 0 2" >> /etc/fstab
+              mountpoint -q /data || mount /data
+              # Earlier machines kept all of /var/lib/docker here: keep its volumes, set the rest aside.
+              if [ -d /data/var/lib/docker/volumes ] && [ ! -d /data/var/lib/docker-volumes ]; then
+                mv /data/var/lib/docker/volumes /data/var/lib/docker-volumes
+                mv /data/var/lib/docker /data/var/lib/docker-before-volumes-only
+              fi
+              for d in var/lib/docker-volumes:var/lib/docker/volumes var/lib/e2b:var/lib/e2b opt/e2b:opt/e2b; do
+                src="/data/${!d%%:*}" dst="/${!d##*:}"
+                install -d "$src" "$dst"
+                grep -q " $dst " /etc/fstab || echo "$src $dst none bind,nofail 0 0" >> /etc/fstab
+                mountpoint -q "$dst" || mount "$dst"
+              done
+
+              if ! command -v docker >/dev/null 2>&1; then
+                apt-get -o DPkg::Lock::Timeout=300 update -qq
+                apt-get -o DPkg::Lock::Timeout=300 install -y -qq ca-certificates curl iptables rsync e2fsprogs iproute2
+                install -m 0755 -d /etc/apt/keyrings
+                curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+                chmod a+r /etc/apt/keyrings/docker.asc
+                echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list
+                apt-get -o DPkg::Lock::Timeout=300 update -qq
+                apt-get -o DPkg::Lock::Timeout=300 install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin
+                install -d /etc/systemd/system/docker.service.d
+                printf '[Unit]\nRequiresMountsFor=/var/lib/docker/volumes /var/lib/e2b\n' > /etc/systemd/system/docker.service.d/data.conf
+                systemctl daemon-reload
+                systemctl enable --now docker
+              fi
+
+              cd /opt/e2b
+              base=https://raw.githubusercontent.com/e2b-dev/runtime/${RuntimeCommit}/embed/compose
+              if [ ! -f compose.yaml ]; then
+                retry 10 curl -fsSL -o compose.yaml "$base/compose.yaml"
+                echo "${ComposeSha256}  compose.yaml" | sha256sum -c --quiet
+              fi
+              if [ ! -f .env ]; then
+                retry 10 curl -fsSL -o .env.shipped "$base/.env"
+                echo "${EnvSha256}  .env.shipped" | sha256sum -c --quiet
+                sed -E '/^#?(TEAM_API_KEY|HUGEPAGES|E2B_DASHBOARD_HOST)=/d' .env.shipped > .env
+                rm .env.shipped
+                printf 'TEAM_API_KEY=e2b_%s\nHUGEPAGES=${HugePages}\nE2B_DASHBOARD_HOST=localhost\n' "$(openssl rand -hex 16)" >> .env
+                chmod 0600 .env
+              fi
+              # The key reaches the secret on every boot (a no-op when unchanged); it is never printed.
+              key=$(sed -n 's/^TEAM_API_KEY=//p' .env)
+              body=$(mktemp)
+              printf '{"SecretId":"%s","ClientRequestToken":"%s","SecretString":"{\\"apiKey\\":\\"%s\\"}"}' "${ApiKeySecret}" "$(cat /proc/sys/kernel/random/uuid)" "$key" > "$body"
+              retry 10 aws_curl secretsmanager "https://secretsmanager.${AWS::Region}.amazonaws.com/" \
+                -H 'X-Amz-Target: secretsmanager.PutSecretValue' -H 'Content-Type: application/x-amz-json-1.1' --data-binary "@$body" >/dev/null
+              rm -f "$body"
+
+              cat > /etc/systemd/system/e2b-embed.service <<'UNIT'
+              [Unit]
+              Description=E2B Embed stack
+              Requires=docker.service
+              Wants=network-online.target
+              After=docker.service network-online.target data.mount
+              [Service]
+              Type=oneshot
+              RemainAfterExit=yes
+              WorkingDirectory=/opt/e2b
+              # Fresh containers every start (volumes are kept), and a clean stop on shutdown.
+              ExecStartPre=-/usr/bin/docker compose down --remove-orphans
+              ExecStart=/usr/bin/docker compose up -d --wait
+              ExecStop=/usr/bin/docker compose stop --timeout 60
+              TimeoutStartSec=20min
+              TimeoutStopSec=5min
+              [Install]
+              WantedBy=multi-user.target
+              UNIT
+              systemctl daemon-reload
+              systemctl enable e2b-embed.service
+              systemctl start e2b-embed.service
+            - VolumeIdNoDash: !Join ['', !Split ['-', !Ref DataVolume]]
+
+  # A stable address for a machine that gets replaced, and the health check that decides when to replace it.
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Type: network
+      Scheme: internal
+      Subnets:
+        - !ImportValue
+          Fn::Sub: endofszn-${Environment}-private-subnet-1
+      LoadBalancerAttributes:
+        - { Key: load_balancing.cross_zone.enabled, Value: 'true' }
+      Tags:
+        - { Key: Project, Value: endofszn }
+        - { Key: Environment, Value: !Ref Environment }
+
+  ApiTargets:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: TCP
+      Port: 3000
+      VpcId: !ImportValue
+        Fn::Sub: endofszn-${Environment}-vpc-id
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 30
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 4
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: '30' }
+  ProxyTargets:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: TCP
+      Port: 3002
+      VpcId: !ImportValue
+        Fn::Sub: endofszn-${Environment}-vpc-id
+      HealthCheckProtocol: HTTP
+      HealthCheckPort: '3003'
+      HealthCheckPath: /
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: '30' }
+
+  ApiListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Protocol: TCP
+      Port: 3000
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref ApiTargets }]
+  ProxyListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Protocol: TCP
+      Port: 3002
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref ProxyTargets }]
+
+  # One machine, in the data volume's zone. A failed api health check for 2 minutes replaces it; the grace period
+  # covers a first boot (Docker install, image pulls, the base template build).
+  HostGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      MinSize: !Ref HostCount
+      MaxSize: '1'
+      DesiredCapacity: !Ref HostCount
+      VPCZoneIdentifier:
+        - !ImportValue
+          Fn::Sub: endofszn-${Environment}-private-subnet-1
+      LaunchTemplate:
+        LaunchTemplateId: !Ref HostLaunchTemplate
+        Version: !GetAtt HostLaunchTemplate.LatestVersionNumber
+      TargetGroupARNs: [!Ref ApiTargets, !Ref ProxyTargets]
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 1200
+      InstanceMaintenancePolicy:
+        MinHealthyPercentage: 0
+        MaxHealthyPercentage: 100
+      Tags:
+        - { Key: Project, Value: endofszn, PropagateAtLaunch: false }
+        - { Key: Environment, Value: !Ref Environment, PropagateAtLaunch: false }
+
+Outputs:
+  ApiUrl:
+    Description: The E2B API (E2B_API_URL), inside the VPC
+    Value: !Sub http://${LoadBalancer.DNSName}:3000
+    Export:
+      Name: !Sub endofszn-${Environment}-e2b-api-url
+  SandboxUrl:
+    Description: Sandbox traffic through client-proxy (E2B_SANDBOX_URL), inside the VPC
+    Value: !Sub http://${LoadBalancer.DNSName}:3002
+    Export:
+      Name: !Sub endofszn-${Environment}-e2b-sandbox-url
+  LoadBalancerDns:
+    Value: !GetAtt LoadBalancer.DNSName
+  ApiKeySecretArn:
+    Description: The team API key, {"apiKey":...}, written by the instance on its first boot
+    Value: !Ref ApiKeySecret
+    Export:
+      Name: !Sub endofszn-${Environment}-e2b-api-key-secret
+  HostGroupName:
+    Value: !Ref HostGroup
+  DataVolumeId:
+    Value: !Ref DataVolume

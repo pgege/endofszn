@@ -1,4 +1,4 @@
-STACKS=(bedrock dns registry ci-identity identity network packages database storage edge commerce-service skills-service studio-service agent-gateway agentcore api-service)
+STACKS=(bedrock dns registry ci-identity identity network packages database storage edge commerce-service skills-service studio-service agent-gateway agentcore api-service sandboxes)
 REGION="${AWS_REGION:-us-east-1}"
 INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # An IMAGE_TAG set by the caller pins every service's image (see service_tag).
@@ -51,6 +51,15 @@ env_certificate() {
 is_foundation() {
   case "$1" in
     bedrock | dns | registry | ci-identity) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Optional environment stacks deploy only when named, never with the rest of an environment (sandboxes: the E2B
+# sandbox host, while it is being tried out).
+is_optional() {
+  case "$1" in
+    sandboxes) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -134,9 +143,9 @@ select_stacks() {
   local stack wanted
   SELECTED=()
   if [ $# -eq 0 ]; then
-    # No names: every environment stack; foundation stacks only deploy when named.
+    # No names: every environment stack; foundation and optional stacks only deploy when named.
     for stack in "${STACKS[@]}"; do
-      is_foundation "$stack" || SELECTED+=("$stack")
+      is_foundation "$stack" || is_optional "$stack" || SELECTED+=("$stack")
     done
     return 0
   fi
