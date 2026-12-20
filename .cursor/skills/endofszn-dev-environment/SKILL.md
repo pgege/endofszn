@@ -72,6 +72,13 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
   - `node apps/commerce/scripts/shopper-session.mjs <store> <email>` prints a shopper session.
 - **Seeding a scratch database:** isolate Redis too (another port and container). The seed otherwise shares the cache and job queue with the running stack.
 - **Releasing the kit and template locally** (`tools/studio-toolchain/release.mjs`): bump `libs/storefront-kit`'s version, run `release.mjs --skip-bundles` to publish the kit to Verdaccio, put the new version in `templates/storefront`'s `package.json`, its `package-lock.json` (version, `resolved` and the `integrity` from `npm view @endofszn/storefront-kit@<version> dist.integrity --registry=http://localhost:4873`) and `.studio/manifest.json`'s `templateVersion`, then `release.mjs --skip-kit` for the template and the preview's vendor bundle. Packing the kit is reproducible, so a fresh Verdaccio (CI) can take `release.mjs` with no flags and the lockfile still matches.
+- **Dev's E2B sandbox machine** (`infrastructure/cloudformation/sandboxes.yaml`, `scripts/infra/sandbox.sh`), the spike for kaboo-sandbox:
+  - `yarn aws:sandbox <env> start|stop|status|tunnel`. Start and stop go through CloudFormation (`HostCount` 0 or 1), so a redeploy keeps it as it is. Start takes about 7 minutes; stopped, the data volume, load balancer and key stay (~$1.80 a day instead of ~$12).
+  - `tunnel` needs the Session Manager plugin. It forwards `localhost:13000` to E2B's API and `:13002` to the sandbox proxy, straight to the machine's own ports (a network load balancer drops traffic a target sends back to itself), and writes `.env.sandbox.local`. Ports 3000 and 3002 are avoided because the api uses 3000.
+  - `tools/sandbox-smoke` (`npm run smoke`): create with no internet except CodeArtifact, commands, files, egress, TypeScript 7, the dev server, pause and resume.
+  - The machine resolves DNS publicly (1.1.1.1, 8.8.8.8): E2B's egress proxy refuses hostnames that resolve to private addresses, and the VPC resolver answers CodeArtifact with its private endpoint.
+  - Only Docker's volumes live on the data volume; containers are recreated each start, after an abrupt stop corrupted Docker's own files on it (2026-12-20).
+  - For commands on the machine itself: `aws ssm start-session --target <instance>` (the instance id from `status`).
 - **Studio migrations:** they ship inside `@pgege/kaboo-studio` (its `prisma/` folder) and `kaboo-studio-migrate` applies them (`nx run studio:db:migrate:prod`, or restart `yarn dev`). A schema change is a kaboo-studio release, then a version bump here.
 
 ## Quirks

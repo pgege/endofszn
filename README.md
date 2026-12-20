@@ -9,6 +9,7 @@ Decisions and conventions live in `AGENTS.md` and the decision skills in `.curso
 - Docker
 - Python 3.13 and `uv` (the agents and the local gateway)
 - AWS CLI with access to the account (Bedrock, Cognito, the `endofszn-local` secret)
+- AWS Session Manager plugin, to reach dev's sandbox machine (`brew install --cask session-manager-plugin`; it asks for your Mac password)
 
 ## Local development
 
@@ -28,6 +29,23 @@ Hosts and ports (from `.cursor/skills/endofszn-dev-environment/SKILL.md`):
 | Studio preview | `preview.localhost:4310` |
 | api, commerce, skills, studio | 3100, 3101, 3103, 3105 |
 | Agents, local MCP gateway | 8101 (shopper), 8102 (merchant), 8091 |
+
+### Sandboxes (E2B on dev)
+
+Sandboxes run on dev's E2B machine (it needs x86-64 Linux with KVM, so it can't run on a Mac). It sits in a
+private subnet; your laptop reaches it through a Session Manager tunnel:
+
+```bash
+yarn aws:sandbox dev status     # running or stopped
+yarn aws:sandbox dev start      # about 7 minutes to healthy; ~$12 a day while running
+yarn aws:sandbox dev tunnel     # leave running: localhost:13000 (API) and :13002 (sandboxes)
+cd tools/sandbox-smoke && npm install && npm run smoke   # checks it end to end
+yarn aws:sandbox dev stop       # when nobody needs it; data, templates and the key are kept
+```
+
+`tunnel` writes `.env.sandbox.local` (git-ignored) with `E2B_API_URL`, `E2B_SANDBOX_URL` and `E2B_API_KEY`, for
+anything using the E2B SDK (`node --env-file=.env.sandbox.local …`). The studio doesn't use it yet: it still
+runs designs in local Docker sandboxes until kaboo-sandbox replaces them.
 
 Checks: `nx run studio:verify`, `nx run commerce:verify-*`, `nx run api:verify-runs`, `nx run agent:test`,
 and the assistant benchmark `nx run studio:bench`.
