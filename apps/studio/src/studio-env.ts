@@ -1,6 +1,16 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 const repo = path.resolve(__dirname, '../../..');
+
+// STUDIO_WORKSPACES=e2b runs design sandboxes on an environment's E2B machine (dev's, locally), through the tunnel
+// `yarn aws:sandbox dev tunnel` opens. It writes .env.sandbox.local: E2B's address and key, and that environment's
+// CodeArtifact, the only registry its sandboxes can reach.
+const sandboxEnv = path.join(repo, '.env.sandbox.local');
+if (process.env.STUDIO_WORKSPACES === 'e2b') {
+  if (!existsSync(sandboxEnv)) throw new Error('STUDIO_WORKSPACES=e2b needs the sandbox tunnel: run `yarn aws:sandbox dev tunnel` first.');
+  process.loadEnvFile(sandboxEnv);
+}
 
 const defaults: Record<string, string> = {
   STUDIO_BRAND_ID: 'endofszn',

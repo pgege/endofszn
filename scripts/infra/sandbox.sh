@@ -66,8 +66,25 @@ case "$ACTION" in
     umask 077
     # Local ports clear of the dev stack (the api is on 3000); SANDBOX_API_PORT / SANDBOX_PROXY_PORT override.
     api_port="${SANDBOX_API_PORT:-13000}" proxy_port="${SANDBOX_PROXY_PORT:-13002}"
-    printf 'E2B_API_URL=http://localhost:%s\nE2B_SANDBOX_URL=http://localhost:%s\nE2B_API_KEY=%s\n' "$api_port" "$proxy_port" "$key" \
-      > "$ROOT/.env.sandbox.local"
+    for port in "$api_port" "$proxy_port"; do
+      if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+        echo "port $port is in use (another tunnel? check: lsof -iTCP:$port -sTCP:LISTEN)" >&2
+        exit 1
+      fi
+    done
+    # The environment's CodeArtifact, the only registry its sandboxes can reach (the studio reads these with
+    # STUDIO_WORKSPACES=e2b).
+    pkg() {
+      aws cloudformation describe-stacks --region "$REGION" --stack-name "endofszn-packages-$ENV" \
+        --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+    }
+    registry="$(pkg CodeArtifactNpmUrl)"
+    {
+      printf 'E2B_API_URL=http://localhost:%s\nE2B_SANDBOX_URL=http://localhost:%s\nE2B_API_KEY=%s\n' "$api_port" "$proxy_port" "$key"
+      printf 'STUDIO_NPM_REGISTRY=%s\nSTUDIO_CODEARTIFACT_DOMAIN=%s\nSTUDIO_CODEARTIFACT_OWNER=%s\n' \
+        "$registry" "$(pkg CodeArtifactDomain)" "$(aws sts get-caller-identity --query Account --output text)"
+      printf 'STUDIO_E2B_ALLOW_OUT=%s\n' "$(printf '%s' "$registry" | sed -E 's#^https?://([^/]+).*#\1#')"
+    } > "$ROOT/.env.sandbox.local"
     echo "wrote .env.sandbox.local; forwarding localhost:$api_port and :$proxy_port to $ENV's E2B (Ctrl-C to stop)"
     # Session Manager ends a session after 20 idle minutes (and on network blips), so each forward reconnects,
     # following the machine if it was replaced.

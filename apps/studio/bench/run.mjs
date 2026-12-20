@@ -69,6 +69,14 @@ async function runAssistant(input, timeoutMs) {
   const texts = new Map();
   let last = '';
   const calls = new Map();
+  // The history a chat client keeps (CopilotKit builds it from these events): the agent's own snapshot can be
+  // empty, and resuming an approval without the assistant's tool call is refused by Bedrock.
+  const built = [];
+  const assistantFor = id => {
+    let message = built.find(entry => entry.id === id && entry.role === 'assistant');
+    if (!message) built.push((message = { id, role: 'assistant', content: '', toolCalls: [] }));
+    return message;
+  };
   const runStarted = Date.now();
   let buffer = '';
   const decoder = new TextDecoder();
@@ -84,8 +92,10 @@ async function runAssistant(input, timeoutMs) {
         result.steps++;
         result.tools[event.toolCallName] = (result.tools[event.toolCallName] ?? 0) + 1;
         calls.set(event.toolCallId, { name: event.toolCallName, args: '', at: Date.now() - runStarted });
+        if (!event.subagentRunId) assistantFor(event.parentMessageId ?? event.toolCallId).toolCalls.push({ id: event.toolCallId, type: 'function', function: { name: event.toolCallName, arguments: '' } });
       } else if (event.type === 'TOOL_CALL_ARGS' && calls.has(event.toolCallId)) {
         calls.get(event.toolCallId).args += event.delta;
+        for (const message of built) for (const call of message.toolCalls ?? []) if (call.id === event.toolCallId) call.function.arguments += event.delta;
       } else if (event.type === 'TOOL_CALL_END' && calls.has(event.toolCallId)) {
         const call = calls.get(event.toolCallId);
         if (call.name.endsWith('run_mutation')) {
@@ -98,6 +108,9 @@ async function runAssistant(input, timeoutMs) {
         // Only the entry agent's text is the reply; a sub-agent's is tagged with its run.
         last = event.messageId;
         texts.set(last, (texts.get(last) ?? '') + event.delta);
+        assistantFor(event.messageId).content += event.delta;
+      } else if (event.type === 'TOOL_CALL_RESULT' && !event.subagentRunId) {
+        built.push({ id: event.messageId ?? randomUUID(), role: 'tool', toolCallId: event.toolCallId, content: typeof event.content === 'string' ? event.content : JSON.stringify(event.content) });
       } else if (event.type === 'STATE_SNAPSHOT') {
         result.state = structuredClone(event.snapshot ?? {});
       } else if (event.type === 'STATE_DELTA') {
@@ -117,6 +130,7 @@ async function runAssistant(input, timeoutMs) {
     }
   }
   result.text = texts.get(last) ?? '';
+  if (!result.messages?.length) result.messages = [...(input.messages ?? []), ...built.map(message => (message.toolCalls?.length === 0 ? { ...message, toolCalls: undefined } : message))];
   return result;
 }
 
