@@ -10,6 +10,7 @@ Decisions and conventions live in `AGENTS.md` and the decision skills in `.curso
 - Python 3.13 and `uv` (the agents and the local gateway)
 - AWS CLI with access to the account (Bedrock, Cognito, the `endofszn-local` secret)
 - AWS Session Manager plugin, to reach dev's sandbox machine (`brew install --cask session-manager-plugin`; it asks for your Mac password)
+- cloudflared, so dev's sandboxes can reach your local Shop API for production checks (`brew install cloudflared`)
 
 ## Local development
 

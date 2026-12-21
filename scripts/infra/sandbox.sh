@@ -4,8 +4,9 @@
 #   yarn aws:sandbox <env> stop    stop it; the data volume, load balancer and key stay
 #   yarn aws:sandbox <env> status
 #   yarn aws:sandbox <env> tunnel  forward localhost:13000 (API) and :13002 (sandboxes) over SSM,
-#                                  and write .env.sandbox.local (E2B_API_URL, E2B_SANDBOX_URL, E2B_API_KEY)
-# The tunnel needs the Session Manager plugin: brew install --cask session-manager-plugin
+#                                  and write .env.sandbox.local (E2B_API_URL, E2B_SANDBOX_URL, E2B_API_KEY); also a
+#                                  Cloudflare quick tunnel to local commerce, /shop-api only, for production checks
+# The tunnel needs the Session Manager plugin (brew install --cask session-manager-plugin) and cloudflared (brew install cloudflared)
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 init_env "${1:?usage: sandbox.sh <env> start|stop|status|tunnel}"
@@ -79,13 +80,34 @@ case "$ACTION" in
         --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
     }
     registry="$(pkg CodeArtifactNpmUrl)"
+    # A design's production check pre-renders with the store's data, from this laptop's Shop API: a Cloudflare quick
+    # tunnel to a proxy that forwards only /shop-api (never the Admin API) to local commerce.
+    command -v cloudflared >/dev/null || { echo "install cloudflared first: brew install cloudflared" >&2; exit 1; }
+    shop_port="${SANDBOX_SHOP_PORT:-13101}"
+    if lsof -nP -iTCP:"$shop_port" -sTCP:LISTEN >/dev/null 2>&1; then
+      echo "port $shop_port is in use (another tunnel? check: lsof -iTCP:$shop_port -sTCP:LISTEN)" >&2
+      exit 1
+    fi
+    trap 'kill 0' INT TERM EXIT
+    node "$INFRA_DIR/shop-api-proxy.mjs" "$shop_port" "${COMMERCE_URL:-http://localhost:3101}" &
+    cf_log="$(mktemp -t endofszn-cloudflared)"
+    cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$shop_port" >"$cf_log" 2>&1 &
+    shop_url=""
+    for _ in $(seq 1 60); do
+      shop_url="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$cf_log" | head -1 || true)"
+      [ -n "$shop_url" ] && break
+      sleep 1
+    done
+    [ -n "$shop_url" ] || { echo "the Cloudflare tunnel didn't start; see $cf_log" >&2; exit 1; }
     {
       printf 'E2B_API_URL=http://localhost:%s\nE2B_SANDBOX_URL=http://localhost:%s\nE2B_API_KEY=%s\n' "$api_port" "$proxy_port" "$key"
       printf 'STUDIO_NPM_REGISTRY=%s\nSTUDIO_CODEARTIFACT_DOMAIN=%s\nSTUDIO_CODEARTIFACT_OWNER=%s\n' \
         "$registry" "$(pkg CodeArtifactDomain)" "$(aws sts get-caller-identity --query Account --output text)"
-      printf 'STUDIO_E2B_ALLOW_OUT=%s\n' "$(printf '%s' "$registry" | sed -E 's#^https?://([^/]+).*#\1#')"
+      printf 'STUDIO_E2B_ALLOW_OUT=%s,%s\n' "$(printf '%s' "$registry" | sed -E 's#^https?://([^/]+).*#\1#')" "${shop_url#https://}"
+      printf 'STUDIO_SANDBOX_COMMERCE_URL=%s\n' "$shop_url"
     } > "$ROOT/.env.sandbox.local"
-    echo "wrote .env.sandbox.local; forwarding localhost:$api_port and :$proxy_port to $ENV's E2B (Ctrl-C to stop)"
+    echo "wrote .env.sandbox.local; forwarding localhost:$api_port and :$proxy_port to $ENV's E2B, and $shop_url/shop-api to local commerce (Ctrl-C to stop)"
+    echo "restart the studio to pick up the new Shop API address (it changes with each tunnel)"
     # Session Manager ends a session after 20 idle minutes (and on network blips), so each forward reconnects,
     # following the machine if it was replaced.
     forward() {
