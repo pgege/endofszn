@@ -81,7 +81,8 @@ case "$ACTION" in
     }
     registry="$(pkg CodeArtifactNpmUrl)"
     # A design's production check pre-renders with the store's data, from this laptop's Shop API: a Cloudflare quick
-    # tunnel to a proxy that forwards only /shop-api (never the Admin API) to local commerce.
+    # tunnel to a proxy that forwards only /shop-api (never the Admin API) to local commerce, and the studio's
+    # /_studio/sandbox/ route, which the `studio` program inside sandboxes calls.
     command -v cloudflared >/dev/null || { echo "install cloudflared first: brew install cloudflared" >&2; exit 1; }
     shop_port="${SANDBOX_SHOP_PORT:-13101}"
     if lsof -nP -iTCP:"$shop_port" -sTCP:LISTEN >/dev/null 2>&1; then
@@ -89,7 +90,7 @@ case "$ACTION" in
       exit 1
     fi
     trap 'kill 0' INT TERM EXIT
-    node "$INFRA_DIR/shop-api-proxy.mjs" "$shop_port" "${COMMERCE_URL:-http://localhost:3101}" &
+    node "$INFRA_DIR/shop-api-proxy.mjs" "$shop_port" "${COMMERCE_URL:-http://localhost:3101}" "${STUDIO_URL:-http://localhost:3105}" &
     cf_log="$(mktemp -t endofszn-cloudflared)"
     cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$shop_port" >"$cf_log" 2>&1 &
     shop_url=""
@@ -104,7 +105,7 @@ case "$ACTION" in
       printf 'STUDIO_NPM_REGISTRY=%s\nSTUDIO_CODEARTIFACT_DOMAIN=%s\nSTUDIO_CODEARTIFACT_OWNER=%s\n' \
         "$registry" "$(pkg CodeArtifactDomain)" "$(aws sts get-caller-identity --query Account --output text)"
       printf 'STUDIO_E2B_ALLOW_OUT=%s,%s\n' "$(printf '%s' "$registry" | sed -E 's#^https?://([^/]+).*#\1#')" "${shop_url#https://}"
-      printf 'STUDIO_SANDBOX_COMMERCE_URL=%s\n' "$shop_url"
+      printf 'STUDIO_SANDBOX_COMMERCE_URL=%s\nSTUDIO_SANDBOX_URL=%s\n' "$shop_url" "$shop_url"
     } > "$ROOT/.env.sandbox.local"
     echo "wrote .env.sandbox.local; forwarding localhost:$api_port and :$proxy_port to $ENV's E2B, and $shop_url/shop-api to local commerce (Ctrl-C to stop)"
     echo "restart the studio to pick up the new Shop API address (it changes with each tunnel)"
@@ -116,7 +117,9 @@ case "$ACTION" in
           --document-name AWS-StartPortForwardingSession \
           --parameters "{\"portNumber\":[\"$1\"],\"localPortNumber\":[\"$2\"]}" >/dev/null 2>&1 || true
         sleep 2
-        next="$(instance)"
+        next="$(instance 2>/dev/null || true)"
+        # A failed lookup (no network, the laptop asleep) keeps the machine we had and tries again.
+        [ -z "$next" ] && { sleep 10; continue; }
         [ "$next" = None ] && { echo "the machine stopped; waiting for it" >&2; sleep 30; continue; }
         [ "$next" != "$id" ] && echo "now forwarding to $next" >&2
         id="$next"

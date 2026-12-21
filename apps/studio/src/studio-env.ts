@@ -27,6 +27,9 @@ const defaults: Record<string, string> = {
   STUDIO_LOCAL_EDGE_PLATFORM_PATHS: '^/(shop-api|admin-api|media/|api/|dashboard)',
   // The local edge (4400) sends the standard storefront and platform paths to web, which runs on 4210.
   STUDIO_LOCAL_EDGE_UPSTREAM: 'http://localhost:4210',
+  // The `studio` program inside sandboxes calls this studio back; Docker sandboxes reach the laptop directly (E2B's
+  // come through the tunnel, from .env.sandbox.local).
+  ...((process.env.STUDIO_WORKSPACES ?? 'docker') === 'docker' ? { STUDIO_SANDBOX_URL: 'http://host.docker.internal:3105' } : {}),
   ...(process.env.STOREFRONT_URL_TEMPLATE ? { STUDIO_SITE_URL_TEMPLATE: process.env.STOREFRONT_URL_TEMPLATE } : {}),
 };
 

@@ -56,12 +56,28 @@ try {
     return answer.text.split('\n').slice(2, 4).join(' | ');
   });
 
+  // kaboo-studio's `studio` program runs inside the sandbox: the shell runs every command as written.
   await step('a shell line that also runs studio commands runs each part in order', async () => {
     const answer = await terminal('head -1 STOREFRONT.md; studio status');
     assert.equal(answer.isError, false);
-    assert.match(answer.text, /^\$ head -1 STOREFRONT\.md\n.+\n— exit 0/m);
-    assert.match(answer.text, /\$ studio status\n/);
     assert.match(answer.text, /Template \d+\.\d+\.\d+, kit \S+/);
+    assert.match(answer.text, /— exit 0 in/);
+  });
+
+  await step('studio runs after a heredoc, and sees the file the heredoc wrote', async () => {
+    const answer = await terminal("cat > NOTES.md <<'EOF'\n# Notes\nstudio status is only text in here\nEOF\nstudio diff NOTES.md");
+    assert.doesNotMatch(answer.text, /command not found/);
+    assert.match(answer.text, /^\+# Notes$/m);
+    await terminal('rm NOTES.md');
+  });
+
+  await step('studio output goes through pipes, and its exit code drives || and &&', async () => {
+    const piped = await terminal('studio status | grep -c "^Template"');
+    assert.match(piped.text, /^1$/m);
+    const failed = await terminal('studio restore nope || echo "restore refused"');
+    assert.match(failed.text, /Say which version: studio restore 12\nrestore refused/);
+    const loop = await terminal('for n in 1 2; do studio versions --limit 1 | head -c 2; echo " $n"; done');
+    assert.match(loop.text, /^v1 1\nv1 2$/m);
   });
 
   await step('type errors anywhere in the project come back', async () => {
