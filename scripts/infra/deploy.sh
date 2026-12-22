@@ -270,7 +270,9 @@ run_stack() {
       stack_ready studio-service || deploy studio-service "ImageTag=$(service_tag studio)" "$domain" DesiredCount=0 WorkerDesiredCount=0
       migrate_if_changed studio "$running"
       deploy studio-service "ImageTag=$(service_tag studio)" "$domain" \
-        "DesiredCount=${STUDIO_DESIRED_COUNT:-$SERVICE_COUNT}" "WorkerDesiredCount=${STUDIO_WORKER_DESIRED_COUNT:-1}"
+        "DesiredCount=${STUDIO_DESIRED_COUNT:-$SERVICE_COUNT}" "WorkerDesiredCount=${STUDIO_WORKER_DESIRED_COUNT:-1}" \
+        ${STUDIO_SANDBOXES:+"Workspaces=$STUDIO_SANDBOXES"}
+      # STUDIO_SANDBOXES=e2b|agentcore switches where design sandboxes run; unset keeps the stack's choice.
       ;;
     agent-gateway)
       deploy agent-gateway "GatewayApiKey=$(gateway_api_key)"

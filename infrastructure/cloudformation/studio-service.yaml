@@ -102,6 +102,17 @@ Parameters:
     Default: 700
     Description: 70% of the 1,000 concurrent sandbox and browser sessions an account gets by default
 
+  Workspaces:
+    Type: String
+    Default: agentcore
+    AllowedValues: [agentcore, e2b]
+    Description: >-
+      Where design sandboxes run: AgentCore Code Interpreter, or the environment's E2B machine (the sandboxes
+      stack), paused with their memory when idle
+
+Conditions:
+  UseE2B: !Equals [!Ref Workspaces, e2b]
+
 Resources:
   LogGroup:
     Type: AWS::Logs::LogGroup
@@ -145,6 +156,10 @@ Resources:
                   - Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
                   - Fn::ImportValue: !Sub endofszn-${Environment}-gateway-api-key-secret-arn
                   - Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
+                  - !If
+                    - UseE2B
+                    - Fn::ImportValue: !Sub endofszn-${Environment}-e2b-api-key-secret
+                    - !Ref AWS::NoValue
 
   TaskRole:
     Type: AWS::IAM::Role
@@ -466,7 +481,35 @@ Resources:
             - Name: CHECKOUT_ORIGIN
               Value: !Sub https://checkout.${PlatformDomain}
             - Name: STUDIO_WORKSPACES
-              Value: agentcore
+              Value: !Ref Workspaces
+            - !If
+              - UseE2B
+              - Name: E2B_API_URL
+                Value:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-e2b-api-url
+              - !Ref AWS::NoValue
+            - !If
+              - UseE2B
+              - Name: E2B_SANDBOX_URL
+                Value:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-e2b-sandbox-url
+              - !Ref AWS::NoValue
+            # E2B sandboxes reach nothing private (E2B refuses VPC addresses), so the registry, the Shop API and the
+            # studio's route for the in-sandbox `studio` program go through their public names.
+            - !If
+              - UseE2B
+              - Name: STUDIO_E2B_ALLOW_OUT
+                Value: !Join
+                  - ','
+                  - - !Select [2, !Split ['/', !ImportValue { 'Fn::Sub': 'endofszn-${Environment}-codeartifact-npm-url' }]]
+                    - !Sub admin.${PlatformDomain}
+                    - !Sub preview.${PlatformDomain}
+              - !Ref AWS::NoValue
+            - !If
+              - UseE2B
+              - Name: STUDIO_SANDBOX_URL
+                Value: !Sub https://preview.${PlatformDomain}
+              - !Ref AWS::NoValue
             - Name: STUDIO_CODE_INTERPRETER
               Value: !GetAtt Sandbox.CodeInterpreterId
             - Name: STUDIO_BROWSERS
@@ -492,7 +535,7 @@ Resources:
             - Name: STUDIO_PREVIEW_PARENT_ORIGINS
               Value: !Sub https://admin.${PlatformDomain}
             - Name: STUDIO_SANDBOX_COMMERCE_URL
-              Value: !Sub http://commerce.endofszn-${Environment}.local:3101
+              Value: !If [UseE2B, !Sub 'https://admin.${PlatformDomain}', !Sub 'http://commerce.endofszn-${Environment}.local:3101']
             - Name: STUDIO_ASSET_ORIGIN
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
@@ -515,6 +558,14 @@ Resources:
             - Name: COMMERCE_INTERNAL_KEY
               ValueFrom:
                 Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+            - !If
+              - UseE2B
+              - Name: E2B_API_KEY
+                ValueFrom: !Sub
+                  - '${Secret}:apiKey::'
+                  - Secret:
+                      Fn::ImportValue: !Sub endofszn-${Environment}-e2b-api-key-secret
+              - !Ref AWS::NoValue
             - Name: GATEWAY_API_KEY
               ValueFrom:
                 Fn::ImportValue: !Sub endofszn-${Environment}-gateway-api-key-secret-arn
@@ -582,7 +633,35 @@ Resources:
             - Name: CHECKOUT_ORIGIN
               Value: !Sub https://checkout.${PlatformDomain}
             - Name: STUDIO_WORKSPACES
-              Value: agentcore
+              Value: !Ref Workspaces
+            - !If
+              - UseE2B
+              - Name: E2B_API_URL
+                Value:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-e2b-api-url
+              - !Ref AWS::NoValue
+            - !If
+              - UseE2B
+              - Name: E2B_SANDBOX_URL
+                Value:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-e2b-sandbox-url
+              - !Ref AWS::NoValue
+            # E2B sandboxes reach nothing private (E2B refuses VPC addresses), so the registry, the Shop API and the
+            # studio's route for the in-sandbox `studio` program go through their public names.
+            - !If
+              - UseE2B
+              - Name: STUDIO_E2B_ALLOW_OUT
+                Value: !Join
+                  - ','
+                  - - !Select [2, !Split ['/', !ImportValue { 'Fn::Sub': 'endofszn-${Environment}-codeartifact-npm-url' }]]
+                    - !Sub admin.${PlatformDomain}
+                    - !Sub preview.${PlatformDomain}
+              - !Ref AWS::NoValue
+            - !If
+              - UseE2B
+              - Name: STUDIO_SANDBOX_URL
+                Value: !Sub https://preview.${PlatformDomain}
+              - !Ref AWS::NoValue
             - Name: STUDIO_CODE_INTERPRETER
               Value: !GetAtt Sandbox.CodeInterpreterId
             - Name: STUDIO_BROWSERS
@@ -608,7 +687,7 @@ Resources:
             - Name: STUDIO_PREVIEW_PARENT_ORIGINS
               Value: !Sub https://admin.${PlatformDomain}
             - Name: STUDIO_SANDBOX_COMMERCE_URL
-              Value: !Sub http://commerce.endofszn-${Environment}.local:3101
+              Value: !If [UseE2B, !Sub 'https://admin.${PlatformDomain}', !Sub 'http://commerce.endofszn-${Environment}.local:3101']
             - Name: STUDIO_ASSET_ORIGIN
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
@@ -631,6 +710,14 @@ Resources:
             - Name: COMMERCE_INTERNAL_KEY
               ValueFrom:
                 Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+            - !If
+              - UseE2B
+              - Name: E2B_API_KEY
+                ValueFrom: !Sub
+                  - '${Secret}:apiKey::'
+                  - Secret:
+                      Fn::ImportValue: !Sub endofszn-${Environment}-e2b-api-key-secret
+              - !Ref AWS::NoValue
           LogConfiguration:
             LogDriver: awslogs
             Options:
