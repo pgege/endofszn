@@ -2969,6 +2969,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@bufbuild/protobuf@npm:^2.14.0":
+  version: 2.17.0
+  resolution: "@bufbuild/protobuf@npm:2.17.0"
+  checksum: 10c0/29140e179408e9ed8601843f6c423658bd130e5cc2e4da470b7a305e4500054872f6f5f62884dc8a1652e85beed19bd5ba6d9482c323e773db84a6c26c183957
+  languageName: node
+  linkType: hard
+
 "@bufbuild/protobuf@npm:^2.2.5":
   version: 2.16.0
   resolution: "@bufbuild/protobuf@npm:2.16.0"
@@ -3045,6 +3052,25 @@ __metadata:
   version: 1.5.0
   resolution: "@colors/colors@npm:1.5.0"
   checksum: 10c0/eb42729851adca56d19a08e48d5a1e95efd2a32c55ae0323de8119052be0510d4b7a1611f2abcbf28c044a6c11e6b7d38f99fccdad7429300c37a8ea5fb95b44
+  languageName: node
+  linkType: hard
+
+"@connectrpc/connect-web@npm:^2.1.2":
+  version: 2.4.2
+  resolution: "@connectrpc/connect-web@npm:2.4.2"
+  peerDependencies:
+    "@bufbuild/protobuf": ^2.7.0
+    "@connectrpc/connect": 2.4.2
+  checksum: 10c0/f601b2dec8e77d5d896ae1c1f7c464eed1e989f5d9d8da24909dcc6b62115a75d50774d86efd68a0358e4dcb8487fac317c67a745015b6a9fb7f5d34d31198b7
+  languageName: node
+  linkType: hard
+
+"@connectrpc/connect@npm:^2.1.2":
+  version: 2.4.2
+  resolution: "@connectrpc/connect@npm:2.4.2"
+  peerDependencies:
+    "@bufbuild/protobuf": ^2.7.0
+  checksum: 10c0/6a40fd138df39eef701a2845593ec756340acb490d8c63dd4b6c267b6f2aa046d12f8ce06461bf496f0b2e91dc57adb6ec19b804688c072e324ddc354225e572
   languageName: node
   linkType: hard
 
@@ -3839,7 +3865,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@endofszn/preview@workspace:apps/preview"
   dependencies:
-    "@pgege/kaboo-studio": "npm:0.2.14"
+    "@pgege/kaboo-studio": "npm:0.4.0"
     vite: "npm:8.3.4"
   languageName: unknown
   linkType: soft
@@ -3932,7 +3958,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@endofszn/studio-contract@workspace:libs/studio-contract"
   dependencies:
-    "@pgege/kaboo-studio": "npm:0.2.14"
+    "@pgege/kaboo-studio": "npm:0.4.0"
     "@types/node": "npm:24.19.2"
     graphql: "npm:16.14.2"
     typescript: "npm:6.0.3"
@@ -3965,7 +3991,7 @@ __metadata:
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/platform-express": "npm:12.1.2"
     "@nestjs/schematics": "npm:12.0.7"
-    "@pgege/kaboo-studio": "npm:0.2.14"
+    "@pgege/kaboo-studio": "npm:0.4.0"
     "@smithy/signature-v4": "npm:5.7.4"
     "@types/express": "npm:5.0.6"
     "@types/node": "npm:24.19.2"
@@ -6965,9 +6991,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pgege/kaboo-studio@npm:0.2.14":
-  version: 0.2.14
-  resolution: "@pgege/kaboo-studio@npm:0.2.14"
+"@pgege/kaboo-studio@npm:0.4.0":
+  version: 0.4.0
+  resolution: "@pgege/kaboo-studio@npm:0.4.0"
   dependencies:
     "@aws-crypto/sha256-js": "npm:5.2.0"
     "@aws-sdk/client-bedrock-agentcore": "npm:3.1150.0"
@@ -6985,6 +7011,7 @@ __metadata:
     "@smithy/signature-v4": "npm:5.7.4"
     bullmq: "npm:5.81.5"
     diff: "npm:9.0.0"
+    e2b: "npm:2.46.1"
     fflate: "npm:0.8.3"
     graphql: "npm:16.14.2"
     ioredis: "npm:5.11.1"
@@ -7000,8 +7027,9 @@ __metadata:
     reflect-metadata: ^0.2.2
     rxjs: ^7.8.1
   bin:
+    kaboo-studio-e2b-template: bin/e2b-template.mjs
     kaboo-studio-migrate: bin/migrate.mjs
-  checksum: 10c0/13b02b5724964334d0e3d0b1bca0f79cafe729f24b926ae529982d622636707f533c43e53f6cf7c13a75edee05136e0fc6f6d556be62f405c7bdc223dbede0db
+  checksum: 10c0/97d4b25f65b79cc581b6f0b16e8905b98ec2aa92eeb7c7ab938f99f7c1943d98f8a665d107ee3949185bc02f394600c5b784e1bda5bae68f9df298cee02beba3
   languageName: node
   linkType: hard
 
@@ -13455,7 +13483,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"chalk@npm:^5.6.2":
+"chalk@npm:^5.3.0, chalk@npm:^5.6.2":
   version: 5.6.2
   resolution: "chalk@npm:5.6.2"
   checksum: 10c0/99a4b0f0e7991796b1e7e3f52dceb9137cae2a9dfc8fc0784a550dc4c558e15ab32ed70b14b21b52beb2679b4892b41a0aa44249bcb996f01e125d58477c6976
@@ -13931,7 +13959,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"compare-versions@npm:^6.1.1":
+"compare-versions@npm:^6.1.0, compare-versions@npm:^6.1.1":
   version: 6.1.1
   resolution: "compare-versions@npm:6.1.1"
   checksum: 10c0/415205c7627f9e4f358f571266422980c9fe2d99086be0c9a48008ef7c771f32b0fbe8e97a441ffedc3910872f917a0675fe0fe3c3b6d331cda6d8690be06338
@@ -15163,6 +15191,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"dockerfile-ast@npm:^0.7.1":
+  version: 0.7.1
+  resolution: "dockerfile-ast@npm:0.7.1"
+  dependencies:
+    vscode-languageserver-textdocument: "npm:^1.0.8"
+    vscode-languageserver-types: "npm:^3.17.3"
+  checksum: 10c0/7afbef27bb7d59d677d3d0537016093207633ada351c83edcae225dda832de64df8271ae3df3a9b5199dfed37081849453b0984c71190a9d49675dbe386412df
+  languageName: node
+  linkType: hard
+
 "doctrine@npm:^3.0.0":
   version: 3.0.0
   resolution: "doctrine@npm:3.0.0"
@@ -15344,6 +15382,29 @@ __metadata:
     es-errors: "npm:^1.3.0"
     gopd: "npm:^1.2.0"
   checksum: 10c0/199f2a0c1c16593ca0a145dbf76a962f8033ce3129f01284d48c45ed4e14fea9bbacd7b3610b6cdc33486cef20385ac054948fefc6272fcce645c09468f93031
+  languageName: node
+  linkType: hard
+
+"e2b@npm:2.46.1":
+  version: 2.46.1
+  resolution: "e2b@npm:2.46.1"
+  dependencies:
+    "@bufbuild/protobuf": "npm:^2.14.0"
+    "@connectrpc/connect": "npm:^2.1.2"
+    "@connectrpc/connect-web": "npm:^2.1.2"
+    chalk: "npm:^5.3.0"
+    compare-versions: "npm:^6.1.0"
+    dockerfile-ast: "npm:^0.7.1"
+    glob: "npm:^13.0.6"
+    openapi-fetch: "npm:^0.14.1"
+    platform: "npm:^1.3.6"
+    tar: "npm:^7.5.22"
+    undici: "npm:^7.29.0"
+    undici8: "npm:undici@8.10.0"
+  dependenciesMeta:
+    undici8:
+      optional: true
+  checksum: 10c0/d455814bd5673ea5df392cad568f0332130fd416cb89b606608033c5237d47fa390bf08c6aef2e80a43867eb09a03ed2f8276ec8fadb0b74c5a20c0f004ea27c
   languageName: node
   linkType: hard
 
@@ -21541,6 +21602,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"openapi-fetch@npm:^0.14.1":
+  version: 0.14.1
+  resolution: "openapi-fetch@npm:0.14.1"
+  dependencies:
+    openapi-typescript-helpers: "npm:^0.0.15"
+  checksum: 10c0/e1b5375f0461969ff08e951b6308a115a582cca84ed3e0ecc2e41919d44a86038144a7a0b2e217ddb1bb7160a6779f459a2ca0224ff7634a9e89f19afe2a83db
+  languageName: node
+  linkType: hard
+
+"openapi-typescript-helpers@npm:^0.0.15":
+  version: 0.0.15
+  resolution: "openapi-typescript-helpers@npm:0.0.15"
+  checksum: 10c0/5eb68d487b787e3e31266470b1a310726549dd45a1079655ab18066ab291b0b3c343fdf629991013706a2329b86964f8798d56ef0272b94b931fe6c19abd7a88
+  languageName: node
+  linkType: hard
+
 "optionator@npm:^0.9.3":
   version: 0.9.4
   resolution: "optionator@npm:0.9.4"
@@ -22321,6 +22398,13 @@ __metadata:
     exsolve: "npm:^1.0.7"
     pathe: "npm:^2.0.3"
   checksum: 10c0/d2bbddc5b81bd4741e1529c08ef4c5f1542bbdcf63498b73b8e1d84cff71806d1b8b1577800549bb569cb7aa20056257677b979bff48c97967cba7e64f72ae12
+  languageName: node
+  linkType: hard
+
+"platform@npm:^1.3.6":
+  version: 1.3.6
+  resolution: "platform@npm:1.3.6"
+  checksum: 10c0/69f2eb692e15f1a343dd0d9347babd9ca933824c8673096be746ff66f99f2bdc909fadd8609076132e6ec768349080babb7362299f2a7f885b98f1254ae6224b
   languageName: node
   linkType: hard
 
@@ -25462,6 +25546,19 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tar@npm:^7.5.22":
+  version: 7.5.24
+  resolution: "tar@npm:7.5.24"
+  dependencies:
+    "@isaacs/fs-minipass": "npm:^4.0.0"
+    chownr: "npm:^3.0.0"
+    minipass: "npm:^7.1.2"
+    minizlib: "npm:^3.1.0"
+    yallist: "npm:^5.0.0"
+  checksum: 10c0/6e9b955e6af05fdabf0400cd166f45795c7595657906a9afb1a86fe94a491936e1a7c1d068ec9ab8145db0fea66f0294db0a23f2e0183124d110df450f154275
+  languageName: node
+  linkType: hard
+
 "tar@npm:^7.5.4":
   version: 7.5.22
   resolution: "tar@npm:7.5.22"
@@ -25984,6 +26081,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"undici8@npm:undici@8.10.0":
+  version: 8.10.0
+  resolution: "undici@npm:8.10.0"
+  checksum: 10c0/37ae2b1db8f65c3a003504e2040e96887b99f9db16ba07dcf49c37ed8b7f8c72f4452f2d46f52f7c9e49518fe8325e3b5e7e02ac3a2424886bd67d4b62a0ecab
+  languageName: node
+  linkType: hard
+
 "undici@npm:7.29.0":
   version: 7.29.0
   resolution: "undici@npm:7.29.0"
@@ -26011,6 +26115,13 @@ __metadata:
   version: 6.29.0
   resolution: "undici@npm:6.29.0"
   checksum: 10c0/3fb2117985be977ba8b6bd6a242fec915e1b1d0f9681f5adb3f508fb1717352452d65bcfd3bed09e7c776cfda403a4e8edb24a318492f8b2d793439af2b8699b
+  languageName: node
+  linkType: hard
+
+"undici@npm:^7.29.0":
+  version: 7.30.5
+  resolution: "undici@npm:7.30.5"
+  checksum: 10c0/3000e8484da4425ebd5bdef83f9af3c6a0aef8e42186ffb61adaae4cb64040a3806c838c8d36f320e65d825865c0d33d150778265f451f5000a729481787662c
   languageName: node
   linkType: hard
 
@@ -26735,6 +26846,20 @@ __metadata:
   bin:
     vite: bin/vite.js
   checksum: 10c0/63d7351fa21580fb646f0b594c64e97a56cdf15c55a57372a7adefe6287995fa7384cb5ddca14695ff7dca738ba00e0a3352fc24df711d9c501c5576f40f0867
+  languageName: node
+  linkType: hard
+
+"vscode-languageserver-textdocument@npm:^1.0.8":
+  version: 1.0.16
+  resolution: "vscode-languageserver-textdocument@npm:1.0.16"
+  checksum: 10c0/b21f9d0b6fa84856fc62eb83342f6459264c3832ce5c855a8cc85b86c8230e07ad7662dde0cfa7664c2855c62cd7926874551382aec1f075efe93f8ef697da16
+  languageName: node
+  linkType: hard
+
+"vscode-languageserver-types@npm:^3.17.3":
+  version: 3.18.6
+  resolution: "vscode-languageserver-types@npm:3.18.6"
+  checksum: 10c0/854854dc0bdeaedb640a18ec8d022058f5b70108c6a6a109c8295632c7bbd31d411f758c49141480d7bd8427e05ab25b0d194f00597d1fac55932d38ed605721
   languageName: node
   linkType: hard
 
