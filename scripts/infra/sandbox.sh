@@ -3,13 +3,15 @@
 #   yarn aws:sandbox <env> start   start the machine (about 5 minutes to healthy)
 #   yarn aws:sandbox <env> stop    stop it; the data volume, load balancer and key stay
 #   yarn aws:sandbox <env> status
+#   yarn aws:sandbox <env> template  build the E2B template for templates/storefront's lockfile (through a temporary
+#                                    tunnel; CI runs this after releasing a template)
 #   yarn aws:sandbox <env> tunnel  forward localhost:13000 (API) and :13002 (sandboxes) over SSM,
 #                                  and write .env.sandbox.local (E2B_API_URL, E2B_SANDBOX_URL, E2B_API_KEY); also a
 #                                  Cloudflare quick tunnel to local commerce, /shop-api only, for production checks
 # The tunnel needs the Session Manager plugin (brew install --cask session-manager-plugin) and cloudflared (brew install cloudflared)
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-init_env "${1:?usage: sandbox.sh <env> start|stop|status|tunnel}"
+init_env "${1:?usage: sandbox.sh <env> start|stop|status|tunnel|template}"
 ACTION="${2:-status}"
 STACK="endofszn-sandboxes-$ENV"
 
@@ -83,32 +85,65 @@ case "$ACTION" in
     # A design's production check pre-renders with the store's data, from this laptop's Shop API: a Cloudflare quick
     # tunnel to a proxy that forwards only /shop-api (never the Admin API) to local commerce, and the studio's
     # /_studio/sandbox/ route, which the `studio` program inside sandboxes calls.
-    command -v cloudflared >/dev/null || { echo "install cloudflared first: brew install cloudflared" >&2; exit 1; }
-    shop_port="${SANDBOX_SHOP_PORT:-13101}"
-    if lsof -nP -iTCP:"$shop_port" -sTCP:LISTEN >/dev/null 2>&1; then
-      echo "port $shop_port is in use (another tunnel? check: lsof -iTCP:$shop_port -sTCP:LISTEN)" >&2
-      exit 1
-    fi
-    trap 'kill 0' INT TERM EXIT
-    node "$INFRA_DIR/shop-api-proxy.mjs" "$shop_port" "${COMMERCE_URL:-http://localhost:3101}" "${STUDIO_URL:-http://localhost:3105}" &
-    cf_log="$(mktemp -t endofszn-cloudflared)"
-    cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$shop_port" >"$cf_log" 2>&1 &
+    # SANDBOX_LOCAL=0 (CI, template builds) skips the way back to this computer.
+    local_tunnel="${SANDBOX_LOCAL:-1}"
+    trap 'for j in $(jobs -p); do pkill -P $j; kill $j; done 2>/dev/null' INT TERM EXIT
+    codeartifact_domain="$(pkg CodeArtifactDomain)"
+    account="$(aws sts get-caller-identity --query Account --output text)"
+    registry_host="$(printf '%s' "$registry" | sed -E 's#^https?://([^/]+).*#\1#')"
     shop_url=""
-    for _ in $(seq 1 60); do
-      shop_url="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$cf_log" | head -1 || true)"
-      [ -n "$shop_url" ] && break
-      sleep 1
-    done
-    [ -n "$shop_url" ] || { echo "the Cloudflare tunnel didn't start; see $cf_log" >&2; exit 1; }
-    {
-      printf 'E2B_API_URL=http://localhost:%s\nE2B_SANDBOX_URL=http://localhost:%s\nE2B_API_KEY=%s\n' "$api_port" "$proxy_port" "$key"
-      printf 'STUDIO_NPM_REGISTRY=%s\nSTUDIO_CODEARTIFACT_DOMAIN=%s\nSTUDIO_CODEARTIFACT_OWNER=%s\n' \
-        "$registry" "$(pkg CodeArtifactDomain)" "$(aws sts get-caller-identity --query Account --output text)"
-      printf 'STUDIO_E2B_ALLOW_OUT=%s,%s\n' "$(printf '%s' "$registry" | sed -E 's#^https?://([^/]+).*#\1#')" "${shop_url#https://}"
-      printf 'STUDIO_SANDBOX_COMMERCE_URL=%s\nSTUDIO_SANDBOX_URL=%s\n' "$shop_url" "$shop_url"
-    } > "$ROOT/.env.sandbox.local"
-    echo "wrote .env.sandbox.local; forwarding localhost:$api_port and :$proxy_port to $ENV's E2B, and $shop_url/shop-api to local commerce (Ctrl-C to stop)"
-    echo "restart the studio to pick up the new Shop API address (it changes with each tunnel)"
+    # The settings the studio reads (STUDIO_WORKSPACES=e2b). Written whole, then moved into place, so a reader
+    # never sees half a file; the studio takes in a rewrite without restarting.
+    write_env() {
+      {
+        printf 'E2B_API_URL=http://localhost:%s\nE2B_SANDBOX_URL=http://localhost:%s\nE2B_API_KEY=%s\n' "$api_port" "$proxy_port" "$key"
+        printf 'STUDIO_NPM_REGISTRY=%s\nSTUDIO_CODEARTIFACT_DOMAIN=%s\nSTUDIO_CODEARTIFACT_OWNER=%s\n' "$registry" "$codeartifact_domain" "$account"
+        if [ -n "$shop_url" ]; then
+          printf 'STUDIO_E2B_ALLOW_OUT=%s,%s\n' "$registry_host" "${shop_url#https://}"
+          printf 'STUDIO_SANDBOX_COMMERCE_URL=%s\nSTUDIO_SANDBOX_URL=%s\n' "$shop_url" "$shop_url"
+        else
+          printf 'STUDIO_E2B_ALLOW_OUT=%s\n' "$registry_host"
+        fi
+      } > "$ROOT/.env.sandbox.local.tmp" && mv "$ROOT/.env.sandbox.local.tmp" "$ROOT/.env.sandbox.local"
+    }
+    # A Cloudflare quick tunnel to the proxy; sets shop_url and cf_pid.
+    open_cloudflare() {
+      cf_log="$(mktemp -t endofszn-cloudflared)"
+      cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$shop_port" >"$cf_log" 2>&1 &
+      cf_pid=$!
+      shop_url=""
+      for _ in $(seq 1 60); do
+        shop_url="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$cf_log" | head -1 || true)"
+        [ -n "$shop_url" ] && return 0
+        sleep 1
+      done
+      return 1
+    }
+    if [ "$local_tunnel" = 1 ]; then
+      command -v cloudflared >/dev/null || { echo "install cloudflared first: brew install cloudflared" >&2; exit 1; }
+      shop_port="${SANDBOX_SHOP_PORT:-13101}"
+      if lsof -nP -iTCP:"$shop_port" -sTCP:LISTEN >/dev/null 2>&1; then
+        echo "port $shop_port is in use (another tunnel? check: lsof -iTCP:$shop_port -sTCP:LISTEN)" >&2
+        exit 1
+      fi
+      node "$INFRA_DIR/shop-api-proxy.mjs" "$shop_port" "${COMMERCE_URL:-http://localhost:3101}" "${STUDIO_URL:-http://localhost:3105}" &
+      open_cloudflare || { echo "the Cloudflare tunnel didn't start; see $cf_log" >&2; exit 1; }
+      # Quick tunnels are temporary: Cloudflare can drop one (often when the laptop changes networks or sleeps).
+      # Open a new one and rewrite the settings; the studio takes in the new address, and replaces sandboxes made
+      # for the old one.
+      (
+        while sleep 15; do
+          if kill -0 "$cf_pid" 2>/dev/null && ! tail -n 5 "$cf_log" | grep -q 'Tunnel not found'; then continue; fi
+          kill "$cf_pid" 2>/dev/null
+          if open_cloudflare; then
+            write_env
+            echo "the Cloudflare tunnel was dropped; now $shop_url" >&2
+          fi
+        done
+      ) &
+    fi
+    write_env
+    echo "wrote .env.sandbox.local; forwarding localhost:$api_port and :$proxy_port to $ENV's E2B${shop_url:+, and $shop_url to local commerce and the studio} (Ctrl-C to stop)"
     # Session Manager ends a session after 20 idle minutes (and on network blips), so each forward reconnects,
     # following the machine if it was replaced.
     forward() {
@@ -126,11 +161,24 @@ case "$ACTION" in
       done
     }
     forward 3000 "$api_port" & forward 3002 "$proxy_port" &
-    trap 'kill 0' INT TERM EXIT
+    trap 'for j in $(jobs -p); do pkill -P $j; kill $j; done 2>/dev/null' INT TERM EXIT
     wait
     ;;
+  template)
+    [ "$(instance)" != None ] || { echo "the machine is stopped; nothing to build on (yarn aws:sandbox $ENV start)" >&2; exit 0; }
+    [ ! -e "$ROOT/.env.sandbox.local" ] || { echo "a tunnel's .env.sandbox.local exists; build with that tunnel running: node apps/studio/node_modules/@pgege/kaboo-studio/bin/e2b-template.mjs templates/storefront" >&2; exit 1; }
+    SANDBOX_LOCAL=0 "$0" "$ENV" tunnel &
+    tunnel=$!
+    trap 'kill $tunnel 2>/dev/null; pkill -P $tunnel 2>/dev/null; rm -f "$ROOT/.env.sandbox.local"' EXIT
+    for _ in $(seq 1 60); do
+      [ -s "$ROOT/.env.sandbox.local" ] && curl -s -m 5 -o /dev/null "http://localhost:${SANDBOX_API_PORT:-13000}/health" && break
+      sleep 2
+    done
+    (set -a; . "$ROOT/.env.sandbox.local"; set +a; STUDIO_REGISTRY_SCOPES="${STUDIO_REGISTRY_SCOPES:-@endofszn}" \
+      node "$ROOT/apps/studio/node_modules/@pgege/kaboo-studio/bin/e2b-template.mjs" "$ROOT/templates/storefront")
+    ;;
   *)
-    echo "unknown action '$ACTION' (start, stop, status, tunnel)" >&2
+    echo "unknown action '$ACTION' (start, stop, status, tunnel, template)" >&2
     exit 1
     ;;
 esac

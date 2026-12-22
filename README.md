@@ -44,9 +44,17 @@ cd tools/sandbox-smoke && npm install && npm run smoke   # checks it end to end
 yarn aws:sandbox dev stop       # when nobody needs it; data, templates and the key are kept
 ```
 
-`tunnel` writes `.env.sandbox.local` (git-ignored) with `E2B_API_URL`, `E2B_SANDBOX_URL` and `E2B_API_KEY`, for
-anything using the E2B SDK (`node --env-file=.env.sandbox.local …`). The studio doesn't use it yet: it still
-runs designs in local Docker sandboxes until kaboo-sandbox replaces them.
+`tunnel` writes `.env.sandbox.local` (git-ignored): E2B's address and key, dev's CodeArtifact, and the address
+of a Cloudflare quick tunnel back to this laptop, which forwards only `/shop-api` (production checks pre-render
+with your local store data) and the studio's `/_studio/sandbox/` route (the `studio` program inside sandboxes).
+Leave it running. If Cloudflare drops the quick tunnel (after sleep or a network change), it opens a new one and
+rewrites the file; the studio takes the new address in and replaces sandboxes made for the old one.
+
+To run the local studio's design sandboxes on E2B, put `STUDIO_WORKSPACES=e2b` in `.env.local` and start the
+studio after the tunnel. Without it, designs run in local Docker sandboxes (`endofszn/studio-sandbox:local`).
+
+When `templates/storefront`'s lockfile changes, rebuild the E2B template so new sandboxes start with its packages
+(`yarn aws:sandbox dev template` with no tunnel running; CI does this after a template release).
 
 Checks: `nx run studio:verify`, `nx run commerce:verify-*`, `nx run api:verify-runs`, `nx run agent:test`,
 and the assistant benchmark `nx run studio:bench`.

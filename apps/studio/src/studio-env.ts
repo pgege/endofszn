@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, watchFile } from 'node:fs';
+import { parseEnv } from 'node:util';
 import path from 'node:path';
 
 const repo = path.resolve(__dirname, '../../..');
@@ -10,6 +11,16 @@ const sandboxEnv = path.join(repo, '.env.sandbox.local');
 if (process.env.STUDIO_WORKSPACES === 'e2b') {
   if (!existsSync(sandboxEnv)) throw new Error('STUDIO_WORKSPACES=e2b needs the sandbox tunnel: run `yarn aws:sandbox dev tunnel` first.');
   process.loadEnvFile(sandboxEnv);
+  // The tunnel rewrites the file when it has to open a new Cloudflare tunnel (a new address): take it in, so
+  // new commands and sandboxes use it without restarting the studio.
+  watchFile(sandboxEnv, { interval: 2000 }, () => {
+    try {
+      Object.assign(process.env, parseEnv(readFileSync(sandboxEnv, 'utf8')));
+      console.log('studio: took in the new sandbox addresses from .env.sandbox.local');
+    } catch {
+      // Mid-write or removed: the next change brings it.
+    }
+  });
 }
 
 const defaults: Record<string, string> = {

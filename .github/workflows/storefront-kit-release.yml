@@ -75,3 +75,16 @@ jobs:
             --registry="${{ steps.registry.outputs.url }}" \
             --sandbox-registry="${{ steps.registry.outputs.url }}" \
             --s3="s3://${{ steps.stacks.outputs.bucket }}"
+
+      # Design sandboxes on E2B start from a template holding this lockfile's node_modules: build it for the new
+      # template, through a temporary Session Manager tunnel (the machine is private). Skipped when the
+      # environment has no E2B machine or it's stopped; sandboxes then install on start, as before.
+      - name: Build the E2B sandbox template
+        run: |
+          ENV="${{ github.ref_name }}"
+          if ! aws cloudformation describe-stacks --stack-name "endofszn-sandboxes-$ENV" >/dev/null 2>&1; then
+            echo "No E2B machine in $ENV"; exit 0
+          fi
+          curl -sSfo /tmp/session-manager-plugin.deb https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+          sudo dpkg -i /tmp/session-manager-plugin.deb
+          ./scripts/infra/sandbox.sh "$ENV" template

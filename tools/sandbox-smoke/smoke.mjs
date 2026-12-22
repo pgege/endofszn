@@ -61,7 +61,7 @@ await time('registry is reachable', async () => {
   if (status === 'blocked') throw new Error('CodeArtifact unreachable');
   return `CodeArtifact answered ${status}`;
 });
-await time('type check (tsc 7)', async () => {
+await time('type check (template tsc)', async () => {
   const r = await sbx.commands.run('npx react-router typegen >/dev/null 2>&1; tsc --noEmit -p . >/dev/null 2>&1; echo $?', { cwd: APP, timeoutMs: 120_000 });
   if (r.stdout.trim() !== '0') throw new Error(`tsc exit ${r.stdout.trim()}`);
 });
