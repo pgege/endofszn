@@ -504,6 +504,12 @@ Resources:
                   - - !Select [2, !Split ['/', !ImportValue { 'Fn::Sub': 'endofszn-${Environment}-codeartifact-npm-url' }]]
                     - !Sub admin.${PlatformDomain}
                     - !Sub preview.${PlatformDomain}
+                    # The studio bucket, for the presigned links sandboxes download package archives from and upload
+                    # check builds to.
+                    - !Sub
+                      - '${Bucket}.s3.${AWS::Region}.amazonaws.com'
+                      - Bucket:
+                          Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-name
               - !Ref AWS::NoValue
             - !If
               - UseE2B
@@ -656,6 +662,12 @@ Resources:
                   - - !Select [2, !Split ['/', !ImportValue { 'Fn::Sub': 'endofszn-${Environment}-codeartifact-npm-url' }]]
                     - !Sub admin.${PlatformDomain}
                     - !Sub preview.${PlatformDomain}
+                    # The studio bucket, for the presigned links sandboxes download package archives from and upload
+                    # check builds to.
+                    - !Sub
+                      - '${Bucket}.s3.${AWS::Region}.amazonaws.com'
+                      - Bucket:
+                          Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-name
               - !Ref AWS::NoValue
             - !If
               - UseE2B
