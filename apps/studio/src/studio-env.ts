@@ -8,7 +8,8 @@ const repo = path.resolve(__dirname, '../../..');
 // `yarn aws:sandbox dev tunnel` opens. It writes .env.sandbox.local: E2B's address and key, and that environment's
 // CodeArtifact, the only registry its sandboxes can reach.
 const sandboxEnv = path.join(repo, '.env.sandbox.local');
-if (process.env.STUDIO_WORKSPACES === 'e2b') {
+// On AWS the task definition sets E2B_API_URL and friends; the file is only for a laptop.
+if (process.env.STUDIO_WORKSPACES === 'e2b' && !process.env.E2B_API_URL) {
   if (!existsSync(sandboxEnv)) throw new Error('STUDIO_WORKSPACES=e2b needs the sandbox tunnel: run `yarn aws:sandbox dev tunnel` first.');
   process.loadEnvFile(sandboxEnv);
   // The tunnel rewrites the file when it has to open a new Cloudflare tunnel (a new address): take it in, so
