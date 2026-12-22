@@ -113,7 +113,9 @@ case "$ACTION" in
       cf_pid=$!
       shop_url=""
       for _ in $(seq 1 60); do
-        shop_url="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$cf_log" | head -1 || true)"
+        # The tunnel's own name (several words, like https://lot-tsunami-orange-least.trycloudflare.com), not
+        # Cloudflare's API (https://api.trycloudflare.com), which its error messages mention.
+        shop_url="$(grep -oE 'https://[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com' "$cf_log" | head -1 || true)"
         [ -n "$shop_url" ] && return 0
         sleep 1
       done
