@@ -12,6 +12,11 @@ Parameters:
   Environment:
     Type: String
     AllowedValues: [dev, staging, prod]
+  PlatformDomain:
+    Type: String
+    Description: >-
+      The environment's platform domain (dev.endofszn.com for dev). Sandboxes are reached at
+      <port>-<sandbox>.sandboxes.<domain>, E2B's own addressing (E2B_DOMAIN): its proxy routes by that name.
   HostCount:
     Type: Number
     Default: 1
@@ -370,6 +375,51 @@ Resources:
       Port: 3002
       DefaultActions: [{ Type: forward, TargetGroupArn: !Ref ProxyTargets }]
 
+  # How clients reach a sandbox: E2B's proxy routes by hostname, <port>-<sandbox>.<domain>, and the SDK reaches
+  # https://<port>-<sandbox>.<domain> when given E2B_DOMAIN. So: a wildcard name, private to the VPC, on the load
+  # balancer, and a certificate for it (validated in the public zone; the name itself never resolves outside).
+  # E2B_SANDBOX_URL (one address, the sandbox named in headers) is only for a laptop's tunnel: the proxy reads the
+  # headers only when the host is localhost or an IP, and refuses the load balancer's name.
+  SandboxZone:
+    Type: AWS::Route53::HostedZone
+    Properties:
+      Name: !Sub sandboxes.${PlatformDomain}
+      HostedZoneConfig:
+        Comment: !Sub E2B sandbox addresses for ${Environment}, inside the VPC only
+      VPCs:
+        - VPCId: !ImportValue
+            Fn::Sub: endofszn-${Environment}-vpc-id
+          VPCRegion: !Ref AWS::Region
+  SandboxRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref SandboxZone
+      Name: !Sub '*.sandboxes.${PlatformDomain}'
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt LoadBalancer.DNSName
+        HostedZoneId: !GetAtt LoadBalancer.CanonicalHostedZoneID
+  SandboxCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Sub '*.sandboxes.${PlatformDomain}'
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Sub '*.sandboxes.${PlatformDomain}'
+          HostedZoneId: !ImportValue endofszn-dns-HostedZoneId
+      Tags:
+        - { Key: Project, Value: endofszn }
+        - { Key: Environment, Value: !Ref Environment }
+  SandboxTlsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Protocol: TLS
+      Port: 443
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates: [{ CertificateArn: !Ref SandboxCertificate }]
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref ProxyTargets }]
+
   # One machine, in the data volume's zone. A failed api health check for 2 minutes replaces it; the grace period
   # covers a first boot (Docker install, image pulls, the base template build).
   HostGroup:
@@ -400,8 +450,13 @@ Outputs:
     Value: !Sub http://${LoadBalancer.DNSName}:3000
     Export:
       Name: !Sub endofszn-${Environment}-e2b-api-url
+  SandboxDomain:
+    Description: E2B_DOMAIN; sandboxes are https://<port>-<sandbox>.<this>, inside the VPC
+    Value: !Sub sandboxes.${PlatformDomain}
+    Export:
+      Name: !Sub endofszn-${Environment}-e2b-domain
+  # Only until studio-service stops importing it (its E2B_SANDBOX_URL never worked on AWS); then removed.
   SandboxUrl:
-    Description: Sandbox traffic through client-proxy (E2B_SANDBOX_URL), inside the VPC
     Value: !Sub http://${LoadBalancer.DNSName}:3002
     Export:
       Name: !Sub endofszn-${Environment}-e2b-sandbox-url

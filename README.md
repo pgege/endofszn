@@ -40,7 +40,8 @@ private subnet; your laptop reaches it through a Session Manager tunnel:
 yarn aws:sandbox dev status     # running or stopped
 yarn aws:sandbox dev start      # about 7 minutes to healthy; ~$12 a day while running
 yarn aws:sandbox dev tunnel     # leave running: localhost:13000 (API) and :13002 (sandboxes)
-cd tools/sandbox-smoke && npm install && npm run smoke   # checks it end to end
+cd tools/sandbox-smoke && npm install && npm run smoke   # checks it end to end, through the tunnel
+yarn aws:sandbox dev check      # checks it from inside AWS, as dev's studio uses it (after any sandbox or studio deploy)
 yarn aws:sandbox dev stop       # when nobody needs it; data, templates and the key are kept
 ```
 

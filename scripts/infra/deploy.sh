@@ -290,8 +290,8 @@ run_stack() {
           --query "Stacks[0].Parameters[?ParameterKey=='HostCount'].ParameterValue | [0]" --output text 2>/dev/null || true)"
         case "$hosts" in 0 | 1) ;; *) hosts=1 ;; esac
       fi
-      deploy sandboxes "HostCount=$hosts" ${SANDBOX_INSTANCE_TYPE:+"InstanceType=$SANDBOX_INSTANCE_TYPE"}
-      echo "E2B api: $(out sandboxes ApiUrl) (inside the VPC); team key in secret $(out sandboxes ApiKeySecretArn)" >&2
+      deploy sandboxes "HostCount=$hosts" "$(platform_domain)" ${SANDBOX_INSTANCE_TYPE:+"InstanceType=$SANDBOX_INSTANCE_TYPE"}
+      echo "E2B api: $(out sandboxes ApiUrl), sandboxes at <port>-<id>.$(out sandboxes SandboxDomain) (inside the VPC); team key in secret $(out sandboxes ApiKeySecretArn)" >&2
       ;;
     api-service)
       domain="$(platform_domain)"

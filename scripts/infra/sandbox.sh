@@ -5,13 +5,17 @@
 #   yarn aws:sandbox <env> status
 #   yarn aws:sandbox <env> template  build the E2B template for templates/storefront's lockfile (through a temporary
 #                                    tunnel; CI runs this after releasing a template)
+#   yarn aws:sandbox <env> check   run apps/studio/scripts/e2b-check.mjs as a one-off task of the deployed studio
+#                                  (its network, role and settings): makes a sandbox and checks commands, files and
+#                                  what it can reach. The only check of the AWS path; a laptop tunnel reaches E2B
+#                                  differently. Run it after any change to the sandboxes or studio-service stacks.
 #   yarn aws:sandbox <env> tunnel  forward localhost:13000 (API) and :13002 (sandboxes) over SSM,
 #                                  and write .env.sandbox.local (E2B_API_URL, E2B_SANDBOX_URL, E2B_API_KEY); also a
 #                                  Cloudflare quick tunnel to local commerce, /shop-api only, for production checks
 # The tunnel needs the Session Manager plugin (brew install --cask session-manager-plugin) and cloudflared (brew install cloudflared)
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-init_env "${1:?usage: sandbox.sh <env> start|stop|status|tunnel|template}"
+init_env "${1:?usage: sandbox.sh <env> start|stop|status|check|tunnel|template}"
 ACTION="${2:-status}"
 STACK="endofszn-sandboxes-$ENV"
 
@@ -54,6 +58,30 @@ case "$ACTION" in
   status)
     id="$(instance)"
     if [ "$id" = None ]; then echo "stopped"; else echo "running: $id, healthy targets: $(healthy)"; fi
+    ;;
+  check)
+    [ "$(instance)" != None ] || { echo "the machine is stopped; run: yarn aws:sandbox $ENV start" >&2; exit 1; }
+    export_value() { aws cloudformation list-exports --region "$REGION" --query "Exports[?Name=='$1'].Value | [0]" --output text; }
+    cluster="$(export_value "endofszn-$ENV-cluster-name")"
+    subnets="$(export_value "endofszn-$ENV-private-subnet-1"),$(export_value "endofszn-$ENV-private-subnet-2")"
+    group="$(export_value "endofszn-$ENV-ecs-sg-id")"
+    # The studio service's current task definition: the same image, role, network and settings as the studio.
+    definition="$(aws ecs describe-services --region "$REGION" --cluster "$cluster" --services "endofszn-studio-$ENV" \
+      --query 'services[0].taskDefinition' --output text)"
+    task="$(aws ecs run-task --region "$REGION" --cluster "$cluster" --launch-type FARGATE --task-definition "$definition" \
+      --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$group],assignPublicIp=DISABLED}" \
+      --overrides '{"containerOverrides":[{"name":"studio","command":["node","scripts/e2b-check.mjs"]}]}' \
+      --started-by e2b-check --query 'tasks[0].taskArn' --output text)"
+    echo "checking sandboxes from inside $ENV ($definition)" >&2
+    aws ecs wait tasks-stopped --region "$REGION" --cluster "$cluster" --tasks "$task"
+    code="$(aws ecs describe-tasks --region "$REGION" --cluster "$cluster" --tasks "$task" \
+      --query "tasks[0].containers[?name=='studio'].exitCode | [0]" --output text)"
+    options="$(aws ecs describe-task-definition --region "$REGION" --task-definition "$definition" \
+      --query "taskDefinition.containerDefinitions[?name=='studio'].logConfiguration.options | [0]" --output json)"
+    log_group="$(printf '%s' "$options" | jq -r '."awslogs-group"')" prefix="$(printf '%s' "$options" | jq -r '."awslogs-stream-prefix"')"
+    aws logs get-log-events --region "$REGION" --log-group-name "$log_group" --log-stream-name "$prefix/studio/${task##*/}" \
+      --query 'events[].message' --output text | tr '\t' '\n'
+    [ "$code" = 0 ] || { echo "sandbox check failed (exit $code)" >&2; exit 1; }
     ;;
   tunnel)
     command -v session-manager-plugin >/dev/null || {
@@ -180,7 +208,7 @@ case "$ACTION" in
       node "$ROOT/apps/studio/node_modules/@pgege/kaboo-studio/bin/e2b-template.mjs" "$ROOT/templates/storefront")
     ;;
   *)
-    echo "unknown action '$ACTION' (start, stop, status, tunnel, template)" >&2
+    echo "unknown action '$ACTION' (start, stop, status, check, tunnel, template)" >&2
     exit 1
     ;;
 esac
