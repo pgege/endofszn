@@ -3865,7 +3865,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@endofszn/preview@workspace:apps/preview"
   dependencies:
-    "@pgege/kaboo-studio": "npm:0.4.0"
+    "@pgege/kaboo-studio": "npm:0.4.1"
     vite: "npm:8.3.4"
   languageName: unknown
   linkType: soft
@@ -3958,7 +3958,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@endofszn/studio-contract@workspace:libs/studio-contract"
   dependencies:
-    "@pgege/kaboo-studio": "npm:0.4.0"
+    "@pgege/kaboo-studio": "npm:0.4.1"
     "@types/node": "npm:24.19.2"
     graphql: "npm:16.14.2"
     typescript: "npm:6.0.3"
@@ -3991,7 +3991,7 @@ __metadata:
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/platform-express": "npm:12.1.2"
     "@nestjs/schematics": "npm:12.0.7"
-    "@pgege/kaboo-studio": "npm:0.4.0"
+    "@pgege/kaboo-studio": "npm:0.4.1"
     "@smithy/signature-v4": "npm:5.7.4"
     "@types/express": "npm:5.0.6"
     "@types/node": "npm:24.19.2"
@@ -6991,9 +6991,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pgege/kaboo-studio@npm:0.4.0":
-  version: 0.4.0
-  resolution: "@pgege/kaboo-studio@npm:0.4.0"
+"@pgege/kaboo-studio@npm:0.4.1":
+  version: 0.4.1
+  resolution: "@pgege/kaboo-studio@npm:0.4.1"
   dependencies:
     "@aws-crypto/sha256-js": "npm:5.2.0"
     "@aws-sdk/client-bedrock-agentcore": "npm:3.1150.0"
@@ -7029,7 +7029,7 @@ __metadata:
   bin:
     kaboo-studio-e2b-template: bin/e2b-template.mjs
     kaboo-studio-migrate: bin/migrate.mjs
-  checksum: 10c0/97d4b25f65b79cc581b6f0b16e8905b98ec2aa92eeb7c7ab938f99f7c1943d98f8a665d107ee3949185bc02f394600c5b784e1bda5bae68f9df298cee02beba3
+  checksum: 10c0/fe9fb07aae28ea67cbde07df0cd4d860d43db939218ff3071822142435861170a3c404dce52888e4fe2c5472f58c161d7f98027604a61f47cac0b1eb4c21e94e
   languageName: node
   linkType: hard
 
