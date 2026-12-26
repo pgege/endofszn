@@ -4,8 +4,10 @@ WORKDIR /app/gateway
 
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 
+# uv installs localcore-gateway from its git tag.
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+
 COPY apps/gateway/pyproject.toml apps/gateway/uv.lock ./
-COPY apps/gateway/vendor ./vendor
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY apps/gateway/config.docker.yaml ./

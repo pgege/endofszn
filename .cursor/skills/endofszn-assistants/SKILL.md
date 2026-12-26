@@ -47,7 +47,7 @@ Endpoints are in commerce (`apps/commerce/src/plugins/assistant/mcp/`): `/api/ag
 - **Checks:** `nx run commerce:verify-merchant-tools`.
 - **Gateway:**
   - AWS: MCP server targets with `MetadataConfiguration.AllowedRequestHeaders: [x-assistant-session, x-endofszn-run-id]`. At most 10 headers, and `Authorization` can't be allow-listed. AgentCore Gateway relays the MCP tools' annotations.
-  - Locally: lcgw MCP targets with `auth: { type: passthrough }`. lcgw is local only and isn't changed; its vendored wheel relays no annotations, and nothing needs them, since the agents have no gate.
+  - Locally: lcgw MCP targets with `auth: { type: passthrough }`. lcgw is local only. Since 0.4.0 (our fork's `v0.4.0.post1`, 2026-12-26) it relays the MCP tools' annotations too, though nothing needs them, since the agents have no gate.
   - lcgw keeps one upstream MCP connection per target and sends the first caller's `Authorization` on it for every later call, so a header can't carry the person locally. It relays each call's `_meta`, so the agents also stamp the assistant session there (`endofszn/assistantSession`, kaboo's `MCPCallMetaHook` with `apps/agent/mcp_meta.py`).
   - Commerce reads the session in this order: `x-assistant-session` with `x-gateway-key` required when `GATEWAY_API_KEY` is set (AWS); otherwise the call's `_meta`, then `Authorization` (direct callers such as the checks). `verify-tools` checks that two people calling through the gateway each act as themselves.
 

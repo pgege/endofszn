@@ -8,8 +8,9 @@ dependencies = [
     "localcore-gateway",
 ]
 
-# Vendored wheel of the localcore-gateway fork that adds inbound-bearer
-# passthrough (copied from kaboo's services/gateway/vendor). Switch to the PyPI
-# release once passthrough is upstreamed.
+# Our fork of localcore-gateway (upstream plus inbound-bearer passthrough and the
+# per-call _meta relay, which AgentCore Gateway has and lcgw needs to match),
+# installed from its tag. It follows upstream through a weekly sync; to update,
+# change the tag and run `uv lock`.
 [tool.uv.sources]
-localcore-gateway = { path = "vendor/localcore_gateway-0.3.0-py3-none-any.whl" }
+localcore-gateway = { git = "https://github.com/gl-pgege/localcore-gateway", tag = "v0.4.0.post1" }
