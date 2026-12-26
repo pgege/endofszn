@@ -61,7 +61,6 @@ case "$ACTION" in
     ;;
   check)
     [ "$(instance)" != None ] || { echo "the machine is stopped; run: yarn aws:sandbox $ENV start" >&2; exit 1; }
-    export_value() { aws cloudformation list-exports --region "$REGION" --query "Exports[?Name=='$1'].Value | [0]" --output text; }
     cluster="$(export_value "endofszn-$ENV-cluster-name")"
     subnets="$(export_value "endofszn-$ENV-private-subnet-1"),$(export_value "endofszn-$ENV-private-subnet-2")"
     group="$(export_value "endofszn-$ENV-ecs-sg-id")"
