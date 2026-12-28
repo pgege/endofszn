@@ -20,6 +20,11 @@ export const filesAdminApiExtensions = gql`
         to the assistant) and moves to files/. Each command has 45 seconds. It reads and makes files only: change the
         store with the GraphQL tools. conversation names the chat when a person, not the assistant, runs it.
         """
-        runFilesCommand(command: String!, conversation: String): FilesCommandResult!
+        runFilesCommand(
+            "The bash command to run in the sandbox."
+            command: String!
+            "The chat whose sandbox to use; required for people, ignored for the assistant, which always uses its own chat."
+            conversation: String
+        ): FilesCommandResult!
     }
 `;

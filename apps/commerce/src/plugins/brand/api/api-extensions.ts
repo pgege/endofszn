@@ -28,10 +28,15 @@ export const brandAdminApiExtensions = gql`
     input UpdateStoreBrandInput {
         "An asset id from the store's Assets."
         logoId: ID
+        "Buttons, links and highlights, as six-digit hex such as #1D4ED8."
         primary: String
+        "A second brand colour, as six-digit hex."
         accent: String
+        "Heading font: Inter, System UI, Georgia, Rounded or Monospace."
         headingFont: String
+        "Body font: Inter, System UI, Georgia, Rounded or Monospace."
         bodyFont: String
+        "Corner radius such as 8px, up to 24px."
         radius: String
     }
 
@@ -61,14 +66,19 @@ export const brandAdminApiExtensions = gql`
         "The store's brand."
         storeBrand: StoreBrand!
         "Owners only: reads a public website's colours, fonts, logo and pictures, to start the store's brand. Nothing is saved."
-        brandKitFromWebsite(url: String!): BrandKit!
+        brandKitFromWebsite("The public website address to read." url: String!): BrandKit!
     }
 
     extend type Mutation {
         "Owners only: changes the store's brand."
-        updateStoreBrand(input: UpdateStoreBrandInput!): StoreBrand!
+        updateStoreBrand("The brand fields to change." input: UpdateStoreBrandInput!): StoreBrand!
         "Owners only: adds a PNG, JPEG, WebP or GIF picture from a public web address to the store's Assets, such as the logo from brandKitFromWebsite."
-        importAssetFromUrl(url: String!, name: String): Asset!
+        importAssetFromUrl(
+            "The picture's public web address."
+            url: String!
+            "The asset's name; left out, it is taken from the address's file name."
+            name: String
+        ): Asset!
     }
 `;
 

@@ -269,6 +269,12 @@
       "options": {
         "cwd": "apps/commerce"
       }
+    },
+    "docs-check": {
+      "command": "node ./scripts/docs-check.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
     }
   }
 }

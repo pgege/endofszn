@@ -130,21 +130,21 @@ export const teamAdminApiExtensions = gql`
         when they next sign in with that email address, within 7 days. Inviting an email address that already has an
         open invitation sends it again, with the given role and a new 7-day expiry. Needs the ManageStore permission.
         """
-        inviteStoreMember(input: InviteStoreMemberInput!): StoreInvitation!
+        inviteStoreMember("The email address and role to invite." input: InviteStoreMemberInput!): StoreInvitation!
         """
         Revokes an open invitation, so signing in with its email address no longer joins the store.
         Needs the ManageStore permission.
         """
-        revokeStoreInvitation(id: ID!): StoreInvitation!
+        revokeStoreInvitation("The invitation's ID." id: ID!): StoreInvitation!
         """
         Changes a member's role. A store always keeps at least one owner. The change applies from the member's next
         request. Needs the ManageStore permission.
         """
-        updateStoreMemberRole(input: UpdateStoreMemberRoleInput!): StoreMember!
+        updateStoreMemberRole("The member and their new role." input: UpdateStoreMemberRoleInput!): StoreMember!
         """
         Removes a member from the selected store's team. They keep their account and any other stores. A store always
         keeps at least one owner. The change applies from the member's next request. Needs the ManageStore permission.
         """
-        removeStoreMember(administratorId: ID!): Boolean!
+        removeStoreMember("The member's administrator ID." administratorId: ID!): Boolean!
     }
 `;

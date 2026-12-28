@@ -76,6 +76,7 @@ export const assistantAdminApiExtensions = gql`
     }
 
     input AssistantFileUploadedPart {
+        "The part's number, as startAssistantFileUpload gave it."
         number: Int!
         "The ETag header the PUT answered with."
         etag: String!
@@ -85,14 +86,20 @@ export const assistantAdminApiExtensions = gql`
         """
         The changes the signed-in person allowed the assistant to make for the rest of the given chat, which still apply.
         """
-        assistantApprovals(conversation: String!): [AssistantApproval!]!
+        assistantApprovals(
+            "The chat to list approvals for."
+            conversation: String!
+        ): [AssistantApproval!]!
     }
 
     extend type Mutation {
         """
         Stops a change the signed-in person allowed for a chat, so the next change of that kind asks again.
         """
-        revokeAssistantApproval(id: ID!): Boolean!
+        revokeAssistantApproval(
+            "The approval's ID, from assistantApprovals."
+            id: ID!
+        ): Boolean!
         """
         Starts attaching a file to an assistant chat in the selected store: pictures (PNG, JPEG, GIF, WebP), PDF, CSV,
         text, Markdown, Word and Excel files, and zip archives, up to 500 MB each; at most 30 an hour per person, within the store's storage
@@ -117,11 +124,21 @@ export const assistantAdminApiExtensions = gql`
         Finishes an upload started with startAssistantFileUpload, checks the file is what its name says, and returns it,
         ready to attach.
         """
-        completeAssistantFileUpload(id: ID!, uploadId: String, parts: [AssistantFileUploadedPart!]!): AssistantFile!
+        completeAssistantFileUpload(
+            "The file's ID, from startAssistantFileUpload."
+            id: ID!
+            "The uploadId startAssistantFileUpload returned; optional, as the server keeps its own copy."
+            uploadId: String
+            "Every uploaded part with the ETag its PUT answered."
+            parts: [AssistantFileUploadedPart!]!
+        ): AssistantFile!
         """
         Abandons an upload started with startAssistantFileUpload.
         """
-        abortAssistantFileUpload(id: ID!): Boolean!
+        abortAssistantFileUpload(
+            "The file's ID, from startAssistantFileUpload."
+            id: ID!
+        ): Boolean!
         """
         Adds a picture or PDF from this chat (attached, or made with generatePicture or editPicture) to the store's media
         library, and returns the new asset. Give productId, variantId or collectionId to put the picture on that item in the

@@ -161,6 +161,7 @@ export const checkoutAdminApiExtensions = gql`
     ${cartSettingsTypes}
 
     input FreeShippingThresholdInput {
+        "The currency this threshold applies to."
         currencyCode: CurrencyCode!
         "In minor units, 0 or more."
         amount: Money!
@@ -177,10 +178,13 @@ export const checkoutAdminApiExtensions = gql`
     Changes to the store's cart settings. Leave out a field to keep it.
     """
     input UpdateStoreCartSettingsInput {
+        "What the cart button opens: a drawer, the /cart page, or both."
         mode: CartMode
+        "What happens when a shopper adds something to the cart."
         onAdd: CartAddBehaviour
         "Replaces all the thresholds; an empty list turns the free-shipping bar off."
         freeShippingThresholds: [FreeShippingThresholdInput!]
+        "Where the cart's suggested add-ons come from, or NONE."
         addOnSource: CartAddOnSource
         "A collection in this store; null clears it."
         addOnCollectionId: ID
@@ -190,8 +194,11 @@ export const checkoutAdminApiExtensions = gql`
         addOnMax: Int
         "1 to 60 characters."
         addOnLabel: String
+        "Whether Apple Pay, Google Pay and Link show under the cart's checkout button."
         wallets: Boolean
+        "Whether the cart has a discount code field."
         discountCode: Boolean
+        "Whether shoppers can add a note to the order from the cart."
         orderNotes: Boolean
         "Up to 200 characters; an empty string removes it."
         trustLine: String
@@ -204,14 +211,21 @@ export const checkoutAdminApiExtensions = gql`
     contact detail.
     """
     input UpdateStoreCheckoutSettingsInput {
+        "Whether the phone field with the delivery address is hidden, optional or required."
         phone: CheckoutFieldMode
+        "Whether the company name field with the delivery address is hidden, optional or required."
         company: CheckoutFieldMode
+        "Whether shoppers see an unticked box to get the store's marketing email."
         marketingOptIn: Boolean
         "1 to 120 characters."
         marketingOptInLabel: String
+        "Whether Apple Pay, Google Pay and Link show at the top of the checkout."
         wallets: Boolean
+        "Whether the payment form lists methods as tabs or an accordion."
         paymentLayout: PaymentFormLayout
+        "Whether the discount code field is open, collapsed behind a link, or hidden."
         discountCode: DiscountCodeField
+        "Whether shoppers can leave a note with the order."
         orderNotes: Boolean
         "A full web address starting with https://."
         refundPolicyUrl: String
@@ -221,6 +235,7 @@ export const checkoutAdminApiExtensions = gql`
         termsUrl: String
         "A full web address starting with https://."
         shippingPolicyUrl: String
+        "A support email shown on the checkout and the thank-you page."
         supportEmail: String
         "Digits, spaces and + ( ) - . only."
         supportPhone: String
@@ -237,9 +252,9 @@ export const checkoutAdminApiExtensions = gql`
 
     extend type Mutation {
         "Changes the store's checkout settings. Owners only. The change is recorded in the store's activity log."
-        updateStoreCheckoutSettings(input: UpdateStoreCheckoutSettingsInput!): StoreCheckoutSettings!
+        updateStoreCheckoutSettings("The settings to change." input: UpdateStoreCheckoutSettingsInput!): StoreCheckoutSettings!
         "Changes the store's cart settings. Owners only. The change is recorded in the store's activity log."
-        updateStoreCartSettings(input: UpdateStoreCartSettingsInput!): StoreCartSettings!
+        updateStoreCartSettings("The settings to change." input: UpdateStoreCartSettingsInput!): StoreCartSettings!
     }
 `;
 

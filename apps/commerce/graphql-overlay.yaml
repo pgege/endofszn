@@ -1,0 +1,1840 @@
+# Descriptions for what EndofSzn's Admin API doesn't describe itself: Vendure's own operations and inputs, whose
+# schema text isn't ours, and the families of sort, filter and paging inputs Vendure generates. Our own plugins
+# describe their operations in their own schema text instead.
+#
+# kaboo-workspace reads this to generate the agents' command-line tool (eos) and to check the schema is documented
+# (`kaboo-workspace docs-check`, in CI). Exact entries win over patterns; in a pattern, `*` matches anything and
+# {type}, {field}, {operation} and {arg} become the matched names.
+
+# Left out of eos and the docs check. Every entry of commerce's DENIED_MUTATIONS (assistant/mcp/limits.ts) must be
+# here (a test checks); the studio operations are here until the studio is deleted (the store computer plan, phase 5).
+exclude:
+  - deleteChannel
+  - deleteChannels
+  - deleteRole
+  - deleteRoles
+  - deleteSeller
+  - deleteSellers
+  - deleteAdministrator
+  - deleteAdministrators
+  - login
+  - logout
+  - authenticate
+  - registerCustomerAccount
+  - requestPasswordReset
+  - resetPassword
+  - updateCustomerPassword
+  - requestUpdateCustomerEmailAddress
+  - updateCustomerEmailAddress
+  - updateActiveAdministrator
+  - startStorePayments
+  - createStripeAccountSession
+  - createStripePaymentIntent
+  - recordStorefrontEvents
+  - archiveStudioDesign
+  - createStudioDesign
+  - deployStudioDesign
+  - duplicateStudioDesign
+  - editStudioImage
+  - editStudioText
+  - formatStudioDesignFile
+  - renameStudioDesign
+  - restoreStudioDesignVersion
+  - rollBackStudioDeployment
+  - runStudioCommand
+  - runStudioDesignCheck
+  - saveStudioDesignFiles
+  - setLiveStudioDeployment
+  - studioDeployments
+  - studioDesign
+  - studioDesignCheck
+  - studioDesignCodeArchive
+  - studioDesignFile
+  - studioDesignFiles
+  - studioDesignHealth
+  - studioDesignPreview
+  - studioDesignVersions
+  - studioDesigns
+  - studioPreviewAudit
+  - studioPreviewOutline
+  - studioPreviewShot
+  - studioRouting
+  - studioRunVersions
+  - unarchiveStudioDesign
+  - warmStudioDesign
+patterns:
+  args:
+    - operation: "*"
+      arg: options
+      description: "Paging, sorting and filtering: { take, skip, sort, filter, filterOperator }. Without it, the first page in the default order."
+  inputs:
+    # Paging and list options (ProductListOptions, OrderListOptions, …).
+    - type: "*ListOptions"
+      field: take
+      description: How many to return (at most 100; the server's default page size when left out).
+    - type: "*ListOptions"
+      field: skip
+      description: How many to skip before the first one returned, for the next page (0 when left out).
+    - type: "*ListOptions"
+      field: sort
+      description: The order, one field at a time, each ASC or DESC (newest first or the list's own order when left out).
+    - type: "*ListOptions"
+      field: filter
+      description: Only the items matching these field filters.
+    - type: "*ListOptions"
+      field: filterOperator
+      description: How several filters combine, AND (every filter matches) or OR (any one does); AND when left out.
+    # Sort inputs: one field per entry.
+    - type: "*SortParameter"
+      field: "*"
+      description: "Sort by {field}: ASC or DESC."
+    # Filter inputs.
+    - type: "*FilterParameter"
+      field: _and
+      description: Every one of these filters must match.
+    - type: "*FilterParameter"
+      field: _or
+      description: At least one of these filters must match.
+    - type: "*FilterParameter"
+      field: "*"
+      description: "Only items whose {field} matches this condition (e.g. { eq: … }, { contains: … })."
+    # The conditions inside a filter.
+    - type: "*Operators"
+      field: eq
+      description: Equal to this value.
+    - type: "*Operators"
+      field: notEq
+      description: Not equal to this value.
+    - type: "*Operators"
+      field: contains
+      description: Contains this text (case-insensitive).
+    - type: "*Operators"
+      field: notContains
+      description: Doesn't contain this text (case-insensitive).
+    - type: "*Operators"
+      field: in
+      description: Equal to any of these values.
+    - type: "*Operators"
+      field: notIn
+      description: Equal to none of these values.
+    - type: "*Operators"
+      field: regex
+      description: Matches this regular expression.
+    - type: "*Operators"
+      field: isNull
+      description: true for items with no value; false for items with one.
+    - type: "*Operators"
+      field: lt
+      description: Less than this value.
+    - type: "*Operators"
+      field: lte
+      description: Less than or equal to this value.
+    - type: "*Operators"
+      field: gt
+      description: Greater than this value.
+    - type: "*Operators"
+      field: gte
+      description: Greater than or equal to this value.
+    - type: "*Operators"
+      field: before
+      description: Before this date and time (ISO 8601).
+    - type: "*Operators"
+      field: after
+      description: After this date and time (ISO 8601).
+    - type: "*Operators"
+      field: between
+      description: Within this range, { start, end }, both included.
+    - type: "*Operators"
+      field: inList
+      description: The list contains this value.
+    - type: "*Range"
+      field: start
+      description: The start of the range, included.
+    - type: "*Range"
+      field: end
+      description: The end of the range, included.
+    # Translations: names and text per language.
+    - type: "*Translation*"
+      field: id
+      description: The translation's id, to change an existing one; leave it out to add a language.
+    - type: "*Translation*"
+      field: languageCode
+      description: The language this text is in (e.g. en, fr).
+    - type: "*Translation*"
+      field: name
+      description: The name in this language.
+    - type: "*Translation*"
+      field: slug
+      description: The address part in this language (lowercase words joined by hyphens).
+    - type: "*Translation*"
+      field: description
+      description: The description in this language (HTML allowed where the storefront shows rich text).
+    - type: "*Translation*"
+      field: customFields
+      description: This language's values of the type's custom fields.
+    - type: "*Translation*"
+      field: "*"
+      description: "The {field} in this language."
+operations:
+  activeAdministrator:
+    description: Gets the administrator record of the person signed in.
+  activeChannel:
+    description: "Gets the active store (channel): its code, currencies, languages, default zones and settings."
+  addCustomersToGroup:
+    args:
+      customerGroupId:
+        description: Id of the customer group.
+      customerIds:
+        description: Ids of the customers to add.
+  addFulfillmentToOrder:
+    description: Creates a fulfillment (shipment) for some or all lines of an order, using a fulfillment handler.
+    args:
+      input:
+        description: The order lines and quantities to fulfil, and the fulfillment handler with its arguments (such as tracking code).
+  addItemToDraftOrder:
+    args:
+      orderId:
+        description: Id of the draft order.
+      input:
+        description: Id of the product variant and the quantity to add.
+  addManualPaymentToOrder:
+    args:
+      input:
+        description: Id of the order, the payment method code, and an optional transaction id and metadata.
+  addMembersToZone:
+    args:
+      zoneId:
+        description: Id of the zone.
+      memberIds:
+        description: Ids of the countries or provinces to add.
+  addNoteToCustomer:
+    description: Adds a note to a customer's history.
+    args:
+      input:
+        description: Id of the customer, the note text and whether it is public.
+  addNoteToOrder:
+    description: Adds a note to an order's history, private to staff or public to the customer.
+    args:
+      input:
+        description: Id of the order, the note text and whether the customer can see it.
+  addOptionGroupToProduct:
+    args:
+      productId:
+        description: Id of the product.
+      optionGroupId:
+        description: Id of the option group to add.
+  adjustDraftOrderLine:
+    args:
+      orderId:
+        description: Id of the draft order.
+      input:
+        description: Id of the order line and its new quantity.
+  administrator:
+    description: Gets one administrator by id.
+    args:
+      id:
+        description: Id of the administrator.
+  administrators:
+    description: Lists administrators (staff accounts), with paging, sorting and filters.
+  apiKey:
+    description: Gets one API key by id (its details, never the secret).
+    args:
+      id:
+        description: Id of the API key.
+  apiKeys:
+    description: Lists API keys, with paging, sorting and filters.
+  applyCouponCodeToDraftOrder:
+    args:
+      orderId:
+        description: Id of the draft order.
+      couponCode:
+        description: The coupon code to apply.
+  asset:
+    args:
+      id:
+        description: Id of the asset.
+  assignAssetsToChannel:
+    args:
+      input:
+        description: Ids of the assets and the channel to add them to.
+  assignCollectionsToChannel:
+    args:
+      input:
+        description: Ids of the collections and the channel to add them to.
+  assignFacetsToChannel:
+    args:
+      input:
+        description: Ids of the facets and the channel to add them to.
+  assignPaymentMethodsToChannel:
+    args:
+      input:
+        description: Ids of the payment methods and the channel to add them to.
+  assignProductOptionGroupsToChannel:
+    args:
+      input:
+        description: Ids of the option groups and the channel to add them to.
+  assignProductsToChannel:
+    args:
+      input:
+        description: Ids of the products, the channel, and an optional price factor for the copied prices.
+  assignProductVariantsToChannel:
+    args:
+      input:
+        description: Ids of the variants, the channel, and an optional price factor for the copied prices.
+  assignPromotionsToChannel:
+    args:
+      input:
+        description: Ids of the promotions and the channel to add them to.
+  assignRoleToAdministrator:
+    args:
+      administratorId:
+        description: Id of the administrator.
+      roleId:
+        description: Id of the role to give them.
+  assignShippingMethodsToChannel:
+    args:
+      input:
+        description: Ids of the shipping methods and the channel to add them to.
+  assignStockLocationsToChannel:
+    args:
+      input:
+        description: Ids of the stock locations and the channel to add them to.
+  cancelJob:
+    description: Cancels a background job that is waiting or running.
+    args:
+      jobId:
+        description: Id of the job to cancel.
+  cancelOrder:
+    description: Cancels a whole order or some of its lines, optionally with the shipping, and releases their stock.
+    args:
+      input:
+        description: Id of the order, the lines and quantities to cancel (all when left out), whether to cancel shipping, and a reason.
+  cancelPayment:
+    description: Cancels (voids) a payment that has not been settled, through its payment provider.
+    args:
+      id:
+        description: Id of the payment.
+  channel:
+    description: Gets one channel (store) by id.
+    args:
+      id:
+        description: Id of the channel.
+  channels:
+    description: Lists the channels (stores) the signed-in user can access, with paging, sorting and filters.
+  collection:
+    args:
+      id:
+        description: Id of the collection; give this or slug, and slug is used when left out.
+      slug:
+        description: Slug of the collection; give this or id, and id is used when left out.
+  collectionFilters:
+    description: Lists the filters a collection can use to pick its products, with their arguments.
+  collections:
+    description: Lists collections in this store, with paging, sorting and filters.
+  countries:
+    description: Lists countries, with paging, sorting and filters.
+  country:
+    description: Gets one country by id.
+    args:
+      id:
+        description: Id of the country.
+  createAdministrator:
+    args:
+      input:
+        description: Name, email address, password and role ids of the new administrator.
+  createApiKey:
+    args:
+      input:
+        description: Name and roles of the new API key; you can only give roles you hold yourself.
+  createAssets:
+    args:
+      input:
+        description: One entry per file to upload, with optional tags and custom fields.
+  createChannel:
+    args:
+      input:
+        description: Code, token, languages, currencies, default zones and settings of the new channel.
+  createCollection:
+    args:
+      input:
+        description: Names, slugs, descriptions, parent, filters, assets and visibility of the new collection.
+  createCountry:
+    args:
+      input:
+        description: ISO code, names and enabled flag of the new country.
+  createCustomer:
+    args:
+      input:
+        description: Name, email address, phone and title of the new customer.
+      password:
+        description: Password for the customer's sign-in, which also verifies the account; no sign-in password is set and the customer stays unverified when left out.
+  createCustomerAddress:
+    args:
+      customerId:
+        description: Id of the customer.
+      input:
+        description: The address, and whether it is the default shipping or billing address.
+  createCustomerGroup:
+    args:
+      input:
+        description: Name of the new group and, optionally, ids of customers to put in it.
+  createFacet:
+    args:
+      input:
+        description: Code, names, visibility and optional values of the new facet.
+  createFacetValue:
+    args:
+      input:
+        description: Facet id, code and names of the new value.
+  createFacetValues:
+    args:
+      input:
+        description: "One entry per value: the facet id, code and names."
+  createPaymentMethod:
+    args:
+      input:
+        description: Code, names, handler, eligibility checker and enabled flag of the new payment method.
+  createProduct:
+    args:
+      input:
+        description: Names, slug, descriptions, facet values, assets and visibility of the new product.
+  createProductOption:
+    args:
+      input:
+        description: Option group id, code and names of the new option.
+  createProductOptionGroup:
+    args:
+      input:
+        description: Code, names and options of the new option group.
+  createProductVariants:
+    args:
+      input:
+        description: "One entry per variant: product id, SKU, names, option ids, price in minor units (cents), stock and tax category."
+  createPromotion:
+    description: Creates a promotion in this store, with its conditions, discounts, coupon code, dates and usage limits.
+    args:
+      input:
+        description: Names, conditions, actions, optional coupon code, start and end dates, usage limits and enabled flag.
+  createProvince:
+    args:
+      input:
+        description: Code, names and enabled flag of the new province or state.
+  createRole:
+    args:
+      input:
+        description: Code, description, permissions and channel ids of the new role.
+  createSeller:
+    args:
+      input:
+        description: Name of the new seller.
+  createShippingMethod:
+    args:
+      input:
+        description: Code, names, eligibility checker, price calculator and fulfillment handler of the new shipping method.
+  createStockLocation:
+    description: Creates a stock location (warehouse) in this store.
+    args:
+      input:
+        description: Name and description of the new stock location.
+  createTag:
+    args:
+      input:
+        description: Value of the new tag.
+  createTaxCategory:
+    args:
+      input:
+        description: Name of the new tax category and whether it is the default.
+  createTaxRate:
+    args:
+      input:
+        description: Name, percentage, tax category, zone, optional customer group and enabled flag of the new rate.
+  createZone:
+    args:
+      input:
+        description: Name of the new zone and, optionally, ids of its member countries and provinces.
+  customer:
+    description: Gets one customer in this store by id.
+    args:
+      id:
+        description: Id of the customer.
+  customerGroup:
+    description: Gets one customer group by id.
+    args:
+      id:
+        description: Id of the customer group.
+  customerGroups:
+    description: Lists customer groups, with paging, sorting and filters.
+  customers:
+    description: Lists customers in this store, with paging, sorting and filters.
+  dashboardMetricSummary:
+    description: Daily order count, order total or average order value for the selected store over a date range.
+    args:
+      input:
+        description: Which metrics and which days to count; needed in practice, as leaving it out makes the query fail.
+  deleteApiKeys:
+    args:
+      ids:
+        description: Ids of the API keys to delete.
+  deleteAsset:
+    args:
+      input:
+        description: Id of the asset; force deletes it even if in use, and deleteFromAllChannels removes it from every store.
+  deleteAssets:
+    args:
+      input:
+        description: Ids of the assets; force deletes them even if in use, and deleteFromAllChannels removes them from every store.
+  deleteCollection:
+    args:
+      id:
+        description: Id of the collection; its child collections are deleted too.
+  deleteCollections:
+    args:
+      ids:
+        description: Ids of the collections; their child collections are deleted too.
+  deleteCountries:
+    args:
+      ids:
+        description: Ids of the countries to delete.
+  deleteCountry:
+    args:
+      id:
+        description: Id of the country to delete.
+  deleteCustomer:
+    args:
+      id:
+        description: Id of the customer to delete.
+  deleteCustomerAddress:
+    args:
+      id:
+        description: Id of the address to delete.
+  deleteCustomerGroup:
+    args:
+      id:
+        description: Id of the customer group to delete.
+  deleteCustomerGroups:
+    args:
+      ids:
+        description: Ids of the customer groups to delete.
+  deleteCustomerNote:
+    description: Deletes a note from a customer's history.
+    args:
+      id:
+        description: Id of the note to delete.
+  deleteCustomers:
+    args:
+      ids:
+        description: Ids of the customers to delete.
+  deleteDraftOrder:
+    args:
+      orderId:
+        description: Id of the draft order to delete.
+  deleteFacet:
+    args:
+      id:
+        description: Id of the facet; its values are deleted with it.
+      force:
+        description: True deletes the facet even if its values are on products or variants; when left out, a facet in use is not deleted.
+  deleteFacets:
+    args:
+      ids:
+        description: Ids of the facets; their values are deleted with them.
+      force:
+        description: True deletes facets even if their values are on products or variants; when left out, facets in use are not deleted.
+  deleteFacetValues:
+    args:
+      ids:
+        description: Ids of the facet values to delete.
+      force:
+        description: True deletes values even if they are on products or variants; when left out, values in use are not deleted.
+  deleteOrderNote:
+    description: Deletes a note from an order's history.
+    args:
+      id:
+        description: Id of the note to delete.
+  deletePaymentMethod:
+    args:
+      id:
+        description: Id of the payment method; outside the default channel it is only removed from this store.
+      force:
+        description: In the default channel, true deletes it even if other stores use it; when left out, a method used by other stores is not deleted.
+  deletePaymentMethods:
+    args:
+      ids:
+        description: Ids of the payment methods; outside the default channel they are only removed from this store.
+      force:
+        description: In the default channel, true deletes them even if other stores use them; when left out, methods used by other stores are not deleted.
+  deleteProduct:
+    args:
+      id:
+        description: Id of the product; its variants are deleted with it.
+  deleteProductOption:
+    args:
+      id:
+        description: Id of the option to delete.
+  deleteProductOptionGroup:
+    args:
+      id:
+        description: Id of the option group; its options are deleted with it.
+      force:
+        description: True detaches the group from the products using it and deletes it; when left out, a group used by products is not deleted.
+  deleteProductOptionGroups:
+    args:
+      ids:
+        description: Ids of the option groups; their options are deleted with them.
+      force:
+        description: True detaches the groups from the products using them and deletes them; when left out, groups used by products are not deleted.
+  deleteProducts:
+    args:
+      ids:
+        description: Ids of the products; their variants are deleted with them.
+  deleteProductVariant:
+    args:
+      id:
+        description: Id of the variant to delete.
+  deleteProductVariants:
+    args:
+      ids:
+        description: Ids of the variants to delete.
+  deletePromotion:
+    description: Deletes a promotion so it no longer applies to orders.
+    args:
+      id:
+        description: Id of the promotion to delete.
+  deletePromotions:
+    description: Deletes several promotions so they no longer apply to orders.
+    args:
+      ids:
+        description: Ids of the promotions to delete.
+  deleteProvince:
+    args:
+      id:
+        description: Id of the province to delete.
+  deleteShippingMethod:
+    args:
+      id:
+        description: Id of the shipping method to delete.
+  deleteShippingMethods:
+    args:
+      ids:
+        description: Ids of the shipping methods to delete.
+  deleteStockLocation:
+    description: Deletes a stock location, optionally moving its stock to another; the last remaining location cannot be deleted.
+    args:
+      input:
+        description: Id of the stock location and, optionally, the location to move its stock to.
+  deleteStockLocations:
+    description: Deletes several stock locations, optionally moving their stock elsewhere; the last remaining location cannot be deleted.
+    args:
+      input:
+        description: "One entry per location: its id and, optionally, the location to move its stock to."
+  deleteTag:
+    args:
+      id:
+        description: Id of the tag to delete.
+  deleteTaxCategories:
+    args:
+      ids:
+        description: Ids of the tax categories to delete.
+  deleteTaxCategory:
+    args:
+      id:
+        description: Id of the tax category to delete.
+  deleteTaxRate:
+    args:
+      id:
+        description: Id of the tax rate to delete.
+  deleteTaxRates:
+    args:
+      ids:
+        description: Ids of the tax rates to delete.
+  deleteZone:
+    args:
+      id:
+        description: Id of the zone to delete.
+  deleteZones:
+    args:
+      ids:
+        description: Ids of the zones to delete.
+  duplicateEntity:
+    args:
+      input:
+        description: Entity type, id of the one to copy, and the duplicator to use with its arguments.
+  eligibleShippingMethodsForDraftOrder:
+    args:
+      orderId:
+        description: Id of the draft order.
+  facet:
+    description: Gets one facet in this store by id, with its values.
+    args:
+      id:
+        description: Id of the facet.
+  facets:
+    description: Lists facets in this store, with paging, sorting and filters.
+  facetValue:
+    description: Gets one facet value in this store by id.
+    args:
+      id:
+        description: Id of the facet value.
+  facetValues:
+    description: Lists facet values in this store, with paging, sorting and filters.
+  flushBufferedJobs:
+    description: Sends the jobs held in job buffers to their queues now.
+    args:
+      bufferIds:
+        description: Ids of the buffers to flush; every buffer when left out.
+  fulfillmentHandlers:
+    description: Lists the fulfillment handlers a shipping method can use, with their arguments.
+  getSettingsStoreValue:
+    args:
+      key:
+        description: Key of the setting to read.
+  getSettingsStoreValues:
+    args:
+      keys:
+        description: Keys of the settings to read.
+  globalSettings:
+    description: Gets the platform-wide settings, such as available languages and stock tracking defaults.
+  importProducts:
+    description: Imports products and variants from a CSV file into this store and reports what was imported and any errors.
+    args:
+      csvFile:
+        description: The CSV file in Vendure's product import format.
+  job:
+    description: Gets one background job by id, with its state, progress and result.
+    args:
+      jobId:
+        description: Id of the job.
+  jobBufferSize:
+    description: Counts the jobs waiting in each job buffer.
+    args:
+      bufferIds:
+        description: Ids of the buffers to count; every buffer when left out.
+  jobQueues:
+    description: Lists the background job queues and whether each is running.
+  jobs:
+    description: Lists background jobs, with paging, sorting and filters.
+  jobsById:
+    description: Gets several background jobs by their ids.
+    args:
+      jobIds:
+        description: Ids of the jobs.
+  me:
+    description: Gets the signed-in user, with the stores (channels) they can use and their permissions in each.
+  modifyOrder:
+    args:
+      input:
+        description: Id of the order and the changes (items, quantities, surcharges, addresses, refunds); dryRun previews without saving.
+  moveCollection:
+    args:
+      input:
+        description: Id of the collection, its new parent and its position among that parent's children (0 is first).
+  order:
+    description: Gets one order in this store by id.
+    args:
+      id:
+        description: Id of the order.
+  orders:
+    description: Lists orders in this store, with paging, sorting and filters.
+  paymentMethod:
+    description: Gets one payment method in this store by id.
+    args:
+      id:
+        description: Id of the payment method.
+  paymentMethodEligibilityCheckers:
+    description: Lists the checkers that can decide when a payment method is offered, with their arguments.
+  paymentMethodHandlers:
+    description: Lists the payment handlers a payment method can use, with their arguments.
+  paymentMethods:
+    description: Lists payment methods in this store, with paging, sorting and filters.
+  pendingSearchIndexUpdates:
+    description: Counts the search index updates waiting to be applied.
+  previewCollectionVariants:
+    args:
+      input:
+        description: The parent, filters and filter inheritance to preview the matching variants for, before saving a collection.
+  product:
+    args:
+      id:
+        description: Id of the product; give this or slug, and slug is used when left out.
+      slug:
+        description: Slug of the product; give this or id, and id is used when left out.
+  productOption:
+    description: Gets one product option by id.
+    args:
+      id:
+        description: Id of the product option.
+  productOptionGroup:
+    description: Gets one product option group by id, with its options.
+    args:
+      id:
+        description: Id of the option group.
+  productOptionGroups:
+    description: Lists product option groups (such as Size or Colour) in this store, with paging, sorting and filters.
+  productOptions:
+    description: Lists product options (such as Small or Red), with paging, sorting and filters.
+    args:
+      groupId:
+        description: Only options in this option group; options from every group when left out.
+  productVariant:
+    args:
+      id:
+        description: Id of the product variant.
+  productVariants:
+    args:
+      productId:
+        description: Only variants of this product; variants of every product in this store when left out.
+  promotion:
+    description: Gets one promotion in this store by id.
+    args:
+      id:
+        description: Id of the promotion.
+  promotionActions:
+    description: Lists the discounts a promotion can apply, with their arguments.
+  promotionConditions:
+    description: Lists the conditions a promotion can require, with their arguments.
+  promotions:
+    description: Lists promotions in this store, with paging, sorting and filters.
+  province:
+    description: Gets one province or state by id.
+    args:
+      id:
+        description: Id of the province.
+  provinces:
+    description: Lists provinces and states, with paging, sorting and filters.
+  refundDestinations:
+    args:
+      orderId:
+        description: Id of the order.
+  refundOrder:
+    description: Refunds money from one or more payments of an order through their payment provider.
+    args:
+      input:
+        description: The payment, amount in minor units (cents), reason and optional destination, or targets to split the refund across payments.
+  reindex:
+    description: Starts a background job that rebuilds the search index, and returns the job.
+  removeCollectionsFromChannel:
+    args:
+      input:
+        description: Ids of the collections and the channel to remove them from.
+  removeCouponCodeFromDraftOrder:
+    args:
+      orderId:
+        description: Id of the draft order.
+      couponCode:
+        description: The coupon code to remove.
+  removeCustomersFromGroup:
+    args:
+      customerGroupId:
+        description: Id of the customer group.
+      customerIds:
+        description: Ids of the customers to remove.
+  removeDraftOrderLine:
+    args:
+      orderId:
+        description: Id of the draft order.
+      orderLineId:
+        description: Id of the order line to remove.
+  removeFacetsFromChannel:
+    args:
+      input:
+        description: Ids of the facets, the channel, and force to remove them even if in use there.
+  removeMembersFromZone:
+    args:
+      zoneId:
+        description: Id of the zone.
+      memberIds:
+        description: Ids of the countries or provinces to remove.
+  removeOptionGroupFromProduct:
+    args:
+      productId:
+        description: Id of the product.
+      optionGroupId:
+        description: Id of the option group to remove; the group itself is kept.
+      force:
+        description: True also strips the group's options from the product's variants; when left out, a group used by variants is not removed.
+  removePaymentMethodsFromChannel:
+    args:
+      input:
+        description: Ids of the payment methods and the channel to remove them from.
+  removeProductOptionGroupsFromChannel:
+    args:
+      input:
+        description: Ids of the option groups, the channel, and force to remove them even if in use there.
+  removeProductsFromChannel:
+    args:
+      input:
+        description: Ids of the products and the channel to remove them and their variants from.
+  removeProductVariantsFromChannel:
+    args:
+      input:
+        description: Ids of the variants and the channel to remove them from.
+  removePromotionsFromChannel:
+    args:
+      input:
+        description: Ids of the promotions and the channel to remove them from.
+  removeSettledJobs:
+    args:
+      queueNames:
+        description: Queues to clear; every queue when left out.
+      olderThan:
+        description: Only jobs settled before this time; settled jobs of any age when left out.
+  removeShippingMethodsFromChannel:
+    args:
+      input:
+        description: Ids of the shipping methods and the channel to remove them from.
+  removeStockLocationsFromChannel:
+    args:
+      input:
+        description: Ids of the stock locations and the channel to remove them from.
+  role:
+    description: Gets one role by id, with its permissions and stores.
+    args:
+      id:
+        description: Id of the role.
+  roles:
+    description: Lists roles (sets of permissions per store), with paging, sorting and filters.
+  rotateApiKey:
+    args:
+      id:
+        description: Id of the API key to replace.
+  runPendingSearchIndexUpdates:
+    description: Applies the search index updates waiting in the buffer now.
+  runScheduledTask:
+    description: Runs a scheduled background task now, outside its schedule.
+    args:
+      id:
+        description: Id of the scheduled task.
+  scheduledTasks:
+    description: Lists the scheduled background tasks with their schedule, last run and next run.
+  search:
+    description: Searches products and variants in this store by text, facets and collection, with facet and price summaries.
+    args:
+      input:
+        description: The search text, facet and collection filters, grouping, sorting and paging.
+  seller:
+    description: Gets one seller by id.
+    args:
+      id:
+        description: Id of the seller.
+  sellers:
+    description: Lists sellers, with paging, sorting and filters.
+  setActiveAdministratorAvatar:
+    args:
+      file:
+        description: Image to use as the profile picture; the current picture is removed when left out.
+  setCustomerForDraftOrder:
+    description: Sets the customer of a draft order, either an existing customer or a new one made from the details given.
+    args:
+      orderId:
+        description: Id of the draft order.
+      customerId:
+        description: Id of an existing customer in this store; give this or input, and input is used when left out.
+      input:
+        description: Details of a customer to create or update by email address; ignored when customerId is given, and customerId is required when left out.
+  setDraftOrderBillingAddress:
+    args:
+      orderId:
+        description: Id of the draft order.
+      input:
+        description: The billing address.
+  setDraftOrderCustomFields:
+    args:
+      orderId:
+        description: Id of the draft order.
+      input:
+        description: The custom field values to set.
+  setDraftOrderShippingAddress:
+    args:
+      orderId:
+        description: Id of the draft order.
+      input:
+        description: The shipping address.
+  setDraftOrderShippingMethod:
+    args:
+      orderId:
+        description: Id of the draft order.
+      shippingMethodId:
+        description: Id of the shipping method, from eligibleShippingMethodsForDraftOrder.
+  setOrderCustomer:
+    args:
+      input:
+        description: Id of the order, id of the customer to assign it to, and an optional note.
+  setOrderCustomFields:
+    description: Sets custom field values on an order.
+    args:
+      input:
+        description: Id of the order and the custom field values to set.
+  setSettingsStoreValue:
+    args:
+      input:
+        description: Key of the setting and its new value.
+  setSettingsStoreValues:
+    args:
+      inputs:
+        description: One key and value per setting; all are saved together.
+  settlePayment:
+    description: Settles (captures) an authorized payment through its payment provider.
+    args:
+      id:
+        description: Id of the payment.
+  settleRefund:
+    description: Marks a pending refund as settled, recording its transaction id.
+    args:
+      input:
+        description: Id of the refund and the provider's transaction id.
+  shippingCalculators:
+    description: Lists the calculators that can price a shipping method, with their arguments.
+  shippingEligibilityCheckers:
+    description: Lists the checkers that can decide when a shipping method is offered, with their arguments.
+  shippingMethod:
+    description: Gets one shipping method in this store by id.
+    args:
+      id:
+        description: Id of the shipping method.
+  shippingMethods:
+    description: Lists shipping methods in this store, with paging, sorting and filters.
+  slugForEntity:
+    args:
+      input:
+        description: The entity, field and text to make a unique slug from; the entity id excludes itself from the uniqueness check.
+  stockLocation:
+    description: Gets one stock location in this store by id.
+    args:
+      id:
+        description: Id of the stock location.
+  stockLocations:
+    description: Lists stock locations in this store, with paging, sorting and filters.
+  tag:
+    description: Gets one tag by id.
+    args:
+      id:
+        description: Id of the tag.
+  tags:
+    description: Lists tags, with paging, sorting and filters.
+  taxCategories:
+    description: Lists tax categories, with paging, sorting and filters.
+  taxCategory:
+    description: Gets one tax category by id.
+    args:
+      id:
+        description: Id of the tax category.
+  taxRate:
+    description: Gets one tax rate by id.
+    args:
+      id:
+        description: Id of the tax rate.
+  taxRates:
+    description: Lists tax rates, with paging, sorting and filters.
+  testEligibleShippingMethods:
+    description: Lists the shipping methods in this store, with prices, that would be offered for an address and lines.
+    args:
+      input:
+        description: The shipping address and order lines to test with.
+  testShippingMethod:
+    description: Tries a shipping checker and calculator against an address and lines, returning whether it applies and its quote.
+    args:
+      input:
+        description: The checker, calculator, shipping address and order lines to test with.
+  transitionFulfillmentToState:
+    description: Moves a fulfillment to another state (such as Shipped or Delivered) if the transition is allowed.
+    args:
+      id:
+        description: Id of the fulfillment.
+      state:
+        description: Name of the state to move to, such as Shipped or Delivered.
+  transitionOrderToState:
+    description: Moves an order to another state (such as Cancelled or Delivered) if the transition is allowed.
+    args:
+      id:
+        description: Id of the order.
+      state:
+        description: Name of the state to move to, such as ArrangingPayment or Delivered.
+  transitionPaymentToState:
+    description: Moves a payment to another state (such as Settled or Declined) if the transition is allowed.
+    args:
+      id:
+        description: Id of the payment.
+      state:
+        description: Name of the state to move to, such as Settled or Cancelled.
+  unsetDraftOrderBillingAddress:
+    args:
+      orderId:
+        description: Id of the draft order.
+  unsetDraftOrderShippingAddress:
+    args:
+      orderId:
+        description: Id of the draft order.
+  updateAdministrator:
+    args:
+      input:
+        description: Id of the administrator and what to change; fields left out keep their values.
+  updateApiKey:
+    args:
+      input:
+        description: Id of the API key and what to change; fields left out keep their values.
+  updateAsset:
+    args:
+      input:
+        description: Id of the asset and what to change (name, focal point, tags); fields left out keep their values.
+  updateChannel:
+    args:
+      input:
+        description: Id of the channel and what to change; fields left out keep their values.
+  updateCollection:
+    args:
+      input:
+        description: Id of the collection and what to change; fields left out keep their values.
+  updateCountry:
+    args:
+      input:
+        description: Id of the country and what to change; fields left out keep their values.
+  updateCustomer:
+    args:
+      input:
+        description: Id of the customer and what to change; fields left out keep their values.
+  updateCustomerAddress:
+    args:
+      input:
+        description: Id of the address and what to change; fields left out keep their values.
+  updateCustomerGroup:
+    args:
+      input:
+        description: Id of the group and what to change; fields left out keep their values.
+  updateCustomerNote:
+    description: Changes the text of a note in a customer's history.
+    args:
+      input:
+        description: Id of the note and its new text.
+  updateFacet:
+    args:
+      input:
+        description: Id of the facet and what to change; fields left out keep their values.
+  updateFacetValue:
+    args:
+      input:
+        description: Id of the facet value and what to change; fields left out keep their values.
+  updateFacetValues:
+    args:
+      input:
+        description: "One entry per value: its id and what to change; fields left out keep their values."
+  updateGlobalSettings:
+    description: Changes the platform-wide settings, such as available languages and stock tracking defaults.
+    args:
+      input:
+        description: What to change; fields left out keep their values.
+  updateOrderNote:
+    description: Changes the text or visibility of a note in an order's history.
+    args:
+      input:
+        description: Id of the note and what to change; fields left out keep their values.
+  updatePaymentMethod:
+    args:
+      input:
+        description: Id of the payment method and what to change; fields left out keep their values.
+  updateProduct:
+    args:
+      input:
+        description: Id of the product and what to change; fields left out keep their values.
+  updateProductOption:
+    args:
+      input:
+        description: Id of the option and what to change; fields left out keep their values.
+  updateProductOptionGroup:
+    args:
+      input:
+        description: Id of the option group and what to change; fields left out keep their values.
+  updateProducts:
+    args:
+      input:
+        description: "One entry per product: its id and what to change; fields left out keep their values."
+  updateProductVariant:
+    args:
+      input:
+        description: Id of the variant and what to change (prices in minor units, cents); fields left out keep their values.
+  updateProductVariants:
+    args:
+      input:
+        description: "One entry per variant: its id and what to change (prices in minor units, cents); fields left out keep their values."
+  updatePromotion:
+    description: Changes a promotion's names, conditions, discounts, coupon code, dates, limits or enabled flag.
+    args:
+      input:
+        description: Id of the promotion and what to change; fields left out keep their values.
+  updateProvince:
+    args:
+      input:
+        description: Id of the province and what to change; fields left out keep their values.
+  updateRole:
+    args:
+      input:
+        description: Id of the role and what to change; fields left out keep their values.
+  updateScheduledTask:
+    description: Turns a scheduled background task on or off.
+    args:
+      input:
+        description: Id of the task and whether it is enabled.
+  updateSeller:
+    args:
+      input:
+        description: Id of the seller and what to change; fields left out keep their values.
+  updateShippingMethod:
+    args:
+      input:
+        description: Id of the shipping method and what to change; fields left out keep their values.
+  updateStockLocation:
+    description: Changes a stock location's name or description.
+    args:
+      input:
+        description: Id of the stock location and what to change; fields left out keep their values.
+  updateTag:
+    args:
+      input:
+        description: Id of the tag and its new value.
+  updateTaxCategory:
+    args:
+      input:
+        description: Id of the tax category and what to change; fields left out keep their values.
+  updateTaxRate:
+    args:
+      input:
+        description: Id of the tax rate and what to change; fields left out keep their values.
+  updateZone:
+    args:
+      input:
+        description: Id of the zone and what to change; fields left out keep their values.
+  verifyCustomerAccount:
+    args:
+      id:
+        description: Id of the customer.
+      password:
+        description: Password to set for the customer's sign-in; the account is verified without changing its password when left out.
+  zone:
+    description: Gets one zone by id, with its members.
+    args:
+      id:
+        description: Id of the zone.
+  zones:
+    description: Lists zones (groups of countries and regions), with paging, sorting and filters.
+inputs:
+  AddItemInput:
+    productVariantId: ID of the product variant to add.
+    quantity: How many to add.
+  AddItemToDraftOrderInput:
+    productVariantId: ID of the product variant to add.
+    quantity: How many to add.
+  AddNoteToCustomerInput:
+    id: ID of the customer.
+    isPublic: Whether the customer can see the note; otherwise only staff can.
+    note: Text of the note.
+  AddNoteToOrderInput:
+    id: ID of the order.
+    isPublic: Whether the customer can see the note; otherwise only staff can.
+    note: Text of the note.
+  AdjustDraftOrderLineInput:
+    orderLineId: ID of the order line to change.
+    quantity: The line's new quantity; 0 removes the line.
+  AdministratorRefundInput:
+    paymentId: ID of the payment to refund.
+    reason: Why the refund is made.
+  AssetListOptions:
+    tags: Only assets with these tags; see tagsOperator for any vs all.
+    tagsOperator: AND keeps assets having all the given tags, OR keeps those having any; AND when left out.
+  AssignAssetsToChannelInput:
+    assetIds: IDs of the assets to assign.
+    channelId: ID of the store (channel) to assign them to.
+  AssignCollectionsToChannelInput:
+    channelId: ID of the store (channel) to assign them to.
+    collectionIds: IDs of the collections to assign.
+  AssignFacetsToChannelInput:
+    channelId: ID of the store (channel) to assign them to.
+    facetIds: IDs of the facets to assign.
+  AssignPaymentMethodsToChannelInput:
+    channelId: ID of the store (channel) to assign them to.
+    paymentMethodIds: IDs of the payment methods to assign.
+  AssignProductOptionGroupsToChannelInput:
+    channelId: ID of the store (channel) to assign them to.
+    productOptionGroupIds: IDs of the option groups to assign.
+  AssignProductsToChannelInput:
+    channelId: ID of the store (channel) to assign them to.
+    priceFactor: Multiplier applied to current variant prices to set prices in the target store; 1 when left out.
+    productIds: IDs of the products to assign, with all their variants.
+  AssignProductVariantsToChannelInput:
+    channelId: ID of the store (channel) to assign them to.
+    priceFactor: Multiplier applied to current variant prices to set prices in the target store; 1 when left out.
+    productVariantIds: IDs of the variants to assign.
+  AssignPromotionsToChannelInput:
+    channelId: ID of the store (channel) to assign them to.
+    promotionIds: IDs of the promotions to assign.
+  AssignShippingMethodsToChannelInput:
+    channelId: ID of the store (channel) to assign them to.
+    shippingMethodIds: IDs of the shipping methods to assign.
+  AssignStockLocationsToChannelInput:
+    channelId: ID of the store (channel) to assign them to.
+    stockLocationIds: IDs of the stock locations to assign.
+  CancelOrderInput:
+    reason: Why the order is cancelled.
+  CollectionListOptions:
+    topLevelOnly: When true, only collections directly under the root, with no parent collection.
+  ConfigArgInput:
+    name: The argument's name as defined by the operation.
+  ConfigurableOperationInput:
+    arguments: Values for the operation's arguments, each a name with its value as a string.
+    code: The code of the operation to use, such as a handler, checker, condition or action.
+  CoordinateInput:
+    x: Horizontal focal point, as a fraction of the image width from 0 to 1.
+    y: Vertical focal point, as a fraction of the image height from 0 to 1.
+  CreateAddressInput:
+    city: City or town.
+    company: Company name at the address.
+    countryCode: Two-letter ISO country code, such as US or CA.
+    customFields: Custom field values, keyed by custom field name.
+    defaultBillingAddress: Whether this becomes the customer's default billing address.
+    defaultShippingAddress: Whether this becomes the customer's default shipping address.
+    fullName: Name of the person at the address.
+    phoneNumber: Phone number for the address.
+    postalCode: Postal or ZIP code.
+    province: State, province or region.
+    streetLine1: First line of the street address.
+    streetLine2: Second line of the street address.
+  CreateAdministratorInput:
+    customFields: Custom field values, keyed by custom field name.
+    emailAddress: Email address the administrator signs in with.
+    firstName: The administrator's first name.
+    lastName: The administrator's last name.
+    password: The administrator's initial password.
+    roleIds: IDs of the roles granting the administrator's permissions.
+  CreateApiKeyInput:
+    customFields: Custom field values, keyed by custom field name.
+    translations: Localized names for the API key, one per language.
+  CreateAssetInput:
+    customFields: Custom field values, keyed by custom field name.
+    file: The file to upload, sent as a multipart upload.
+    tags: Tags to attach to the asset; missing tags are created.
+    translations: Localized names for the asset, one per language.
+  CreateChannelCustomFieldsInput:
+    storefrontName: The store's name as shoppers and the team see it; left out, the store is shown by its code.
+  CreateChannelInput:
+    availableCurrencyCodes: Currencies the store can price in.
+    availableLanguageCodes: Languages the store offers.
+    code: Unique code identifying the store (channel).
+    customFields: Custom field values for the store, such as storefrontName.
+    defaultCurrencyCode: The store's default currency.
+    defaultLanguageCode: The store's default language.
+    defaultShippingZoneId: ID of the zone used for shipping when an order has no address yet.
+    defaultTaxZoneId: ID of the zone used for tax when an order has no address yet.
+    outOfStockThreshold: Default stock level at or below which variants count as out of stock.
+    pricesIncludeTax: Whether entered prices already include tax.
+    sellerId: ID of the seller that owns the store.
+    token: Unique token clients send to select this store (channel).
+    trackInventory: Whether variants track stock by default.
+  CreateCollectionInput:
+    assetIds: IDs of all assets attached to the collection.
+    customFields: Custom field values, keyed by custom field name.
+    featuredAssetId: The asset shown first for the collection.
+    filters: Filters that decide which variants the collection contains.
+    inheritFilters: Whether the parent collection's filters also apply to this one.
+    isPrivate: Whether the collection is hidden from shoppers.
+    parentId: ID of the parent collection; top level when left out.
+    translations: Localized name, slug and description, one per language.
+  CreateCountryInput:
+    code: Two-letter ISO country code, such as US.
+    customFields: Custom field values, keyed by custom field name.
+    enabled: Whether the country can be used, such as in addresses.
+    translations: Localized country names, one per language.
+  CreateCustomerGroupInput:
+    customerIds: IDs of customers to add to the group.
+    customFields: Custom field values, keyed by custom field name.
+    name: Name of the customer group.
+  CreateCustomerInput:
+    customFields: Custom field values, keyed by custom field name.
+    emailAddress: The customer's email address, unique per customer.
+    firstName: The customer's first name.
+    lastName: The customer's last name.
+    phoneNumber: The customer's phone number.
+    title: The customer's title, such as Mr or Dr.
+  CreateFacetInput:
+    code: Unique code identifying the facet.
+    customFields: Custom field values, keyed by custom field name.
+    isPrivate: Whether the facet is hidden from shoppers.
+    translations: Localized facet names, one per language.
+    values: Facet values to create along with the facet.
+  CreateFacetValueInput:
+    code: Code identifying the value within its facet.
+    customFields: Custom field values, keyed by custom field name.
+    facetId: ID of the facet the value belongs to.
+    translations: Localized value names, one per language.
+  CreateFacetValueWithFacetInput:
+    code: Code identifying the value within its facet.
+    translations: Localized value names, one per language.
+  CreateGroupOptionInput:
+    code: Code identifying the option within its group.
+    translations: Localized option names, one per language.
+  CreatePaymentMethodInput:
+    checker: Optional eligibility checker and its arguments, deciding when the method is offered.
+    code: Unique code identifying the payment method.
+    customFields: Custom field values, keyed by custom field name.
+    enabled: Whether shoppers can use the payment method.
+    handler: The payment handler that processes payments, and its arguments.
+    translations: Localized name and description, one per language.
+  CreateProductInput:
+    assetIds: IDs of all assets attached to the product.
+    customFields: Custom field values, keyed by custom field name.
+    enabled: Whether shoppers can see the product; true when left out.
+    facetValueIds: IDs of facet values to tag the product with.
+    featuredAssetId: The asset shown first for the product.
+    translations: Localized name, slug and description, one per language.
+  CreateProductOptionGroupInput:
+    code: Code identifying the option group, such as size.
+    customFields: Custom field values, keyed by custom field name.
+    options: Options to create in the group, such as small and large.
+    translations: Localized group names, one per language.
+  CreateProductOptionInput:
+    code: Code identifying the option within its group.
+    customFields: Custom field values, keyed by custom field name.
+    productOptionGroupId: ID of the option group the option belongs to.
+    translations: Localized option names, one per language.
+  CreateProductVariantInput:
+    assetIds: IDs of all assets attached to the variant.
+    customFields: Custom field values, keyed by custom field name.
+    enabled: Whether shoppers can buy the variant; true when left out.
+    facetValueIds: IDs of facet values to tag the variant with.
+    featuredAssetId: The asset shown first for the variant.
+    optionIds: IDs of the product options this variant represents, one per option group.
+    outOfStockThreshold: Stock level at or below which the variant counts as out of stock.
+    price: Price in the store's default currency, in minor units (cents) as an integer.
+    prices: Prices in other currencies, each in minor units (cents).
+    productId: ID of the product the variant belongs to.
+    sku: Stock keeping unit code for the variant.
+    stockLevels: Initial stock per stock location.
+    stockOnHand: Initial stock at the default stock location.
+    taxCategoryId: ID of the tax category; the default category when left out.
+    trackInventory: TRUE or FALSE to track stock for this variant, or INHERIT to follow the store setting.
+    translations: Localized variant names, one per language.
+    useGlobalOutOfStockThreshold: Whether to use the store's threshold instead of outOfStockThreshold.
+  CreateProductVariantPriceInput:
+    currencyCode: Currency of the price.
+    customFields: Custom field values, keyed by custom field name.
+    price: Price in minor units (cents) as an integer.
+  CreatePromotionInput:
+    actions: Discounts to apply when the conditions are met, each with its arguments.
+    conditions: Conditions an order must meet, each with its arguments.
+    couponCode: Code shoppers enter to get the promotion; applies automatically when left out.
+    customFields: Custom field values, keyed by custom field name.
+    enabled: Whether the promotion can apply.
+    endsAt: When the promotion stops applying; no end when left out.
+    perCustomerUsageLimit: Times each customer may use the promotion; unlimited when left out.
+    startsAt: When the promotion starts applying; immediately when left out.
+    translations: Localized name and description, one per language.
+    usageLimit: Total times the promotion may be used; unlimited when left out.
+  CreateProvinceInput:
+    code: Code for the province or state, such as ON or CA.
+    customFields: Custom field values, keyed by custom field name.
+    enabled: Whether the province can be used.
+    translations: Localized province names, one per language.
+  CreateRoleInput:
+    channelIds: IDs of the stores (channels) the role applies to; the active store when left out.
+    code: Unique code identifying the role.
+    customFields: Custom field values, keyed by custom field name.
+    description: Description of the role.
+    permissions: Permissions the role grants.
+  CreateSellerInput:
+    customFields: Custom field values, keyed by custom field name.
+    name: Name of the seller.
+    translations: Localized seller details, one per language.
+  CreateShippingMethodInput:
+    calculator: Price calculator and its arguments, deciding the shipping cost.
+    checker: Eligibility checker and its arguments, deciding which orders can use the method.
+    code: Unique code identifying the shipping method.
+    customFields: Custom field values, keyed by custom field name.
+    fulfillmentHandler: Code of the fulfillment handler used to fulfill orders shipped this way.
+    translations: Localized name and description, one per language.
+  CreateStockLocationInput:
+    customFields: Custom field values, keyed by custom field name.
+    description: Description of the stock location.
+    name: Name of the stock location.
+  CreateTagInput:
+    value: The tag text.
+  CreateTaxCategoryInput:
+    customFields: Custom field values, keyed by custom field name.
+    isDefault: Whether this becomes the default tax category for new variants.
+    name: Name of the tax category.
+  CreateTaxRateInput:
+    categoryId: ID of the tax category the rate applies to.
+    customerGroupId: ID of a customer group the rate is limited to.
+    customFields: Custom field values, keyed by custom field name.
+    enabled: Whether the rate applies.
+    name: Name of the tax rate.
+    value: Rate as a percentage, such as 13 for 13%.
+    zoneId: ID of the zone the rate applies in.
+  CreateZoneInput:
+    customFields: Custom field values, keyed by custom field name.
+    memberIds: IDs of the countries and provinces in the zone.
+    name: Name of the zone.
+  DashboardMetricSummaryInput:
+    endDate: The last day to count, to the end of that day.
+    startDate: The first day to count, from the start of that day.
+    types: "The metrics to return: OrderCount, OrderTotal (minor units) and/or AverageOrderValue."
+  DeleteAssetInput:
+    assetId: ID of the asset to delete.
+    deleteFromAllChannels: Delete from every store rather than only removing it from the active one; needs extra permission.
+    force: Delete even if products, variants or collections still use the asset; false when left out.
+  DeleteAssetsInput:
+    assetIds: IDs of the assets to delete.
+    deleteFromAllChannels: Delete from every store rather than only removing them from the active one; needs extra permission.
+    force: Delete even if products, variants or collections still use the assets; false when left out.
+  DeleteStockLocationInput:
+    id: ID of the stock location to delete.
+    transferToLocationId: ID of a location to move this location's stock levels to before deleting.
+  DuplicateEntityInput:
+    duplicatorInput: The duplicator to use and its arguments.
+    entityId: ID of the entity to copy.
+    entityName: Type of entity to copy, such as Product or Collection.
+  FacetValueFilterInput:
+    and: A facet value ID that matching items must have.
+    or: Facet value IDs of which matching items must have at least one.
+  FulfillOrderInput:
+    handler: The fulfillment handler to use and its arguments, such as a tracking code.
+    lines: Order lines and quantities to fulfill.
+  ManualPaymentInput:
+    metadata: Extra details about the payment, as a JSON object.
+    method: Code of the payment method used.
+    orderId: ID of the order being paid.
+    transactionId: Reference for the payment, such as a cheque number or external transaction ID.
+  ModifyOrderInput:
+    addItems: Variants and quantities to add as new lines.
+    adjustOrderLines: Existing lines to change the quantity of.
+    couponCodes: Coupon codes the order should have, replacing the current set; unchanged when left out.
+    customFields: Values for the order's custom fields.
+    dryRun: When true, returns the modified order without saving anything.
+    note: Note describing the modification, kept with it.
+    options: Options controlling how the order is recalculated.
+    orderId: The order to modify.
+    refunds: Refunds to make against the order's payments when the modification lowers its total.
+    surcharges: Surcharges (or discounts, with a negative price) to add to the order.
+    updateBillingAddress: Fields of the billing address to change.
+    updateShippingAddress: Fields of the shipping address to change.
+  ModifyOrderOptions:
+    freezePromotions: Intended to keep current promotions unchanged while modifying the order.
+    recalculateShipping: Whether shipping prices are recalculated; defaults to true, false keeps current shipping prices.
+  MoveCollectionInput:
+    collectionId: The collection to move.
+    index: Zero-based position among the new parent's children.
+    parentId: The collection to move it under.
+  OrderLineInput:
+    orderLineId: The order line to change.
+    quantity: New quantity for the line; 0 removes it.
+  PreviewCollectionVariantsInput:
+    filters: Collection filters (configurable operations) to preview the matching variants for.
+    inheritFilters: Whether the parent collection's filters also apply to the preview.
+    parentId: Parent collection whose filters are inherited in the preview; leave out for a top-level collection.
+  RefundOrderInput:
+    paymentId: The payment to refund.
+    reason: Reason for the refund, kept on the refund record.
+  RemoveCollectionsFromChannelInput:
+    channelId: The channel (store) to remove them from.
+    collectionIds: The collections to remove from the channel.
+  RemoveFacetsFromChannelInput:
+    channelId: The channel (store) to remove them from.
+    facetIds: The facets to remove from the channel, with their values.
+    force: Remove even if products or variants use the facet's values; otherwise in-use facets are refused.
+  RemovePaymentMethodsFromChannelInput:
+    channelId: The channel (store) to remove them from.
+    paymentMethodIds: The payment methods to remove from the channel.
+  RemoveProductOptionGroupsFromChannelInput:
+    channelId: The channel (store) to remove them from.
+    force: Remove even if products use the group; otherwise in-use groups are refused.
+    productOptionGroupIds: The option groups to remove from the channel.
+  RemoveProductsFromChannelInput:
+    channelId: The channel (store) to remove them from.
+    productIds: The products to remove from the channel, with their variants.
+  RemoveProductVariantsFromChannelInput:
+    channelId: The channel (store) to remove them from.
+    productVariantIds: The variants to remove from the channel.
+  RemovePromotionsFromChannelInput:
+    channelId: The channel (store) to remove them from.
+    promotionIds: The promotions to remove from the channel.
+  RemoveShippingMethodsFromChannelInput:
+    channelId: The channel (store) to remove them from.
+    shippingMethodIds: The shipping methods to remove from the channel.
+  RemoveStockLocationsFromChannelInput:
+    channelId: The channel (store) to remove them from.
+    stockLocationIds: The stock locations to remove from the channel.
+  SearchInput:
+    collectionId: Only return results in this collection.
+    collectionIds: Only return results in any of these collections.
+    collectionSlug: Only return results in the collection with this slug.
+    collectionSlugs: Only return results in any of the collections with these slugs.
+    facetValueFilters: Facet value filters; each item matches one facet value (and) or any of several (or).
+    groupByProduct: Return one result per product instead of one per variant.
+    inStock: When true, only in-stock results; when false, only out-of-stock; leave out for both.
+    skip: Number of results to skip, for paging.
+    sort: Sort order by name or price.
+    take: Maximum number of results to return.
+    term: Text to search for in product and variant names, descriptions and SKUs.
+  SetOrderCustomerInput:
+    customerId: The customer to make the order's customer.
+    note: Note explaining the change, added to the order history.
+    orderId: The order to reassign.
+  SettingsStoreInput:
+    key: Settings store key to set, as registered by a plugin.
+    value: JSON value to store under the key.
+  SettleRefundInput:
+    id: The refund to mark as settled.
+    transactionId: Payment provider's transaction ID for the completed refund.
+  SlugForEntityInput:
+    entityId: The entity being edited, so its own current slug isn't counted as taken.
+    entityName: Entity type the slug is for, e.g. Product or Collection.
+    fieldName: Name of the slug field on that entity, e.g. slug.
+    inputValue: Text to turn into a unique slug, such as the entity's name.
+  StockLevelInput:
+    stockLocationId: The stock location this level is for.
+    stockOnHand: Units physically held at that location.
+  SurchargeInput:
+    description: Description of the surcharge shown on the order.
+    price: Surcharge amount in minor units (cents); negative for a discount.
+    priceIncludesTax: Whether the price already includes tax.
+    sku: Optional SKU for the surcharge.
+    taxDescription: Label for the surcharge's tax line.
+    taxRate: Tax rate applied to the surcharge as a percentage (13 = 13%); no tax when left out.
+  TestEligibleShippingMethodsInput:
+    lines: Order lines of the hypothetical order.
+    shippingAddress: Shipping address of the hypothetical order.
+  TestShippingMethodInput:
+    calculator: Price calculator (configurable operation) to test.
+    checker: Eligibility checker (configurable operation) to test.
+    lines: Order lines of the hypothetical order.
+    shippingAddress: Shipping address of the hypothetical order.
+  TestShippingMethodOrderLineInput:
+    productVariantId: The product variant on this test order line.
+    quantity: Number of units on this test order line.
+  UpdateAddressInput:
+    city: City or town.
+    company: Company name.
+    countryCode: ISO 3166-1 alpha-2 country code, e.g. US.
+    customFields: Values for the address's custom fields.
+    defaultBillingAddress: Make this the customer's default billing address.
+    defaultShippingAddress: Make this the customer's default shipping address.
+    fullName: Recipient's full name.
+    id: The address to change.
+    phoneNumber: Contact phone number.
+    postalCode: Postal or ZIP code.
+    province: Province, state or region.
+    streetLine1: First line of the street address.
+    streetLine2: Second line of the street address.
+  UpdateAdministratorInput:
+    customFields: Values for the administrator's custom fields.
+    emailAddress: New email address, also the sign-in identifier; unchanged when left out.
+    firstName: New first name; unchanged when left out.
+    id: The administrator to change.
+    lastName: New last name; unchanged when left out.
+    password: New password; unchanged when left out.
+    roleIds: Roles to give the administrator, replacing the current ones; unchanged when left out.
+  UpdateApiKeyInput:
+    customFields: Values for the API key's custom fields.
+    translations: Translated names of the API key, one per language.
+  UpdateAssetInput:
+    customFields: Values for the asset's custom fields.
+    focalPoint: Focal point for cropping, as x and y fractions from 0 to 1 of width and height.
+    id: The asset to change.
+    name: New asset name; unchanged when left out.
+    tags: Tag values for the asset, replacing the current tags; unchanged when left out.
+    translations: Translated asset fields, one entry per language.
+  UpdateChannelCustomFieldsInput:
+    storefrontName: The store's name as shoppers and the team see it; left out, it stays as it is.
+  UpdateChannelInput:
+    availableCurrencyCodes: Currencies the channel offers, replacing the current list.
+    availableLanguageCodes: Languages the channel offers, replacing the current list.
+    code: New unique channel code; unchanged when left out.
+    customFields: Values for the channel's custom fields.
+    defaultCurrencyCode: Default currency of the channel.
+    defaultLanguageCode: Default language of the channel.
+    defaultShippingZoneId: Zone used for shipping by default.
+    defaultTaxZoneId: Zone used for tax when an order has no address yet.
+    id: The channel (store) to change.
+    outOfStockThreshold: Default stock level at or below which a variant counts as out of stock.
+    pricesIncludeTax: Whether prices entered in the channel include tax.
+    sellerId: The seller that owns the channel.
+    token: New channel token, sent in the vendure-token header to select the channel; unchanged when left out.
+    trackInventory: Whether stock is tracked by default for the channel's variants.
+  UpdateCollectionInput:
+    assetIds: Assets of the collection in display order, replacing the current list; an empty list removes all.
+    customFields: Values for the collection's custom fields.
+    featuredAssetId: Asset to feature as the collection's main picture.
+    filters: Filters (configurable operations) choosing the collection's variants, replacing the current ones.
+    id: The collection to change.
+    inheritFilters: Whether the parent collection's filters also apply.
+    isPrivate: When true, the collection is hidden from the storefront (Shop API).
+    parentId: New parent collection; unchanged when left out.
+    translations: Translated name, slug and description, one entry per language.
+  UpdateCountryInput:
+    code: New ISO 3166-1 alpha-2 country code; unchanged when left out.
+    customFields: Values for the country's custom fields.
+    enabled: Whether the country is available, e.g. for addresses.
+    id: The country to change.
+    translations: Translated country names, one entry per language.
+  UpdateCustomerGroupInput:
+    customFields: Values for the customer group's custom fields.
+    id: The customer group to change.
+    name: New group name; unchanged when left out.
+  UpdateCustomerInput:
+    customFields: Values for the customer's custom fields.
+    emailAddress: New email address; unchanged when left out.
+    firstName: New first name; unchanged when left out.
+    id: The customer to change.
+    lastName: New last name; unchanged when left out.
+    phoneNumber: New phone number; unchanged when left out.
+    title: New title, e.g. Mr or Dr; unchanged when left out.
+  UpdateCustomerNoteInput:
+    note: New text of the note.
+    noteId: The customer note (history entry) to change.
+  UpdateFacetInput:
+    code: New unique facet code; unchanged when left out.
+    customFields: Values for the facet's custom fields.
+    id: The facet to change.
+    isPrivate: When true, the facet is hidden from the storefront (Shop API).
+    translations: Translated facet names, one entry per language.
+  UpdateFacetValueInput:
+    code: New facet value code; unchanged when left out.
+    customFields: Values for the facet value's custom fields.
+    id: The facet value to change.
+    translations: Translated facet value names, one entry per language.
+  UpdateGlobalSettingsInput:
+    availableLanguages: Languages available across the platform, replacing the current list.
+    customFields: Values for the global settings' custom fields.
+    outOfStockThreshold: Default stock level at or below which a variant counts as out of stock, platform-wide.
+    trackInventory: Whether stock is tracked by default platform-wide.
+  UpdateOrderAddressInput:
+    city: City or town.
+    company: Company name.
+    countryCode: ISO 3166-1 alpha-2 country code, e.g. US.
+    fullName: Recipient's full name.
+    phoneNumber: Contact phone number.
+    postalCode: Postal or ZIP code.
+    province: Province, state or region.
+    streetLine1: First line of the street address.
+    streetLine2: Second line of the street address.
+  UpdateOrderCustomFieldsInput:
+    checkoutEmail: The email a guest typed at checkout, kept with the cart until they pay (up to 255 characters).
+    marketingOptIn: Whether the shopper ticked the box at checkout to get the store's marketing email.
+    shopperNote: The shopper's note with the order, up to 500 characters.
+  UpdateOrderInput:
+    customFields: Values for the order's custom fields.
+    id: The order to change.
+  UpdateOrderNoteInput:
+    isPublic: Whether the customer can see the note.
+    note: New text of the note.
+    noteId: The order note (history entry) to change.
+  UpdatePaymentMethodInput:
+    checker: Eligibility checker (configurable operation) deciding when the method is available.
+    code: New unique payment method code; unchanged when left out.
+    customFields: Values for the payment method's custom fields.
+    enabled: Whether the payment method is offered at checkout.
+    handler: Payment handler (configurable operation) that processes payments.
+    id: The payment method to change.
+    translations: Translated name and description, one entry per language.
+  UpdateProductInput:
+    assetIds: Assets of the product in display order, replacing the current list; an empty list removes all.
+    customFields: Values for the product's custom fields.
+    enabled: Whether the product is visible on the storefront.
+    facetValueIds: Facet values of the product in this store, replacing the current ones.
+    featuredAssetId: Asset to feature as the product's main picture.
+    id: The product to change.
+    translations: Translated name, slug and description, one entry per language.
+  UpdateProductOptionGroupInput:
+    code: New option group code; unchanged when left out.
+    customFields: Values for the option group's custom fields.
+    id: The option group to change.
+    translations: Translated option group names, one entry per language.
+  UpdateProductOptionInput:
+    code: New option code; unchanged when left out.
+    customFields: Values for the option's custom fields.
+    id: The product option to change.
+    translations: Translated option names, one entry per language.
+  UpdateProductVariantInput:
+    assetIds: Assets of the variant in display order, replacing the current list; an empty list removes all.
+    customFields: Values for the variant's custom fields.
+    enabled: Whether the variant can be bought.
+    facetValueIds: Facet values of the variant, replacing the current ones.
+    featuredAssetId: Asset to feature as the variant's main picture.
+    id: The variant to change.
+    optionIds: Product options defining the variant, one per option group of the product.
+    outOfStockThreshold: Stock level at or below which the variant counts as out of stock.
+    sku: New stock-keeping unit code; unchanged when left out.
+    stockLevels: Units on hand per stock location.
+    stockOnHand: Units on hand at the default stock location.
+    taxCategoryId: Tax category that decides the variant's tax rate.
+    trackInventory: "Whether stock is tracked: TRUE, FALSE, or INHERIT the store's setting."
+    translations: Translated variant names, one entry per language.
+    useGlobalOutOfStockThreshold: Use the store's default out-of-stock threshold instead of the variant's own.
+  UpdateProductVariantPriceInput:
+    currencyCode: Currency of this price.
+    customFields: Values for the price's custom fields.
+    delete: When true, removes the variant's price in this currency.
+    price: Price in minor units (cents) of that currency.
+  UpdatePromotionInput:
+    actions: Discount actions (configurable operations) the promotion applies, replacing the current ones.
+    conditions: Conditions (configurable operations) an order must meet, replacing the current ones.
+    couponCode: Coupon code a customer must enter for the promotion to apply.
+    customFields: Values for the promotion's custom fields.
+    enabled: Whether the promotion is active.
+    endsAt: When the promotion stops applying.
+    id: The promotion to change.
+    perCustomerUsageLimit: Times one customer may use the promotion.
+    startsAt: When the promotion starts applying.
+    translations: Translated name and description, one entry per language.
+    usageLimit: Times the promotion may be used in total.
+  UpdateProvinceInput:
+    code: New province code; unchanged when left out.
+    customFields: Values for the province's custom fields.
+    enabled: Whether the province is available.
+    id: The province to change.
+    translations: Translated province names, one entry per language.
+  UpdateRoleInput:
+    channelIds: Channels (stores) the role applies to, replacing the current ones; only channels you may access.
+    code: New unique role code; unchanged when left out.
+    customFields: Values for the role's custom fields.
+    description: New role description; unchanged when left out.
+    id: The role to change.
+    permissions: Permissions the role grants, replacing the current ones.
+  UpdateScheduledTaskInput:
+    enabled: Whether the task runs on its schedule.
+    id: ID of the scheduled task to change.
+  UpdateSellerInput:
+    customFields: Values for the seller's custom fields.
+    id: The seller to change.
+    name: New seller name; unchanged when left out.
+    translations: Translated seller fields, one entry per language.
+  UpdateShippingMethodInput:
+    calculator: Price calculator (configurable operation) for the shipping cost.
+    checker: Eligibility checker (configurable operation) deciding when the method is offered.
+    code: New unique shipping method code; unchanged when left out.
+    customFields: Values for the shipping method's custom fields.
+    fulfillmentHandler: Code of the fulfillment handler used to fulfil orders with this method.
+    id: The shipping method to change.
+    translations: Translated name and description, one entry per language.
+  UpdateStockLocationInput:
+    customFields: Values for the stock location's custom fields.
+    description: New description; unchanged when left out.
+    id: The stock location to change.
+    name: New stock location name; unchanged when left out.
+  UpdateTagInput:
+    id: The tag to change.
+    value: New tag text.
+  UpdateTaxCategoryInput:
+    customFields: Values for the tax category's custom fields.
+    id: The tax category to change.
+    isDefault: When true, makes this the default tax category, unsetting the previous default.
+    name: New tax category name; unchanged when left out.
+  UpdateTaxRateInput:
+    categoryId: Tax category the rate applies to.
+    customerGroupId: Customer group the rate is limited to, if any.
+    customFields: Values for the tax rate's custom fields.
+    enabled: Whether the tax rate applies.
+    id: The tax rate to change.
+    name: New tax rate name; unchanged when left out.
+    value: Rate as a percentage (13 = 13%).
+    zoneId: Zone the rate applies in.
+  UpdateZoneInput:
+    customFields: Values for the zone's custom fields.
+    id: The zone to change.
+    name: New zone name; unchanged when left out.
