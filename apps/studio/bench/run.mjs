@@ -365,11 +365,105 @@ async function runDesignTask(task, chat, browser, started) {
   };
 }
 
+// The computer agent's designs are git repositories in the Admin API (createArtifact, change requests, versions).
+async function designApi(chat, query, variables = {}) {
+  const response = await fetch(`${commerce}/admin-api`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${chat.ownerToken}`, 'vendure-token': chat.storeToken },
+    body: JSON.stringify({ query, variables }),
+  });
+  const body = await response.json();
+  if (body.errors?.length) throw new Error(body.errors[0].message);
+  return body.data;
+}
+
+/** Runs a task's setup commands (GNU tools, as in a sandbox) on the design's files and saves what changed as an open change request. */
+async function setUpDesign(chat, design, commands) {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { execFileSync } = await import('node:child_process');
+  const os = await import('node:os');
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'bench-design-'));
+  try {
+    const { artifact } = await designApi(chat, 'query($id: String!) { artifact(id: $id) { files { path } } }', { id: design });
+    const before = {};
+    for (const { path: file } of artifact.files) {
+      const text = (await designApi(chat, 'query($id: String!, $p: String!) { artifact(id: $id) { file(path: $p) } }', { id: design, p: file })).artifact.file;
+      if (text === null) continue;
+      before[file] = text;
+      await mkdir(path.dirname(path.join(dir, file)), { recursive: true });
+      await writeFile(path.join(dir, file), text);
+    }
+    for (const command of commands) execFileSync('docker', ['run', '--rm', '-v', `${dir}:/w`, '-w', '/w', 'node:24-bookworm-slim', 'sh', '-c', command]);
+    const files = [];
+    for (const [file, text] of Object.entries(before)) {
+      const after = await readFile(path.join(dir, file), 'utf8');
+      if (after !== text) files.push({ path: file, content: after });
+    }
+    if (!files.length) return null;
+    return (await designApi(chat, 'mutation($id: String!, $files: [ArtifactFileInput!]!) { saveArtifactFiles(artifactId: $id, message: "My last edit", files: $files) { number branch } }', { id: design, files })).saveArtifactFiles;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function runDesignTaskOnComputer(task, chat, browser, started) {
+  const design = (await designApi(chat, 'mutation($name: String!) { createArtifact(name: $name) { id } }', { name: `Bench ${task.id}` })).createArtifact;
+  const setup = task.setup?.length ? await setUpDesign(chat, design.id, task.setup) : null;
+  chat.context = [
+    {
+      description: 'Where the person is in the dashboard: the storefront design they have open (its id), the store and the date.',
+      value: JSON.stringify({ design: { id: design.id, name: `Bench ${task.id}`, ...(setup ? { openChangeRequest: setup } : {}) }, store: { code: task.store }, person: { role: 'owner' }, today: today() }),
+    },
+  ];
+  const run = await converse(chat, task.brief);
+  // What the agent left: its merged version, or else its latest change request.
+  const state = (await designApi(chat, 'query($id: String!) { artifact(id: $id) { versions { number commit previewUrl checks(tier: "merge") { status } } changeRequests(status: "open") { number head updatedAt previewUrl checks { status } } } }', { id: design.id })).artifact;
+  const latestVersion = state.versions[0];
+  const latestCr = [...state.changeRequests].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const graded = latestVersion.number > 1 || !latestCr ? { revision: `v${latestVersion.number}`, checks: latestVersion.checks } : { revision: `cr/${latestCr.number}`, checks: latestCr.checks };
+  const changedFiles = (await designApi(chat, 'query($id: String!, $to: String!) { artifact(id: $id) { diff(from: "v1", to: $to) { path } } }', { id: design.id, to: graded.revision })).artifact.diff.map(file => file.path);
+  let previewUrl = null;
+  for (let attempt = 0; attempt < 80 && !previewUrl; attempt++) {
+    const now = (await designApi(chat, 'query($id: String!) { artifact(id: $id) { versions { number previewUrl } changeRequests { number previewUrl } } }', { id: design.id })).artifact;
+    previewUrl = graded.revision.startsWith('v') ? now.versions.find(item => `v${item.number}` === graded.revision)?.previewUrl : now.changeRequests.find(item => `cr/${item.number}` === graded.revision)?.previewUrl;
+    if (!previewUrl) await new Promise(resolve => setTimeout(resolve, 3000));
+  }
+  const checks = graded.checks.length && graded.checks.every(item => item.status === 'passed') ? { status: 'passed', summary: `${graded.revision}: type check and build passed` } : { status: 'failed', summary: `${graded.revision}: ${JSON.stringify(graded.checks)}` };
+  const base = (previewUrl ?? `${commerce}/no-preview`).replace(/\/$/, '');
+  const product = await fetch(`${commerce}/shop-api`, { method: 'POST', headers: { 'content-type': 'application/json', 'vendure-token': chat.storeToken }, body: JSON.stringify({ query: '{ products(options: { take: 1 }) { items { slug } } }' }) })
+    .then(response => response.json())
+    .then(body => body.data?.products?.items?.[0]?.slug ?? 'missing');
+  const fill = value => value.replace('{product}', product);
+  const assertions = [];
+  for (const item of task.assertions) assertions.push({ ...item, path: item.path ? fill(item.path) : undefined, ...(await assert(browser, base, { ...item, path: item.path ? fill(item.path) : undefined }, { changedFiles })) });
+  const shots = previewUrl ? await screenshots(browser, base, (task.pages ?? ['/']).map(fill)) : [];
+  await mkdir(path.join(here, 'results', stamp, task.id), { recursive: true });
+  for (const shot of shots) await writeFile(path.join(here, 'results', stamp, task.id, `${shot.path === '/' ? 'home' : shot.path.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '-')}-${shot.device}.jpg`), shot.jpeg);
+  const rubricScore = options['no-rubric'] || !shots.length ? null : await rubric(config.visionModel, task, chat.storefront, shots).catch(error => ({ error: String(error), mean: null }));
+  return {
+    id: task.id,
+    kind: 'design',
+    storeType: task.storeType,
+    design: design.id,
+    graded: graded.revision,
+    success: run.finished && !run.error && checks.status === 'passed' && assertions.every(item => item.ok),
+    run: runSummary(run),
+    timeMs: Date.now() - started,
+    usage: run.usage,
+    costUsd: cost(run.usage),
+    changedFiles,
+    checks,
+    assertions: assertions.map(({ kind, path: page, ok, detail }) => ({ kind, path: page, ok, detail })),
+    rubric: rubricScore,
+  };
+}
+
 async function runTask(task, browser) {
   const started = Date.now();
   const chat = await openChat(task);
   if (!chat) return { id: task.id, skipped: `the ${task.store} store isn't seeded here` };
-  const result = task.kind === 'store' ? await runStoreTask(task, chat, started) : await runDesignTask(task, chat, browser, started);
+  const result =
+    task.kind === 'store' ? await runStoreTask(task, chat, started) : agent === 'computer' ? await runDesignTaskOnComputer(task, chat, browser, started) : await runDesignTask(task, chat, browser, started);
   return { ...result, heldOut: Boolean(task.heldOut) };
 }
 
