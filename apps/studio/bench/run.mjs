@@ -10,7 +10,7 @@ import { assert, rubric, screenshots } from './grade.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const studio = process.env.STUDIO_URL ?? 'http://localhost:3105';
 const commerce = process.env.COMMERCE_URL ?? 'http://localhost:3101';
-const merchant = process.env.MERCHANT_URL ?? 'http://localhost:8102/invocations';
+const workspace = process.env.WORKSPACE_URL ?? 'http://localhost:3106';
 const key = process.env.COMMERCE_INTERNAL_KEY;
 const options = Object.fromEntries(
   process.argv.slice(2).map(arg => {
@@ -19,6 +19,11 @@ const options = Object.fromEntries(
   }),
 );
 const config = JSON.parse(await readFile(path.join(here, 'config.json'), 'utf8'));
+// --agent=computer runs the computer-first merchant agent (merchant-computer.yaml, sandbox_run only) instead of the
+// tools agent (merchant.yaml), to compare the two on the same tasks.
+const agent = options.agent ?? 'tools';
+if (!['tools', 'computer'].includes(agent)) throw new Error('--agent is tools or computer');
+const merchant = process.env.MERCHANT_URL ?? (agent === 'computer' ? 'http://localhost:8103/invocations' : 'http://localhost:8102/invocations');
 const model = process.env.BENCH_MODEL ?? config.model;
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const MAX_LEGS = 8;
@@ -176,7 +181,15 @@ async function converse(chat, brief) {
       const metadata = interrupt.metadata ?? {};
       if (metadata.type === 'approval') {
         const scope = (metadata.scopes ?? []).includes('thread') ? 'thread' : 'once';
-        if (typeof metadata.request === 'string') {
+        if (typeof metadata.request === 'string' && String(metadata.tool_name ?? '').startsWith('workspace___')) {
+          // A whole command in the agent's computer: the workspace service keeps that approval.
+          const response = await fetch(`${workspace}/internal/workspace/approvals/${encodeURIComponent(metadata.request)}/decision`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-internal-key': key },
+            body: JSON.stringify({ conversation: chat.conversation, decision: 'approved', scope }),
+          });
+          if (!response.ok) throw new Error(`the workspace service refused the decision: ${response.status}`);
+        } else if (typeof metadata.request === 'string') {
           await commerceInternal(`/internal/approvals/${encodeURIComponent(metadata.request)}/decision`, { owner: chat.ownerKey, conversation: chat.conversation, decision: 'approved', scope });
         }
         total.approvals++;
@@ -400,13 +413,13 @@ const tuned = results.filter(result => !result.heldOut);
 const heldOut = results.filter(result => result.heldOut);
 const summary = summarize(tuned.length ? tuned : results);
 const heldOutSummary = heldOut.length && tuned.length ? summarize(heldOut) : null;
-const report = { ranAt: new Date().toISOString(), model, summary, heldOut: heldOutSummary, results };
+const report = { ranAt: new Date().toISOString(), agent, model, summary, heldOut: heldOutSummary, results };
 await mkdir(path.join(here, 'results', stamp), { recursive: true });
 await writeFile(path.join(here, 'results', stamp, 'results.json'), JSON.stringify(report, null, 2));
 const baselinePath = path.join(here, 'baseline.json');
 const baseline = await readFile(baselinePath, 'utf8').then(JSON.parse, () => null);
 let regression = null;
-if (baseline && !options['save-baseline'] && !options['held-out'] && !wanted) {
+if (baseline && agent === 'tools' && !options['save-baseline'] && !options['held-out'] && !wanted) {
   const drops = [];
   if (baseline.summary.successRate - summary.successRate > config.noise.successRate) drops.push(`success rate ${baseline.summary.successRate.toFixed(2)} → ${summary.successRate.toFixed(2)}`);
   if (baseline.summary.rubric !== null && summary.rubric !== null && baseline.summary.rubric - summary.rubric > config.noise.rubric) drops.push(`design rubric ${baseline.summary.rubric.toFixed(2)} → ${summary.rubric.toFixed(2)}`);
@@ -415,5 +428,5 @@ if (baseline && !options['save-baseline'] && !options['held-out'] && !wanted) {
 if (options['save-baseline']) {
   await writeFile(baselinePath, JSON.stringify({ savedAt: report.ranAt, model, summary, heldOut: heldOutSummary, tasks: results.map(result => ({ id: result.id, heldOut: result.heldOut, success: result.success, rubric: result.rubric?.mean ?? null })) }, null, 2));
 }
-process.stdout.write(`${JSON.stringify({ model, summary, heldOut: heldOutSummary, regression, results: path.relative(process.cwd(), path.join(here, 'results', stamp)) }, null, 2)}\n`);
+process.stdout.write(`${JSON.stringify({ agent, model, summary, heldOut: heldOutSummary, regression, results: path.relative(process.cwd(), path.join(here, 'results', stamp)) }, null, 2)}\n`);
 if (regression) process.exitCode = 1;

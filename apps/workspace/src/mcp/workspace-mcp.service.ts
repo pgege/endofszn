@@ -6,7 +6,7 @@ import type { Request, Response } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { CommerceClient } from '../commerce.client';
-import { ComputersService } from '../computers.service';
+import { ComputersService, CONTEXT } from '../computers.service';
 import { config } from '../config';
 import { logLine } from '../logging';
 
@@ -60,10 +60,8 @@ export class WorkspaceMcpService {
       'sandbox_run',
       {
         title: 'Run in your computer',
-        description:
-          'Runs one shell command in your computer for this chat (bash, in ~): eos for the store, git, Python, jq and the usual tools. ' +
-          'Output is trimmed to its start and end when long (all of it is in ~/work/.last-output). A command that changes the store ' +
-          'asks the person once, for the whole command, before running.',
+        // The computer's guide travels with the tool (cached with the tool list), so no step goes on reading it.
+        description: `Runs one shell command in your computer for this chat (bash, in ~): eos for the store, git, Python, jq and the usual tools.\n\n${CONTEXT.replace(/^# Your computer\n\n/, '')}`,
         inputSchema: { command: z.string().min(1).max(200_000).describe('The shell command, as you would type it') },
         annotations: { openWorldHint: false },
       },

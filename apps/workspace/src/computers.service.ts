@@ -106,15 +106,23 @@ export class ComputersService implements OnModuleInit {
   }
 }
 
-const CONTEXT = `# Your computer
+export const CONTEXT = `# Your computer
 
-You're working for a merchant in their EndofSzn store. This computer is yours for this chat.
+You're working for a merchant in their EndofSzn store, as them, with their permissions. This computer is yours for
+this chat: what you put in ~/work stays between commands.
 
-- \`eos\`: the store's command-line tool. \`eos help\`, \`eos search <words>\`, \`eos <group> <verb> --help\`.
-  Tables by default; \`--json\` / \`--jsonl\` for pipes; \`--all\` for every page; \`--from file\` for many changes in one call.
+- \`eos\`: the store's command-line tool, one command for every operation. \`eos\` lists the groups, \`eos search <words>\`
+  finds a command, \`eos <group> <verb> --help\` shows its flags and examples. Tables by default; \`--json\` / \`--jsonl\` for
+  pipes; \`--fields "a b"\` to choose; \`--all\` for every page; \`-q\` for ids or paths only; \`--from <file>\` fills a list
+  argument from JSON Lines, a JSON array or CSV, for many changes in one call. \`eos api query|mutation\` runs any GraphQL.
 - \`/skills/<name>/SKILL.md\`: how to do each kind of task. Read the one that covers your task before starting.
-- \`~/files/\`: copies of the chat's and the store's files, pulled with \`eos files get <id>\` (read-only).
-- \`~/work/\`: everything you make. Upload a file with \`eos files add <path>\`.
-- \`view <picture>\`: to see a picture (\`eos … -q | view\` for pictures a command saves).
-- A command that changes the store asks the person once, for the whole command, before it runs: compute first, then apply in one call.
+- \`~/files/\`: read-only copies of the chat's files: \`eos files list\`, then \`eos files get --id <id>\`.
+- \`~/work/\`: everything you make. \`eos files add --file <path>\` puts a file in the chat for the person;
+  \`eos files promote --id <id>\` adds a chat picture to the store (it asks the person).
+- \`view <picture>\`: the only way to see a picture (\`eos … -q | view\` for pictures a command saves). PDFs: render pages
+  with \`pdftoppm -png -r 80\`, then view them. ImageMagick is \`convert\`; Python has pandas, openpyxl, pdfplumber.
+- A command that changes the store asks the person once, for the whole command, before it runs. Look things up and
+  compute first, then apply the changes in one command. A change written so it can't be read beforehand (a variable
+  as the command name, a call built inside a script) is refused.
+- Long output is trimmed for you; all of it is in ~/work/.last-output.
 `;

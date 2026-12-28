@@ -34,7 +34,8 @@ mutation CreatePromotion($input: CreatePromotionInput!) {
 with `{ "input": { "enabled": true, "couponCode": "HARBOR10", "startsAt": "2026-11-27T00:00:00Z", "endsAt": "2026-11-30T23:59:59Z", "translations": [{ "languageCode": "en", "name": "Black Friday 10% off" }], "conditions": [{ "code": "minimum_order_amount", "arguments": [{ "name": "amount", "value": "5000" }, { "name": "taxInclusive", "value": "false" }] }], "actions": [{ "code": "order_percentage_discount", "arguments": [{ "name": "discount", "value": "10" }] }] } }`.
 
 - Argument values are strings; lists are JSON inside the string, such as `"[\"12\",\"13\"]"`.
-- Leave out `couponCode` for a discount everyone gets without a code.
+- Leave out `couponCode` for a discount everyone gets without a code. A promotion needs a coupon code or at least one condition (otherwise `MISSING_CONDITIONS_ERROR`): for a sale on everything with no code, use `minimum_order_amount` with amount `"0"`.
+- In the computer: `eos promotions create --input '<the input above>' --fields "id name enabled startsAt endsAt"`.
 - Dates are ISO 8601 in UTC. If the person didn't say when, ask with ask_user (this weekend, a week, until I stop it).
 
 ## See and stop

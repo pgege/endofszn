@@ -941,6 +941,8 @@ operations:
   scheduledTasks:
     description: Lists the scheduled background tasks with their schedule, last run and next run.
   search:
+    # `eos search` is the runner's own command finder.
+    command: catalog search
     description: Searches products and variants in this store by text, facets and collection, with facet and price summaries.
     args:
       input:
