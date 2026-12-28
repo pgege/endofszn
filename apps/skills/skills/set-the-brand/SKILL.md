@@ -7,7 +7,7 @@ metadata:
 ---
 
 ## What the brand is
-Settings > Brand: a logo from the store's Assets, a primary colour (buttons, links, highlights), an optional accent colour, heading and body fonts (Inter, System UI, Georgia, Rounded or Monospace) and a corner radius (such as `8px`, up to 24). The checkout, order emails and EndofSzn's standard storefront use it, and new studio designs start from it. A studio design that already exists keeps its own look.
+Settings > Brand: a logo from the store's Assets, a primary colour (buttons, links, highlights), an optional accent colour, heading and body fonts (Inter, System UI, Georgia, Rounded or Monospace) and a corner radius (such as `8px`, up to 24). The checkout, order emails and EndofSzn's standard storefront use it, and new storefront designs start from it. A design that already exists keeps its own look.
 
 ```graphql
 query Brand {
@@ -38,7 +38,7 @@ with `{ "url": "https://harborgoods.com/logo.png", "name": "Harbor Goods logo" }
 brandKitFromWebsite reads the page's code, so it misses sites built by JavaScript and colours that only show on screen. Check it by looking: open the site with `browser_open` (desktop, then phone) and `browser_look` (research-the-web). Trust what you see over the list: the header, buttons and links show the real brand colours, and the header shows the real logo. If the kit found little, take the colours and fonts from the screenshots and describe them to the person before saving.
 
 ## From photos in the chat
-Open them with fetch_attachment and read the palette and mood yourself. To use one as the logo, add it with `saveAssistantFileAsAsset(id: "<file id>") { id }` (see pictures-and-files).
+Look at them with `eos files get --id <id> -q | view` and read the palette and mood yourself. To use one as the logo, add it with `saveAssistantFileAsAsset(id: "<file id>") { id }` (see pictures-and-files).
 
 ## Save it
 
@@ -52,4 +52,4 @@ with `{ "input": { "primary": "#1F4D3A", "headingFont": "Georgia", "logoId": "42
 
 ## Pitfalls
 - A colour that reads badly on the page is shifted toward white or black on the storefront until it passes, so pick one close to the brand, not a pale tint.
-- The brand only seeds new studio designs. An existing design changes its look in its own code, in the Storefront studio.
+- The brand only seeds new storefront designs. An existing design changes its look in its own code, on a change request (colour-and-contrast, typography).

@@ -22,4 +22,4 @@ metadata:
 - Hover-only reveals: phones have no hover, so anything hidden behind it must be reachable another way.
 
 ## Check
-`studio open <path> --screenshot` catches the settled state; `studio audit` reports layout shift. The agent's preview pauses animations, so judge motion from the code and keep it simple.
+A screenshot (`eos designs screenshot --artifact-id <id> --revision cr/<n> --path <path> --device phone -q | view`) shows the settled state after the page loads, never the motion itself. Judge motion from the code and keep it simple: `rg -n "animate-|transition|duration-|motion" app` lists every animation; check each against the principles above. Nothing measures layout shift for you before going live, so never animate size or position on load.

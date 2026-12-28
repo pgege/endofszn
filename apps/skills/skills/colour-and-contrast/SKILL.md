@@ -16,7 +16,26 @@ Colours are OKLCH tokens in `app/styles/app.css` with semantic names: `--backgro
 
 ## Contrast
 - Text needs 4.5:1 against its background (3:1 for text 24px and up, or 18.66px bold). Buttons' text against the button too.
-- Check with `studio inspect e14`: it reports the ratio against the real background behind the element. axe in `studio check` and `studio audit` catches the rest.
+- Check every pair you use (text token on its background token) before pushing. Save this once as `~/work/contrast.py`, then run it from the design's folder:
+
+```python
+import math, re, sys
+css = open('app/styles/app.css').read()
+tok = {n: tuple(float(v.rstrip('%')) / (100 if v.endswith('%') else 1) for v in vals.split()[:3])
+       for n, vals in re.findall(r'--([\w-]+):\s*oklch\(([^)/]+)', css)}
+def lum(L, C, H):
+    a, b = C * math.cos(math.radians(H)), C * math.sin(math.radians(H))
+    l, m, s = (L + 0.3963377774*a + 0.2158037573*b) ** 3, (L - 0.1055613458*a - 0.0638541728*b) ** 3, (L - 0.0894841775*a - 1.2914855480*b) ** 3
+    rgb = [4.0767416621*l - 3.3077115913*m + 0.2309699292*s, -1.2684380046*l + 2.6097574011*m - 0.3413193965*s, -0.0041960863*l - 0.7034186147*m + 1.7076147010*s]
+    r, g, b2 = (min(max(c, 0), 1) for c in rgb)
+    return 0.2126*r + 0.7152*g + 0.0722*b2
+for fg, bg in [p.split(':') for p in sys.argv[1:]]:
+    x, y = sorted((lum(*tok[fg]), lum(*tok[bg])), reverse=True)
+    print(f'{fg} on {bg}: {(x + 0.05) / (y + 0.05):.2f}:1')
+```
+
+`python3 ~/work/contrast.py foreground:background muted-foreground:muted primary-foreground:primary highlight:background inverse-foreground:inverse`
+- Text over photos can't be computed: look at it in a screenshot (`eos designs screenshot ... -q | view`). The accessibility check before going live (axe, publish-a-design) catches contrast on the pages it opens.
 - Muted text on muted backgrounds, light text over photos and coloured text on coloured sections fail most often. Over photos, add a scrim (`bg-black/40`) or put text beside the picture.
 
 ## Dark sections

@@ -7,7 +7,14 @@ metadata:
 ---
 
 ## Build small first
-Write classes for the phone, then add `md:` and `lg:` for larger screens. Check every change with `studio open <path> --phone --desktop --screenshot`: designed for the phone first, but not done until the desktop looks right too.
+Write classes for the phone, then add `md:` and `lg:` for larger screens. After every push, look at the page on both screens: designed for the phone first, but not done until the desktop looks right too.
+
+```bash
+eos designs screenshot --artifact-id <id> --revision cr/<n> --path <path> --device phone -q | view
+eos designs screenshot --artifact-id <id> --revision cr/<n> --path <path> --device desktop -q | view
+```
+
+The phone is 390 by 844 pixels, the desktop 1366 by 900. Each picture is the first screen: what most shoppers see first.
 
 ## On a phone
 - The first screen shows what the store is and a way in: a headline and a button, or products. A hero taller than the screen hides everything.
@@ -17,7 +24,6 @@ Write classes for the phone, then add `md:` and `lg:` for larger screens. Check 
 - Product pages: picture, name, price, options and Add to cart before anything else. Long descriptions go below.
 
 ## Check like a shopper
-- `studio open /products/<slug> --phone`, `studio select "Size" M`, `studio click "Add to cart"`: the result says what changed.
-- `studio scroll bottom` on the home page, with `--screenshot` to see the end of the page.
-- `studio hover` refuses on phones on purpose: nothing should depend on hover.
-- The outline marks where the phone screen ends; key content above that line is what most shoppers see first.
+- Screenshots don't tap, scroll or hover. Read the code for what they can't show: `rg -n "hover:|group-hover" app` (anything shown only on hover needs another way in), tap targets (`h-11`/`min-h-11` or more, `p-3` on icon buttons), and `overflow-x` on rows.
+- Below the first screen: read the page's route and blocks in order.
+- Adding to the cart and the consent banner are tested on a phone and a desktop by the shopper journey check before going live (`eos designs check-version`, publish-a-design).

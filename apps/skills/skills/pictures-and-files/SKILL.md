@@ -7,9 +7,8 @@ metadata:
 ---
 
 ## Reading what was attached
-- Files the person attached in this chat are listed under Referenced items, each with its id. People attach pictures (PNG, JPEG, GIF, WebP), PDF, CSV, text, Markdown, Word and Excel files, and zip archives of them, up to 500 MB each. A zip is always unpacked in the files sandbox.
-- Small files are shown to you on the turn they're attached, and `fetch_attachment(id)` shows them again later. Pictures come as a copy at most 1568 px across; PDFs, Word and Excel files up to 4.5 MB; text and CSV up to 200 KB.
-- Anything bigger is shown as a note: it's in the chat's files sandbox. Work with it with `files_run` (work-with-files). To look at a page, render it to `output/` there.
+- People attach pictures (PNG, JPEG, GIF, WebP), PDF, CSV, text, Markdown, Word and Excel files, and zip archives of them, up to 500 MB each. `eos files list` lists the chat's files with their ids.
+- `eos files get --id <id>` saves a read-only copy in `~/files/`; `eos files get --id <id> -q | view` shows you a picture. Read, search and unpack anything else in your computer (work-with-files); to look at a PDF page, render it with `pdftoppm -png` and `view` it.
 
 ## Adding a picture to the store
 Files stay in the chat until the person asks for one in the store, and so do pictures made or edited in the chat (make-and-edit-pictures). Then copy it into the media library, and put it on a product, variant or collection in the same step:
@@ -20,7 +19,7 @@ mutation SavePicture($file: ID!, $product: ID) {
 }
 ```
 
-with `{ "file": "12", "product": "4" }`. Leave out the item to only add it to Assets.
+with `{ "file": "12", "product": "4" }`, which is `eos files promote --id 12 --product-id 4`. Leave out the item to only add it to Assets.
 
 - `featured: true` makes it the main picture and first in the gallery; `false` adds it at the end. `variantId` and `collectionId` work the same way.
 - Pictures and PDFs can be saved; spreadsheets and documents can't.

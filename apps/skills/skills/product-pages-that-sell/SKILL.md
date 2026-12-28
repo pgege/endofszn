@@ -26,4 +26,13 @@ Picture, name, price, options and Add to cart, in that order. The shopper should
 Description (the product's own, through `RichText`), details and care, shipping and returns copy written in the block, then related products from the same collection. Keep `ProductJsonLd` and `Seo` (seo-for-storefronts).
 
 ## Check
-Look at it with `studio open /products/<slug> --phone --desktop --screenshot`. Then, on the phone (`studio open /products/<slug> --phone`), choose an option with `studio select`, `studio click "Add to cart"`, and confirm the result shows the cart opened. Save it as a flow (`studio flow save add-to-cart`) so every version check repeats it.
+- After pushing, look at a product with options and one without, on both screens:
+
+```bash
+eos product-variants list --take 20 --fields "sku product { slug } options { name }"
+eos designs screenshot --artifact-id <id> --revision cr/<n> --path /products/<slug> --device phone -q | view
+eos designs screenshot --artifact-id <id> --revision cr/<n> --path /products/<slug> --device desktop -q | view
+```
+
+- The phone screenshot is the first screen: picture, name, price, options and Add to cart should all be in it.
+- Choosing an option and adding to the cart can't be clicked here. Read the block for it (the selected variant drives the price and the button, sold-out variants are disabled, the button is disabled while adding), then let the shopper journey check prove it: it adds to the cart on a product page on both screens before going live (`eos designs check-version`, publish-a-design).

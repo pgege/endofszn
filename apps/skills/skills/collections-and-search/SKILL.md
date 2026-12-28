@@ -24,4 +24,11 @@ Add them only when a collection has enough products to need them (over about 20)
 For catalogs over about 50 products, a search field in the header that opens results using `shop.search({ term })`. Results show products as cards; no results suggest collections.
 
 ## Check
-`studio open /collections/<slug> --phone --desktop --screenshot`, then `--phone` again for `studio scroll bottom`, and click into a product. `studio audit /collections/<slug>` for speed with many pictures.
+After pushing, look at a collection on both screens, and at a product it links to:
+
+```bash
+eos designs screenshot --artifact-id <id> --revision cr/<n> --path /collections/<slug> --device phone -q | view
+eos designs screenshot --artifact-id <id> --revision cr/<n> --path /collections/<slug> --device desktop -q | view
+```
+
+The screenshot shows the first screen; check the rest from the code: the card links to `/products/<slug>`, pagination uses real `<Link>`s, the empty state renders. Pick a collection with many products for the look (`eos collections list --fields "slug productVariants { totalItems }"`) and an empty one for the empty state. Only the first images should load eagerly: everything after the first row lazy-loads through `Image`.

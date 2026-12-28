@@ -1,9 +1,9 @@
 ---
 name: ux-rules-products-and-collections
-description: The rulebook for product cards, collection and catalog listings, product pages and the sections under them, with an id to cite for each rule.
+description: Use when reviewing or designing product cards, collection and catalog listings or product pages - the rulebook for product cards, collection and catalog listings, product pages and the sections under them, with an id to cite for each rule.
 metadata:
   title: Rules for product lists and product pages
-  audiences: [ui-expert]
+  audiences: [merchant]
 ---
 
 ## Product lists

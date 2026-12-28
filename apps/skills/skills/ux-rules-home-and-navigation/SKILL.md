@@ -1,9 +1,9 @@
 ---
 name: ux-rules-home-and-navigation
-description: The rulebook for a storefront's home page, header, navigation, announcement bar and footer, with an id to cite for each rule.
+description: Use when reviewing or designing a storefront's home page, header, navigation, announcement bar or footer - the rulebook's home page, header, navigation, announcement bar and footer, with an id to cite for each rule.
 metadata:
   title: Rules for the home page, header and footer
-  audiences: [ui-expert]
+  audiences: [merchant]
 ---
 
 ## Home page

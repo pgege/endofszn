@@ -15,7 +15,8 @@ mutation NewStore {
 ```
 
 - The person owns it, with a warehouse and standard and express shipping. It takes card payments once the owner sets them up in Settings > Payments (see take-card-payments), and charges no tax until they add rates (see set-tax-rates). An account owns up to 10 stores.
-- Work in it by passing its `code` as `store` to run_query and run_mutation. Your context still names the store selected in the dashboard, so say which store each step runs in.
+- The GraphQL in this skill runs as the matching eos command (`eos search create store`) or as is with `eos api mutation` (work-in-your-computer).
+- eos works in this chat's store. To work in the new one, look for a store option in `eos --help` and say which store each step runs in; if there isn't one, tell the person to switch to the new store in the dashboard and carry on in a chat there.
 
 ## Copy products into another of the person's stores
 1. Read the products in the store they're in now, with what you'll copy:
@@ -42,7 +43,7 @@ mutation SharePictures($input: AssignAssetsToChannelInput!) {
 
 with `{ "input": { "assetIds": ["7", "8"], "channelId": "12" } }`.
 
-3. With `store` set to the other store's code, create each product (`createProduct` with its translations, `featuredAssetId` and `assetIds`) and then its variants (`createProductVariants` with productId, sku, price, stockOnHand and translations), as in the create-a-product recipe.
+3. In the other store (see above), create each product (`createProduct` with its translations, `featuredAssetId` and `assetIds`) and then its variants (`createProductVariants` with productId, sku, price, stockOnHand and translations), as in the create-a-product recipe.
 
 ## Pitfalls
 - Copies are separate products: changing one store's price doesn't change the other.

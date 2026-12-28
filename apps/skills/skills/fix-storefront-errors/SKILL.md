@@ -1,27 +1,34 @@
 ---
 name: fix-storefront-errors
-description: Use when a command result shows compile, type, lint or runtime errors, the preview didn't render, a check failed, or the person reports something broken on the storefront.
+description: Use when a type check, lint or build fails, a push's checks or a merge failed, a go-live check failed, a screenshot shows a broken page, or the person reports something broken on the storefront.
 metadata:
   title: Fix storefront errors
   audiences: [merchant]
 ---
 
 ## Read the result first
-Every command result says what it found:
-- **Compile**: a syntax error; the preview keeps the last good render until it's fixed. The line number is exact.
-- **Preview rendered with runtime errors**: the page threw while rendering; the preview rolled back to the last good render. Look for undefined values (data not loaded yet) and wrong imports.
-- **Preview didn't confirm within 5 s**: usually an infinite loop (a state update during render, an effect without dependencies) or a crash before React mounted.
-- **Types**: TypeScript errors anywhere in the project. Fix the first one first; later ones often follow from it.
-- **Lint**: rules for hooks, accessibility (`jsx-a11y`), and banned APIs.
+Run the checks yourself in the design's clone before pushing; each says what it found:
+- **`npm run typecheck`**: TypeScript errors anywhere in the project, with exact file and line. Fix the first one first; later ones often follow from it.
+- **`npm run lint`**: rules for hooks, accessibility (`jsx-a11y`) and banned APIs.
+- **`npm run build`**: a syntax error, a bad import, or a page that threw while prerendering (look for undefined values when data is missing, and imports that don't exist).
+
+After a push, the server runs **packages**, **type check** and **production build** again:
+
+```bash
+eos designs get --id <id> --fields "changeRequests { number status checks { name status message } previewUrl }"
+```
+
+`couldnt` means the checker didn't run: push again or wait a minute. A merge that didn't happen says why (`checks` or `conflict` with the files). A failed `eos designs check-version` names the check, page and device (publish-a-design lists them).
 
 ## Find the cause
 - `cat -n` the file around the line; `rg -n "name" app` for where something is defined or used.
-- `studio diff` shows what changed since the last version. If a working version exists, `studio diff --version N` narrows it down.
-- On the page: `studio open / --screenshot`, then `studio eval "document.querySelector('main')?.innerText.slice(0, 300)"` to see what rendered.
-- Route data: run the route's `load` logic with the same slug in run_query terms (the kit's `shop.*` calls map to the Shop API).
+- `git diff main` shows what this change request changed; `git log --oneline` and `git diff <commit>` narrow it down to one commit. If an older version worked, list what changed since: `eos api query 'query { artifact(id: "<id>") { diff(from: "v<n>", to: "cr/<n>") { path status } } }'`, and read the old file with `artifact(id: "<id>") { file(revision: "v<n>", path: "app/blocks/Hero.tsx") }`.
+- On the page: `eos designs screenshot --artifact-id <id> --revision cr/<n> --path <path> --device phone -q | view`. A blank page or the not-found page usually means the route threw or a slug has no data.
+- Route data: ask the store what the route's `load` asks, with the same slug (`eos products list --filter '{"slug":{"eq":"<slug>"}}' --fields "id name variants { id price }"`); the kit's `shop.*` calls map to the Shop API, so the fields can differ slightly.
+- A conflict: `git pull --rebase origin main`, fix the files git names (keep this change's intent and main's fixes), `git rebase --continue`, check, then `git push --force-with-lease` (the branch is this change request's own). If that push is refused, `git merge origin/main` instead and push normally.
 
 ## Fix, then prove it
-Make the smallest change that fixes the cause, not the symptom. Re-read the result: no compile, type or lint errors, and the preview rendered the new draft with no errors. Then open the page that was broken. For a failed `studio check`, run it again after the fix.
+Make the smallest change that fixes the cause, not the symptom. Run `npm run typecheck && npm run lint && npm run build` until all three pass, push, and confirm the push's checks passed. Then look at the page that was broken again. For a failed go-live check, merge the fix and run `eos designs check-version` on the new version.
 
 ## When it's not the code
-A product without a picture or an empty collection is store data: handle it in the design (an empty state, a placeholder that only shows in previews) and tell the person what to add.
+A product without a picture or an empty collection is store data: handle it in the design (an empty state, a placeholder) and tell the person what to add.

@@ -3,7 +3,7 @@ name: research-the-web
 description: Use when a task needs the web - competitors, reference sites, a brand's own site, suppliers, trends, facts, pictures for inspiration - or the person shares a link. Search, then open pages in a real browser to use and look at them.
 metadata:
   title: Research the web
-  audiences: [merchant, ui-expert]
+  audiences: [merchant]
 ---
 
 ## Search first

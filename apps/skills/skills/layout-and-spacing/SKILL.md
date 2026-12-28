@@ -20,4 +20,11 @@ metadata:
 Alternate dense and calm sections (a product row, then a story, then a grid). Start with what the store most wants shoppers to do, and put the products within the first two screens on a phone.
 
 ## Check
-`studio open / --phone --desktop --screenshot` for both screens, then `studio scroll bottom --screenshot` for the rest of the page (on the desktop, where the page stays) and again after `studio open / --phone`. Look for: sideways scrolling (never), crowded edges on phones, a hero taller than the screen hiding everything else, misaligned headings, and sections that end without a clear next step.
+After pushing, look at both screens:
+
+```bash
+eos designs screenshot --artifact-id <id> --revision cr/<n> --path / --device phone -q | view
+eos designs screenshot --artifact-id <id> --revision cr/<n> --path / --device desktop -q | view
+```
+
+The screenshot is the first screen only (390 by 844 on a phone, 1366 by 900 on a desktop); read the rest of the page in `app/routes/home.tsx` and its blocks, section by section, for widths, padding and the step after each section. Look for: sideways scrolling (never), crowded edges on phones, a hero taller than the screen hiding everything else, misaligned headings, and sections that end without a clear next step.
