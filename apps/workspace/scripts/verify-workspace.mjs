@@ -65,10 +65,16 @@ const change = `eos products update --input '{"id":"${productId}","enabled":true
 const asked = await run(change);
 const reply = asked.result.structuredContent?.kaboo_approval;
 check('a command that changes the store asks first, for the whole run', reply?.kind === 'script-run' && reply.card?.changes?.[0]?.command === 'products update', asked.text);
+const elsewhere = await fetch(`${workspace}/internal/workspace/approvals/${reply?.request}/decision`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'x-internal-key': key },
+  body: JSON.stringify({ conversation: 'someone-elses-chat', decision: 'approved' }),
+});
+check("a decision from another conversation is refused", elsewhere.status === 403, elsewhere.status);
 const decided = await fetch(`${workspace}/internal/workspace/approvals/${reply?.request}/decision`, {
   method: 'POST',
   headers: { 'content-type': 'application/json', 'x-internal-key': key },
-  body: JSON.stringify({ decision: 'approved', scope: 'once' }),
+  body: JSON.stringify({ conversation, decision: 'approved', scope: 'once' }),
 });
 check('the decision is recorded', decided.ok, decided.status);
 const ran = await run(change, asked.toolCallId);

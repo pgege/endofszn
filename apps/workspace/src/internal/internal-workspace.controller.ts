@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Headers, HttpCode, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Headers, HttpCode, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { timingSafeEqual } from 'node:crypto';
 import { ComputersService } from '../computers.service';
 import { config } from '../config';
@@ -22,8 +22,14 @@ export class InternalWorkspaceController {
   /** The api: the person's decision on a script run's approval card. */
   @Post('approvals/:id/decision')
   @HttpCode(200)
-  async decide(@Headers('x-internal-key') key: string | undefined, @Param('id') id: string, @Body() body: { decision?: unknown; scope?: unknown; reason?: unknown }) {
+  async decide(@Headers('x-internal-key') key: string | undefined, @Param('id') id: string, @Body() body: { conversation?: unknown; decision?: unknown; scope?: unknown; reason?: unknown }) {
     this.check(key);
+    // The api checked the conversation belongs to the person deciding; the approval must be that conversation's.
+    const approval = await this.computers.ready.approvals.get(id);
+    if (!approval) throw new NotFoundException(`No approval ${id}`);
+    if (typeof body.conversation !== 'string' || !approval.chat.endsWith(`:${body.conversation}`)) {
+      throw new ForbiddenException('This approval belongs to another conversation');
+    }
     const approved = body.decision === 'approved';
     if (!approved && body.decision !== 'cancelled' && body.decision !== 'declined') throw new BadRequestException('decision is approved, declined or cancelled');
     const decided = await this.computers.ready.approvals.decide(id, approved ? 'approved' : 'declined', {
