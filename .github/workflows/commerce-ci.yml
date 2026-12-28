@@ -62,6 +62,12 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: yarn build && yarn build:dashboard
 
+      # The agents' command-line tool (eos) is generated from the Admin API: every operation, argument and input field
+      # must be described (our schema text, or graphql-overlay.yaml for Vendure's), and denied mutations left out.
+      - name: Check the Admin API is documented
+        working-directory: apps/commerce
+        run: node scripts/docs-check.mjs
+
       # After the dashboard build: it generates the @/gql types (src/gql, gitignored) the extensions import.
       - name: Type check the dashboard extensions
         working-directory: apps/commerce

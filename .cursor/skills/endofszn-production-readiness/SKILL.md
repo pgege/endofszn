@@ -9,6 +9,7 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
 
 - **Browser:** no session or ID token in localStorage or sessionStorage. Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` on AWS. UI preferences go in the Vendure settings store.
 - **Writes:** multi-step writes are atomic (one transaction, or cleanup on failure). Unique values, such as store addresses, are enforced by a database index, not by a check followed by an insert.
+  - **Every mutation is atomic on its own** (audited 2026-12-28 for the agents' computers, where a script's calls each stand alone): Vendure's run under `@Transaction`; ours use `@Transaction` or `withTransaction` around every multi-row write (stores, tax, profile); the ones without write one row or call an outside provider first (pictures, browser), and `addAssistantFile` removes its stored bytes if the row isn't saved. Outside effects after a write go through Vendure's event bus (published after commit) and job queue (emails), not inline. Batches use the list mutations (`updateProducts`, `createProductVariants`, `updateProductVariants` for prices and stock, `deleteProducts`), which `eos … --from <file>` fills in one call. A new mutation keeps to this.
 - **Isolation:** new data is store-scoped, and `verify-tenancy.mjs` gains a case.
 - **Limits:**
   - Per IP: AWS WAF rate-based rules at CloudFront. In-memory limiters don't work across tasks.
