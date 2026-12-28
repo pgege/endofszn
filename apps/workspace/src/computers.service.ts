@@ -88,7 +88,7 @@ export class ComputersService implements OnModuleInit {
 
   private provider(): SandboxProvider {
     if (config.provider === 'e2b') {
-      return new E2BProvider({ template: config.e2bTemplate, allowOut: config.allowOut, cwd: '/home/agent', connection: config.e2bDomain ? { domain: config.e2bDomain } : {} });
+      return new E2BProvider({ template: config.e2bTemplate, allowOut: config.allowOut, cwd: '/home/agent', user: 'agent', connection: config.e2bDomain ? { domain: config.e2bDomain } : {} });
     }
     return new DockerProvider({ image: config.dockerImage, user: 'agent', runArgs: ['--add-host', 'host.docker.internal:host-gateway', '--memory', '2g', '--cpus', '2'] });
   }

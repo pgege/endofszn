@@ -14,6 +14,7 @@ COPY apps/preview/package.json ./apps/preview/
 COPY apps/skills/package.json ./apps/skills/
 COPY apps/studio/package.json ./apps/studio/
 COPY apps/web/package.json ./apps/web/
+COPY apps/workspace/package.json ./apps/workspace/
 COPY libs/service-kit/package.json ./libs/service-kit/
 COPY libs/storefront-kit/package.json ./libs/storefront-kit/
 COPY libs/studio-contract/package.json ./libs/studio-contract/

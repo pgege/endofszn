@@ -636,6 +636,8 @@ Resources:
           Environment:
             - Name: SKILLS_URL
               Value: !Sub http://skills.endofszn-${Environment}.local:3103
+            - Name: WORKSPACE_URL
+              Value: !Sub http://workspace.endofszn-${Environment}.local:3106
             - Name: NODE_ENV
               Value: production
             - Name: APP_ENV
@@ -814,6 +816,8 @@ Resources:
           Environment:
             - Name: SKILLS_URL
               Value: !Sub http://skills.endofszn-${Environment}.local:3103
+            - Name: WORKSPACE_URL
+              Value: !Sub http://workspace.endofszn-${Environment}.local:3106
             - Name: NODE_ENV
               Value: production
             - Name: APP_ENV

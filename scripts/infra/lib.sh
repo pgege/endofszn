@@ -1,4 +1,4 @@
-STACKS=(bedrock dns registry ci-identity identity network packages database storage edge commerce-service skills-service studio-service agent-gateway agentcore api-service sandboxes)
+STACKS=(bedrock dns registry ci-identity identity network packages database storage edge commerce-service skills-service workspace-service studio-service agent-gateway agentcore api-service sandboxes)
 REGION="${AWS_REGION:-us-east-1}"
 INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # An IMAGE_TAG set by the caller pins every service's image (see service_tag).
@@ -107,6 +107,7 @@ service_inputs() {
     api) echo "${node[*]} apps/api libs/service-kit" ;;
     commerce) echo "${node[*]} apps/commerce libs/service-kit libs/store-brand libs/studio-contract" ;;
     skills) echo "${node[*]} apps/skills libs/service-kit" ;;
+    workspace) echo "${node[*]} apps/workspace libs/service-kit apps/commerce/graphql-overlay.yaml" ;;
     studio) echo "${node[*]} apps/studio libs/service-kit libs/studio-contract" ;;
     agent) echo "apps/agent" ;;
     *) echo "service_inputs: unknown service $1" >&2; return 1 ;;

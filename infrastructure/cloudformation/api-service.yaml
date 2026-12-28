@@ -254,6 +254,8 @@ Resources:
                 Fn::ImportValue: !Sub endofszn-${Environment}-merchant-agent-runtime-arn
             - Name: STUDIO_INTERNAL_URL
               Value: !Sub http://studio.endofszn-${Environment}.local:3105
+            - Name: WORKSPACE_URL
+              Value: !Sub http://workspace.endofszn-${Environment}.local:3106
             - Name: CHECKOUT_ORIGIN
               Value: !Sub https://checkout.${PlatformDomain}
             - Name: AWS_REGION

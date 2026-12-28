@@ -1,0 +1,272 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn workspace - the agents' computers (one per chat, on the environment's E2B machine), with the sandbox_run
+  MCP tool that AgentCore Gateway reaches as the workspace target, on Fargate behind the ALB (/api/agent/workspace/*),
+  and its ECR repository's image
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Default: dev
+
+  PlatformDomain:
+    Type: String
+    AllowedPattern: '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
+    Description: Platform domain, such as endofszn.com; computers reach the Admin API at admin.<domain>
+
+  ImageTag:
+    Type: String
+    Default: latest
+    Description: Image tag (the git commit) in the endofszn-workspace repository (registry stack)
+
+  ComputerTemplate:
+    Type: String
+    Default: endofszn-computer
+    Description: The E2B template built from tools/workspace-computer (yarn aws:sandbox <env> computer-template)
+
+  Cpu:
+    Type: String
+    Default: '512'
+    AllowedValues: ['256', '512', '1024', '2048', '4096']
+
+  Memory:
+    Type: String
+    Default: '1024'
+    Description: MiB, valid for Cpu on Fargate
+
+  DesiredCount:
+    Type: Number
+    Default: 1
+    MinValue: 0
+
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/endofszn-workspace-${Environment}
+      RetentionInDays: 30
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-workspace-execution-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: pull-log-secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !ImportValue endofszn-registry-workspace-arn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt LogGroup.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-gateway-api-key-secret-arn
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-e2b-api-key-secret
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub endofszn-workspace-${Environment}
+      VpcId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
+      Port: 3106
+      Protocol: HTTP
+      TargetType: ip
+      HealthCheckPath: /api/agent/workspace/health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        # Commands run up to 10 minutes; let one finish before a task stops.
+        - Key: deregistration_delay.timeout_seconds
+          Value: '660'
+
+  ServerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-workspace-${Environment}-5xx
+      AlarmDescription: The workspace service answered 10 or more requests with a 5xx in 5 minutes
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - Name: LoadBalancer
+          Value:
+            Fn::ImportValue: !Sub endofszn-${Environment}-alb-full-name
+        - Name: TargetGroup
+          Value: !GetAtt TargetGroup.TargetGroupFullName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  ListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn:
+        Fn::ImportValue: !Sub endofszn-${Environment}-alb-listener-arn
+      Priority: 7
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values:
+              - /api/agent/workspace/*
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub endofszn-workspace-${Environment}
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      Cpu: !Ref Cpu
+      Memory: !Ref Memory
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: workspace
+          Image: !Sub
+            - '${Uri}:${ImageTag}'
+            - Uri: !ImportValue endofszn-registry-workspace-uri
+          Essential: true
+          Command:
+            - node
+            - dist/main.js
+          PortMappings:
+            - ContainerPort: 3106
+              Protocol: tcp
+          Environment:
+            - Name: NODE_ENV
+              Value: production
+            - Name: WORKSPACE_PORT
+              Value: '3106'
+            - Name: WORKSPACE_PROVIDER
+              Value: e2b
+            - Name: WORKSPACE_E2B_TEMPLATE
+              Value: !Ref ComputerTemplate
+            - Name: WORKSPACE_OVERLAY
+              Value: /app/apps/commerce/graphql-overlay.yaml
+            - Name: E2B_API_URL
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-e2b-api-url
+            - Name: E2B_DOMAIN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-e2b-domain
+            # E2B sandboxes reach nothing private (E2B refuses VPC addresses), so computers call the Admin API by its
+            # public name, and may reach nothing else.
+            - Name: WORKSPACE_COMPUTER_API
+              Value: !Sub https://admin.${PlatformDomain}/admin-api
+            - Name: WORKSPACE_ALLOW_OUT
+              Value: !Sub admin.${PlatformDomain}
+            - Name: COMMERCE_URL
+              Value: !Sub http://commerce.endofszn-${Environment}.local:3101
+            - Name: SKILLS_URL
+              Value: !Sub http://skills.endofszn-${Environment}.local:3103
+          Secrets:
+            - Name: COMMERCE_INTERNAL_KEY
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+            - Name: GATEWAY_API_KEY
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-gateway-api-key-secret-arn
+            - Name: DATABASE_URL
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
+            - Name: E2B_API_KEY
+              ValueFrom: !Sub
+                - '${Secret}:apiKey::'
+                - Secret:
+                    Fn::ImportValue: !Sub endofszn-${Environment}-e2b-api-key-secret
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: workspace
+
+  # workspace.endofszn-<env>.local: commerce resolves command tokens and the api forwards decisions here.
+  DiscoveryService:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: workspace
+      NamespaceId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-sd-namespace-id
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 10
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: ListenerRule
+    Properties:
+      ServiceName: !Sub endofszn-workspace-${Environment}
+      Cluster:
+        Fn::ImportValue: !Sub endofszn-${Environment}-cluster-name
+      TaskDefinition: !Ref TaskDefinition
+      DesiredCount: !Ref DesiredCount
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
+          SecurityGroups:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
+      ServiceRegistries:
+        - RegistryArn: !GetAtt DiscoveryService.Arn
+      LoadBalancers:
+        - ContainerName: workspace
+          ContainerPort: 3106
+          TargetGroupArn: !Ref TargetGroup
+
+Outputs:
+  ServiceName:
+    Value: !GetAtt Service.Name
+    Export:
+      Name: !Sub endofszn-${Environment}-workspace-service-name

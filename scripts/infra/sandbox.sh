@@ -5,6 +5,8 @@
 #   yarn aws:sandbox <env> status
 #   yarn aws:sandbox <env> template  build the E2B template for templates/storefront's lockfile (through a temporary
 #                                    tunnel; CI runs this after releasing a template)
+#   yarn aws:sandbox <env> computer-template  build the agents' computer template (tools/workspace-computer) the
+#                                    workspace service starts computers from (through a temporary tunnel)
 #   yarn aws:sandbox <env> check   run apps/studio/scripts/e2b-check.mjs as a one-off task of the deployed studio
 #                                  (its network, role and settings): makes a sandbox and checks commands, files and
 #                                  what it can reach. The only check of the AWS path; a laptop tunnel reaches E2B
@@ -15,7 +17,7 @@
 # The tunnel needs the Session Manager plugin (brew install --cask session-manager-plugin) and cloudflared (brew install cloudflared)
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-init_env "${1:?usage: sandbox.sh <env> start|stop|status|check|tunnel|template}"
+init_env "${1:?usage: sandbox.sh <env> start|stop|status|check|tunnel|template|computer-template}"
 ACTION="${2:-status}"
 STACK="endofszn-sandboxes-$ENV"
 
@@ -193,7 +195,7 @@ case "$ACTION" in
     trap 'for j in $(jobs -p); do pkill -P $j; kill $j; done 2>/dev/null' INT TERM EXIT
     wait
     ;;
-  template)
+  template | computer-template)
     [ "$(instance)" != None ] || { echo "the machine is stopped; nothing to build on (yarn aws:sandbox $ENV start)" >&2; exit 0; }
     [ ! -e "$ROOT/.env.sandbox.local" ] || { echo "a tunnel's .env.sandbox.local exists; build with that tunnel running: node apps/studio/node_modules/@pgege/kaboo-studio/bin/e2b-template.mjs templates/storefront" >&2; exit 1; }
     SANDBOX_LOCAL=0 "$0" "$ENV" tunnel &
@@ -203,11 +205,15 @@ case "$ACTION" in
       [ -s "$ROOT/.env.sandbox.local" ] && curl -s -m 5 -o /dev/null "http://localhost:${SANDBOX_API_PORT:-13000}/health" && break
       sleep 2
     done
-    (set -a; . "$ROOT/.env.sandbox.local"; set +a; STUDIO_REGISTRY_SCOPES="${STUDIO_REGISTRY_SCOPES:-@endofszn}" \
-      node "$ROOT/apps/studio/node_modules/@pgege/kaboo-studio/bin/e2b-template.mjs" "$ROOT/templates/storefront")
+    if [ "$ACTION" = computer-template ]; then
+      (set -a; . "$ROOT/.env.sandbox.local"; set +a; cd "$ROOT/apps/workspace" && node scripts/e2b-template.mjs)
+    else
+      (set -a; . "$ROOT/.env.sandbox.local"; set +a; STUDIO_REGISTRY_SCOPES="${STUDIO_REGISTRY_SCOPES:-@endofszn}" \
+        node "$ROOT/apps/studio/node_modules/@pgege/kaboo-studio/bin/e2b-template.mjs" "$ROOT/templates/storefront")
+    fi
     ;;
   *)
-    echo "unknown action '$ACTION' (start, stop, status, check, tunnel, template)" >&2
+    echo "unknown action '$ACTION' (start, stop, status, check, tunnel, template, computer-template)" >&2
     exit 1
     ;;
 esac

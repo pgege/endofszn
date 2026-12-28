@@ -261,6 +261,12 @@ run_stack() {
       ensure_image skills-service skills
       deploy skills-service "ImageTag=$(service_tag skills)" "DesiredCount=${SKILLS_DESIRED_COUNT:-1}"
       ;;
+    workspace-service)
+      # The computers run on the environment's E2B machine (sandboxes stack); build their template first with
+      # yarn aws:sandbox <env> computer-template.
+      ensure_image workspace-service workspace
+      deploy workspace-service "ImageTag=$(service_tag workspace)" "$(platform_domain)" "DesiredCount=${WORKSPACE_DESIRED_COUNT:-1}"
+      ;;
     studio-service)
       domain="$(platform_domain)"
       ensure_image studio-service studio

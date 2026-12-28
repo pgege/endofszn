@@ -229,6 +229,31 @@ Resources:
           - x-assistant-session
           - x-endofszn-run-id
 
+  WorkspaceTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Properties:
+      GatewayIdentifier: !GetAtt Gateway.GatewayIdentifier
+      Name: workspace
+      Description: The merchant agent's computer for each chat - sandbox_run (shell, eos for the store, scripts, pictures)
+      TargetConfiguration:
+        Mcp:
+          McpServer:
+            Endpoint: !Sub
+              - ${SiteUrl}/api/agent/workspace/mcp
+              - SiteUrl:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+      CredentialProviderConfigurations:
+        - CredentialProviderType: API_KEY
+          CredentialProvider:
+            ApiKeyCredentialProvider:
+              ProviderArn: !GetAtt ApiKeyProvider.CredentialProviderArn
+              CredentialParameterName: x-gateway-key
+              CredentialLocation: HEADER
+      MetadataConfiguration:
+        AllowedRequestHeaders:
+          - x-assistant-session
+          - x-endofszn-run-id
+
 Outputs:
   GatewayUrl:
     Description: MCP endpoint for the agent's GATEWAY_URL
