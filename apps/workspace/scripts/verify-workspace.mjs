@@ -53,7 +53,7 @@ check('one computer per chat, kept between commands', kept.text.trim() === 'kept
 
 const tokenRun = await run('printf %s "$KABOO_WORKSPACE_TOKEN"');
 const token = tokenRun.text.trim();
-const afterwards = await fetch(`${commerce}/api/agent/computer/graphql`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ query: '{ me { id } }' }) });
+const afterwards = await fetch(`${commerce}/admin-api`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ query: '{ me { id } }' }) });
 check("a command's token stops working when its command ends", token.startsWith('kwt_') && afterwards.status === 401, afterwards.status);
 
 const sneak = await run(
@@ -82,6 +82,16 @@ check('called again after approval, it runs', /enabled:\s+true/.test(ran.text), 
 
 const picture = await run('convert -size 16x16 xc:red ~/work/red.png && view ~/work/red.png');
 check('view attaches a picture to the result', picture.images.length === 1 && picture.images[0].mimeType === 'image/png', picture.text);
+
+const added = await run('eos files add --file ~/work/red.png --name "Red square.png" -q');
+const fileId = added.text.trim().split('\n')[0];
+check('eos files add keeps a file in the chat, without asking', /^\d+$/.test(fileId) && !added.result.structuredContent?.kaboo_approval, added.text);
+const listedFiles = await run('eos files list --json');
+check("eos files list shows the chat's files", listedFiles.text.includes('Red square.png'), listedFiles.text);
+const pulled = await run(`eos files get --id ${fileId} -q && stat -c %a "$(eos files get --id ${fileId} -q)"`);
+check('eos files get pulls a read-only copy into ~/files, named by id', new RegExp(`/home/agent/files/${fileId}-Red[^\\n]*\\.png\\n444`).test(pulled.text), pulled.text);
+const promote = await run(`eos files promote --id ${fileId}`);
+check('eos files promote asks the person first', promote.result.structuredContent?.kaboo_approval?.kind === 'script-run', promote.text);
 
 const refused = await run('verb=update; eos products $verb');
 check('a call not written literally is refused before running', refused.result.isError && /written literally/.test(refused.text), refused.text);

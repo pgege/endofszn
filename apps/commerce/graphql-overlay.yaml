@@ -9,6 +9,11 @@
 # Left out of eos and the docs check. Every entry of commerce's DENIED_MUTATIONS (assistant/mcp/limits.ts) must be
 # here (a test checks); the studio operations are here until the studio is deleted (the store computer plan, phase 5).
 exclude:
+  # Browser plumbing for attaching files (the assistant adds files with addAssistantFile), and the old files sandbox.
+  - startAssistantFileUpload
+  - completeAssistantFileUpload
+  - abortAssistantFileUpload
+  - runFilesCommand
   - deleteChannel
   - deleteChannels
   - deleteRole
@@ -176,6 +181,35 @@ patterns:
       field: "*"
       description: "The {field} in this language."
 operations:
+  # The chat's files, by ID: list them, pull a read-only copy into ~/files, add what you made, and promote one to the
+  # store's media library (which asks the person).
+  assistantFiles:
+    command: files list
+    fields: id name mimeType size
+    examples:
+      - eos files list
+  assistantFile:
+    command: files get
+    fields: id name mimeType size url
+    download: url
+    examples:
+      - eos files get --id 12
+      - eos files get --id 12 -q | view
+  addAssistantFile:
+    command: files add
+    effect: read
+    fields: id name mimeType size
+    args:
+      file: { upload: true }
+    examples:
+      - eos files add --file ~/work/price-list.csv
+      - eos files add --file ~/work/banner.png --name "Spring banner.png"
+  saveAssistantFileAsAsset:
+    command: files promote
+    fields: id name preview
+    examples:
+      - eos files promote --id 12
+      - eos files promote --id 12 --product-id 3
   activeAdministrator:
     description: Gets the administrator record of the person signed in.
   activeChannel:

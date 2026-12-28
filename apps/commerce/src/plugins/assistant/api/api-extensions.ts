@@ -84,6 +84,22 @@ export const assistantAdminApiExtensions = gql`
 
     extend type Query {
         """
+        The files in an assistant chat, oldest first: what the person attached and what the assistant made or added. The
+        assistant sees its own chat's files; a person names the chat.
+        """
+        assistantFiles(
+            "The chat whose files to list; ignored for the assistant, which always sees its own chat."
+            conversation: String
+        ): [AssistantFile!]!
+        """
+        One file in an assistant chat, by its ID. Its url downloads the content; null when there is no such file in the
+        chat, or it belongs to someone else.
+        """
+        assistantFile(
+            "The chat file's ID, as assistantFiles or the chat lists it."
+            id: ID!
+        ): AssistantFile
+        """
         The changes the signed-in person allowed the assistant to make for the rest of the given chat, which still apply.
         """
         assistantApprovals(
@@ -139,6 +155,19 @@ export const assistantAdminApiExtensions = gql`
             "The file's ID, from startAssistantFileUpload."
             id: ID!
         ): Boolean!
+        """
+        Adds a file the assistant made (in its computer, or anywhere) to the chat as a chat file, so the person can open it
+        and it can be used later by ID. Accepts the same types as attached files, up to the same size. It doesn't go in the
+        store's media library; saveAssistantFileAsAsset does that.
+        """
+        addAssistantFile(
+            "The file's content (a GraphQL multipart upload)."
+            file: Upload!
+            "The name to keep it under; defaults to the uploaded file's name."
+            name: String
+            "The chat to add it to; ignored for the assistant, which always adds to its own chat."
+            conversation: String
+        ): AssistantFile!
         """
         Adds a picture or PDF from this chat (attached, or made with generatePicture or editPicture) to the store's media
         library, and returns the new asset. Give productId, variantId or collectionId to put the picture on that item in the

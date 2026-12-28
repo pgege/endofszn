@@ -132,9 +132,9 @@ export const APPROVAL_POLICY: ChangeKind[] = [
     },
     {
         kind: 'files',
-        label: "working with the chat's files in its sandbox",
+        label: "working with the chat's files",
         api: 'admin',
-        mutations: ['runFilesCommand'],
+        mutations: ['runFilesCommand', 'addAssistantFile'],
         per: 'store',
         scopes: 'never',
     },

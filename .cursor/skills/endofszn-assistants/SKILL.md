@@ -186,6 +186,14 @@ A second opinion on a storefront's design that never changes anything, so no age
 - **Recipes:** `work-with-files` (the folders, first looks per format, finding, rendering a page to look at it, checking data), `import-products-from-a-spreadsheet` (checks and batches from `work/import.csv`), `pictures-and-files`.
 - **Checks:** `nx run commerce:verify-files` (21 checks with a 214 MB PDF, a 110,000-row xlsx and a CSV: uploads in parts, refusals, the model's view, the sandbox, limits, isolation between chats), and two real assistant turns (a question about page 12 of the PDF, answered from the page it rendered and looked at; a catalogue checked before import, finding the planted problems).
 
+## The agents' computers (2026-12-28, being built alongside today's tools)
+
+- **One computer per chat** (`apps/workspace`, on `@pgege/kaboo-workspace`): Docker locally (`tools/workspace-computer` image, `endofszn/workspace-computer:local`), E2B on AWS. One MCP tool, `sandbox_run`, on the gateway's `workspace` target. The computer has `eos` (generated at start from the live Admin API plus `apps/commerce/graphql-overlay.yaml`), `view` for pictures, the merchant skills in `/skills`, `~/files` (read-only copies by id) and `~/work`.
+- **Command tokens:** each command gets its own token (`kwt_…`, environment only) that ends with the command. Computers call commerce's normal Admin API and file routes with it; commerce's `ComputerTokenMiddleware` asks the workspace service (`/internal/workspace/tokens/resolve`) whose call it is, then lets it through as the person's assistant session in their store. The command's approval travels on the request object (`req.endofsznComputer`), never in anything a caller sends.
+- **Approvals:** a command that writes a store-changing `eos` call is approved as a whole run (the script card); its calls then go through with permissions only. A run that wasn't approved can't change the store (`NOT_APPROVED`), except for kinds that never ask (chat files: `addAssistantFile`). Decisions on `workspace___` tools go from the api to the workspace service, which checks the conversation.
+- **Chat files in eos:** `files list|get|add|promote` (`assistantFiles`, `assistantFile` with `url` downloaded, `addAssistantFile` as a GraphQL multipart upload, `saveAssistantFileAsAsset`, which asks).
+- Checked by `nx run workspace:verify`.
+
 ## Dashboard panel
 
 The assistant plugin's dashboard extension (`apps/commerce/src/plugins/assistant/dashboard/`): an app-level custom provider (`assistant-provider.tsx`) holds the layout and renders the panel; a toolbar item (`assistant-button.tsx`, before the alerts bell) toggles it and, since app providers sit outside the router, tells the provider the current route and gives it `navigate`. The chat itself (`assistant-chat.tsx`) loads the first time the panel opens.
@@ -233,6 +241,7 @@ The assistant plugin's dashboard extension (`apps/commerce/src/plugins/assistant
 
 | Date | Decision | Status |
 |---|---|---|
+| 2026-12-28 | The agents' computers: one per chat (`apps/workspace`), `sandbox_run`, `eos` generated from the Admin API; computers call the normal Admin API with a per-command token that commerce's middleware turns into the assistant session; whole-run approval for commands that change the store | Being built |
 | 2026-12-28 | Recipes are Agent Skills folders (`apps/skills/skills/<name>/SKILL.md`, title and audiences under `metadata`), read with kaboo-workspace; skills are also GraphQL in the Admin API and bundled per audience for the agents' computers (the store's computer plan) | Implemented |
 | 2026-10-13 | Shopper assistant through gateway OpenAPI tools with the shopper session | Superseded 2026-10-14 (below) |
 | 2026-10-14 | Shopper assistant on the shopper GraphQL MCP with an assistant session; guides loaded into the prompt from commerce | Implemented |

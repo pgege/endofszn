@@ -1,4 +1,4 @@
-import { OnApplicationBootstrap } from '@nestjs/common';
+import { MiddlewareConsumer, NestModule, OnApplicationBootstrap } from '@nestjs/common';
 import {
     ChannelService,
     EventBus,
@@ -32,7 +32,7 @@ import { AssistantApprovalService } from './services/assistant-approval.service'
 import { ASSISTANT_FILES_ROUTE, AssistantFileService } from './services/assistant-file.service';
 import { AssistantSessionService } from './services/assistant-session.service';
 import { AssistantSkillUseService } from './services/assistant-skill-use.service';
-import { ComputerController } from './api/computer.controller';
+import { ComputerTokenMiddleware } from './api/computer-token.middleware';
 
 const assistantGuard = new AssistantGuardPlugin();
 
@@ -81,7 +81,6 @@ const endExpiredAssistantSessions = new ScheduledTask({
         InternalApprovalsController,
         InternalSkillUsesController,
         AssistantMcpController,
-        ComputerController,
         AssistantFilesController,
         AssistantUploadsController,
     ],
@@ -113,7 +112,12 @@ const endExpiredAssistantSessions = new ScheduledTask({
     dashboard: './dashboard/index.tsx',
     compatibility: '^3.8.0',
 })
-export class AssistantPlugin implements OnApplicationBootstrap {
+export class AssistantPlugin implements OnApplicationBootstrap, NestModule {
+    /** Calls from agents' computers carry their command's token; it becomes the person's assistant session here. */
+    configure(consumer: MiddlewareConsumer): void {
+        consumer.apply(ComputerTokenMiddleware).forRoutes('*path');
+    }
+
     constructor(
         private eventBus: EventBus,
         private sessionService: SessionService,

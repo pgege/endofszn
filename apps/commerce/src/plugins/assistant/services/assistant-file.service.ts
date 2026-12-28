@@ -33,6 +33,8 @@ export const ASSISTANT_FILES_ROUTE = 'api/commerce/assistant-files';
 
 const ASSISTANT_STRATEGY = 'endofszn-assistant';
 const UPLOADS_PER_HOUR = 30;
+/** Files the assistant adds to chats (eos files add), per person an hour. */
+const OUTPUTS_PER_HOUR = 120;
 const MB = 1024 * 1024;
 const maxUploadBytes = () => Number(process.env.ASSISTANT_FILE_MAX_MB || 500) * MB;
 const storeQuotaBytes = () => Number(process.env.ASSISTANT_FILES_GB_PER_STORE || 10) * 1024 * MB;
@@ -136,6 +138,27 @@ export interface PicturePlace {
     variantId?: ID | null;
     collectionId?: ID | null;
     featured?: boolean | null;
+}
+
+/** A file in a GraphQL multipart upload (graphql-upload's FileUpload). */
+export interface UploadedFile {
+    filename: string;
+    mimetype: string;
+    createReadStream(): Readable;
+}
+
+async function readUpTo(stream: Readable, limit: number): Promise<Buffer | null> {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of stream) {
+        total += (chunk as Buffer).length;
+        if (total > limit) {
+            stream.destroy();
+            return null;
+        }
+        chunks.push(chunk as Buffer);
+    }
+    return Buffer.concat(chunks);
 }
 
 @Injectable()
@@ -379,6 +402,58 @@ export class AssistantFileService {
                 status: 'ready',
             }),
         );
+    }
+
+    /** The chat's ready files: the assistant's own chat, or the chat a person names. */
+    async listForChat(ctx: RequestContext, conversation?: string | null): Promise<AssistantFile[]> {
+        return this.chatFiles(await this.ownerFor(ctx, conversation));
+    }
+
+    /** One chat file the caller may open (the assistant: only its own chat's). */
+    find(ctx: RequestContext, id: ID): Promise<AssistantFile | undefined> {
+        return this.accessible(ctx, id);
+    }
+
+    /**
+     * A file the assistant made, uploaded with GraphQL (eos files add): kept in the chat, checked like an attached file,
+     * within the same size, hourly and store limits. It reaches the store's media library only through saveAsAsset.
+     */
+    async addMade(ctx: RequestContext, upload: UploadedFile, input: { name?: string | null; conversation?: string | null }): Promise<AssistantFile> {
+        const owner = await this.ownerFor(ctx, input.conversation);
+        const name = path.basename(input.name?.trim() || upload.filename).replace(/[\u0000-\u001f/\\]/g, '').slice(0, 255);
+        if (!name) throw new UserInputError('Give the file a name');
+        const type = typeOf({ name });
+        if (!type) {
+            throw new UserInputError('Chat files are pictures (PNG, JPEG, GIF, WebP), PDFs, CSV, text, Markdown, Word and Excel files, and zip archives of them');
+        }
+        const data = await readUpTo(upload.createReadStream(), maxUploadBytes());
+        if (!data) throw new UserInputError(`${name} is over ${maxUploadBytes() / MB} MB, the most a chat file can be`);
+        if (!data.length) throw new UserInputError(`${name} is empty`);
+        if (type.signature && !type.signature.test(data.subarray(0, 4096).toString('latin1'))) {
+            throw new UserInputError(`${name} isn't a valid ${path.extname(name).slice(1).toUpperCase()} file`);
+        }
+        const files = this.connection.getRepository(ctx, AssistantFile);
+        const recent = await files.count({ where: { userId: owner.userId, origin: 'output', createdAt: MoreThan(new Date(Date.now() - 60 * 60 * 1000)) } });
+        if (recent >= OUTPUTS_PER_HOUR) throw new UserInputError(`At most ${OUTPUTS_PER_HOUR} files an hour can be added to chats. Try again later`);
+        const used = Number(
+            (await files.createQueryBuilder('file').select('COALESCE(SUM(file.size), 0)', 'used').where('file.channelId = :channelId', { channelId: owner.channelId }).getRawOne<{ used: string }>())
+                ?.used ?? 0,
+        );
+        if (used + data.length > storeQuotaBytes()) {
+            throw new UserInputError(`This store's chat files would go over ${storeQuotaBytes() / 1024 / MB} GB. Older chat files are removed after 90 days`);
+        }
+        const storage = this.configService.assetOptions.assetStorageStrategy;
+        const storageKey = await storage.writeFileFromBuffer(`assistant-files/${randomUUID()}`, data);
+        try {
+            const saved = await files.save(
+                new AssistantFile({ conversation: owner.conversation, channelId: owner.channelId, userId: owner.userId, name, mimeType: type.mimeType, size: data.length, storageKey, origin: 'output', status: 'ready' }),
+            );
+            await this.eventBus.publish(new AssistantFileEvent(ctx, saved, 'created'));
+            return saved;
+        } catch (error) {
+            await storage.deleteFile(storageKey).catch(() => undefined);
+            throw error;
+        }
     }
 
     /** The chat's files, ready to use: what the files sandbox copies in. */
