@@ -1,11 +1,13 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { Artifacts, type ArtifactHooks, SqlArtifactStore } from '@pgege/kaboo-workspace/artifacts';
-import { readdir, readFile } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, sep } from 'node:path';
 import { config } from '../config';
 import { Database } from '../database';
 import { logLine } from '../logging';
 import { type Brand, seedBrand } from './brand';
+import { commerceSiteSettings, storefrontOptionsFromEnv, storefrontSandboxes, Storefronts } from './storefront';
 
 /**
  * Files a design's repository refuses: pictures, video, documents and archives belong in the store as files
@@ -24,11 +26,60 @@ const SKIPPED = new Set(['node_modules', 'build', 'dist', '.react-router', '.cac
 @Injectable()
 export class DesignsService implements OnModuleInit {
   readonly store: SqlArtifactStore;
-  private hooks: ArtifactHooks = {};
+  private readonly hooks: ArtifactHooks;
   private instance?: Artifacts;
+
+  readonly storefronts: Storefronts;
+  private readonly building = new Set<string>();
 
   constructor(private database: Database) {
     this.store = new SqlArtifactStore(this.database.query);
+    const options = storefrontOptionsFromEnv();
+    this.storefronts = new Storefronts(options, { provider: storefrontSandboxes(options), siteSettings: commerceSiteSettings(config.commerceUrl) });
+    // Storefront designs: build and type check before merging, page checks and the security scan before going live,
+    // a preview of every change request push and every new version, and publishing to the edge.
+    this.hooks = {
+      checks: (tier, { artifact, commit, dir }) =>
+        tier === 'live' ? this.storefronts.liveChecks(artifact.owner, artifact.id, commit, dir) : this.storefronts.buildChecks(artifact.owner, dir, tier === 'merge'),
+      buildPreview: async ({ artifact, commit, dir }) => {
+        const built = await this.storefronts.buildPreview(artifact.owner, artifact.id, commit, dir);
+        if ('error' in built) logLine('warn', { context: 'designs', message: `Preview of ${artifact.id}@${commit.slice(0, 7)} failed: ${built.error}` });
+      },
+      deploy: async ({ artifact, version, dir }) => {
+        const published = await this.storefronts.publish(artifact.owner, artifact.id, version.number, version.commit, dir);
+        logLine('info', { context: 'designs', event: 'design.published', message: `${artifact.owner}: v${version.number} of ${artifact.id} live at ${published.url} (${published.deploymentId})` });
+      },
+      onMainMoved: async ({ artifact, version }) => this.preview(artifact.owner, artifact.id, version.commit),
+    };
+  }
+
+  /**
+   * A commit's preview link once it's built; otherwise null, and it starts building (versions made before previews
+   * existed, or imported, get theirs the first time someone asks).
+   */
+  async previewUrl(owner: string, artifactId: string, commit: string): Promise<string | null> {
+    if (await this.storefronts.previewBuilt(owner, commit)) return this.storefronts.previewUrl(owner, commit);
+    void this.preview(owner, artifactId, commit);
+    return null;
+  }
+
+  private async preview(owner: string, artifactId: string, commit: string): Promise<void> {
+    if (this.building.has(commit)) return;
+    this.building.add(commit);
+    const dir = await mkdtemp(join(tmpdir(), 'design-preview-'));
+    try {
+      for (const [path, data] of Object.entries(await this.artifacts.files(artifactId, commit))) {
+        await mkdir(dirname(join(dir, path)), { recursive: true });
+        await writeFile(join(dir, path), data);
+      }
+      const built = await this.storefronts.buildPreview(owner, artifactId, commit, dir);
+      if ('error' in built) logLine('warn', { context: 'designs', message: `Preview of ${artifactId}@${commit.slice(0, 7)} failed: ${built.error}` });
+    } catch (error) {
+      logLine('warn', { context: 'designs', message: `Preview of ${artifactId}@${commit.slice(0, 7)} couldn't run: ${String(error)}` });
+    } finally {
+      this.building.delete(commit);
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 
   async onModuleInit(): Promise<void> {
@@ -51,11 +102,6 @@ export class DesignsService implements OnModuleInit {
   get artifacts(): Artifacts {
     if (!this.instance) throw new Error('Designs are still starting');
     return this.instance;
-  }
-
-  /** The storefront logic (checks, previews, publishing) plugs in here. */
-  use(hooks: ArtifactHooks): void {
-    this.hooks = hooks;
   }
 
   /** A new design's files: the storefront template, seeded with the store's brand. */

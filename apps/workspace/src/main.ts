@@ -18,6 +18,8 @@ async function bootstrap() {
   app.use(requestLog);
   // Git's own protocol, before any body parsing.
   app.use(designsGit(app.get(DesignsService), app.get(ComputersService), app.get(CommerceClient)));
+  // Design previews (and locally the live sites), before body parsing: previews' Shop API calls are passed on as they are.
+  app.use(app.get(DesignsService).storefronts.handler());
   app.useBodyParser('json', { limit: '1mb' });
   app.enableShutdownHooks();
 

@@ -65,9 +65,22 @@ const merged = await admin('mutation($id: String!, $n: Int!) { mergeChangeReques
 check('merging lands the change request as v2', merged.data?.mergeChangeRequest?.version?.number === 2, JSON.stringify(merged.errors ?? merged.data));
 const onMain = await admin('query($id: String!) { artifact(id: $id) { file(path: "DESIGN.md") changeRequests { number status mergedVersion } } }', { id: design.id });
 check("main has both the dashboard's and the computer's edits", /Warmer\.\n\s*Pushed from the computer\./.test(onMain.data?.artifact?.file ?? ''), onMain.data?.artifact?.file);
+const checksOfV2 = await admin('query($id: String!) { artifact(id: $id) { versions { number checks(tier: "merge") { name status blocks } } } }', { id: design.id });
+const mergeChecks = checksOfV2.data?.artifact?.versions?.find(item => item.number === 2)?.checks ?? [];
+check('the merge ran the type check and the production build on the combined result', ['type check', 'production build'].every(name => mergeChecks.some(item => item.name === name && item.status === 'passed' && item.blocks)), JSON.stringify(mergeChecks));
+let previewUrl = null;
+for (let attempt = 0; attempt < 60 && !previewUrl; attempt++) {
+  previewUrl = (await admin('query($id: String!) { artifact(id: $id) { versions { number previewUrl } } }', { id: design.id })).data?.artifact?.versions?.find(item => item.number === 2)?.previewUrl ?? null;
+  if (!previewUrl) await new Promise(resolve => setTimeout(resolve, 3000));
+}
+const previewPage = previewUrl ? await fetch(previewUrl).then(response => response.text()) : '';
+check('the new version gets a preview that serves the storefront', /<html/i.test(previewPage), previewUrl);
 const published = await admin('mutation($id: String!) { setLiveVersion(artifactId: $id, version: 2) { version artifact { name } setBy } }', { id: design.id });
 check('publishing points the store at the version', published.data?.setLiveVersion?.version === 2, JSON.stringify(published.errors ?? published.data));
 const live = await admin('{ liveVersion { version artifact { id } } }');
+const liveChecks = await admin('query($id: String!) { artifact(id: $id) { versions { number checks(tier: "live") { name status overridable } } } }', { id: design.id });
+const live2 = liveChecks.data?.artifact?.versions?.find(item => item.number === 2)?.checks ?? [];
+check('going live ran the security scan (never overridable) and the page checks', live2.some(item => item.name === 'security scan' && !item.overridable) && live2.some(item => item.name === 'pages' && item.overridable), JSON.stringify(live2));
 check('the live pointer says so', live.data?.liveVersion?.artifact?.id === design.id && live.data.liveVersion.version === 2);
 const activity = await admin('{ storeActivity(options: { take: 10 }) { items { summary } } }');
 check('each step is in the activity log', ['Created the storefront design', 'Merged change request 1', 'Put version 2'].every(text => JSON.stringify(activity.data ?? activity.errors).includes(text)), JSON.stringify(activity.errors ?? activity.data?.storeActivity?.items?.map(item => item.summary)).slice(0, 300));

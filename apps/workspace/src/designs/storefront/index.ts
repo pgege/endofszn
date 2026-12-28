@@ -1,0 +1,311 @@
+import type { CheckItem } from '@pgege/kaboo-workspace/artifacts';
+import { DockerProvider, E2BProvider, type SandboxProvider } from '@pgege/kaboo-workspace/server';
+import type { NextFunction, Request, Response } from 'express';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { CodeArtifactTokens, KeyValueStoreRouting, S3FileStore } from './aws';
+import { DesignBuild, readDesign, ROOT, withBase, type Registry } from './build';
+import { addressOf, cacheControlOf, contentType, deploymentPrefix, liveKey, liveValue, LocalRoutingStore, PAGE_CACHE, storeKey, type RoutingStore } from './edge';
+import { PREVIEW_PATH, previewPrefix, storefrontHandler } from './handler';
+import type { StorefrontOptions } from './options';
+import { checkedRoutes, pageChecks, pageChecksCouldnt } from './page-checks';
+import { securityScan } from './security-scan';
+import { kitAddsCanonical, robotsTxt, seoReview, sitemapXml, withConfigInShell, type Finding } from './seo';
+import { LocalFileStore, uploadFiles, type FileStore } from './storage';
+
+/**
+ * EndofSzn's storefront designs as git: the checks, previews and publishing the design repositories' hooks call
+ * (`@pgege/kaboo-workspace/artifacts`). Each call gets a checked-out working tree of one commit. Builds run in a
+ * sandbox with the storefront template's packages and no internet; page checks run in Chromium against the commit's
+ * preview; publishing uploads a deployment and points the store's address at it on the edge.
+ *
+ * Packages loaded on use, not yet in apps/workspace's package.json: playwright-core and @axe-core/playwright (page
+ * checks), @aws-sdk/client-s3, @aws-sdk/client-cloudfront-keyvaluestore, @aws-sdk/signature-v4a and
+ * @aws-sdk/client-codeartifact (AWS storage, routing and registry tokens).
+ */
+
+export type { StorefrontOptions } from './options';
+export { storefrontOptionsFromEnv } from './options';
+export { PREVIEW_PATH } from './handler';
+
+/** What a build needs to know about the store, from commerce (`GET /api/commerce/storefront?store=`). */
+export interface SiteSettings {
+  /** The store's code (its Vendure channel). */
+  code: string;
+  /** The channel token the Shop API is called with. */
+  token: string;
+  name: string;
+  currencyCode: string;
+  /** The store's storefront URL; its first host label is the store's address on the edge. */
+  url: string;
+}
+
+export interface StorefrontDeps {
+  provider: SandboxProvider;
+  /** The store's settings, fresh (a publish uses them for the live address). */
+  siteSettings(store: string): Promise<SiteSettings>;
+}
+
+/** Reads SiteSettings from commerce's storefront route. */
+export function commerceSiteSettings(commerceUrl: string): (store: string) => Promise<SiteSettings> {
+  return async store => {
+    const response = await fetch(`${commerceUrl.replace(/\/+$/, '')}/api/commerce/storefront?store=${encodeURIComponent(store)}`, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new Error(`Commerce could not find the store ${store} (${response.status})`);
+    const body = (await response.json()) as SiteSettings;
+    return { code: body.code, token: body.token, name: body.name, currencyCode: body.currencyCode, url: body.url };
+  };
+}
+
+/** The sandbox provider for builds: the studio sandbox image locally, the storefront E2B template on AWS. */
+export function storefrontSandboxes(options: StorefrontOptions): SandboxProvider {
+  if (options.sandbox.kind === 'e2b') return new E2BProvider({ template: options.sandbox.template, allowOut: options.sandbox.allowOut, cwd: ROOT, connection: options.sandbox.domain ? { domain: options.sandbox.domain } : {} });
+  return new DockerProvider({ image: options.sandbox.image, runArgs: ['--add-host', 'host.docker.internal:host-gateway', '--cpus', '2', '--memory', '8g'] });
+}
+
+export interface PreviewResult {
+  url: string;
+  /** The built pages (`index.html` files), for the page checks. */
+  pages: string[];
+}
+
+const PREVIEW_MARKER = '.preview.json';
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const findings = (list: Finding[]) => list.map(finding => `${finding.path} ${finding.problem}`);
+
+export class Storefronts {
+  private readonly deployStorage: FileStore;
+  private readonly cache: FileStore;
+  private readonly routing: RoutingStore;
+  private readonly registryTokens?: CodeArtifactTokens;
+  private readonly previews = new Map<string, Promise<PreviewResult | { error: string }>>();
+  private readonly routingLocks = new Map<string, Promise<unknown>>();
+
+  constructor(
+    private readonly options: StorefrontOptions,
+    private readonly deps: StorefrontDeps,
+  ) {
+    const store = (spec: StorefrontOptions['deployStorage']) => (spec.kind === 's3' ? new S3FileStore(spec.bucket, spec.region) : new LocalFileStore(spec.dir));
+    this.deployStorage = store(options.deployStorage);
+    this.cache = store(options.cacheStorage);
+    this.routing = options.routing.kind === 'kvs' ? new KeyValueStoreRouting(options.routing.arn) : new LocalRoutingStore(options.routing.file);
+    if (options.registry.codeArtifact) this.registryTokens = new CodeArtifactTokens(options.registry.codeArtifact);
+  }
+
+  /**
+   * The merge tier (blocking: a failure stops the merge) and the push tier (not blocking): the design's type check
+   * and a production build, with the store's settings and a sample of its catalog rendered.
+   */
+  async buildChecks(store: string, dir: string, blocking: boolean): Promise<CheckItem[]> {
+    const files = await readDesign(dir);
+    const site = await this.deps.siteSettings(store);
+    return this.inSandbox(`storefront-${store}-check`, async build => {
+      const prepared = await build.prepare(files, this.buildEnv(site, null, null), await this.registry(), this.cache, this.options.buildMemoryMb);
+      if (!prepared.ok) {
+        return [
+          { name: 'packages', status: 'failed', message: prepared.output, blocks: blocking },
+          { name: 'type check', status: 'couldnt', message: "The packages didn't install", blocks: blocking },
+          { name: 'production build', status: 'couldnt', message: "The packages didn't install", blocks: blocking },
+        ];
+      }
+      const typed = await build.typecheck();
+      const built = await build.build('/', 'sample');
+      const pages = [...built.files.keys()].filter(name => name === 'index.html' || name.endsWith('/index.html')).length;
+      return [
+        { name: 'type check', status: typed.ok ? 'passed' : 'failed', message: typed.ok ? 'No type errors' : typed.output, blocks: blocking },
+        { name: 'production build', status: built.ok ? 'passed' : 'failed', message: built.ok ? `Built ${plural(pages, 'page')} from a sample of the catalog` : built.output, blocks: blocking },
+      ];
+    });
+  }
+
+  /**
+   * The live tier: the security scan (never overridable), the page checks on the version's preview (blocking, but
+   * someone with the right may publish past them), and the SEO review (warnings that never block).
+   */
+  async liveChecks(store: string, designId: string, commit: string, dir: string): Promise<CheckItem[]> {
+    const files = await readDesign(dir);
+    const scan = securityScan(files);
+    const items: CheckItem[] = [
+      {
+        name: 'security scan',
+        status: scan.length ? 'failed' : 'passed',
+        message: scan.length
+          ? `${plural(scan.length, 'problem')}: ${scan
+              .slice(0, 5)
+              .map(finding => `${finding.file}:${finding.line} ${finding.problem}`)
+              .join('; ')}`
+          : 'Nothing unsafe in the code',
+        blocks: true,
+        overridable: false,
+      },
+    ];
+    const preview = await this.preview(store, designId, commit, files);
+    if ('error' in preview) {
+      return [...items, { name: 'pages', status: 'failed', message: `The production build failed, so no page could be checked.\n${preview.error}`, blocks: true, overridable: false }];
+    }
+    items.push(...(preview.pages.length ? await pageChecks(preview.url, checkedRoutes(preview.pages), { browserEndpoint: this.options.browserEndpoint }) : pageChecksCouldnt('The build rendered no pages')));
+    const built = new Map<string, Buffer>();
+    for (const name of [...preview.pages, '__spa-fallback.html']) {
+      const bytes = await this.deployStorage.get(`${previewPrefix(store, commit)}/${name}`);
+      if (bytes) built.set(name, bytes);
+    }
+    const seo = seoReview(built, { canonical: kitAddsCanonical(files.get('package.json'), this.options.kitPackage) });
+    const notes = [...findings(seo.problems), ...findings(seo.warnings)];
+    items.push({
+      name: 'SEO review',
+      status: seo.problems.length ? 'failed' : 'passed',
+      message: notes.length ? `${plural(seo.problems.length, 'problem')}, ${plural(seo.warnings.length, 'warning')}: ${notes.slice(0, 5).join('; ')}${notes.length > 5 ? '…' : ''}` : `${plural(seo.pages.length, 'page')} reviewed`,
+      blocks: false,
+    });
+    return items;
+  }
+
+  /** A shareable preview of a commit: a production build served under its own signed path. Built once per commit. */
+  async buildPreview(store: string, designId: string, commit: string, dir: string): Promise<{ url: string } | { error: string }> {
+    const result = await this.preview(store, designId, commit, await readDesign(dir));
+    return 'error' in result ? result : { url: result.url };
+  }
+
+  /**
+   * Publishes a version: builds it with the live site's settings and every page rendered, uploads it as a new
+   * deployment with its sitemap and robots.txt, and points the store's address at it on the edge. The edge caches by
+   * the rewritten `/d/<store>/<deployment>/` path, so a new deployment needs no invalidation.
+   */
+  async publish(store: string, designId: string, version: number, commit: string, dir: string): Promise<{ deploymentId: string; url: string }> {
+    const files = await readDesign(dir);
+    const site = await this.deps.siteSettings(store);
+    const siteUrl = this.siteUrl(site);
+    const deploymentId = randomUUID();
+    const built = await this.inSandbox(`storefront-${store}-publish`, async build => {
+      const prepared = await build.prepare(files, this.buildEnv(site, designId, { id: deploymentId, siteUrl }), await this.registry(), this.cache, this.options.buildMemoryMb);
+      if (!prepared.ok) throw new Error(`v${version} couldn't be built: ${prepared.output}`);
+      const result = await build.build('/', 'all');
+      if (!result.ok) throw new Error(`v${version}'s production build failed: ${result.output}`);
+      return result.files;
+    });
+    const seo = seoReview(built, { canonical: false });
+    withConfigInShell(built, this.options.brandId);
+    const prefix = deploymentPrefix(store, deploymentId);
+    await uploadFiles(this.deployStorage, prefix, built, contentType, cacheControlOf);
+    await this.deployStorage.put(`${prefix}/sitemap.xml`, sitemapXml(siteUrl, seo.indexable), 'application/xml', PAGE_CACHE);
+    await this.deployStorage.put(`${prefix}/robots.txt`, robotsTxt(siteUrl), 'text/plain; charset=utf-8', PAGE_CACHE);
+    await this.deployStorage.put(`${prefix}/.deployment.json`, JSON.stringify({ store, design: designId, version, commit, pages: seo.indexable, at: new Date().toISOString() }), 'application/json');
+    await this.route(store, addressOf(site.url), deploymentId);
+    return { deploymentId, url: siteUrl };
+  }
+
+  /**
+   * The Express handler for previews (mount it on every environment, before the body parser: previews' requests to
+   * the Shop API are passed on locally) and, locally, for live sites by host, as the local edge.
+   */
+  handler(): (req: Request, res: Response, next: NextFunction) => void {
+    return storefrontHandler({ storage: this.deployStorage, routing: this.routing, verifyKey: (store, commit, key) => this.verifyKey(store, commit, key), localEdge: this.options.localEdge });
+  }
+
+  /** The store's live address. */
+  siteUrl(site: SiteSettings): string {
+    return this.options.liveUrlTemplate.replace('{address}', addressOf(site.url)).replace(/\/+$/, '');
+  }
+
+  /** Whether a commit's preview has been built. */
+  async previewBuilt(store: string, commit: string): Promise<boolean> {
+    return (await this.deployStorage.get(`${previewPrefix(store, commit)}/${PREVIEW_MARKER}`).catch(() => null)) !== null;
+  }
+
+  /** The preview link of a commit (whether or not it's built yet). */
+  previewUrl(store: string, commit: string): string {
+    return `${this.options.previewOrigin}${PREVIEW_PATH}/${store}/${commit}/${this.previewKey(store, commit)}/`;
+  }
+
+  /**
+   * The environment a build gets (the kit reads it at build time): the store, its Shop API as the sandbox reaches
+   * it, the live site's address and checkout for every build, and the deployment only when publishing.
+   */
+  private buildEnv(site: SiteSettings, design: string | null, deployment: { id: string; siteUrl: string } | null): Record<string, string> {
+    return {
+      ENDOFSZN_STORE: site.code,
+      ENDOFSZN_CHANNEL_TOKEN: site.token,
+      ENDOFSZN_STORE_NAME: site.name,
+      ENDOFSZN_CURRENCY: site.currencyCode,
+      ENDOFSZN_SHOP_API: `${this.options.sandboxCommerceUrl}/shop-api`,
+      ENDOFSZN_SITE_URL: deployment?.siteUrl ?? this.siteUrl(site),
+      ENDOFSZN_CHECKOUT_ORIGIN: this.options.checkoutOrigin,
+      ...(design ? { ENDOFSZN_DESIGN: design } : {}),
+      ...(this.options.assetOrigin ? { ENDOFSZN_ASSET_ORIGIN: this.options.assetOrigin } : {}),
+      ...(deployment ? { ENDOFSZN_DEPLOYMENT: deployment.id } : {}),
+    };
+  }
+
+  /** The preview of a commit, built if it isn't yet; one build per commit at a time. */
+  private preview(store: string, designId: string, commit: string, files: Map<string, Buffer>): Promise<PreviewResult | { error: string }> {
+    const prefix = previewPrefix(store, commit);
+    let pending = this.previews.get(prefix);
+    if (!pending) {
+      pending = this.buildPreviewOnce(store, designId, commit, files).finally(() => this.previews.delete(prefix));
+      this.previews.set(prefix, pending);
+    }
+    return pending;
+  }
+
+  private async buildPreviewOnce(store: string, designId: string, commit: string, files: Map<string, Buffer>): Promise<PreviewResult | { error: string }> {
+    const prefix = previewPrefix(store, commit);
+    const url = this.previewUrl(store, commit);
+    const marker = await this.deployStorage.get(`${prefix}/${PREVIEW_MARKER}`);
+    if (marker) return { url, pages: (JSON.parse(marker.toString('utf8')) as { pages: string[] }).pages };
+    const site = await this.deps.siteSettings(store);
+    const base = new URL(url).pathname;
+    const built = await this.inSandbox(`storefront-${store}-preview`, async build => {
+      const prepared = await build.prepare(withBase(files), { ...this.buildEnv(site, designId, null), STUDIO_BASE: base }, await this.registry(), this.cache, this.options.buildMemoryMb);
+      if (!prepared.ok) return { ok: false, output: prepared.output, files: new Map<string, Buffer>() };
+      return build.build(base, 'sample');
+    });
+    if (!built.ok) return { error: built.output };
+    withConfigInShell(built.files, this.options.brandId);
+    await uploadFiles(this.deployStorage, prefix, built.files, contentType, cacheControlOf);
+    const pages = [...built.files.keys()].filter(name => name === 'index.html' || name.endsWith('/index.html')).sort();
+    // Written last: its presence means the whole preview is uploaded.
+    await this.deployStorage.put(`${prefix}/${PREVIEW_MARKER}`, JSON.stringify({ design: designId, commit, pages, at: new Date().toISOString() }), 'application/json');
+    return { url, pages };
+  }
+
+  /** Points the store's address at a deployment, one change per store at a time, freeing an address it no longer has. */
+  private route(store: string, address: string, deploymentId: string): Promise<void> {
+    const previous = this.routingLocks.get(store) ?? Promise.resolve();
+    const next = previous.then(async () => {
+      const key = liveKey(address);
+      const owned = await this.routing.get(storeKey(store));
+      await this.routing.put(key, liveValue(store, deploymentId));
+      if (owned && owned !== key && (await this.routing.get(owned))?.startsWith(`${store}/`)) await this.routing.delete(owned);
+      if (owned !== key) await this.routing.put(storeKey(store), key);
+    });
+    const settled = next.catch(() => undefined);
+    this.routingLocks.set(store, settled);
+    void settled.then(() => {
+      if (this.routingLocks.get(store) === settled) this.routingLocks.delete(store);
+    });
+    return next;
+  }
+
+  private async registry(): Promise<Registry> {
+    return { url: this.options.registry.url, scopes: this.options.registry.scopes, token: this.registryTokens ? await this.registryTokens.get() : null };
+  }
+
+  private async inSandbox<T>(key: string, work: (build: DesignBuild) => Promise<T>): Promise<T> {
+    const sandbox = await this.deps.provider.create({ key });
+    try {
+      return await work(new DesignBuild(sandbox));
+    } finally {
+      await sandbox.kill().catch(() => undefined);
+    }
+  }
+
+  private previewKey(store: string, commit: string): string {
+    const secret = createHmac('sha256', this.options.previewSecret).update('storefront-previews').digest();
+    return createHmac('sha256', secret).update(`preview:${store}:${commit}`).digest('base64url').slice(0, 32);
+  }
+
+  private verifyKey(store: string, commit: string, key: string): boolean {
+    const expected = Buffer.from(this.previewKey(store, commit));
+    const given = Buffer.from(key);
+    return expected.length === given.length && timingSafeEqual(expected, given);
+  }
+}
