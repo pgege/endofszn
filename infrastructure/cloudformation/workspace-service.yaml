@@ -30,12 +30,12 @@ Parameters:
 
   Cpu:
     Type: String
-    Default: '512'
+    Default: '1024'
     AllowedValues: ['256', '512', '1024', '2048', '4096']
 
   Memory:
     Type: String
-    Default: '1024'
+    Default: '3072'
     Description: MiB, valid for Cpu on Fargate
 
   DesiredCount:
@@ -87,6 +87,146 @@ Resources:
                   - Fn::ImportValue: !Sub endofszn-${Environment}-gateway-api-key-secret-arn
                   - Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
                   - Fn::ImportValue: !Sub endofszn-${Environment}-e2b-api-key-secret
+
+  # The designs' git repositories. One task keeps them (the merge queue runs one merge at a time per design in
+  # process), so DesiredCount stays 1.
+  GitFileSystem:
+    Type: AWS::EFS::FileSystem
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Encrypted: true
+      PerformanceMode: generalPurpose
+      ThroughputMode: elastic
+      BackupPolicy:
+        Status: ENABLED
+      FileSystemTags:
+        - Key: Name
+          Value: !Sub endofszn-designs-${Environment}
+
+  GitMountSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: NFS from the workspace service to the designs file system
+      VpcId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 2049
+          ToPort: 2049
+          SourceSecurityGroupId:
+            Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
+
+  GitMountTarget1:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref GitFileSystem
+      SubnetId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+      SecurityGroups: [!Ref GitMountSecurityGroup]
+
+  GitMountTarget2:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref GitFileSystem
+      SubnetId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
+      SecurityGroups: [!Ref GitMountSecurityGroup]
+
+  GitAccessPoint:
+    Type: AWS::EFS::AccessPoint
+    Properties:
+      FileSystemId: !Ref GitFileSystem
+      PosixUser: { Uid: '1000', Gid: '1000' }
+      RootDirectory:
+        Path: /designs
+        CreationInfo: { OwnerUid: '1000', OwnerGid: '1000', Permissions: '0750' }
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-workspace-task-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: workspace
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Designs
+                Effect: Allow
+                Action:
+                  - elasticfilesystem:ClientMount
+                  - elasticfilesystem:ClientWrite
+                Resource: !GetAtt GitFileSystem.Arn
+                Condition:
+                  StringEquals:
+                    elasticfilesystem:AccessPointArn: !GetAtt GitAccessPoint.Arn
+              # The installed-packages cache for storefront builds.
+              - Sid: BuildCache
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub
+                  - '${Arn}/*'
+                  - Arn:
+                      Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-arn
+              - Sid: BuildCacheList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-arn
+              # Live deployments (d/) and previews (p/) in the web bucket the edge serves from.
+              - Sid: Sites
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource:
+                  - !Sub
+                    - arn:${AWS::Partition}:s3:::${WebBucket}/d/*
+                    - WebBucket:
+                        Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-name
+                  - !Sub
+                    - arn:${AWS::Partition}:s3:::${WebBucket}/p/*
+                    - WebBucket:
+                        Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-name
+              - Sid: SitesList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub
+                  - arn:${AWS::Partition}:s3:::${WebBucket}
+                  - WebBucket:
+                      Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-name
+                Condition:
+                  StringLike:
+                    s3:prefix: [d/*, p/*]
+              - Sid: Routing
+                Effect: Allow
+                Action:
+                  - cloudfront-keyvaluestore:DescribeKeyValueStore
+                  - cloudfront-keyvaluestore:GetKey
+                  - cloudfront-keyvaluestore:PutKey
+                  - cloudfront-keyvaluestore:DeleteKey
+                Resource:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-routing-store-arn
+              - Sid: PackagesSignIn
+                Effect: Allow
+                Action: codeartifact:GetAuthorizationToken
+                Resource:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-domain-arn
+              - Sid: PackagesBearerToken
+                Effect: Allow
+                Action: sts:GetServiceBearerToken
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    sts:AWSServiceName: codeartifact.amazonaws.com
 
   TargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
@@ -156,6 +296,15 @@ Resources:
         CpuArchitecture: X86_64
         OperatingSystemFamily: LINUX
       ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      Volumes:
+        - Name: designs
+          EFSVolumeConfiguration:
+            FilesystemId: !Ref GitFileSystem
+            TransitEncryption: ENABLED
+            AuthorizationConfig:
+              AccessPointId: !Ref GitAccessPoint
+              IAM: ENABLED
       ContainerDefinitions:
         - Name: workspace
           Image: !Sub
@@ -165,6 +314,10 @@ Resources:
           Command:
             - node
             - dist/main.js
+          User: '1000'
+          MountPoints:
+            - SourceVolume: designs
+              ContainerPath: /data/designs
           PortMappings:
             - ContainerPort: 3106
               Protocol: tcp
@@ -190,7 +343,62 @@ Resources:
             - Name: WORKSPACE_COMPUTER_API
               Value: !Sub https://admin.${PlatformDomain}/admin-api
             - Name: WORKSPACE_ALLOW_OUT
-              Value: !Sub admin.${PlatformDomain}
+              Value: !Join
+                - ','
+                - - !Sub admin.${PlatformDomain}
+                  - !Sub preview.${PlatformDomain}
+                  - !Select [2, !Split ['/', !ImportValue { 'Fn::Sub': 'endofszn-${Environment}-codeartifact-npm-url' }]]
+            # Designs: git repositories on EFS, cloned by computers through the public name; previews on their own
+            # origin (preview.<domain>, never the dashboard's), and the storefront builds' settings.
+            - Name: WORKSPACE_GIT_ROOT
+              Value: /data/designs
+            - Name: WORKSPACE_GIT_URL
+              Value: !Sub https://admin.${PlatformDomain}/api/agent/workspace/git
+            - Name: WORKSPACE_PREVIEW_ORIGIN
+              Value: !Sub https://preview.${PlatformDomain}
+            - Name: STUDIO_E2B_TEMPLATE
+              Value: kaboo-studio-sandbox
+            - Name: STUDIO_E2B_ALLOW_OUT
+              Value: !Join
+                - ','
+                - - !Select [2, !Split ['/', !ImportValue { 'Fn::Sub': 'endofszn-${Environment}-codeartifact-npm-url' }]]
+                  - !Sub admin.${PlatformDomain}
+                  - !Sub
+                    - '${Bucket}.s3.${AWS::Region}.amazonaws.com'
+                    - Bucket:
+                        Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-name
+            - Name: STUDIO_NPM_REGISTRY
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-npm-url
+            - Name: STUDIO_CODEARTIFACT_DOMAIN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-domain
+            - Name: STUDIO_CODEARTIFACT_OWNER
+              Value: !Ref AWS::AccountId
+            - Name: STUDIO_SANDBOX_COMMERCE_URL
+              Value: !Sub https://admin.${PlatformDomain}
+            - Name: STUDIO_ASSET_ORIGIN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
+            - Name: STUDIO_STORAGE
+              Value: s3
+            - Name: STUDIO_BUCKET
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-name
+            - Name: STUDIO_DEPLOY_STORAGE
+              Value: s3
+            - Name: STUDIO_DEPLOY_BUCKET
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-name
+            - Name: STUDIO_ROUTING_STORE_ARN
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-routing-store-arn
+            - Name: STUDIO_LIVE_URL_TEMPLATE
+              Value: !Sub https://{address}.${PlatformDomain}
+            - Name: CHECKOUT_ORIGIN
+              Value: !Sub https://checkout.${PlatformDomain}
+            - Name: AWS_REGION
+              Value: !Ref AWS::Region
             - Name: COMMERCE_URL
               Value: !Sub http://commerce.endofszn-${Environment}.local:3101
             - Name: SKILLS_URL
@@ -234,7 +442,7 @@ Resources:
 
   Service:
     Type: AWS::ECS::Service
-    DependsOn: ListenerRule
+    DependsOn: [ListenerRule, GitMountTarget1, GitMountTarget2]
     Properties:
       ServiceName: !Sub endofszn-workspace-${Environment}
       Cluster:

@@ -197,7 +197,7 @@ case "$ACTION" in
     ;;
   template | computer-template)
     [ "$(instance)" != None ] || { echo "the machine is stopped; nothing to build on (yarn aws:sandbox $ENV start)" >&2; exit 0; }
-    [ ! -e "$ROOT/.env.sandbox.local" ] || { echo "a tunnel's .env.sandbox.local exists; build with that tunnel running: node apps/studio/node_modules/@pgege/kaboo-studio/bin/e2b-template.mjs templates/storefront" >&2; exit 1; }
+    [ ! -e "$ROOT/.env.sandbox.local" ] || { echo "a tunnel's .env.sandbox.local exists; build with that tunnel running: (cd apps/workspace && node scripts/storefront-template.mjs)" >&2; exit 1; }
     SANDBOX_LOCAL=0 "$0" "$ENV" tunnel &
     tunnel=$!
     trap 'kill $tunnel 2>/dev/null; pkill -P $tunnel 2>/dev/null; rm -f "$ROOT/.env.sandbox.local"' EXIT
@@ -209,7 +209,7 @@ case "$ACTION" in
       (set -a; . "$ROOT/.env.sandbox.local"; set +a; cd "$ROOT/apps/workspace" && node scripts/e2b-template.mjs)
     else
       (set -a; . "$ROOT/.env.sandbox.local"; set +a; STUDIO_REGISTRY_SCOPES="${STUDIO_REGISTRY_SCOPES:-@endofszn}" \
-        node "$ROOT/apps/studio/node_modules/@pgege/kaboo-studio/bin/e2b-template.mjs" "$ROOT/templates/storefront")
+        cd "$ROOT/apps/workspace" && node scripts/storefront-template.mjs "$ROOT/templates/storefront")
     fi
     ;;
   *)

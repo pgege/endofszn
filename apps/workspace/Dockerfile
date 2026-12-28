@@ -1,4 +1,4 @@
-FROM node:24-alpine AS builder
+FROM node:24-bookworm-slim AS builder
 
 WORKDIR /app
 
@@ -28,14 +28,24 @@ COPY apps/workspace ./apps/workspace
 RUN yarn workspace @endofszn/service-kit build \
  && cd apps/workspace && yarn build
 
-FROM node:24-alpine
+# Debian, not Alpine: the service runs git (git http-backend for the designs) and Chromium (page checks, screenshots).
+FROM node:24-bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production
 
 COPY --from=builder /app /app
+# A shared browser path: the service runs as the node user (uid 1000, the owner of the designs' EFS access point).
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN cd /app && npx --yes playwright-core@1.61.1 install --with-deps chromium && chmod -R a+rX /ms-playwright && rm -rf /var/lib/apt/lists/*
+# The storefront template new designs start from.
+COPY templates/storefront /app/templates/storefront
+ENV WORKSPACE_TEMPLATE_DIR=/app/templates/storefront
 
 WORKDIR /app/apps/workspace
 
 EXPOSE 3106
 
+USER node
 CMD ["node", "dist/main.js"]

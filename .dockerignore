@@ -9,6 +9,7 @@
 .gitignore
 *.md
 !apps/skills/skills/**/*.md
+!templates/storefront/**/*.md
 **/.env*
 .nx
 apps/commerce/static

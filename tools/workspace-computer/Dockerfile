@@ -20,7 +20,10 @@ RUN arch="$([ "$TARGETARCH" = "arm64" ] && echo arm64 || echo x64)" \
   && ln -s kaboo-workspace-toolkit /usr/local/bin/eos \
   && ln -s kaboo-workspace-toolkit /usr/local/bin/view \
   && ln -s kaboo-workspace-toolkit /usr/local/bin/git-credential-kaboo \
-  && git config --system credential.helper kaboo
+  && git config --system credential.helper kaboo \
+  && git config --system user.name 'EndofSzn Assistant' \
+  && git config --system user.email assistant@endofszn.invalid \
+  && git config --system init.defaultBranch main
 
 # The agent works as an ordinary user in /home/agent. Skills are synced (read-only) into /opt/kaboo/skills, a folder
 # whose parent the agent's user owns (the sync swaps the folder whole); agents read them at /skills.
