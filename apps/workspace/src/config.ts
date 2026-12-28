@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+
 /** The workspace service's settings, from the environment. */
 export const config = {
   port: Number(process.env.WORKSPACE_PORT ?? 3106),
@@ -16,5 +18,11 @@ export const config = {
   /** Descriptions and file markers for Vendure's operations (shared with commerce's docs check). */
   overlayPath: process.env.WORKSPACE_OVERLAY ?? '../commerce/graphql-overlay.yaml',
   internalKey: process.env.COMMERCE_INTERNAL_KEY ?? '',
+  /** Where the designs' bare git repositories live (EFS on AWS). */
+  gitRoot: resolve(process.env.WORKSPACE_GIT_ROOT ?? '.data/git'),
+  /** The git address computers clone designs from (the token is the password); public on AWS, as E2B can't reach the VPC. */
+  gitBaseUrl: (process.env.WORKSPACE_GIT_URL ?? 'http://host.docker.internal:3106/api/agent/workspace/git').replace(/\/$/, ''),
+  /** The storefront template new designs start from. */
+  templateDir: resolve(process.env.WORKSPACE_TEMPLATE_DIR ?? '../../templates/storefront'),
   gatewayKey: process.env.GATEWAY_API_KEY || undefined,
 };

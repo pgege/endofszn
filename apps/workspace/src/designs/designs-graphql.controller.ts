@@ -1,0 +1,94 @@
+import { Body, Controller, Headers, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
+import { ARTIFACTS_SDL, ArtifactError, artifactsResolvers, type ArtifactAction } from '@pgege/kaboo-workspace/artifacts';
+import { buildSchema, graphql, GraphQLError, type GraphQLSchema } from 'graphql';
+import { timingSafeEqual } from 'node:crypto';
+import { config } from '../config';
+import { logLine } from '../logging';
+import type { Brand } from './brand';
+import { DesignsService } from './designs.service';
+
+/** Who commerce says is asking: the store (its channel code), the person (or the assistant for them) and their rights. */
+interface Caller {
+  store: string;
+  person: { name: string; canEdit: boolean; canPublish: boolean; canOverride: boolean };
+  brand: Brand | null;
+}
+
+const decode = <T>(value: string | undefined): T | null => {
+  if (!value) return null;
+  try {
+    return JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as T;
+  } catch {
+    return null;
+  }
+};
+
+const ERROR_CODES: Record<ArtifactError['code'], string> = { 'not-found': 'NOT_FOUND', cap: 'LIMIT', conflict: 'CONFLICT', checks: 'CHECKS_FAILED', state: 'BAD_STATE', empty: 'NOTHING_TO_DO' };
+
+/**
+ * The designs' GraphQL (kaboo-workspace's artifacts module), for commerce to mount into the Admin API with one
+ * forwarding resolver: commerce checks who may do what, and says so in headers signed by the internal key.
+ */
+@Controller('internal/designs')
+export class DesignsGraphqlController {
+  private readonly schema: GraphQLSchema = buildSchema(`type Query { _: Boolean }\ntype Mutation { _: Boolean }\n${ARTIFACTS_SDL}`);
+  private rootValue?: Record<string, unknown>;
+
+  constructor(private designs: DesignsService) {}
+
+  private root(): Record<string, unknown> {
+    if (this.rootValue) return this.rootValue;
+    const rights: Record<ArtifactAction, (caller: Caller) => boolean> = {
+      read: () => true,
+      change: caller => caller.person.canEdit,
+      merge: caller => caller.person.canEdit,
+      publish: caller => caller.person.canPublish,
+      override: caller => caller.person.canOverride,
+    };
+    const resolvers = artifactsResolvers<Caller>({
+      artifacts: this.designs.artifacts,
+      store: this.designs.store,
+      ownerOf: caller => caller.store,
+      userOf: caller => caller.person.name,
+      can: (action, caller) => rights[action](caller),
+      gitUrl: id => `${config.gitBaseUrl}/${id}.git`,
+      starterFiles: caller => this.designs.starterFiles(caller.brand),
+    });
+    const flat: Record<string, unknown> = {};
+    for (const [name, resolve] of Object.entries({ ...resolvers.Query, ...resolvers.Mutation })) {
+      flat[name] = (args: unknown, context: Caller) => (resolve as (parent: unknown, args: unknown, context: Caller) => unknown)(null, args, context);
+    }
+    return (this.rootValue = flat);
+  }
+
+  @Post('graphql')
+  @HttpCode(200)
+  async execute(
+    @Headers('x-internal-key') key: string | undefined,
+    @Headers('x-designs-store') store: string | undefined,
+    @Headers('x-designs-person') person: string | undefined,
+    @Headers('x-designs-brand') brand: string | undefined,
+    @Body() body: { query?: string; variables?: Record<string, unknown> },
+  ) {
+    const given = Buffer.from(key ?? '');
+    const expected = Buffer.from(config.internalKey);
+    if (!config.internalKey || given.length !== expected.length || !timingSafeEqual(given, expected)) throw new UnauthorizedException('Unknown caller');
+    const caller: Caller | null = store && decode(person) ? { store, person: decode<Caller['person']>(person)!, brand: decode<Brand>(brand) } : null;
+    if (!caller || typeof body.query !== 'string') return { errors: [{ message: 'A store, a person and a query are required' }] };
+    const result = await graphql({ schema: this.schema, source: body.query, variableValues: body.variables ?? {}, rootValue: this.root(), contextValue: caller });
+    return {
+      data: result.data ?? null,
+      ...(result.errors?.length
+        ? {
+            errors: result.errors.map((error: GraphQLError) => {
+              const original = error.originalError;
+              const known = original instanceof ArtifactError;
+              if (original && !known) logLine('error', { context: 'designs', message: `${error.path?.join('.') ?? 'designs'}: ${original.stack ?? original.message}` });
+              const code = known ? ERROR_CODES[original.code] : original ? 'INTERNAL' : 'GRAPHQL_VALIDATION_FAILED';
+              return { message: known ? original.message : original ? 'The design service hit an unexpected error' : error.message, path: error.path, extensions: { code, ...(original instanceof ArtifactError && original.details ? { details: original.details } : {}) } };
+            }),
+          }
+        : {}),
+    };
+  }
+}

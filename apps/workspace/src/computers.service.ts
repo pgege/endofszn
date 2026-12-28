@@ -4,10 +4,10 @@ import { DockerProvider, E2BProvider, SqlStore, Workspace, type RunContext, type
 import { syncSkills } from '@pgege/kaboo-workspace/skills';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { Pool } from 'pg';
 import { parse as parseYaml } from 'yaml';
 import { CommerceClient } from './commerce.client';
 import { config } from './config';
+import { Database } from './database';
 import { logLine } from './logging';
 import { SkillsClient } from './skills.client';
 
@@ -26,11 +26,11 @@ const AUDIENCE = 'merchant';
 export class ComputersService implements OnModuleInit {
   private workspace?: Workspace;
   private manifest?: Manifest;
-  private readonly pool = new Pool({ connectionString: config.databaseUrl, max: 5 });
 
   constructor(
     private commerce: CommerceClient,
     private skills: SkillsClient,
+    private database: Database,
   ) {}
 
   /** Starts without waiting for commerce: the manifest is built in the background, retrying until commerce answers. */
@@ -52,7 +52,7 @@ export class ComputersService implements OnModuleInit {
   }
 
   private async initialise(): Promise<void> {
-    const store = new SqlStore((text, values) => this.pool.query(text, values as unknown[]).then(result => result.rows as Array<Record<string, unknown>>));
+    const store = new SqlStore(this.database.query);
     await store.migrate();
     this.manifest = await this.buildManifest();
     this.workspace = new Workspace({

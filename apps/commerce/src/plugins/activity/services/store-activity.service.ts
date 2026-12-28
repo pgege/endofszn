@@ -39,6 +39,7 @@ import { recipeTitlesByTurn } from '../../assistant/services/assistant-skill-use
 import { FeeTerms, PlatformFeeEvent, StorePaymentsEvent } from '../../payments/payments.events';
 import { STOREFRONT_SETTING_LABELS, StorefrontSettingsEvent } from '../../checkout/checkout.events';
 import { StoreEvent, StoreTaxEvent } from '../../stores/store.events';
+import { DesignEvent } from '../../designs/designs.events';
 import { StudioDesignEvent, type StudioOrigin } from '../../studio/studio.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../../team/team.events';
 import { WebResearchEvent } from '../../web/web.events';
@@ -77,6 +78,7 @@ export const RECORDED_EVENTS = [
     StoreTaxEvent,
     StorefrontSettingsEvent,
     StudioDesignEvent,
+    DesignEvent,
 ];
 
 const PICTURE_EDITS: Record<string, string> = {
@@ -417,6 +419,32 @@ export class StoreActivityService {
                     summary: summaries[event.action],
                     changes: event.action === 'renamed' ? { name: { before: previousName ?? null, after: name } } : null,
                     origin: event.details.origin,
+                },
+            ];
+        }
+        if (event instanceof DesignEvent) {
+            const { name } = event.design;
+            const { version, changeRequest, title, previousName, overrides = [] } = event.details;
+            const cr = changeRequest ? `change request ${changeRequest}${title ? ` (${title})` : ''}` : 'a change request';
+            const summaries: Record<DesignEvent['action'], string> = {
+                created: `Created the storefront design ${name}`,
+                duplicated: `Copied a storefront design as ${name}`,
+                renamed: `Renamed the design ${previousName ? `${previousName} ` : ''}to ${name}`,
+                'change-request-opened': `Opened ${cr} on ${name}`,
+                'change-request-closed': `Closed ${cr} on ${name}`,
+                'change-request-reopened': `Reopened ${cr} on ${name}`,
+                saved: `Saved edits to ${cr} on ${name}`,
+                merged: `Merged ${cr} into ${name}${version ? ` as version ${version}` : ''}`,
+                published: `Put version ${version ?? '?'} of ${name} live${overrides.length ? `, past failed checks: ${overrides.join(', ')}` : ''}`,
+            };
+            return [
+                {
+                    channelId: event.store.id,
+                    action: event.action,
+                    entity: 'Design',
+                    entityId: event.design.id,
+                    summary: summaries[event.action],
+                    changes: null,
                 },
             ];
         }

@@ -1,0 +1,43 @@
+import { gitHandler } from '@pgege/kaboo-workspace/artifacts';
+import type { NextFunction, Request, Response } from 'express';
+import { CommerceClient } from '../commerce.client';
+import { ComputersService } from '../computers.service';
+import { logLine } from '../logging';
+import { DesignsService } from './designs.service';
+
+export const GIT_PREFIX = '/api/agent/workspace/git';
+
+/**
+ * Git over HTTP for computers: clone, fetch and push a design with the command's token as the password (git's
+ * credential helper in the computer sends it). The token must belong to a running command in a chat of the design's
+ * store, and pushing needs the person's right to change designs; the repository's own hook enforces the branch rules.
+ */
+export function designsGit(designs: DesignsService, computers: ComputersService, commerce: CommerceClient): (req: Request, res: Response, next: NextFunction) => void {
+  // Built on the first request: the designs service starts (and opens its store) after this is mounted.
+  let handler: ReturnType<typeof gitHandler> | undefined;
+  const make = () => gitHandler({
+    artifacts: designs.artifacts,
+    prefix: GIT_PREFIX,
+    authorize: async ({ token, artifactId, write }) => {
+      const owner = await computers.ready.resolveToken(token);
+      if (!owner) return null;
+      const store = owner.chat.split(':')[0];
+      const design = await designs.store.getArtifact(artifactId);
+      if (!design || design.owner !== store) return null;
+      const person = await commerce.inspect(owner.actingFor);
+      if (!person || (write && !person.canEditDesigns)) return null;
+      return { user: `Assistant for ${person.name}` };
+    },
+    onPushed: result => {
+      if (result) logLine('info', { context: 'designs', event: 'design.pushed', message: `${result.changeRequest.branch} at ${result.commit.slice(0, 7)}`, checks: result.checks.map(item => `${item.name}:${item.status}`).join(' ') });
+    },
+  });
+  return (req, res, next) => {
+    if (!req.path.startsWith(`${GIT_PREFIX}/`)) return next();
+    handler ??= make();
+    void handler(req, res, next).catch(error => {
+      logLine('error', { context: 'designs', message: `git: ${String(error)}` });
+      if (!res.headersSent) res.status(500).end('git failed');
+    });
+  };
+}

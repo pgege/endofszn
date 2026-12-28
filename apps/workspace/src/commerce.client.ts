@@ -8,6 +8,10 @@ export interface SessionOwner {
   store: string;
   actor: string;
   userId: string;
+  /** The person's name, for authors and logs. */
+  name: string;
+  /** Whether they may change storefront designs (store owners). */
+  canEditDesigns: boolean;
 }
 
 @Injectable()

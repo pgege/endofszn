@@ -181,6 +181,19 @@ patterns:
       field: "*"
       description: "The {field} in this language."
 operations:
+  # Storefront designs (kaboo-workspace artifacts): named for what they are here.
+  artifacts: { command: designs list, fields: id name parentId gitUrl }
+  artifact: { command: designs get, fields: id name gitUrl }
+  liveVersion: { command: designs live }
+  createArtifact: { command: designs create, fields: id name gitUrl }
+  duplicateArtifact: { command: designs duplicate, fields: id name gitUrl }
+  renameArtifact: { command: designs rename, fields: id name }
+  saveArtifactFiles: { command: designs save-files }
+  checkArtifactVersion: { command: designs check-version }
+  setLiveVersion:
+    command: designs publish
+    examples:
+      - eos designs publish --artifact-id <design id> --version 3
   # The chat's files, by ID: list them, pull a read-only copy into ~/files, add what you made, and promote one to the
   # store's media library (which asks the person).
   assistantFiles:

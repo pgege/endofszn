@@ -2,7 +2,10 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { JsonLogger, logLine, requestLog, STRUCTURED_LOGS } from './logging';
+import { CommerceClient } from './commerce.client';
 import { ComputersService } from './computers.service';
+import { DesignsService } from './designs/designs.service';
+import { designsGit } from './designs/git-http';
 
 async function bootstrap() {
   process.on('unhandledRejection', reason => logLine('error', { context: 'process', message: `Unhandled rejection (kept process alive): ${String(reason)}` }));
@@ -13,6 +16,8 @@ async function bootstrap() {
   });
   app.set('trust proxy', Number(process.env.WORKSPACE_TRUST_PROXY_HOPS ?? 1));
   app.use(requestLog);
+  // Git's own protocol, before any body parsing.
+  app.use(designsGit(app.get(DesignsService), app.get(ComputersService), app.get(CommerceClient)));
   app.useBodyParser('json', { limit: '1mb' });
   app.enableShutdownHooks();
 

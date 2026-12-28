@@ -27,6 +27,7 @@ import { StudioPlugin } from './plugins/studio/studio.plugin';
 import { PaymentsPlugin } from './plugins/payments/payments.plugin';
 import { PicturesPlugin } from './plugins/pictures/pictures.plugin';
 import { SkillsPlugin } from './plugins/skills/skills.plugin';
+import { DesignsPlugin } from './plugins/designs/designs.plugin';
 import { WebPlugin } from './plugins/web/web.plugin';
 import { FilesPlugin } from './plugins/files/files.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
@@ -147,6 +148,7 @@ export const config: VendureConfig = {
         PicturesPlugin,
         WebPlugin,
         SkillsPlugin,
+        DesignsPlugin,
         FilesPlugin,
         ActivityPlugin,
         LiveEventsPlugin,
