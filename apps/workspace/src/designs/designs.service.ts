@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { config } from '../config';
 import { Database } from '../database';
+import { Timings } from '../timings';
 import { logLine } from '../logging';
 import { type Brand, seedBrand } from './brand';
 import { commerceSiteSettings, storefrontOptionsFromEnv, storefrontSandboxes, Storefronts } from './storefront';
@@ -33,21 +34,32 @@ export class DesignsService implements OnModuleInit {
   /** Previews being built, by commit: one build per commit, and callers wait on the same one. */
   private readonly building = new Map<string, Promise<void>>();
 
-  constructor(private database: Database) {
+  constructor(
+    private database: Database,
+    private timings: Timings,
+  ) {
     this.store = new SqlArtifactStore(this.database.query);
     const options = storefrontOptionsFromEnv();
-    this.storefronts = new Storefronts(options, { provider: storefrontSandboxes(options), siteSettings: commerceSiteSettings(config.commerceUrl) });
+    this.storefronts = new Storefronts(options, {
+      provider: storefrontSandboxes(options),
+      siteSettings: commerceSiteSettings(config.commerceUrl),
+      onTiming: (step, ms, detail) => this.timings.record(`storefront:${step}`, ms, { ref: detail.commit, detail }),
+    });
     // Storefront designs: build and type check before merging, page checks and the security scan before going live,
     // a preview of every change request push and every new version, and publishing to the edge.
     this.hooks = {
       checks: (tier, { artifact, commit, dir }) =>
-        tier === 'live' ? this.storefronts.liveChecks(artifact.owner, artifact.id, commit, dir) : this.storefronts.buildChecks(artifact.owner, dir, tier === 'merge'),
+        this.timings.time(`checks:${tier}`, { ref: commit, detail: { store: artifact.owner, design: artifact.id } }, () =>
+          tier === 'live' ? this.storefronts.liveChecks(artifact.owner, artifact.id, commit, dir) : this.storefronts.buildChecks(artifact.owner, dir, tier === 'merge'),
+        ),
       buildPreview: async ({ artifact, commit, dir }) => {
-        const built = await this.storefronts.buildPreview(artifact.owner, artifact.id, commit, dir);
+        const built = await this.timings.time('preview', { ref: commit, detail: { store: artifact.owner, design: artifact.id, on: 'push' } }, () => this.storefronts.buildPreview(artifact.owner, artifact.id, commit, dir));
         if ('error' in built) logLine('warn', { context: 'designs', message: `Preview of ${artifact.id}@${commit.slice(0, 7)} failed: ${built.error}` });
       },
       deploy: async ({ artifact, version, dir }) => {
-        const published = await this.storefronts.publish(artifact.owner, artifact.id, version.number, version.commit, dir);
+        const published = await this.timings.time('publish', { ref: version.commit, detail: { store: artifact.owner, design: artifact.id, version: version.number } }, () =>
+          this.storefronts.publish(artifact.owner, artifact.id, version.number, version.commit, dir),
+        );
         logLine('info', { context: 'designs', event: 'design.published', message: `${artifact.owner}: v${version.number} of ${artifact.id} live at ${published.url} (${published.deploymentId})` });
       },
       onMainMoved: async ({ artifact, version }) => this.preview(artifact.owner, artifact.id, version.commit),
@@ -66,9 +78,14 @@ export class DesignsService implements OnModuleInit {
 
   /** A picture of a page of a commit's preview, building the preview first when it isn't yet. */
   async screenshot(owner: string, artifactId: string, commit: string, path: string, device: 'phone' | 'desktop'): Promise<string | null> {
-    if (!(await this.storefronts.previewBuilt(owner, commit))) await this.preview(owner, artifactId, commit);
+    const started = performance.now();
+    const ready = await this.storefronts.previewBuilt(owner, commit);
+    if (!ready) await this.preview(owner, artifactId, commit);
+    const waited = Math.round(performance.now() - started);
     if (!(await this.storefronts.previewBuilt(owner, commit))) return null;
-    return this.storefronts.screenshot(owner, commit, path, device);
+    const picture = await this.storefronts.screenshot(owner, commit, path, device);
+    this.timings.record('screenshot', performance.now() - started, { ref: commit, detail: { store: owner, design: artifactId, previewWasReady: ready, waitedForPreview: waited, device, path } });
+    return picture;
   }
 
   private preview(owner: string, artifactId: string, commit: string): Promise<void> {
@@ -86,7 +103,7 @@ export class DesignsService implements OnModuleInit {
         await mkdir(dirname(join(dir, path)), { recursive: true });
         await writeFile(join(dir, path), data);
       }
-      const built = await this.storefronts.buildPreview(owner, artifactId, commit, dir);
+      const built = await this.timings.time('preview', { ref: commit, detail: { store: owner, design: artifactId, on: 'version or demand' } }, () => this.storefronts.buildPreview(owner, artifactId, commit, dir));
       if ('error' in built) logLine('warn', { context: 'designs', message: `Preview of ${artifactId}@${commit.slice(0, 7)} failed: ${built.error}` });
     } catch (error) {
       logLine('warn', { context: 'designs', message: `Preview of ${artifactId}@${commit.slice(0, 7)} couldn't run: ${String(error)}` });

@@ -43,6 +43,8 @@ export interface StorefrontDeps {
   provider: SandboxProvider;
   /** The store's settings, fresh (a publish uses them for the live address). */
   siteSettings(store: string): Promise<SiteSettings>;
+  /** Told how long each step took (sandbox start, install, type check, build, upload, page checks, screenshot), in ms. */
+  onTiming?(step: string, ms: number, detail: { store: string; commit?: string; ok?: boolean }): void;
 }
 
 /** Reads SiteSettings from commerce's storefront route. */
@@ -99,7 +101,7 @@ export class Storefronts {
     const files = await readDesign(dir);
     const site = await this.deps.siteSettings(store);
     return this.inSandbox(`storefront-${store}-check`, async build => {
-      const prepared = await build.prepare(files, this.buildEnv(site, null, null), await this.registry(), this.cache, this.options.buildMemoryMb);
+      const prepared = await this.timed('install', { store }, async () => build.prepare(files, this.buildEnv(site, null, null), await this.registry(), this.cache, this.options.buildMemoryMb), result => result.ok);
       if (!prepared.ok) {
         return [
           { name: 'packages', status: 'failed', message: prepared.output, blocks: blocking },
@@ -107,8 +109,8 @@ export class Storefronts {
           { name: 'production build', status: 'couldnt', message: "The packages didn't install", blocks: blocking },
         ];
       }
-      const typed = await build.typecheck();
-      const built = await build.build('/', 'sample');
+      const typed = await this.timed('type check', { store }, () => build.typecheck(), result => result.ok);
+      const built = await this.timed('build', { store }, () => build.build('/', 'sample'), result => result.ok);
       const pages = [...built.files.keys()].filter(name => name === 'index.html' || name.endsWith('/index.html')).length;
       return [
         { name: 'type check', status: typed.ok ? 'passed' : 'failed', message: typed.ok ? 'No type errors' : typed.output, blocks: blocking },
@@ -142,7 +144,7 @@ export class Storefronts {
     if ('error' in preview) {
       return [...items, { name: 'pages', status: 'failed', message: `The production build failed, so no page could be checked.\n${preview.error}`, blocks: true, overridable: false }];
     }
-    items.push(...(preview.pages.length ? await pageChecks(preview.url, checkedRoutes(preview.pages), { browserEndpoint: this.options.browserEndpoint }) : pageChecksCouldnt('The build rendered no pages')));
+    items.push(...(preview.pages.length ? await this.timed('page checks', { store, commit }, () => pageChecks(preview.url, checkedRoutes(preview.pages), { browserEndpoint: this.options.browserEndpoint })) : pageChecksCouldnt('The build rendered no pages')));
     const built = new Map<string, Buffer>();
     for (const name of [...preview.pages, '__spa-fallback.html']) {
       const bytes = await this.deployStorage.get(`${previewPrefix(store, commit)}/${name}`);
@@ -176,16 +178,16 @@ export class Storefronts {
     const siteUrl = this.siteUrl(site);
     const deploymentId = randomUUID();
     const built = await this.inSandbox(`storefront-${store}-publish`, async build => {
-      const prepared = await build.prepare(files, this.buildEnv(site, designId, { id: deploymentId, siteUrl }), await this.registry(), this.cache, this.options.buildMemoryMb);
+      const prepared = await this.timed('install', { store }, async () => build.prepare(files, this.buildEnv(site, designId, { id: deploymentId, siteUrl }), await this.registry(), this.cache, this.options.buildMemoryMb), result => result.ok);
       if (!prepared.ok) throw new Error(`v${version} couldn't be built: ${prepared.output}`);
-      const result = await build.build('/', 'all');
+      const result = await this.timed('build', { store, commit }, () => build.build('/', 'all'), outcome => outcome.ok);
       if (!result.ok) throw new Error(`v${version}'s production build failed: ${result.output}`);
       return result.files;
     });
     const seo = seoReview(built, { canonical: false });
     withConfigInShell(built, this.options.brandId);
     const prefix = deploymentPrefix(store, deploymentId);
-    await uploadFiles(this.deployStorage, prefix, built, contentType, cacheControlOf);
+    await this.timed('upload', { store, commit }, () => uploadFiles(this.deployStorage, prefix, built, contentType, cacheControlOf));
     await this.deployStorage.put(`${prefix}/sitemap.xml`, sitemapXml(siteUrl, seo.indexable), 'application/xml', PAGE_CACHE);
     await this.deployStorage.put(`${prefix}/robots.txt`, robotsTxt(siteUrl), 'text/plain; charset=utf-8', PAGE_CACHE);
     await this.deployStorage.put(`${prefix}/.deployment.json`, JSON.stringify({ store, design: designId, version, commit, pages: seo.indexable, at: new Date().toISOString() }), 'application/json');
@@ -208,7 +210,7 @@ export class Storefronts {
 
   /** A picture of a page of a commit's preview (which must be built), as a data: URL. */
   async screenshot(store: string, commit: string, path: string, device: 'phone' | 'desktop'): Promise<string> {
-    const picture = await screenshotPage(new URL(path.replace(/^\//, ''), this.previewUrl(store, commit)).toString(), device, { browserEndpoint: this.options.browserEndpoint });
+    const picture = await this.timed('screenshot', { store, commit }, () => screenshotPage(new URL(path.replace(/^\//, ''), this.previewUrl(store, commit)).toString(), device, { browserEndpoint: this.options.browserEndpoint }));
     return `data:image/jpeg;base64,${picture.toString('base64')}`;
   }
 
@@ -260,13 +262,13 @@ export class Storefronts {
     const site = await this.deps.siteSettings(store);
     const base = new URL(url).pathname;
     const built = await this.inSandbox(`storefront-${store}-preview`, async build => {
-      const prepared = await build.prepare(withBase(files), { ...this.buildEnv(site, designId, null), STUDIO_BASE: base }, await this.registry(), this.cache, this.options.buildMemoryMb);
+      const prepared = await this.timed('install', { store }, async () => build.prepare(withBase(files), { ...this.buildEnv(site, designId, null), STUDIO_BASE: base }, await this.registry(), this.cache, this.options.buildMemoryMb), result => result.ok);
       if (!prepared.ok) return { ok: false, output: prepared.output, files: new Map<string, Buffer>() };
-      return build.build(base, 'sample');
+      return this.timed('build', { store, commit }, () => build.build(base, 'sample'), result => result.ok);
     });
     if (!built.ok) return { error: built.output };
     withConfigInShell(built.files, this.options.brandId);
-    await uploadFiles(this.deployStorage, prefix, built.files, contentType, cacheControlOf);
+    await this.timed('upload', { store, commit }, () => uploadFiles(this.deployStorage, prefix, built.files, contentType, cacheControlOf));
     const pages = [...built.files.keys()].filter(name => name === 'index.html' || name.endsWith('/index.html')).sort();
     // Written last: its presence means the whole preview is uploaded.
     await this.deployStorage.put(`${prefix}/${PREVIEW_MARKER}`, JSON.stringify({ design: designId, commit, pages, at: new Date().toISOString() }), 'application/json');
@@ -300,8 +302,22 @@ export class Storefronts {
     return { url: this.options.registry.url, scopes: this.options.registry.scopes, token: this.registryTokens ? await this.registryTokens.get() : null };
   }
 
+  /** Runs a step and reports how long it took. */
+  private async timed<T>(step: string, detail: { store: string; commit?: string }, work: () => Promise<T>, ok?: (result: T) => boolean): Promise<T> {
+    const started = performance.now();
+    try {
+      const result = await work();
+      this.deps.onTiming?.(step, Math.round(performance.now() - started), { ...detail, ...(ok ? { ok: ok(result) } : {}) });
+      return result;
+    } catch (error) {
+      this.deps.onTiming?.(step, Math.round(performance.now() - started), { ...detail, ok: false });
+      throw error;
+    }
+  }
+
   private async inSandbox<T>(key: string, work: (build: DesignBuild) => Promise<T>): Promise<T> {
-    const sandbox = await this.deps.provider.create({ key });
+    const store = key.replace(/^storefront-/, '').replace(/-(check|preview|publish)$/, '');
+    const sandbox = await this.timed('sandbox start', { store }, () => this.deps.provider.create({ key }));
     try {
       return await work(new DesignBuild(sandbox));
     } finally {

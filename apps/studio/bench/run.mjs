@@ -70,7 +70,7 @@ async function runAssistant(input, timeoutMs) {
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok || !response.body) throw new Error(`The assistant answered ${response.status}`);
-  const result = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], questions: 0, state: null, messages: null };
+  const result = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], questions: 0, state: null, messages: null, toolMs: 0, wallMs: 0, stepTimes: [] };
   const texts = new Map();
   let last = '';
   const calls = new Map();
@@ -103,6 +103,7 @@ async function runAssistant(input, timeoutMs) {
         for (const message of built) for (const call of message.toolCalls ?? []) if (call.id === event.toolCallId) call.function.arguments += event.delta;
       } else if (event.type === 'TOOL_CALL_END' && calls.has(event.toolCallId)) {
         const call = calls.get(event.toolCallId);
+        call.endAt = Date.now();
         if (call.name.endsWith('run_mutation')) {
           try {
             const command = JSON.parse(call.args).variables?.command;
@@ -115,6 +116,16 @@ async function runAssistant(input, timeoutMs) {
         texts.set(last, (texts.get(last) ?? '') + event.delta);
         assistantFor(event.messageId).content += event.delta;
       } else if (event.type === 'TOOL_CALL_RESULT' && !event.subagentRunId) {
+        const call = calls.get(event.toolCallId);
+        if (call?.endAt) {
+          const ms = Date.now() - call.endAt;
+          result.toolMs += ms;
+          let command = call.name;
+          try {
+            command = JSON.parse(call.args).command ?? call.name;
+          } catch {}
+          result.stepTimes.push({ tool: call.name, ms, command: String(command).slice(0, 160) });
+        }
         built.push({ id: event.messageId ?? randomUUID(), role: 'tool', toolCallId: event.toolCallId, content: typeof event.content === 'string' ? event.content : JSON.stringify(event.content) });
       } else if (event.type === 'STATE_SNAPSHOT') {
         result.state = structuredClone(event.snapshot ?? {});
@@ -134,6 +145,7 @@ async function runAssistant(input, timeoutMs) {
       }
     }
   }
+  result.wallMs = Date.now() - runStarted;
   result.text = texts.get(last) ?? '';
   if (!result.messages?.length) result.messages = [...(input.messages ?? []), ...built.map(message => (message.toolCalls?.length === 0 ? { ...message, toolCalls: undefined } : message))];
   return result;
@@ -161,13 +173,16 @@ function addUsage(total, usage) {
 }
 
 async function converse(chat, brief) {
-  const total = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], runs: [], approvals: 0, questions: 0 };
+  const total = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], runs: [], approvals: 0, questions: 0, toolMs: 0, wallMs: 0, stepTimes: [] };
   const deadline = Date.now() + config.timeoutMinutes * 60_000;
   let input = { threadId: chat.conversation, runId: randomUUID(), state: {}, messages: [{ id: randomUUID(), role: 'user', content: brief }], tools: [], context: chat.context, forwardedProps: chat.forwardedProps };
   for (let leg = 0; leg < MAX_LEGS; leg++) {
     const run = await runAssistant(input, Math.max(deadline - Date.now(), 1000)).catch(error => ({ finished: false, error: String(error), steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], state: null, messages: null }));
     total.runs.push(input.runId);
     total.steps += run.steps;
+    total.toolMs += run.toolMs ?? 0;
+    total.wallMs += run.wallMs ?? 0;
+    total.stepTimes.push(...(run.stepTimes ?? []));
     for (const [name, count] of Object.entries(run.tools)) total.tools[name] = (total.tools[name] ?? 0) + count;
     total.commands.push(...run.commands);
     total.usage = addUsage(total.usage, run.usage);
@@ -268,7 +283,17 @@ async function endRuns(task, chat, run) {
   }
 }
 
-const runSummary = run => ({ finished: run.finished, error: run.error, steps: run.steps, tools: run.tools, approvals: run.approvals, questions: run.questions, summary: run.text.slice(0, 400) });
+const runSummary = run => ({
+  finished: run.finished,
+  error: run.error,
+  steps: run.steps,
+  tools: run.tools,
+  approvals: run.approvals,
+  questions: run.questions,
+  // Where the agent's time went: running tools (tool call end to result) and everything else (the model).
+  timing: { wallMs: run.wallMs, toolMs: run.toolMs, modelMs: run.wallMs - run.toolMs, slowestSteps: [...run.stepTimes].sort((a, b) => b.ms - a.ms).slice(0, 8) },
+  summary: run.text.slice(0, 400),
+});
 
 async function runStoreTask(task, chat, started) {
   const since = new Date(started).toISOString();

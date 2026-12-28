@@ -9,6 +9,7 @@ import { CommerceClient } from '../commerce.client';
 import { ComputersService, CONTEXT } from '../computers.service';
 import { config } from '../config';
 import { logLine } from '../logging';
+import { Timings } from '../timings';
 
 const ASSISTANT_SESSION_META = 'endofszn/assistantSession';
 const RUN_META = 'endofszn/runId';
@@ -34,6 +35,7 @@ export class WorkspaceMcpService {
   constructor(
     private computers: ComputersService,
     private commerce: CommerceClient,
+    private timings: Timings,
   ) {}
 
   gatewayAllowed(req: Request): boolean {
@@ -74,12 +76,20 @@ export class WorkspaceMcpService {
     const fromMeta = meta?.[ASSISTANT_SESSION_META];
     const session = config.gatewayKey ? req.header('x-assistant-session') || undefined : (typeof fromMeta === 'string' && fromMeta) || bearerToken(req);
     if (!session) return text('No assistant session was forwarded. Ask the person to reload the chat.', true);
+    const started = performance.now();
     const owner = await this.commerce.inspect(session);
+    const inspect = Math.round(performance.now() - started);
     if (!owner) return text("The person's sign-in has ended. Tell them to sign in again, then ask you to carry on.", true);
     const toolCall = typeof meta?.toolCallId === 'string' && meta.toolCallId ? meta.toolCallId : `request-${String(requestId)}-${Date.now()}`;
     const run = typeof meta?.[RUN_META] === 'string' ? (meta[RUN_META] as string) : req.header('x-endofszn-run-id') ?? 'unknown';
     const result = await this.computers.run({ chat: `${owner.store}:${owner.conversation}`, run, toolCall, actingFor: session }, command);
     logLine('info', { context: 'workspace', event: 'sandbox.run', message: result.label, kind: result.kind, run, toolCall });
-    return this.computers.ready.toToolResult(result) as CallToolResult;
+    const reply = this.computers.ready.toToolResult(result) as CallToolResult;
+    this.timings.record('sandbox_run', performance.now() - started, {
+      chat: `${owner.store}:${owner.conversation}`,
+      ref: toolCall,
+      detail: { inspect, ...result.timings, kind: result.kind, label: result.label, command: command.slice(0, 300), pictures: result.kind === 'done' ? result.pictures.length : 0 },
+    });
+    return reply;
   }
 }
