@@ -26,6 +26,7 @@ import { orderConfirmationEmailHandler } from './plugins/checkout/email/order-co
 import { StudioPlugin } from './plugins/studio/studio.plugin';
 import { PaymentsPlugin } from './plugins/payments/payments.plugin';
 import { PicturesPlugin } from './plugins/pictures/pictures.plugin';
+import { SkillsPlugin } from './plugins/skills/skills.plugin';
 import { WebPlugin } from './plugins/web/web.plugin';
 import { FilesPlugin } from './plugins/files/files.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
@@ -145,6 +146,7 @@ export const config: VendureConfig = {
         AssistantPlugin,
         PicturesPlugin,
         WebPlugin,
+        SkillsPlugin,
         FilesPlugin,
         ActivityPlugin,
         LiveEventsPlugin,

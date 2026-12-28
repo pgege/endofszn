@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { readdirSync, readFileSync } from 'node:fs';
+import { loadRecipes } from '../dist/recipes/recipe-library.js';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const commerce = process.env.COMMERCE_URL ?? 'http://localhost:3101';
@@ -43,16 +43,13 @@ async function adminGql(query, { token, bearer, variables } = {}) {
     return res.json();
 }
 
-const recipes = readdirSync('recipes')
-    .filter(file => file.endsWith('.md'))
-    .map(file => {
-        const source = readFileSync(`recipes/${file}`, 'utf8');
-        const front = /^---\n([\s\S]*?)\n---/.exec(source)?.[1] ?? '';
-        const field = key => new RegExp(`^${key}:\\s*(.*)$`, 'm').exec(front)?.[1]?.trim() ?? '';
-        const audience = field('audience').replace(/^\[|\]$/g, '').split(',').map(value => value.trim());
-        const blocks = [...source.matchAll(/```graphql\n([\s\S]*?)```/g)].map(match => match[1]);
-        return { file, name: field('name'), title: field('title'), audience, blocks };
-    });
+const recipes = loadRecipes('skills').map(recipe => ({
+    file: `skills/${recipe.name}/SKILL.md`,
+    name: recipe.name,
+    title: recipe.title,
+    audience: recipe.audience,
+    blocks: [...recipe.body.matchAll(/```graphql\n([\s\S]*?)```/g)].map(match => match[1]),
+}));
 
 const catalogue = async audience => (await fetch(`${skills}/api/agent/skills/catalog/${audience}`)).text();
 const merchantCatalogue = await catalogue('merchant');

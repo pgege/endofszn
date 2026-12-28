@@ -634,6 +634,8 @@ Resources:
             - ContainerPort: 3101
               Protocol: tcp
           Environment:
+            - Name: SKILLS_URL
+              Value: !Sub http://skills.endofszn-${Environment}.local:3103
             - Name: NODE_ENV
               Value: production
             - Name: APP_ENV
@@ -810,6 +812,8 @@ Resources:
             - node
             - dist/index-worker.js
           Environment:
+            - Name: SKILLS_URL
+              Value: !Sub http://skills.endofszn-${Environment}.local:3103
             - Name: NODE_ENV
               Value: production
             - Name: APP_ENV

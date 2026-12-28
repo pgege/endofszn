@@ -88,7 +88,7 @@ An assistant may get a dedicated MCP tool for a capability it uses step by step,
 4. A Vendure event for every change, so the activity log records it.
 5. The job queue or scheduler for background work, never ad-hoc timers.
 6. A dashboard extension for the UI.
-7. If the assistant needs steps to use it, a recipe in `apps/skills/recipes` (`nx run skills:verify` checks its examples against the schema), or an agent-friendly query on the same service. The guides keep only the always-on rules.
+7. If the assistant needs steps to use it, a skill in `apps/skills/skills/<name>/SKILL.md` (`nx run skills:verify` checks its examples against the schema), or an agent-friendly query on the same service. The guides keep only the always-on rules.
 
 ## Live updates: SSE
 

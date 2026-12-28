@@ -8,7 +8,7 @@
 .git
 .gitignore
 *.md
-!apps/skills/recipes/*.md
+!apps/skills/skills/**/*.md
 **/.env*
 .nx
 apps/commerce/static

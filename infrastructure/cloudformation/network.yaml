@@ -322,6 +322,16 @@ Resources:
       SourceSecurityGroupId: !Ref ECSSecurityGroup
       Description: commerce and the api to the studio over Cloud Map
 
+  ECSSecurityGroupSkillsIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref ECSSecurityGroup
+      IpProtocol: tcp
+      FromPort: 3103
+      ToPort: 3103
+      SourceSecurityGroupId: !Ref ECSSecurityGroup
+      Description: commerce and the workspace service to the skills service over Cloud Map
+
   ServiceDiscoveryNamespace:
     Type: AWS::ServiceDiscovery::PrivateDnsNamespace
     Properties:

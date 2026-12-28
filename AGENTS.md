@@ -25,7 +25,7 @@ Read the matching decision skill in `.cursor/skills/` before changing one of the
   - The merchant assistant always gets the store, the person and their page as context, looks things up before asking, and every tool call shows in the chat as a labelled step.
   - Files people attach stay with the chat in commerce; the assistant reads them with its assistant session and adds one to the store only when asked, with approval.
  - The assistant looks at, edits and makes store pictures, product pictures included; they stay in the chat until the person adds one, in one approved step that can also put it on a product, variant or collection. No watermark: the activity log is the provenance.
-  - Recipes are markdown files in `apps/skills/recipes`, served by the skills service (its own ECS service) through one `load_skill` tool. Every change starts from one; the chat shows which, and the activity log names it.
+  - Recipes are skills in the Agent Skills format, `apps/skills/skills/<name>/SKILL.md`, served by the skills service (its own ECS service) through one `load_skill` tool and as GraphQL in the Admin API. Every change starts from one; the chat shows which, and the activity log names it.
 - **Production bar** (`endofszn-production-readiness`):
   - No tokens in browser storage.
   - No Vendure branding in the UI; the open-source notices (Vendure's GPLv3 notice, our dashboard patch, every bundled package) live on Settings > Open-source licences.
