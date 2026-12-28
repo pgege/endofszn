@@ -190,6 +190,11 @@ operations:
   renameArtifact: { command: designs rename, fields: id name }
   saveArtifactFiles: { command: designs save-files }
   checkArtifactVersion: { command: designs check-version }
+  previewScreenshot:
+    command: designs screenshot
+    download: url
+    examples:
+      - eos designs screenshot --artifact-id <design id> --revision cr/3 --device phone -q | view
   setLiveVersion:
     command: designs publish
     examples:

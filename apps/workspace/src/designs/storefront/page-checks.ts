@@ -236,6 +236,23 @@ const summary = (failures: string[], passed: string) => (failures.length ? `${fa
 const item = (name: string, failures: string[], passed: string): CheckItem => ({ name, status: failures.length ? 'failed' : 'passed', message: summary(failures, passed), blocks: true, overridable: true });
 
 /** The names of the page checks, in the order they're reported. */
+/**
+ * A picture of one page as a shopper sees it on a phone or a desktop: the first screen, after the page has loaded
+ * and its pictures have arrived. JPEG, to keep it small for the model.
+ */
+export async function screenshotPage(url: string, device: Device, options: { browserEndpoint?: string } = {}): Promise<Buffer> {
+  const { chromium } = await import('playwright-core');
+  const browser = options.browserEndpoint ? await chromium.connectOverCDP(options.browserEndpoint, { timeout: 20_000 }) : await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext(contextOptions(device));
+    const page = await context.newPage();
+    await page.goto(url, { waitUntil: 'networkidle', timeout: 30_000 });
+    return await page.screenshot({ type: 'jpeg', quality: 80 });
+  } finally {
+    await browser.close();
+  }
+}
+
 export const PAGE_CHECKS = ['pages', 'shopper journey', 'pictures', 'links', 'accessibility'] as const;
 
 /** Every page check as one that couldn't run, with the reason. */

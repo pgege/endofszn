@@ -10,20 +10,20 @@ This is a React Router 7 storefront for one EndofSzn store. Pages are prerendere
 - `app/blocks/`: page sections in several styles (three heroes, product rows and grids, collections, a lookbook, a story, reviews, questions, the header and the footer). Restyle them, copy them into new blocks, or replace them.
 - `app/components/ui/`: shadcn components themed by the design tokens. `app/components/`: the product card, the cart sheet and the consent banner.
 - `app/styles/app.css`: the design system. Colours (OKLCH, with semantic names such as `--primary` and `--muted-foreground`), the fonts, the display size and the radius scale live here. Change the tokens before changing classes.
-- `DESIGN.md`: this design's decisions and the merchant's preferences. Read it at the start of every turn and keep it up to date.
+- `DESIGN.md`: this design's decisions and the merchant's preferences. Read it before starting and keep it up to date.
 
 ## Rules
 
-1. Copy is code: write shopper-facing words as plain text inside their elements (`<h1 className="…">Made in small runs</h1>`), so the owner can edit them in place on the preview. Lists that repeat (questions, reviews, looks) live in an array at the top of their block.
+1. Copy is code: write shopper-facing words as plain text inside their elements (`<h1 className="…">Made in small runs</h1>`), so they're easy to find and change. Lists that repeat (questions, reviews, looks) live in an array at the top of their block.
 2. Never invent facts: prices, stock, reviews, policies, contact details or claims come from the store or the merchant. Leave a field empty rather than making something up.
 3. Store data comes from the kit (`shop.*`). Routes with data define `async function load(...)`, then `export const loader = load;` and `export const clientLoader = clientLoaderFor(load);` as two separate exports.
-4. Pictures come from the catalog through the kit's `<Image>`, or from the store's Assets through `<Picture src="/media/..." />` (`src=""` leaves a box the owner fills on the preview). No photos in the code, no pictures from other sites.
+4. Pictures come from the catalog through the kit's `<Image>`, or from the store's Assets through `<Picture src="/media/..." />` (ask the owner which picture to use rather than leaving one empty). No photos in the code, no pictures from other sites.
 5. Use `useCheckout().start()` for checkout and never build payment pages. Keep the consent banner's Allow and Decline equally easy to choose, and keep the footer's Privacy choices.
-6. No `eval`, raw HTML, cookies, inline scripts or iframes. Packages come from npm through the studio's registry.
+6. No `eval`, raw HTML, cookies, inline scripts or iframes. Packages come from the store's registry (`npm ci`; there's no other internet).
 7. Every page must work on a phone first: tap targets of at least 44 pixels, no sideways scrolling, and the main action visible without hunting.
 8. Accessibility is part of done: real buttons and links, labels on icon buttons, alt text on pictures that carry meaning, and text contrast of at least 4.5 to 1.
 
 ## Commands
 
-- `npx react-router typegen && npx tsc`: types. `npx eslint app`: lint. `npx prettier --write app`: formatting.
-- `studio open / --phone --screenshot`, `studio check` and the other studio commands look at and test the site.
+- `npm ci` once, then `npm run typecheck`, `npm run lint`, `npm run build`; `npx prettier --write app` formats.
+- This design is a git repository: work on a change request branch, commit and push. Every push is type checked, built and previewed; `eos designs screenshot … -q | view` shows a page, and merging (`eos change-requests merge`) makes the next version. Pictures never go in the repository.

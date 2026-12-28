@@ -1,0 +1,86 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuth, useChannel, usePermissions } from '@vendure/dashboard';
+import { useEffect } from 'react';
+import { type Check, designsKey } from './operations';
+
+const DEFAULT_CHANNEL_CODE = '__default_channel__';
+
+/** What the page shows: a version on main, or a change request's latest push. */
+export type Revision = { kind: 'version'; number: number } | { kind: 'cr'; number: number };
+
+/** The git revision for the API: `v<n>` or `cr/<n>`. */
+export const revisionRef = (revision: Revision) => (revision.kind === 'version' ? `v${revision.number}` : `cr/${revision.number}`);
+
+/** Reads `v3`, `cr/2` (as written in the URL) back into a revision. */
+export function parseRevision(value: unknown): Revision | null {
+    const text = typeof value === 'string' ? value : '';
+    const version = text.match(/^v(\d+)$/);
+    if (version) return { kind: 'version', number: Number(version[1]) };
+    const cr = text.match(/^cr\/(\d+)$/);
+    return cr ? { kind: 'cr', number: Number(cr[1]) } : null;
+}
+
+export const revisionLabel = (revision: Revision) => (revision.kind === 'version' ? `Version ${revision.number}` : `Change request ${revision.number}`);
+
+export const sameRevision = (a: Revision | null, b: Revision | null) => !!a && !!b && a.kind === b.kind && a.number === b.number;
+
+/** Checks rolled up for a badge: none ran, all passed, something failed, or a checker didn't run. */
+export type CheckState = 'none' | 'passed' | 'failed' | 'couldnt';
+
+export function checkState(checks: Array<Pick<Check, 'status'>>): CheckState {
+    if (!checks.length) return 'none';
+    if (checks.some(check => check.status === 'failed')) return 'failed';
+    if (checks.some(check => check.status === 'couldnt')) return 'couldnt';
+    return 'passed';
+}
+
+/** Failed or unrun checks that stop the step they belong to. */
+export const blocking = (checks: Check[]) => checks.filter(check => check.blocks && check.status !== 'passed');
+
+export const checkName = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+
+export const formatDate = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+export function timeAgo(value: string): string {
+    const seconds = Math.round((Date.now() - new Date(value).getTime()) / 1000);
+    if (seconds < 60) return 'just now';
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    const days = Math.round(hours / 24);
+    return days < 30 ? `${days} day${days === 1 ? '' : 's'} ago` : formatDate(value);
+}
+
+export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** The signed-in person's name as the designs service records it (authors, who opened a change request). */
+export function useMyName(): string {
+    const { user } = useAuth();
+    return user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.emailAddress : '';
+}
+
+/** Owners (ManageStore) change, merge and publish; staff only look. */
+export function useCanEdit(): boolean {
+    return usePermissions().hasPermissions(['ManageStore']);
+}
+
+export function useInStore(): boolean {
+    const { activeChannel } = useChannel();
+    return !!activeChannel && activeChannel.code !== DEFAULT_CHANNEL_CODE;
+}
+
+/** Refreshes every designs query when commerce reports a design change on the live stream (`design.updated`). */
+export function useDesignsLive(onEvent?: (event: { design?: string; change?: string; version?: number | null }) => void) {
+    const queryClient = useQueryClient();
+    useEffect(() => {
+        const listener = (event: Event) => {
+            const detail = (event as CustomEvent<{ type: string; data: { design?: string; change?: string; version?: number | null } }>).detail;
+            if (detail?.type !== 'design.updated') return;
+            void queryClient.invalidateQueries({ queryKey: designsKey });
+            onEvent?.(detail.data);
+        };
+        window.addEventListener('endofszn:live', listener);
+        return () => window.removeEventListener('endofszn:live', listener);
+    }, [queryClient, onEvent]);
+}

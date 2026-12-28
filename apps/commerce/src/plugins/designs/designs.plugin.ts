@@ -11,6 +11,7 @@ import { DesignsForwarder, DesignsMountResolver, designsSchema } from './api/des
     imports: [PluginCommonModule, BrandPlugin],
     providers: [DesignsForwarder],
     adminApiExtensions: { schema: designsSchema, resolvers: [DesignsMountResolver] },
+    dashboard: './dashboard/index.tsx',
     compatibility: '^3.8.0',
 })
 export class DesignsPlugin {}

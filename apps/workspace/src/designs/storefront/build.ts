@@ -92,6 +92,12 @@ export interface Registry {
 }
 
 /** One design, prepared in one sandbox, for type checks and builds. */
+/** The npm settings for the registry storefront packages come from (sandboxes have no other way out). */
+export function npmrcFor(registry: Registry): string {
+  const auth = registry.token ? [`${registry.url.replace(/^https?:/, '')}:_authToken=${registry.token}`] : [];
+  return [`registry=${registry.url}`, ...registry.scopes.map(scope => `${scope}:registry=${registry.url}`), ...auth, 'replace-registry-host=always', 'audit=false', 'fund=false', ''].join('\n');
+}
+
 export class DesignBuild {
   constructor(private readonly sandbox: Sandbox) {}
 
@@ -102,8 +108,7 @@ export class DesignBuild {
     const cleared = await this.sandbox.exec(`mkdir -p ${ROOT} && cd ${ROOT} && find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .studio -exec rm -rf {} + && mkdir -p .studio/state`);
     if (cleared.exitCode !== 0) throw new Error(`The sandbox couldn't be cleared: ${tail(cleared.stderr)}`);
     await this.extract(packTar(files), ROOT);
-    const auth = registry.token ? [`${registry.url.replace(/^https?:/, '')}:_authToken=${registry.token}`] : [];
-    const npmrc = [`registry=${registry.url}`, ...registry.scopes.map(scope => `${scope}:registry=${registry.url}`), ...auth, 'replace-registry-host=always', 'audit=false', 'fund=false', ''].join('\n');
+    const npmrc = npmrcFor(registry);
     await this.sandbox.writeFile(`${ROOT}/.npmrc`, npmrc, 0o600);
     await this.sandbox.writeFile(`${ROOT}/.studio/state/env.sh`, `${envFile(env)}NODE_OPTIONS=${shellQuote(`--max-old-space-size=${memoryMb}`)}\n`, 0o600);
     return this.install(lockfile, cache);

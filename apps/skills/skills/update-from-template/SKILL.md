@@ -9,15 +9,13 @@ metadata:
 Designs own their code, so template and kit updates never change them on their own. Bring one in on a change request (storefront-code-rules), and explain the change in one or two sentences, in the person's terms ("better image loading on phones").
 
 ## Is there a newer template?
-New designs are made from the latest template, so a fresh one shows it. Ask the person first (it adds a design to their list), then:
+The current template is in your computer at `/opt/kaboo/template` (read-only, without any store's brand):
 
 ```bash
-eos designs create --name "Template (for comparison)"     # prints its id and gitUrl
-git clone <its gitUrl> ~/work/template
-jq -r .templateVersion ~/work/template/.studio/manifest.json ~/work/<name>/.studio/manifest.json
+jq -r .templateVersion /opt/kaboo/template/.studio/manifest.json ~/work/<name>/.studio/manifest.json
 ```
 
-Same version: nothing to bring in. Designs can't be deleted, so the comparison design stays in their list; rename it so it's clear (`eos designs rename --artifact-id <its id> --name "Template 2.3.0 (comparison)"`) and never publish it.
+Same version: nothing to bring in. Use `/opt/kaboo/template` wherever the steps below say the template's files (`/opt/kaboo/template`).
 
 ## Merge the template's changes
 In the design's clone, on its change request's branch:
@@ -26,7 +24,7 @@ In the design's clone, on its change request's branch:
 2. Bring the new template in as a remote and see what it changed since the base:
 
 ```bash
-git remote add template ~/work/template && git fetch template
+git remote add template /opt/kaboo/template && git fetch template
 git diff --stat $base template/main -- . ':!DESIGN.md'
 ```
 
@@ -34,8 +32,8 @@ git diff --stat $base template/main -- . ':!DESIGN.md'
 3. Apply the template's changes on top of the design's, with conflicts marked:
 
 ```bash
-git diff $base template/main -- . ':!DESIGN.md' ':!app/styles/app.css' > ~/work/template.patch
-git apply -3 ~/work/template.patch
+git diff $base template/main -- . ':!DESIGN.md' ':!app/styles/app.css' > /opt/kaboo/template.patch
+git apply -3 /opt/kaboo/template.patch
 git status --short && rg -n '^<<<<<<<|^>>>>>>>' app
 ```
 

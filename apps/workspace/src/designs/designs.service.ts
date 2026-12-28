@@ -30,7 +30,8 @@ export class DesignsService implements OnModuleInit {
   private instance?: Artifacts;
 
   readonly storefronts: Storefronts;
-  private readonly building = new Set<string>();
+  /** Previews being built, by commit: one build per commit, and callers wait on the same one. */
+  private readonly building = new Map<string, Promise<void>>();
 
   constructor(private database: Database) {
     this.store = new SqlArtifactStore(this.database.query);
@@ -63,9 +64,22 @@ export class DesignsService implements OnModuleInit {
     return null;
   }
 
-  private async preview(owner: string, artifactId: string, commit: string): Promise<void> {
-    if (this.building.has(commit)) return;
-    this.building.add(commit);
+  /** A picture of a page of a commit's preview, building the preview first when it isn't yet. */
+  async screenshot(owner: string, artifactId: string, commit: string, path: string, device: 'phone' | 'desktop'): Promise<string | null> {
+    if (!(await this.storefronts.previewBuilt(owner, commit))) await this.preview(owner, artifactId, commit);
+    if (!(await this.storefronts.previewBuilt(owner, commit))) return null;
+    return this.storefronts.screenshot(owner, commit, path, device);
+  }
+
+  private preview(owner: string, artifactId: string, commit: string): Promise<void> {
+    const running = this.building.get(commit);
+    if (running) return running;
+    const work = this.buildPreviewOf(owner, artifactId, commit).finally(() => this.building.delete(commit));
+    this.building.set(commit, work);
+    return work;
+  }
+
+  private async buildPreviewOf(owner: string, artifactId: string, commit: string): Promise<void> {
     const dir = await mkdtemp(join(tmpdir(), 'design-preview-'));
     try {
       for (const [path, data] of Object.entries(await this.artifacts.files(artifactId, commit))) {
@@ -77,7 +91,6 @@ export class DesignsService implements OnModuleInit {
     } catch (error) {
       logLine('warn', { context: 'designs', message: `Preview of ${artifactId}@${commit.slice(0, 7)} couldn't run: ${String(error)}` });
     } finally {
-      this.building.delete(commit);
       await rm(dir, { recursive: true, force: true });
     }
   }

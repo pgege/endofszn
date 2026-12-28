@@ -8,11 +8,14 @@ import { parse as parseYaml } from 'yaml';
 import { CommerceClient } from './commerce.client';
 import { config } from './config';
 import { Database } from './database';
+import { DesignsService } from './designs/designs.service';
 import { logLine } from './logging';
 import { SkillsClient } from './skills.client';
 
 /** Where the generated manifest goes in each computer (the toolkit reads KABOO_WORKSPACE_MANIFEST). */
 const MANIFEST_PATH = '/home/agent/.kaboo-workspace/manifest.json';
+/** The storefront template's files, as new designs start from them. */
+const TEMPLATE_FOLDER = '/opt/kaboo/template';
 /** Where skills are synced; the image links /skills to it (the sync needs to own the folder's parent). */
 const SKILLS_FOLDER = '/opt/kaboo/skills';
 /** The merchant assistant's computers get the merchant skills. */
@@ -31,6 +34,7 @@ export class ComputersService implements OnModuleInit {
     private commerce: CommerceClient,
     private skills: SkillsClient,
     private database: Database,
+    private designs: DesignsService,
   ) {}
 
   /** Starts without waiting for commerce: the manifest is built in the background, retrying until commerce answers. */
@@ -98,11 +102,16 @@ export class ComputersService implements OnModuleInit {
     await sandbox.writeFile(MANIFEST_PATH, JSON.stringify(this.manifest));
     await this.refresh(sandbox);
     await sandbox.writeFile('/home/agent/CONTEXT.md', CONTEXT);
+    // The current storefront template (unbranded), read-only, for bringing template updates into a design with git.
+    for (const [path, data] of Object.entries(await this.designs.starterFiles(null))) await sandbox.writeFile(`${TEMPLATE_FOLDER}/${path}`, data);
+    await sandbox.exec(`chmod -R a-w ${TEMPLATE_FOLDER}`);
   }
 
   /** Before every command: the current skills (rewritten only when they changed). */
   private async refresh(sandbox: Sandbox): Promise<void> {
     await syncSkills(sandbox, await this.skills.bundle(AUDIENCE), { folder: SKILLS_FOLDER });
+    // The package registry, for installing a design's packages (on AWS its token lasts minutes, so every command).
+    await sandbox.writeFile('/home/agent/.npmrc', await this.designs.storefronts.npmrc(), 0o600);
   }
 }
 
@@ -124,5 +133,11 @@ this chat: what you put in ~/work stays between commands.
 - A command that changes the store asks the person once, for the whole command, before it runs. Look things up and
   compute first, then apply the changes in one command. A change written so it can't be read beforehand (a variable
   as the command name, a call built inside a script) is refused.
+- Storefront designs are git repositories. \`eos designs list\` shows them with their \`gitUrl\`; \`git clone <gitUrl> ~/work/<name>\`
+  (git signs in for you). Work on a change request: \`eos change-requests open --artifact-id <id> --title "<what>"\`, then
+  \`git checkout <its branch>\`, edit, \`npm ci\` once, \`npm run typecheck\` and \`npm run build\` to check, commit and
+  \`git push\`. Look at the result with \`eos designs screenshot --artifact-id <id> --revision cr/<n> --device phone -q | view\`
+  (and desktop). The current storefront template is in /opt/kaboo/template (read-only), for template updates. Merging (\`eos change-requests merge\`) makes the next version; publishing (\`eos designs publish\`) is
+  separate and asks the person. Pictures never go in a design: they're store files, used through the kit's Picture.
 - Long output is trimmed for you; all of it is in ~/work/.last-output.
 `;

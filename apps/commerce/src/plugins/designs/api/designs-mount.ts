@@ -12,6 +12,7 @@ import {
     print,
     type SelectionNode,
     type SelectionSetNode,
+    type ValueNode,
     visit,
 } from 'graphql';
 import { StoreBrandService } from '../../brand/services/store-brand.service';
@@ -55,13 +56,37 @@ function included(selection: SelectionNode, variables: Record<string, unknown>):
     return true;
 }
 
-/** The caller's selection with fragments inlined, directives applied and aliases dropped (results are read back by field name). */
+/** A variable's value written in place, so nested arguments (`files(revision: $revision)`) need no variables of their own. */
+function literal(value: unknown): ValueNode {
+    if (value === null || value === undefined) return { kind: Kind.NULL };
+    if (typeof value === 'boolean') return { kind: Kind.BOOLEAN, value };
+    if (typeof value === 'number') return Number.isInteger(value) ? { kind: Kind.INT, value: String(value) } : { kind: Kind.FLOAT, value: String(value) };
+    if (Array.isArray(value)) return { kind: Kind.LIST, values: value.map(literal) };
+    if (typeof value === 'object')
+        return { kind: Kind.OBJECT, fields: Object.entries(value).map(([name, item]) => ({ kind: Kind.OBJECT_FIELD, name: { kind: Kind.NAME, value: name }, value: literal(item) })) };
+    return { kind: Kind.STRING, value: String(value) };
+}
+
+function inlined(value: ValueNode, variables: Record<string, unknown>): ValueNode {
+    if (value.kind === Kind.VARIABLE) return literal(variables[value.name.value]);
+    if (value.kind === Kind.LIST) return { ...value, values: value.values.map(item => inlined(item, variables)) };
+    if (value.kind === Kind.OBJECT) return { ...value, fields: value.fields.map(field => ({ ...field, value: inlined(field.value, variables) })) };
+    return value;
+}
+
+/** The caller's selection with fragments inlined, directives applied, variables written in place and aliases dropped (results are read back by field name). */
 function forwardedSelection(selectionSet: SelectionSetNode, info: GraphQLResolveInfo): SelectionSetNode {
     const selections: SelectionNode[] = [];
     for (const selection of selectionSet.selections) {
         if (!included(selection, info.variableValues)) continue;
         if (selection.kind === Kind.FIELD) {
-            selections.push({ ...selection, alias: undefined, directives: [], selectionSet: selection.selectionSet && forwardedSelection(selection.selectionSet, info) });
+            selections.push({
+                ...selection,
+                alias: undefined,
+                directives: [],
+                arguments: selection.arguments?.map(argument => ({ ...argument, value: inlined(argument.value, info.variableValues) })),
+                selectionSet: selection.selectionSet && forwardedSelection(selection.selectionSet, info),
+            });
         } else if (selection.kind === Kind.INLINE_FRAGMENT) {
             selections.push({ ...selection, directives: [], selectionSet: forwardedSelection(selection.selectionSet, info) });
         } else {

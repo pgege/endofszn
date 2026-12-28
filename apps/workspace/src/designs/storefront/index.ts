@@ -3,11 +3,11 @@ import { DockerProvider, E2BProvider, type SandboxProvider } from '@pgege/kaboo-
 import type { NextFunction, Request, Response } from 'express';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { CodeArtifactTokens, KeyValueStoreRouting, S3FileStore } from './aws';
-import { DesignBuild, readDesign, ROOT, withBase, type Registry } from './build';
+import { DesignBuild, npmrcFor, readDesign, ROOT, withBase, type Registry } from './build';
 import { addressOf, cacheControlOf, contentType, deploymentPrefix, liveKey, liveValue, LocalRoutingStore, PAGE_CACHE, storeKey, type RoutingStore } from './edge';
 import { PREVIEW_PATH, previewPrefix, storefrontHandler } from './handler';
 import type { StorefrontOptions } from './options';
-import { checkedRoutes, pageChecks, pageChecksCouldnt } from './page-checks';
+import { checkedRoutes, pageChecks, pageChecksCouldnt, screenshotPage } from './page-checks';
 import { securityScan } from './security-scan';
 import { kitAddsCanonical, robotsTxt, seoReview, sitemapXml, withConfigInShell, type Finding } from './seo';
 import { LocalFileStore, uploadFiles, type FileStore } from './storage';
@@ -206,6 +206,12 @@ export class Storefronts {
     return this.options.liveUrlTemplate.replace('{address}', addressOf(site.url)).replace(/\/+$/, '');
   }
 
+  /** A picture of a page of a commit's preview (which must be built), as a data: URL. */
+  async screenshot(store: string, commit: string, path: string, device: 'phone' | 'desktop'): Promise<string> {
+    const picture = await screenshotPage(new URL(path.replace(/^\//, ''), this.previewUrl(store, commit)).toString(), device, { browserEndpoint: this.options.browserEndpoint });
+    return `data:image/jpeg;base64,${picture.toString('base64')}`;
+  }
+
   /** Whether a commit's preview has been built. */
   async previewBuilt(store: string, commit: string): Promise<boolean> {
     return (await this.deployStorage.get(`${previewPrefix(store, commit)}/${PREVIEW_MARKER}`).catch(() => null)) !== null;
@@ -283,6 +289,11 @@ export class Storefronts {
       if (this.routingLocks.get(store) === settled) this.routingLocks.delete(store);
     });
     return next;
+  }
+
+  /** The npm settings computers get, so an agent can install a design's packages (a token lasts 15 minutes on AWS). */
+  async npmrc(): Promise<string> {
+    return npmrcFor(await this.registry());
   }
 
   private async registry(): Promise<Registry> {
