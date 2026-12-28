@@ -34,7 +34,7 @@ export async function assert(browser, base, assertion, context) {
         return { ok: count >= 1, detail: `${count} h${assertion.level}` };
       }
       case 'min-links': {
-        const count = await page.evaluate(to => [...document.querySelectorAll('a[href]')].filter(anchor => anchor.getAttribute('href').replace(/^\/d\/[^/]+\/[^/]+/, '').startsWith(to)).length, assertion.to);
+        const count = await page.evaluate(to => [...document.querySelectorAll('a[href]')].filter(anchor => anchor.getAttribute('href').replace(/^\/d\/[^/]+\/[^/]+/, '').replace(/^\/api\/agent\/workspace\/previews\/[^/]+\/[^/]+\/[^/]+/, '').startsWith(to)).length, assertion.to);
         return { ok: count >= assertion.count, detail: `${count} links to ${assertion.to}` };
       }
       case 'no-sideways-scroll': {
