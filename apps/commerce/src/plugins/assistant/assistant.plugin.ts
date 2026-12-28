@@ -32,6 +32,7 @@ import { AssistantApprovalService } from './services/assistant-approval.service'
 import { ASSISTANT_FILES_ROUTE, AssistantFileService } from './services/assistant-file.service';
 import { AssistantSessionService } from './services/assistant-session.service';
 import { AssistantSkillUseService } from './services/assistant-skill-use.service';
+import { ComputerController } from './api/computer.controller';
 
 const assistantGuard = new AssistantGuardPlugin();
 
@@ -80,6 +81,7 @@ const endExpiredAssistantSessions = new ScheduledTask({
         InternalApprovalsController,
         InternalSkillUsesController,
         AssistantMcpController,
+        ComputerController,
         AssistantFilesController,
         AssistantUploadsController,
     ],

@@ -1,0 +1,41 @@
+import { BadRequestException, Body, Controller, Headers, HttpCode, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { timingSafeEqual } from 'node:crypto';
+import { ComputersService } from '../computers.service';
+import { config } from '../config';
+
+/** For the other services, behind the shared internal key. */
+@Controller('internal/workspace')
+export class InternalWorkspaceController {
+  constructor(private computers: ComputersService) {}
+
+  /** Commerce: whose call a command token carries (while its command runs), and whether it may change the store. */
+  @Post('tokens/resolve')
+  @HttpCode(200)
+  async resolve(@Headers('x-internal-key') key: string | undefined, @Body() body: { token?: unknown }) {
+    this.check(key);
+    if (typeof body.token !== 'string' || !body.token) throw new BadRequestException('token is required');
+    const owner = await this.computers.ready.resolveToken(body.token);
+    if (!owner) throw new NotFoundException('No running command has this token');
+    return owner;
+  }
+
+  /** The api: the person's decision on a script run's approval card. */
+  @Post('approvals/:id/decision')
+  @HttpCode(200)
+  async decide(@Headers('x-internal-key') key: string | undefined, @Param('id') id: string, @Body() body: { decision?: unknown; scope?: unknown; reason?: unknown }) {
+    this.check(key);
+    const approved = body.decision === 'approved';
+    if (!approved && body.decision !== 'cancelled' && body.decision !== 'declined') throw new BadRequestException('decision is approved, declined or cancelled');
+    const decided = await this.computers.ready.approvals.decide(id, approved ? 'approved' : 'declined', {
+      reach: body.scope === 'thread' ? 'thread' : 'once',
+      message: typeof body.reason === 'string' ? body.reason.slice(0, 1000) : undefined,
+    });
+    return { id: decided.id, decision: decided.decision, reach: decided.reach };
+  }
+
+  private check(key: string | undefined): void {
+    const given = Buffer.from(key ?? '');
+    const expected = Buffer.from(config.internalKey);
+    if (!config.internalKey || given.length !== expected.length || !timingSafeEqual(given, expected)) throw new UnauthorizedException('Unknown caller');
+  }
+}

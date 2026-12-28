@@ -4,6 +4,7 @@ import { Request } from 'express';
 import { GraphQLError } from 'graphql';
 import { bearerToken } from '../../tenancy/shopper-session';
 import { AssistantActor } from '../entities/assistant-session.entity';
+import { COMPUTER_CALL_HEADER, readComputerCall } from '../computer-call';
 import { DENIED_MUTATIONS, fragmentsOf, rootFields } from '../mcp/limits';
 import { AssistantApprovalService } from '../services/assistant-approval.service';
 import { AssistantSessionService } from '../services/assistant-session.service';
@@ -17,9 +18,12 @@ export interface AssistantRequestInfo {
     runId?: string;
     turnId?: string;
     toolCallId?: string;
+    /** Set for a call from an agent's computer: the script run it belongs to (approved as a whole, or read-only). */
+    scriptRun?: string;
 }
 
 export type AssistantRequest = Request & { endofsznAssistant?: AssistantRequestInfo };
+
 
 interface GuardServices {
     sessionService: SessionService;
@@ -60,10 +64,23 @@ export class AssistantGuardPlugin implements ApolloServerPlugin {
                     turnId: req.header('x-endofszn-turn-id')?.slice(0, 100),
                     toolCallId: req.header('x-endofszn-tool-call-id')?.slice(0, 100),
                 };
+                const computer = readComputerCall(req.header(COMPUTER_CALL_HEADER));
+                if (computer) info.scriptRun = computer.scriptRun;
                 if (operation?.operation === 'mutation') {
                     const denied = rootFields(operation, fragmentsOf(document)).filter(field => DENIED_MUTATIONS.has(field));
                     if (denied.length) {
                         throw new GraphQLError(`${denied.join(', ')} is not available to the assistant`, { extensions: { code: 'FORBIDDEN' } });
+                    }
+                    // A call from an agent's computer: the person approved the whole command before it ran (or it was
+                    // read as not changing anything, so a change is refused). No per-call approval inside a command.
+                    if (computer) {
+                        if (!computer.mayChange) {
+                            throw new GraphQLError("This command wasn't approved to change the store (nothing in it was written as a change). Run the change as its own command so the person is asked first.", {
+                                extensions: { code: 'NOT_APPROVED' },
+                            });
+                        }
+                        req.endofsznAssistant = info;
+                        return;
                     }
                     const api = req.originalUrl.replace(/^\/+/, '').startsWith('shop-api') ? 'shop' : 'admin';
                     const store = await channelService.getChannelFromToken(req.header('vendure-token') ?? '');

@@ -1,0 +1,120 @@
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { generateManifest, loadSchema, type Manifest, type Overlay } from '@pgege/kaboo-workspace/manifest';
+import { DockerProvider, E2BProvider, SqlStore, Workspace, type RunContext, type Sandbox, type SandboxProvider } from '@pgege/kaboo-workspace/server';
+import { syncSkills } from '@pgege/kaboo-workspace/skills';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { Pool } from 'pg';
+import { parse as parseYaml } from 'yaml';
+import { CommerceClient } from './commerce.client';
+import { config } from './config';
+import { logLine } from './logging';
+import { SkillsClient } from './skills.client';
+
+/** Where the generated manifest goes in each computer (the toolkit reads KABOO_WORKSPACE_MANIFEST). */
+const MANIFEST_PATH = '/home/agent/.kaboo-workspace/manifest.json';
+/** Where skills are synced; the image links /skills to it (the sync needs to own the folder's parent). */
+const SKILLS_FOLDER = '/opt/kaboo/skills';
+/** The merchant assistant's computers get the merchant skills. */
+const AUDIENCE = 'merchant';
+
+/**
+ * The merchant assistant's computers: one per chat, on Docker locally and E2B on AWS, with the generated `eos`
+ * manifest, the merchant skills in /skills and a CONTEXT.md, and the `sandbox_run` tool behind it.
+ */
+@Injectable()
+export class ComputersService implements OnModuleInit {
+  private workspace?: Workspace;
+  private manifest?: Manifest;
+  private readonly pool = new Pool({ connectionString: config.databaseUrl, max: 5 });
+
+  constructor(
+    private commerce: CommerceClient,
+    private skills: SkillsClient,
+  ) {}
+
+  /** Starts without waiting for commerce: the manifest is built in the background, retrying until commerce answers. */
+  onModuleInit(): void {
+    void this.start();
+  }
+
+  private async start(): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.initialise();
+        return;
+      } catch (error) {
+        const wait = Math.min(30_000, 1_000 * 2 ** Math.min(attempt, 5));
+        logLine('warn', { context: 'computers', message: `Not ready yet (attempt ${attempt}): ${(error as Error).message}; trying again in ${wait / 1000}s` });
+        await new Promise(resolve => setTimeout(resolve, wait));
+      }
+    }
+  }
+
+  private async initialise(): Promise<void> {
+    const store = new SqlStore((text, values) => this.pool.query(text, values as unknown[]).then(result => result.rows as Array<Record<string, unknown>>));
+    await store.migrate();
+    this.manifest = await this.buildManifest();
+    this.workspace = new Workspace({
+      provider: this.provider(),
+      store,
+      manifest: this.manifest,
+      api: config.computerApi,
+      manifestPath: MANIFEST_PATH,
+      prepare: sandbox => this.prepare(sandbox),
+      refresh: sandbox => this.refresh(sandbox),
+    });
+    logLine('info', { context: 'computers', message: `Computers on ${config.provider}, eos with ${this.manifest.commands.length} commands` });
+  }
+
+  get ready(): Workspace {
+    if (!this.workspace) throw new Error('The workspace service is still starting');
+    return this.workspace;
+  }
+
+  run(context: RunContext, command: string) {
+    return this.ready.run(context, command);
+  }
+
+  /**
+   * The eos manifest from commerce's live Admin API, with the overlay's descriptions and the operations agents may
+   * never use left out. Regenerated whenever the service starts, so it always matches the deployed schema.
+   */
+  async buildManifest(): Promise<Manifest> {
+    const overlay = (parseYaml(readFileSync(path.resolve(config.overlayPath), 'utf8')) ?? {}) as Overlay & { exclude?: string[] };
+    const sdl = await this.commerce.adminSchema();
+    return generateManifest(loadSchema(sdl), { tool: 'eos', overlay, exclude: overlay.exclude ?? [] });
+  }
+
+  private provider(): SandboxProvider {
+    if (config.provider === 'e2b') {
+      return new E2BProvider({ template: config.e2bTemplate, allowOut: config.allowOut, cwd: '/home/agent', connection: config.e2bDomain ? { domain: config.e2bDomain } : {} });
+    }
+    return new DockerProvider({ image: config.dockerImage, user: 'agent', runArgs: ['--add-host', 'host.docker.internal:host-gateway', '--memory', '2g', '--cpus', '2'] });
+  }
+
+  /** A new computer: the manifest, the skills and the context file. */
+  private async prepare(sandbox: Sandbox): Promise<void> {
+    await sandbox.writeFile(MANIFEST_PATH, JSON.stringify(this.manifest));
+    await this.refresh(sandbox);
+    await sandbox.writeFile('/home/agent/CONTEXT.md', CONTEXT);
+  }
+
+  /** Before every command: the current skills (rewritten only when they changed). */
+  private async refresh(sandbox: Sandbox): Promise<void> {
+    await syncSkills(sandbox, await this.skills.bundle(AUDIENCE), { folder: SKILLS_FOLDER });
+  }
+}
+
+const CONTEXT = `# Your computer
+
+You're working for a merchant in their EndofSzn store. This computer is yours for this chat.
+
+- \`eos\`: the store's command-line tool. \`eos help\`, \`eos search <words>\`, \`eos <group> <verb> --help\`.
+  Tables by default; \`--json\` / \`--jsonl\` for pipes; \`--all\` for every page; \`--from file\` for many changes in one call.
+- \`/skills/<name>/SKILL.md\`: how to do each kind of task. Read the one that covers your task before starting.
+- \`~/files/\`: copies of the chat's and the store's files, pulled with \`eos files get <id>\` (read-only).
+- \`~/work/\`: everything you make. Upload a file with \`eos files add <path>\`.
+- \`view <picture>\`: to see a picture (\`eos … -q | view\` for pictures a command saves).
+- A command that changes the store asks the person once, for the whole command, before it runs: compute first, then apply in one call.
+`;

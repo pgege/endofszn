@@ -1,0 +1,56 @@
+{
+  "name": "workspace",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/workspace/src",
+  "targets": {
+    "serve": {
+      "command": "yarn nest start --watch",
+      "options": {
+        "cwd": "apps/workspace"
+      },
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "build": {
+      "command": "yarn nest build",
+      "options": {
+        "cwd": "apps/workspace"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ]
+    },
+    "start": {
+      "command": "node dist/main",
+      "options": {
+        "cwd": "apps/workspace"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "typecheck": {
+      "command": "yarn tsc --noEmit",
+      "options": {
+        "cwd": "apps/workspace"
+      }
+    },
+    "test": {
+      "command": "node --test test/*.test.mjs",
+      "options": {
+        "cwd": "apps/workspace"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "verify": {
+      "command": "node scripts/verify-workspace.mjs",
+      "options": {
+        "cwd": "apps/workspace"
+      }
+    }
+  }
+}

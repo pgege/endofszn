@@ -1,0 +1,34 @@
+# The agents' computer: what a chat's sandbox runs (locally as a Docker container, on AWS as the E2B template built
+# from this image). Our services prepare it per chat: the eos manifest, the skills in /skills, CONTEXT.md.
+FROM node:24-bookworm-slim
+
+ARG TOOLKIT_VERSION=0.1.5
+ARG TARGETARCH
+
+# The usual tools, plus document and picture tools the skills use (PDF text and pages, ImageMagick, spreadsheets).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      bash ca-certificates curl git jq ripgrep less file unzip zip procps \
+      python3 python3-pip python3-venv poppler-utils imagemagick \
+  && rm -rf /var/lib/apt/lists/*
+RUN pip3 install --no-cache-dir --break-system-packages pandas openpyxl xlrd pypdf pdfplumber python-docx csvkit
+
+# kaboo-workspace's toolkit, one executable under three names: eos (the store's tool), view, and git's credential helper.
+RUN arch="$([ "$TARGETARCH" = "arm64" ] && echo arm64 || echo x64)" \
+  && curl -fsSL -o /usr/local/bin/kaboo-workspace-toolkit \
+       "https://github.com/gl-pgege/kaboo-workspace/releases/download/v${TOOLKIT_VERSION}/kaboo-workspace-toolkit-linux-${arch}" \
+  && chmod 755 /usr/local/bin/kaboo-workspace-toolkit \
+  && ln -s kaboo-workspace-toolkit /usr/local/bin/eos \
+  && ln -s kaboo-workspace-toolkit /usr/local/bin/view \
+  && ln -s kaboo-workspace-toolkit /usr/local/bin/git-credential-kaboo \
+  && git config --system credential.helper kaboo
+
+# The agent works as an ordinary user in /home/agent. Skills are synced (read-only) into /opt/kaboo/skills, a folder
+# whose parent the agent's user owns (the sync swaps the folder whole); agents read them at /skills.
+RUN useradd --create-home --home-dir /home/agent --shell /bin/bash agent \
+  && mkdir -p /opt/kaboo/skills /home/agent/files /home/agent/work /home/agent/.kaboo-workspace \
+  && ln -s /opt/kaboo/skills /skills \
+  && chown -R agent:agent /opt/kaboo /home/agent
+ENV KABOO_WORKSPACE_MANIFEST=/home/agent/.kaboo-workspace/manifest.json
+USER agent
+WORKDIR /home/agent
+CMD ["sleep", "infinity"]
