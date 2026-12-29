@@ -297,7 +297,7 @@ Resources:
           FromPort: 3103
           ToPort: 3106
           SourceSecurityGroupId: !Ref ALBSecurityGroup
-          Description: skills, the studio and the workspace service from the ALB
+          Description: skills and the workspace service from the ALB
       Tags:
         - Key: Name
           Value: !Sub endofszn-ecs-${Environment}
@@ -311,16 +311,6 @@ Resources:
       ToPort: 3101
       SourceSecurityGroupId: !Ref ECSSecurityGroup
       Description: api to commerce over Cloud Map
-
-  ECSSecurityGroupStudioIngress:
-    Type: AWS::EC2::SecurityGroupIngress
-    Properties:
-      GroupId: !Ref ECSSecurityGroup
-      IpProtocol: tcp
-      FromPort: 3105
-      ToPort: 3105
-      SourceSecurityGroupId: !Ref ECSSecurityGroup
-      Description: commerce and the api to the studio over Cloud Map
 
   ECSSecurityGroupSkillsIngress:
     Type: AWS::EC2::SecurityGroupIngress
