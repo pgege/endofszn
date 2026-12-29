@@ -16,11 +16,6 @@ targets:
     auth: { type: passthrough }
     timeout_sec: 60
   - type: mcp
-    name: merchant
-    url: http://localhost:3101/api/agent/mcp/merchant
-    auth: { type: passthrough }
-    timeout_sec: 60
-  - type: mcp
     name: skills
     url: http://localhost:3103/api/agent/skills/mcp
     auth: { type: passthrough }

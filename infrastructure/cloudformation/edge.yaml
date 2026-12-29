@@ -177,7 +177,7 @@ Resources:
       Name: !Sub endofszn-storefront-router-${Environment}
       AutoPublish: true
       FunctionConfig:
-        # The local edge runs the same file (apps/studio/edge/router.js). CloudFront caps this comment at 128 characters.
+        # The workspace service's local edge runs this function's code. CloudFront caps this comment at 128 characters.
         Comment: Live store sites by host from the KeyValueStore, the preview runtime, and the web app's SPA fallback
         Runtime: cloudfront-js-2.0
         KeyValueStoreAssociations:

@@ -19,7 +19,7 @@ const INSTALL_MS = 15 * 60_000;
 const BUILD_MS = 15 * 60_000;
 const OUTPUT_CHARS = 4000;
 
-/** Folders never copied from a design (as tools/studio-toolchain/template-files.mjs), at any depth. */
+/** Folders never copied from a design (as tools/storefront-toolchain/template-files.mjs), at any depth. */
 const SKIP_DIRS = new Set(['node_modules', 'build', '.react-router', 'dist', 'coverage', '.git']);
 const SKIP_FILES = new Set(['project.json', '.DS_Store']);
 const SKIP_TOP = new Set(['.studio']);

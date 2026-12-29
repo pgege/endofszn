@@ -8,7 +8,7 @@ export interface ChangeKind {
     label: string;
     api: 'admin' | 'shop';
     mutations: Array<string | RegExp>;
-    per: 'store' | 'item' | 'design';
+    per: 'store' | 'item';
     scopes: OfferedScopes | 'never';
     permission?: string;
 }
@@ -74,47 +74,6 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         scopes: ['once', 'thread'],
     },
     {
-        kind: 'design',
-        label: 'changes to storefront designs',
-        api: 'admin',
-        mutations: [
-            'createStudioDesign',
-            'duplicateStudioDesign',
-            'renameStudioDesign',
-            'archiveStudioDesign',
-            'unarchiveStudioDesign',
-            'restoreStudioDesignVersion',
-            'formatStudioDesignFile',
-            'warmStudioDesign',
-            'runStudioDesignCheck',
-        ],
-        per: 'store',
-        scopes: ['once', 'thread'],
-        permission: 'ManageStore',
-    },
-    {
-        kind: 'design-code',
-        label: "editing this design's code",
-        api: 'admin',
-        mutations: ['runStudioCommand', 'saveStudioDesignFiles', 'editStudioText', 'editStudioImage'],
-        per: 'design',
-        scopes: ['once', 'thread'],
-        permission: 'ManageStore',
-    },
-    {
-        kind: 'design-publish',
-        label: 'publishing the storefront design',
-        api: 'admin',
-        mutations: [
-            'deployStudioDesign',
-            'setLiveStudioDeployment',
-            'rollBackStudioDeployment',
-        ],
-        per: 'store',
-        scopes: ['once'],
-        permission: 'ManageStore',
-    },
-    {
         kind: 'pictures',
         label: 'making and editing pictures in the chat',
         api: 'admin',
@@ -132,9 +91,9 @@ export const APPROVAL_POLICY: ChangeKind[] = [
     },
     {
         kind: 'files',
-        label: "working with the chat's files",
+        label: "keeping files in the chat",
         api: 'admin',
-        mutations: ['runFilesCommand', 'addAssistantFile'],
+        mutations: ['addAssistantFile'],
         per: 'store',
         scopes: 'never',
     },
@@ -147,34 +106,6 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         scopes: 'never',
     },
 ];
-
-const READ_ONLY_PROGRAMS = new Set(['cat', 'ls', 'head', 'tail', 'wc', 'rg', 'grep', 'find', 'pwd']);
-// `open` (with or without --screenshot) only looks at the preview; kaboo-studio 0.2.6 replaced `screenshot` with it.
-// `screenshot` stays: it can't change anything, and running it lets the engine's reply point the agent at `open`
-// instead of asking the person about a command that only errors.
-const READ_ONLY_STUDIO = new Set(['status', 'diff', 'versions', 'help', 'check', 'bg-status', 'open', 'screenshot', 'inspect', 'audit', 'compare']);
-const SHELL_SYNTAX = /[;&|<>()$`\\\n\r]/;
-const WRITING_FLAGS: Record<string, RegExp> = {
-    find: /^-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)$/,
-    rg: /^--(pre|pre-glob|hostname-bin)(=|$)/,
-    tail: /^(-[^-]*[fF]|--follow)/,
-};
-
-/**
- * A studio command that only reads: one program from a fixed list, with no
- * pipes, redirects, substitutions or chaining, and none of the flags that run
- * programs, write files or never return. Such a command changes nothing, so
- * it runs without asking.
- */
-export function isReadOnlyCommand(command: string | null): boolean {
-    const text = command?.trim() ?? '';
-    if (!text || text.length > 2000 || SHELL_SYNTAX.test(text)) return false;
-    const [program, ...args] = text.split(/\s+/);
-    if (program === 'studio') return args.length > 0 && READ_ONLY_STUDIO.has(args[0]);
-    if (!READ_ONLY_PROGRAMS.has(program)) return false;
-    const writing = WRITING_FLAGS[program];
-    return !writing || !args.some(arg => writing.test(arg.replace(/['"]/g, '')));
-}
 
 export function kindOf(api: 'admin' | 'shop', mutation: string): ChangeKind | undefined {
     return APPROVAL_POLICY.find(

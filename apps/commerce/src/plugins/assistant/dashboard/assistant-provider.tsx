@@ -33,8 +33,8 @@ import {
 } from 'react';
 import type { PendingReference } from '@pgege/kaboo-react';
 import { Rnd } from 'react-rnd';
-import { storeNameOf } from './approval-card';
-import type { AssistantStatus, Outgoing, StudioShare } from './assistant-chat';
+import { storeNameOf } from './format';
+import type { AssistantStatus, Outgoing, DesignShare } from './assistant-chat';
 import {
     type AssistantLayout,
     type AssistantMode,
@@ -84,7 +84,7 @@ interface AssistantContextValue {
     running: boolean;
     toggle: () => void;
     attach: (route: RouteLink) => () => void;
-    share: (studio: StudioShare | null) => void;
+    share: (studio: DesignShare | null) => void;
     ask: (text: string) => void;
     refer: (reference: PendingReference) => void;
 }
@@ -194,7 +194,7 @@ function LayoutMenu({ mode, onChange }: { mode: AssistantMode; onChange: (mode: 
 }
 
 interface SurfaceProps {
-    studio: StudioShare | null;
+    studio: DesignShare | null;
     outbox: Outgoing[];
     onOutboxTaken: (count: number) => void;
     layout: AssistantLayout;
@@ -536,7 +536,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     const [route, setRoute] = useState<RouteLink | null>(null);
     const [status, setStatus] = useState<AssistantStatus>({ running: false, waiting: 0 });
     const [mounted, setMounted] = useState(false);
-    const [studio, setStudio] = useState<StudioShare | null>(null);
+    const [studio, setStudio] = useState<DesignShare | null>(null);
     const [outbox, setOutbox] = useState<Outgoing[]>([]);
 
     const setOpen = useCallback((open: boolean) => setLayout(current => (current ? { ...current, open } : current)), [setLayout]);
@@ -576,7 +576,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
             {children}
             {available && layout && (
                 <AssistantSurface
-                    studio={route?.pathname.startsWith('/studio') || route?.pathname.startsWith('/designs/') ? studio : null}
+                    studio={route?.pathname.startsWith('/designs/') ? studio : null}
                     outbox={outbox}
                     onOutboxTaken={takeOutbox}
                     layout={layout}

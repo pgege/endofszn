@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { readFileSync } from 'node:fs';
-import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
+import express from 'express';
+import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { ASSET_CACHE, contentType, deploymentFile, liveKey, loadRouter, routerSource, type RoutingStore, type Router } from './edge';
 import type { FileStore } from './storage';
 
@@ -33,7 +34,7 @@ export interface HandlerParts {
   routing: RoutingStore;
   /** Checks a preview link's key. */
   verifyKey(store: string, commit: string, key: string): boolean;
-  localEdge?: { edgeTemplate: string; upstream: string; platformPaths: RegExp };
+  localEdge?: { port: number; edgeTemplate: string; upstream: string; platformPaths: RegExp };
 }
 
 /**
@@ -68,6 +69,17 @@ export function storefrontHandler(parts: HandlerParts): (req: Request, res: Resp
       res.end(`The storefront couldn't be served: ${(error as Error).message}`);
     });
   };
+}
+
+/** The local edge's own server: live sites by host, and everything else (stores without a design) from the web app. */
+export function localEdgeServer(parts: HandlerParts): Server {
+  const edge = parts.localEdge;
+  if (!edge) throw new Error('The local edge is off (no STOREFRONT_LOCAL_EDGE_PORT)');
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(storefrontHandler(parts));
+  app.use((req, res) => proxy(req, res, edge.upstream, req.headers.host ?? ''));
+  return createServer(app);
 }
 
 async function servePreview(parts: HandlerParts, pathname: string, req: Request, res: Response): Promise<void> {

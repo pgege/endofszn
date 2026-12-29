@@ -2,20 +2,18 @@
 # Runs a service's database migrations on AWS as a one-off ECS task, from the service's own task
 # definition (same image, secrets and network as the service), and waits for it.
 #   scripts/infra/migrate.sh <env> api      prisma migrate deploy (schema app)
-#   scripts/infra/migrate.sh <env> studio   kaboo-studio-migrate (schema studio)
 # Commerce needs none: its server applies Vendure's migrations as it starts.
 # Outside dev, the database is snapshotted first (pre-<commit>), so a bad migration can be undone.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-init_env "${1:?usage: migrate.sh <env> <api|studio>}"
-SERVICE="${2:?usage: migrate.sh <env> <api|studio>}"
+init_env "${1:?usage: migrate.sh <env> api}"
+SERVICE="${2:?usage: migrate.sh <env> api}"
 
 case "$SERVICE" in
   api) COMMAND='["npx","--no-install","prisma","migrate","deploy"]' ;;
-  studio) COMMAND='["npx","--no-install","kaboo-studio-migrate"]' ;;
   *)
-    echo "migrate.sh: service must be api or studio (got '$SERVICE')" >&2
+    echo "migrate.sh: service must be api (got '$SERVICE')" >&2
     exit 1
     ;;
 esac

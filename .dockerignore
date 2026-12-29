@@ -14,9 +14,6 @@
 .nx
 apps/commerce/static
 apps/commerce/.vendure
-apps/studio/static
-apps/studio/tmp
-apps/studio/spike
 templates/*/build
 templates/*/.react-router
 *.log

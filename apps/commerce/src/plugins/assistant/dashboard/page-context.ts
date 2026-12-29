@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@vendure/dashboard';
-import type { PageContext, StudioShare } from './assistant-chat';
+import type { PageContext, DesignShare } from './assistant-chat';
 import { pageEntityDocument } from './operations';
 
 type PageKind = 'product' | 'productVariant' | 'order' | 'customer';
@@ -20,7 +20,7 @@ function matchPage(pathname: string | undefined) {
     return null;
 }
 
-export function usePageContext(pathname: string | undefined, enabled: boolean, studio: StudioShare | null = null): PageContext | null {
+export function usePageContext(pathname: string | undefined, enabled: boolean, studio: DesignShare | null = null): PageContext | null {
     const match = studio ? null : matchPage(pathname);
     const { data } = useQuery({
         queryKey: ['endofszn', 'assistantPage', match?.kind, match?.id],

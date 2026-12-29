@@ -352,9 +352,9 @@ Resources:
               Value: !Sub https://admin.${PlatformDomain}/api/agent/workspace/git
             - Name: WORKSPACE_PREVIEW_ORIGIN
               Value: !Sub https://preview.${PlatformDomain}
-            - Name: STUDIO_E2B_TEMPLATE
+            - Name: STOREFRONT_E2B_TEMPLATE
               Value: kaboo-studio-sandbox
-            - Name: STUDIO_E2B_ALLOW_OUT
+            - Name: STOREFRONT_E2B_ALLOW_OUT
               Value: !Join
                 - ','
                 - - !Select [2, !Split ['/', !ImportValue { 'Fn::Sub': 'endofszn-${Environment}-codeartifact-npm-url' }]]
@@ -363,33 +363,33 @@ Resources:
                     - '${Bucket}.s3.${AWS::Region}.amazonaws.com'
                     - Bucket:
                         Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-name
-            - Name: STUDIO_NPM_REGISTRY
+            - Name: STOREFRONT_NPM_REGISTRY
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-npm-url
-            - Name: STUDIO_CODEARTIFACT_DOMAIN
+            - Name: STOREFRONT_CODEARTIFACT_DOMAIN
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-domain
-            - Name: STUDIO_CODEARTIFACT_OWNER
+            - Name: STOREFRONT_CODEARTIFACT_OWNER
               Value: !Ref AWS::AccountId
-            - Name: STUDIO_SANDBOX_COMMERCE_URL
+            - Name: STOREFRONT_SANDBOX_COMMERCE_URL
               Value: !Sub https://admin.${PlatformDomain}
-            - Name: STUDIO_ASSET_ORIGIN
+            - Name: STOREFRONT_ASSET_ORIGIN
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
-            - Name: STUDIO_STORAGE
+            - Name: STOREFRONT_STORAGE
               Value: s3
-            - Name: STUDIO_BUCKET
+            - Name: STOREFRONT_BUCKET
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-studio-bucket-name
-            - Name: STUDIO_DEPLOY_STORAGE
+            - Name: STOREFRONT_DEPLOY_STORAGE
               Value: s3
-            - Name: STUDIO_DEPLOY_BUCKET
+            - Name: STOREFRONT_DEPLOY_BUCKET
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-web-bucket-name
-            - Name: STUDIO_ROUTING_STORE_ARN
+            - Name: STOREFRONT_ROUTING_STORE_ARN
               Value:
                 Fn::ImportValue: !Sub endofszn-${Environment}-routing-store-arn
-            - Name: STUDIO_LIVE_URL_TEMPLATE
+            - Name: STOREFRONT_LIVE_URL_TEMPLATE
               Value: !Sub https://{address}.${PlatformDomain}
             - Name: CHECKOUT_ORIGIN
               Value: !Sub https://checkout.${PlatformDomain}

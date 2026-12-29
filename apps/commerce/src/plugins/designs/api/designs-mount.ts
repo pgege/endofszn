@@ -150,7 +150,7 @@ export class DesignsForwarder {
             'x-designs-store': ctx.channel.code,
             'x-designs-person': encode(person),
         };
-        if (mounted.name === 'createArtifact') headers['x-designs-brand'] = encode(await this.brands.forStudio(ctx));
+        if (mounted.name === 'createArtifact') headers['x-designs-brand'] = encode(await this.brands.forDesigns(ctx));
         const response = await fetch(`${WORKSPACE_URL()}/internal/designs/graphql`, { method: 'POST', headers, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(15 * 60_000) }).catch(() => null);
         if (!response?.ok) throw new UserInputError('Designs are unavailable right now. Try again in a moment.');
         const result = (await response.json()) as { data?: Record<string, unknown> | null; errors?: Array<{ message: string; extensions?: { code?: string } }> };

@@ -22,7 +22,6 @@ import {
 } from '@vendure/core';
 import { In } from 'typeorm';
 import { DesignEvent } from '../designs/designs.events';
-import { StudioDesignEvent } from '../studio/studio.events';
 import { StoreEvent } from '../stores/store.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../team/team.events';
 
@@ -100,11 +99,6 @@ export class CommerceEventPublisher implements OnApplicationBootstrap {
                     // The design page follows the assistant's change request when the person is watching.
                     byAssistant: event.details.origin ? event.details.origin.source === 'assistant' : event.ctx.session?.authenticationStrategy === ASSISTANT_STRATEGY,
                 }),
-            );
-        this.eventBus
-            .ofType(StudioDesignEvent)
-            .subscribe(event =>
-                this.toTeam(event.ctx, event.store.code, 'design.updated', { design: event.design.id, change: event.action, version: event.details.version ?? null }),
             );
         this.eventBus
             .ofType(StoreInvitationEvent)

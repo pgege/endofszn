@@ -39,8 +39,7 @@ import { recipeTitlesByTurn } from '../../assistant/services/assistant-skill-use
 import { FeeTerms, PlatformFeeEvent, StorePaymentsEvent } from '../../payments/payments.events';
 import { STOREFRONT_SETTING_LABELS, StorefrontSettingsEvent } from '../../checkout/checkout.events';
 import { StoreEvent, StoreTaxEvent } from '../../stores/store.events';
-import { DesignEvent } from '../../designs/designs.events';
-import { StudioDesignEvent, type StudioOrigin } from '../../studio/studio.events';
+import { DesignEvent, type DesignOrigin } from '../../designs/designs.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../../team/team.events';
 import { WebResearchEvent } from '../../web/web.events';
 import { ActivitySource, StoreAuditEvent } from '../entities/store-audit-event.entity';
@@ -77,7 +76,6 @@ export const RECORDED_EVENTS = [
     PlatformFeeEvent,
     StoreTaxEvent,
     StorefrontSettingsEvent,
-    StudioDesignEvent,
     DesignEvent,
 ];
 
@@ -105,7 +103,7 @@ interface Entry {
     entityId?: ID | null;
     summary: string;
     changes?: Record<string, { before: unknown; after: unknown }> | null;
-    origin?: StudioOrigin;
+    origin?: DesignOrigin;
 }
 
 export interface ActivityView {
@@ -391,35 +389,6 @@ export class StoreActivityService {
                     entityId: event.store.id,
                     summary: event.area === 'brand' ? `Changed the store's brand: ${fields.join(', ')}` : `Changed the ${event.area} settings: ${fields.join(', ')}`,
                     changes: event.changes,
-                },
-            ];
-        }
-        if (event instanceof StudioDesignEvent) {
-            const { name } = event.design;
-            const { version, files = [], previousName, message } = event.details;
-            const listed = files.length > 5 ? `${files.slice(0, 5).join(', ')} and ${files.length - 5} more` : files.join(', ');
-            const summaries: Record<StudioDesignEvent['action'], string> = {
-                created: `Created the storefront design ${name}`,
-                duplicated: `Copied a storefront design as ${name}${message ? ` (${message.toLowerCase()})` : ''}`,
-                renamed: `Renamed the design ${previousName ?? ''} to ${name}`.replace('design  to', 'design to'),
-                archived: `Archived the design ${name}`,
-                unarchived: `Brought back the design ${name}`,
-                restored: `Restored an older version of ${name} as version ${version}${message ? `: ${message}` : ''}`,
-                saved: `Saved ${listed} in ${name}${version ? ` as version ${version}` : ''}`,
-                version: `Saved version ${version} of ${name}${message ? `: ${message}` : ''}`,
-                deployed: `Started deploying version ${version} of ${name}`,
-                'set-live': `Put version ${version} of ${name} live`,
-                'rolled-back': `Rolled the storefront back to ${message ?? `version ${version} of ${name}`}`,
-            };
-            return [
-                {
-                    channelId: event.store.id,
-                    action: event.action,
-                    entity: 'StudioDesign',
-                    entityId: event.design.id,
-                    summary: summaries[event.action],
-                    changes: event.action === 'renamed' ? { name: { before: previousName ?? null, after: name } } : null,
-                    origin: event.details.origin,
                 },
             ];
         }

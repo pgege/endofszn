@@ -9,8 +9,6 @@ import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import { parse } from 'graphql';
 import { History, Paperclip, Plus, X } from 'lucide-react';
 import { type ComponentProps, useContext, useEffect, useMemo, useState } from 'react';
-import { ApprovalCard } from './approval-card';
-import { restoreRunVersionDocument, runVersionsDocument } from './operations';
 import { uploadChatFile, useChatUploads } from './upload-file';
 import { MERCHANT_RUNTIME_URL } from './threads';
 import { MerchantToolCards, merchantToolRenderers, NavigateContext } from './tool-cards';
@@ -28,7 +26,7 @@ export interface PageContext {
     label: string;
 }
 
-export interface StudioShare {
+export interface DesignShare {
     design: { id: string; name: string };
     path: string;
     /** The screen the person previews on, so the agent looks at what they see (and checks the other too). */
@@ -50,17 +48,16 @@ export interface AssistantChatProps {
     role: 'owner' | 'staff';
     pathname?: string;
     page: PageContext | null;
-    studio: StudioShare | null;
+    studio: DesignShare | null;
     outbox: Outgoing[];
     onOutboxTaken: (count: number) => void;
     navigate: (path: string) => void;
     onStatus: (status: AssistantStatus) => void;
 }
 
-const INTERRUPT_RENDERERS = { approval: ApprovalCard };
 const APPROVAL_SCOPES: ApprovalScope[] = ['once', 'thread'];
 const FILE_TYPES = 'image/png,image/jpeg,image/gif,image/webp,.pdf,.csv,.txt,.md,.doc,.docx,.xls,.xlsx,.zip';
-// Large files go straight to storage and are worked with in the files sandbox (files_run), so the limit is storage's.
+// Large files go straight to storage and are worked with in the agent's computer (eos files get), so the limit is storage's.
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
 
 function useFileUploads(conversation: string): AttachmentsConfig {
@@ -73,7 +70,7 @@ function useFileUploads(conversation: string): AttachmentsConfig {
             maxConcurrentUploads: 3,
             onUpload: async (file: File) => {
                 const uploaded = await uploadChatFile(conversation, file);
-                // What the model is given: the file when it can read it whole, otherwise a note pointing to files_run.
+                // What the model is given: the file when it can read it whole, otherwise a note pointing to eos files get.
                 return {
                     type: 'url',
                     value: uploaded.assistantUrl,
@@ -112,55 +109,6 @@ function ReconnectOnDrop() {
         };
     }, [agent, copilotkit]);
     return null;
-}
-
-function TurnVersions({ runIds, canRestore }: { runIds: string[]; canRestore: boolean }) {
-    const navigate = useContext(NavigateContext);
-    const queryClient = useQueryClient();
-    const runs = useMemo(() => [...runIds].sort(), [runIds]);
-    const { data } = useQuery({
-        queryKey: ['endofszn', 'studioRunVersions', runs],
-        enabled: runs.length > 0,
-        queryFn: () => api.query(runVersionsDocument, { runs }),
-        staleTime: 60_000,
-    });
-    const restore = useMutation({
-        mutationFn: (target: { design: string; version: number }) => api.mutate(restoreRunVersionDocument, target),
-        onSuccess: result => {
-            toast.success(`Restored as version ${result.restoreStudioDesignVersion.number}`);
-            void queryClient.invalidateQueries({ predicate: query => /studioDesignVersions|studioDesigns/.test(query.queryHash) });
-        },
-        onError: error => toast.error(error instanceof Error ? error.message : 'That version could not be restored'),
-    });
-    const latest = new Map<string, NonNullable<typeof data>['studioRunVersions'][number]>();
-    for (const entry of data?.studioRunVersions ?? []) {
-        const known = latest.get(entry.design);
-        if (!known || entry.version.number > known.version.number) latest.set(entry.design, entry);
-    }
-    if (!latest.size) return null;
-    return (
-        <div className="my-2 space-y-2">
-            {[...latest.values()].map(entry => (
-                <div key={entry.design} className="space-y-2 rounded-lg border bg-card p-3 text-sm">
-                    <p className="flex items-center gap-2 font-medium">
-                        <History className="size-4 text-primary" aria-hidden="true" />
-                        {entry.designName} · version {entry.version.number}
-                    </p>
-                    <p className="text-muted-foreground">{entry.version.message}</p>
-                    <div className="flex gap-2">
-                        <Button size="sm" variant="outline" onClick={() => navigate(`/studio/${entry.design}?version=${entry.version.number}`)}>
-                            Preview
-                        </Button>
-                        {canRestore && (
-                            <Button size="sm" variant="ghost" disabled={restore.isPending} onClick={() => restore.mutate({ design: entry.design, version: entry.version.number })}>
-                                Restore
-                            </Button>
-                        )}
-                    </div>
-                </div>
-            ))}
-        </div>
-    );
 }
 
 interface DesignStep {
@@ -436,17 +384,16 @@ function OutboxSync({ outbox, onTaken }: { outbox: Outgoing[]; onTaken: (count: 
 
 export default function AssistantChat({ threadId, channelToken, storeName, storeCode, currency, firstName, role, pathname, page, studio, outbox, onOutboxTaken, navigate, onStatus }: AssistantChatProps) {
     const design = studio?.design.id;
-    const canRestore = role === 'owner';
+    const canMerge = role === 'owner';
     const slots = useMemo<KabooSlots>(
         () => ({
             turnFooter: ({ runIds }) => (
                 <>
-                    <TurnVersions runIds={runIds} canRestore={canRestore} />
-                    <TurnDesigns runIds={runIds} canMerge={canRestore} />
+                    <TurnDesigns runIds={runIds} canMerge={canMerge} />
                 </>
             ),
         }),
-        [canRestore],
+        [canMerge],
     );
     const copilotKitProps = useMemo(() => ({ headers: { 'vendure-token': channelToken } }), [channelToken]);
     const properties = useMemo(() => (design ? { design } : undefined), [design]);
@@ -459,7 +406,6 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
                 agent="merchant"
                 threadId={threadId}
                 toolRenderers={merchantToolRenderers}
-                interruptRenderers={INTERRUPT_RENDERERS}
                 approvalScopes={APPROVAL_SCOPES}
                 copilotKitProps={copilotKitProps}
                 properties={properties}

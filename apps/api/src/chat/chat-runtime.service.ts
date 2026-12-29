@@ -27,7 +27,6 @@ import { type AgentTarget, agentFetchFor, agentInvocationsUrl } from './agent-en
 import { AssistantUsageService } from './assistant-usage.service';
 import { GatewayTokenService } from './gateway-token.service';
 import { ModelBudgetService, type TokenUsage } from './model-budget.service';
-import { StudioClient, summaryOf } from './studio.client';
 import { WorkspaceClient } from './workspace.client';
 
 export const COPILOTKIT_BASE_PATH = '/api/copilotkit';
@@ -148,7 +147,6 @@ export class ChatRuntimeService implements OnModuleDestroy {
     private commerce: CommerceClient,
     private gatewayTokens: GatewayTokenService,
     private usage: AssistantUsageService,
-    private studio: StudioClient,
     private budget: ModelBudgetService,
     private workspace: WorkspaceClient,
   ) {}
@@ -214,19 +212,11 @@ export class ChatRuntimeService implements OnModuleDestroy {
   private agent(audience: Audience): HttpAgent {
     const agent = new MonitoredAgent({ url: agentInvocationsUrl(audience.target), fetch: agentFetchFor(audience.target) });
     agent.agentId = audience.agentId;
-    agent.onEnd = (input, outcome, text, usage) => {
+    agent.onEnd = (input, _outcome, _text, usage) => {
       const store = (input.forwardedProps as Record<string, unknown> | undefined)?.['store'];
       if (usage && typeof store === 'string') void this.budget.record(store, audience.agentId, audience.model, usage);
-      if (audience.actor === 'merchant-assistant') this.runEnded(input, outcome, text);
     };
     return agent;
-  }
-
-  private runEnded(input: RunAgentInput, outcome: 'finished' | 'stopped' | 'failed', text: string): void {
-    const props = (input.forwardedProps ?? {}) as Record<string, unknown>;
-    const owner = threadOwner(input.threadId);
-    if (typeof props['store'] !== 'string' || !owner) return;
-    void this.studio.runEnded({ store: props['store'], owner, chat: input.threadId, run: input.runId, summary: summaryOf(text), outcome });
   }
 
   private async forwardDecisions(decisions: ApprovalDecision[], context: KabooRunContext): Promise<void> {
@@ -237,7 +227,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
         await this.workspace.decide(decision.request, { conversation: context.threadId, decision: decision.decision, scope: decision.scope, reason: decision.reason });
         continue;
       }
-      if (!/^(merchant|shopper|studio)___/.test(decision.tool)) continue;
+      if (!/^shopper___/.test(decision.tool)) continue;
       if (!context.ownerId) throw new Error('The conversation has no owner to decide for');
       await this.commerce.decideApproval(decision.request, {
         owner: context.ownerId,

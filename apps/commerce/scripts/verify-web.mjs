@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// Web research end to end, as the merchant assistant uses it: the web tools on the merchant MCP endpoint (each a fixed
-// GraphQL operation), with a real browser (WEB_BROWSER_PROVIDER) and real search (WEB_SEARCH_PROVIDER). Needs commerce
-// running, the seeded northside store, internet access, and for search a provider key such as TAVILY_API_KEY.
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+// Web research end to end, as the merchant assistant uses it from its computer: the web operations of the Admin API
+// (eos web search, eos browser open|act|look|read|close) called with its assistant session, with a real browser
+// (WEB_BROWSER_PROVIDER) and real search (WEB_SEARCH_PROVIDER). Needs commerce running, the seeded northside store,
+// internet access, and for search a provider key such as TAVILY_API_KEY.
 import { execFileSync } from 'node:child_process';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
@@ -19,11 +18,11 @@ function check(name, ok, detail = '') {
 
 const psql = sql => execFileSync('psql', [process.env.COMMERCE_DATABASE_URL, '-qAtc', sql], { encoding: 'utf8' }).trim();
 
-async function gql(api, query, bearer) {
+async function gql(api, query, bearer, variables) {
     const res = await fetch(`${base}/${api}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'vendure-token': north.token, authorization: `Bearer ${bearer}` },
-        body: JSON.stringify({ query }),
+        body: JSON.stringify({ query, variables }),
     });
     return res.json();
 }
@@ -41,76 +40,73 @@ const north = await (await fetch(`${base}/api/commerce/storefront?store=northsid
 const owner = await signInWithTestIssuer({ api: 'admin-api', email: 'admin@northside.test' });
 const conversation = `admin:verify-web-${stamp}`;
 const token = await exchange(owner.token, conversation, north.token);
-const client = new Client({ name: 'verify-web', version: '1.0.0' });
-await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/api/agent/mcp/merchant`), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
-
-async function call(name, args) {
-    const result = await client.callTool({ name, arguments: args });
-    const text = result.content?.filter(block => block.type === 'text').map(block => block.text).join('') ?? '';
-    const images = result.content?.filter(block => block.type === 'image') ?? [];
-    return { text, images, error: !!result.isError };
+const VIEW = 'session url title device outline changes notes screenshots { url width height }';
+/** One web operation as the assistant: its result, or its error message. */
+async function call(query, variables) {
+    const body = await gql('admin-api', query, token, variables);
+    const error = body.errors?.[0]?.message;
+    return { data: body.data ? Object.values(body.data)[0] : null, error, text: error ?? '' };
 }
-const browserOf = text => text.match(/^Browser (\d+) ·/m)?.[1];
-const refOf = (text, pattern) => text.split('\n').find(line => pattern.test(line))?.match(/^(e\d+) /)?.[1];
+const open = (url, device) => call(`mutation($url: String!, $device: BrowserDevice) { openBrowser(url: $url, device: $device, conversation: "${conversation}") { ${VIEW} } }`, { url, device });
+const act = (session, action, screenshot = true) => call(`mutation($s: ID!, $a: BrowserActionInput!, $shot: Boolean) { browserAct(session: $s, action: $a, screenshot: $shot) { ${VIEW} } }`, { s: session, a: action, shot: screenshot });
+const close = session => call('mutation($s: ID!) { closeBrowser(session: $s) }', { s: session });
+const refOf = (outline, pattern) => (outline ?? '').split('\n').find(line => pattern.test(line))?.match(/^\s*(e\d+) /)?.[1];
 
 const channelId = psql(`select id from channel where code = 'northside'`);
 const before = { uses: Number(psql(`select count(*) from web_research_use where "channelId" = ${channelId}`)), log: Number(psql(`select count(*) from store_audit_event where "channelId" = ${channelId} and entity = 'WebResearch'`)) };
 psql(`update web_browser_session set "closedAt" = now() where "channelId" = ${channelId} and "closedAt" is null`);
 
-// The tools exist, as the gateway lists them.
-const tools = (await client.listTools()).tools.map(tool => tool.name);
-check('the merchant endpoint lists the web tools', ['web_search', 'browser_open', 'browser_act', 'browser_look', 'browser_read', 'browser_close'].every(name => tools.includes(name)), tools.join(', '));
-
-// Open a page: outline with refs, a screenshot kept as a chat file, untrusted marking.
-const opened = await call('browser_open', { url: 'https://example.com' });
-const browser = browserOf(opened.text);
-check('browser_open opens a public page', !opened.error && !!browser && /Example Domain/.test(opened.text), opened.text.slice(0, 200));
-check('the answer marks web content as untrusted', /Untrusted content from the web/.test(opened.text));
-check('the outline has refs to act on', /^e\d+ (link|heading)/m.test(opened.text));
-check('a screenshot comes back as a picture and a chat file', opened.images.length === 1 && /file: \/api\/commerce\/assistant-files\/\d+/.test(opened.text), `${opened.images.length} images`);
+// Open a page: an outline with refs to act on, a screenshot, untrusted marking.
+const opened = await open('https://example.com');
+const browser = opened.data?.session;
+check('openBrowser opens a public page', !opened.error && !!browser && /Example Domain/.test(opened.data.title + opened.data.outline), opened.error ?? opened.data?.title);
+check('the page is marked as untrusted web content', opened.data?.notes?.some(note => /untrusted/i.test(note)) || /untrusted/i.test(opened.data?.outline ?? ''), JSON.stringify(opened.data?.notes));
+check('the outline has refs to act on', /(^|\n)\s*e\d+ (link|heading)/.test(opened.data?.outline ?? ''), (opened.data?.outline ?? '').slice(0, 200));
+check('a screenshot comes back', (opened.data?.screenshots?.length ?? 0) === 1 && /^(data:image|\/api\/commerce\/assistant-files\/)/.test(opened.data.screenshots[0].url), opened.data?.screenshots?.[0]?.url?.slice(0, 60));
 
 // Click through to another site, then come back.
-const link = refOf(opened.text, /^e\d+ link /);
-const clicked = await call('browser_act', { browser, action: { click: link } });
-check('browser_act clicks a link and lands on the next page', !clicked.error && /iana\.org/.test(clicked.text), clicked.text.slice(0, 200));
-check('browser_act says what changed', /^Changed: /m.test(clicked.text));
-const back = await call('browser_act', { browser, action: { back: true }, screenshot: false });
-check('back returns to the first page, without a screenshot when asked', !back.error && /example\.com/.test(back.text) && back.images.length === 0);
-const stale = await call('browser_act', { browser, action: { click: 'e999' } });
-check("a ref that isn't on the page is explained", stale.error && /isn't on the page/.test(stale.text), stale.text);
-const two = await call('browser_act', { browser, action: { click: link, back: true } });
-check('two actions at once are refused', two.error && /exactly one action/.test(two.text), two.text);
+const link = refOf(opened.data?.outline, /^\s*e\d+ link /);
+const clicked = await act(browser, { click: link });
+check('browserAct clicks a link and lands on the next page', !clicked.error && /iana\.org/.test(clicked.data?.url ?? ''), clicked.error ?? clicked.data?.url);
+check('browserAct says what changed', (clicked.data?.changes?.length ?? 0) > 0);
+const back = await act(browser, { back: true }, false);
+check('back returns to the first page, without a screenshot when asked', !back.error && /example\.com/.test(back.data?.url ?? '') && back.data.screenshots.length === 0);
+const stale = await act(browser, { click: 'e999' });
+check("a ref that isn't on the page is explained", /isn't on the page/.test(stale.text), stale.text);
+const two = await act(browser, { click: link, back: true });
+check('two actions at once are refused', /exactly one action/.test(two.text), two.text);
 
 // Read and look.
-const read = await call('browser_read', { browser });
-check('browser_read returns the text with links', !read.error && /This domain is for use/.test(read.text) && /\]\(https?:\/\//.test(read.text), read.text.slice(0, 200));
-const look = await call('browser_look', { browser, full_page: true });
-check('browser_look takes the whole page', !look.error && look.images.length >= 1, `${look.images.length} tiles`);
+const read = await call('query($s: ID!) { browserRead(session: $s) { text } }', { s: browser });
+check('browserRead returns the text with links', !read.error && /This domain is for use/.test(read.data?.text ?? '') && /\]\(https?:\/\//.test(read.data?.text ?? ''), (read.error ?? read.data?.text ?? '').slice(0, 200));
+const look = await call(`mutation($s: ID!) { browserLook(session: $s, fullPage: true) { ${VIEW} } }`, { s: browser });
+check('browserLook takes the whole page', !look.error && (look.data?.screenshots?.length ?? 0) >= 1, `${look.data?.screenshots?.length} tiles`);
 
 // Read-only: a form that posts is stopped; private addresses are refused.
-const form = await call('browser_act', { browser, action: { goto: 'https://httpbin.org/forms/post' } });
-const field = refOf(form.text, /^e\d+ textbox "Customer name/i) ?? refOf(form.text, /^e\d+ textbox /);
+const form = await act(browser, { goto: 'https://httpbin.org/forms/post' });
+const field = refOf(form.data?.outline, /^\s*e\d+ textbox "Customer name/i) ?? refOf(form.data?.outline, /^\s*e\d+ textbox /);
 if (field) {
-    await call('browser_act', { browser, action: { type: { ref: field, text: 'Verify' } }, screenshot: false });
-    const submit = refOf(form.text, /^e\d+ button "Submit order"/i) ?? refOf(form.text, /^e\d+ button /);
-    const submitted = await call('browser_act', { browser, action: { click: submit } });
-    check('a form that sends data is stopped', /browsing is read-only, so it was stopped/.test(submitted.text), submitted.text.slice(0, 600));
-    check('after a stopped form the browser is back on the page', /httpbin\.org\/forms\/post/.test(submitted.text) && /textbox "Customer name/i.test(submitted.text), submitted.text.slice(0, 300));
+    await act(browser, { type: { ref: field, text: 'Verify' } }, false);
+    const submit = refOf(form.data?.outline, /^\s*e\d+ button "Submit order"/i) ?? refOf(form.data?.outline, /^\s*e\d+ button /);
+    const submitted = await act(browser, { click: submit });
+    const said = submitted.text + JSON.stringify(submitted.data?.notes ?? []);
+    check('a form that sends data is stopped', /browsing is read-only, so it was stopped/.test(said), said.slice(0, 400));
+    check('after a stopped form the browser is back on the page', /httpbin\.org\/forms\/post/.test(submitted.data?.url ?? said), submitted.data?.url);
 } else {
-    check('httpbin form page opened', false, form.text.slice(0, 300));
+    check('httpbin form page opened', false, form.error ?? (form.data?.outline ?? '').slice(0, 300));
 }
-const local = await call('browser_act', { browser, action: { goto: 'http://169.254.169.254/latest/meta-data/' } });
-check('a private address (the cloud metadata service) is refused', local.error && /isn't a public website/.test(local.text), local.text);
+const local = await act(browser, { goto: 'http://169.254.169.254/latest/meta-data/' });
+check('a private address (the cloud metadata service) is refused', /isn't a public website/.test(local.text), local.text);
 
 // Limits: two browsers per store.
-const second = await call('browser_open', { url: 'https://example.com', device: 'phone' });
-check('a phone browser opens', !second.error && /· phone ·/.test(second.text), second.text.slice(0, 120));
-const third = await call('browser_open', { url: 'https://example.com' });
-check('a third browser in the store is refused', third.error && /already has 2 browsers open/.test(third.text), third.text);
-check('browser_close closes', (await call('browser_close', { browser: browserOf(second.text) })).text === 'Closed.');
-check('browser_close closes the first', (await call('browser_close', { browser })).text === 'Closed.');
-const closed = await call('browser_act', { browser, action: { scroll: { direction: 'down' } } });
-check('a closed browser says so', closed.error && /was closed/.test(closed.text), closed.text);
+const second = await open('https://example.com', 'PHONE');
+check('a phone browser opens', !second.error && second.data?.device === 'PHONE', second.error);
+const third = await open('https://example.com');
+check('a third browser in the store is refused', /already has 2 browsers open/.test(third.text), third.text);
+check('closeBrowser closes', (await close(second.data?.session)).data === true);
+check('closeBrowser closes the first', (await close(browser)).data === true);
+const closed = await act(browser, { scroll: { direction: 'DOWN' } });
+check('a closed browser says so', /was closed/.test(closed.text), closed.text);
 
 // The brand kit renders the site in the browser (one page counted and logged), and the public-address guard lets IPv4
 // sites through (it once refused every IPv4 address).
@@ -119,10 +115,10 @@ check('brandKitFromWebsite reads a public IPv4 site', kit.data?.brandKitFromWebs
 
 // Search.
 if (!skipSearch) {
-    const found = await call('web_search', { query: 'artisan sourdough bakery Toronto', limit: 3 });
-    check('web_search returns results with content', !found.error && /^1\. /m.test(found.text) && /https?:\/\//.test(found.text), found.text.slice(0, 300));
-    const pictures = await call('web_search', { query: 'minimal bakery packaging design', kind: 'images', limit: 8 });
-    check('an image search returns a numbered contact sheet to look at', !pictures.error && /Contact sheet: /.test(pictures.text) && pictures.images.length === 1, pictures.text.slice(0, 300));
+    const found = await call('query { webSearch(query: "artisan sourdough bakery Toronto", limit: 3) { results { title url content } } }');
+    check('webSearch returns results with content', !found.error && (found.data?.results?.length ?? 0) > 0 && found.data.results.every(result => /^https?:\/\//.test(result.url) && result.content), found.error);
+    const pictures = await call('query { webSearch(query: "minimal bakery packaging design", kind: IMAGES, limit: 8) { images { number url } sheet { url } } }');
+    check('an image search returns numbered pictures and a contact sheet to look at', !pictures.error && (pictures.data?.images?.length ?? 0) > 0 && !!pictures.data?.sheet?.url, pictures.error);
 }
 
 // Counted and logged.
@@ -131,6 +127,5 @@ check('searches and pages opened are counted for the daily limits', after.uses -
 check('searches and pages opened are in the activity log, not every click', after.log - before.log === (skipSearch ? 4 : 6), `${after.log - before.log} entries`);
 check('the log names the assistant', psql(`select count(*) from store_audit_event where "channelId" = ${channelId} and entity = 'WebResearch' and source = 'assistant' and "createdAt" > now() - interval '10 minutes'`) !== '0');
 
-await client.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll web research checks passed');
 process.exit(failures ? 1 : 0);

@@ -1,17 +1,14 @@
 #!/usr/bin/env node
-// Lets dev's E2B sandboxes reach two things on this laptop and nothing else, through a Cloudflare quick tunnel:
-//   /shop-api           local commerce's Shop API (a design's production check pre-renders with the store's data)
-//   /_studio/sandbox/   the local studio's route for the `studio` program inside sandboxes (short-lived tokens)
-// The Admin API, the dashboard and every other path answer 404.
-//   node shop-api-proxy.mjs <listen port> <commerce url> [studio url]
+// Lets dev's E2B sandboxes reach local commerce's Shop API on this laptop and nothing else, through a Cloudflare
+// quick tunnel (a design's build pre-renders with the store's data). The Admin API, the dashboard and every other
+// path answer 404.
+//   node shop-api-proxy.mjs <listen port> <commerce url>
 import http from 'node:http';
 
 const port = Number(process.argv[2] ?? 13101);
 const commerce = new URL(process.argv[3] ?? 'http://localhost:3101');
-const studio = new URL(process.argv[4] ?? 'http://localhost:3105');
 const routes = [
   { path: /^\/shop-api(\/|\?|$)/, upstream: commerce, methods: ['GET', 'POST', 'OPTIONS'] },
-  { path: /^\/_studio\/sandbox\//, upstream: studio, methods: ['POST'] },
 ];
 
 http
@@ -37,4 +34,4 @@ http
     });
     req.pipe(forward);
   })
-  .listen(port, '127.0.0.1', () => console.log(`Sandbox proxy on 127.0.0.1:${port}: /shop-api -> ${commerce.origin}, /_studio/sandbox/ -> ${studio.origin}`));
+  .listen(port, '127.0.0.1', () => console.log(`Sandbox proxy on 127.0.0.1:${port}: /shop-api -> ${commerce.origin}`));

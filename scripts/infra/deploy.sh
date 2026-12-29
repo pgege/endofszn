@@ -150,16 +150,17 @@ stripe_params() {
   fi
 }
 
-# AgentCore Gateway caches an MCP target's tool list; commerce may have added or changed assistant tools, so refresh it.
-sync_merchant_tools() {
+# AgentCore Gateway caches an MCP target's tool list; a deploy may have changed a service's tools (the shopper's
+# GraphQL tools, the workspace's sandbox_run), so refresh that target. $1 is its agent-gateway output, $2 its name.
+sync_gateway_tools() {
   local gateway target
   gateway="$(out agent-gateway GatewayId)"
-  target="$(out agent-gateway MerchantTargetId)"
+  target="$(out agent-gateway "$1")"
   [ -n "$gateway" ] && [ -n "$target" ] || return 0
-  echo "==> refreshing the gateway's merchant tools" >&2
+  echo "==> refreshing the gateway's $2 tools" >&2
   aws bedrock-agentcore-control synchronize-gateway-targets --region "$REGION" \
     --gateway-identifier "$gateway" --target-id-list "$target" > /dev/null ||
-    echo "    the merchant tools couldn't be refreshed; run: aws bedrock-agentcore-control synchronize-gateway-targets --gateway-identifier $gateway --target-id-list $target" >&2
+    echo "    the $2 tools couldn't be refreshed; run: aws bedrock-agentcore-control synchronize-gateway-targets --gateway-identifier $gateway --target-id-list $target" >&2
 }
 
 web_search_params() {
@@ -255,7 +256,7 @@ run_stack() {
         "ServerDesiredCount=${COMMERCE_SERVER_DESIRED_COUNT:-$SERVICE_COUNT}" \
         "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}" \
         ${ses[@]+"${ses[@]}"} ${stripe[@]+"${stripe[@]}"} ${search[@]+"${search[@]}"}
-      sync_merchant_tools
+      sync_gateway_tools ShopperTargetId shopper
       ;;
     skills-service)
       ensure_image skills-service skills
@@ -266,19 +267,7 @@ run_stack() {
       # yarn aws:sandbox <env> computer-template.
       ensure_image workspace-service workspace
       deploy workspace-service "ImageTag=$(service_tag workspace)" "$(platform_domain)" "DesiredCount=${WORKSPACE_DESIRED_COUNT:-1}"
-      ;;
-    studio-service)
-      domain="$(platform_domain)"
-      ensure_image studio-service studio
-      local running
-      running=""
-      ! stack_ready studio-service || running="$(stack_param studio-service ImageTag)"
-      stack_ready studio-service || deploy studio-service "ImageTag=$(service_tag studio)" "$domain" DesiredCount=0 WorkerDesiredCount=0
-      migrate_if_changed studio "$running"
-      deploy studio-service "ImageTag=$(service_tag studio)" "$domain" \
-        "DesiredCount=${STUDIO_DESIRED_COUNT:-$SERVICE_COUNT}" "WorkerDesiredCount=${STUDIO_WORKER_DESIRED_COUNT:-1}" \
-        ${STUDIO_SANDBOXES:+"Workspaces=$STUDIO_SANDBOXES"}
-      # STUDIO_SANDBOXES=e2b|agentcore switches where design sandboxes run; unset keeps the stack's choice.
+      sync_gateway_tools WorkspaceTargetId workspace
       ;;
     agent-gateway)
       deploy agent-gateway "GatewayApiKey=$(gateway_api_key)"

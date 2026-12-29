@@ -9,9 +9,9 @@ on:
     paths:
       - 'libs/storefront-kit/**'
       - 'templates/storefront/**'
-      - 'tools/studio-toolchain/**'
-      - 'apps/studio/scripts/check-template.mjs'
-      - 'apps/studio/scripts/template-ci.mjs'
+      - 'tools/storefront-toolchain/**'
+      - 'apps/workspace/scripts/check-template.mjs'
+      - 'apps/workspace/scripts/template-ci.mjs'
       - 'infrastructure/verdaccio/**'
       - '.github/workflows/storefront-kit-ci.yml'
   push:
@@ -21,9 +21,9 @@ on:
     paths:
       - 'libs/storefront-kit/**'
       - 'templates/storefront/**'
-      - 'tools/studio-toolchain/**'
-      - 'apps/studio/scripts/check-template.mjs'
-      - 'apps/studio/scripts/template-ci.mjs'
+      - 'tools/storefront-toolchain/**'
+      - 'apps/workspace/scripts/check-template.mjs'
+      - 'apps/workspace/scripts/template-ci.mjs'
       - 'infrastructure/verdaccio/**'
       - '.github/workflows/storefront-kit-ci.yml'
 
@@ -96,7 +96,7 @@ jobs:
 
       - name: Start commerce with a seeded store
         run: |
-          yarn workspace @endofszn/service-kit build && yarn workspace @endofszn/store-brand build && yarn workspace @endofszn/studio-contract build
+          yarn workspace @endofszn/service-kit build && yarn workspace @endofszn/store-brand build
           yarn workspace @endofszn/commerce build
           npx nx run commerce:migrate
           npx nx run commerce:seed
@@ -114,11 +114,11 @@ jobs:
           [ "$(searchable 2>/dev/null || echo 0)" -gt 0 ] || (echo "northside's products never became searchable"; tail -n 100 /tmp/commerce-worker.log; exit 1)
 
       - name: Install Chromium
-        working-directory: apps/studio
+        working-directory: apps/workspace
         run: npx playwright-core install --with-deps chromium
 
       - name: Test the kit against the template
-        working-directory: apps/studio
+        working-directory: apps/workspace
         run: node ./scripts/template-ci.mjs --store=northside --commerce=http://localhost:3101
 
       - name: Commerce log

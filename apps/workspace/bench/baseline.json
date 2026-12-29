@@ -1,0 +1,70 @@
+{
+  "savedAt": "2026-12-29T00:22:43.059Z",
+  "model": "us.anthropic.claude-opus-5-5",
+  "summary": {
+    "tasks": 9,
+    "skipped": 0,
+    "successRate": 1,
+    "rubric": 3.5666666666666664,
+    "steps": 8.777777777777779,
+    "minutes": 3.3808333333333334,
+    "costUsd": 2.708
+  },
+  "heldOut": null,
+  "tasks": [
+    {
+      "id": "fashion-home-page",
+      "heldOut": false,
+      "success": true,
+      "rubric": 4.333333333333333
+    },
+    {
+      "id": "fashion-size-guide",
+      "heldOut": false,
+      "success": true,
+      "rubric": 2.6666666666666665
+    },
+    {
+      "id": "fix-broken-build",
+      "heldOut": false,
+      "success": true,
+      "rubric": 3.1666666666666665
+    },
+    {
+      "id": "outdoor-restyle-brand",
+      "heldOut": false,
+      "success": true,
+      "rubric": 4
+    },
+    {
+      "id": "outdoor-story-page",
+      "heldOut": false,
+      "success": true,
+      "rubric": 3.6666666666666665
+    },
+    {
+      "id": "store-most-stock-question",
+      "heldOut": false,
+      "success": true,
+      "rubric": null
+    },
+    {
+      "id": "store-stock-zero",
+      "heldOut": false,
+      "success": true,
+      "rubric": null
+    },
+    {
+      "id": "store-tax-new-york",
+      "heldOut": false,
+      "success": true,
+      "rubric": null
+    },
+    {
+      "id": "store-weekend-sale",
+      "heldOut": false,
+      "success": true,
+      "rubric": null
+    }
+  ]
+}

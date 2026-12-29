@@ -5,7 +5,8 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { CodeArtifactTokens, KeyValueStoreRouting, S3FileStore } from './aws';
 import { DesignBuild, npmrcFor, readDesign, ROOT, withBase, type Registry } from './build';
 import { addressOf, cacheControlOf, contentType, deploymentPrefix, liveKey, liveValue, LocalRoutingStore, PAGE_CACHE, storeKey, type RoutingStore } from './edge';
-import { PREVIEW_PATH, previewPrefix, storefrontHandler } from './handler';
+import type { Server } from 'node:http';
+import { localEdgeServer, PREVIEW_PATH, previewPrefix, storefrontHandler } from './handler';
 import type { StorefrontOptions } from './options';
 import { checkedRoutes, pageChecks, pageChecksCouldnt, type ScreenshotFrame, screenshotPage } from './page-checks';
 import { securityScan } from './security-scan';
@@ -17,10 +18,7 @@ import { LocalFileStore, uploadFiles, type FileStore } from './storage';
  * (`@pgege/kaboo-workspace/artifacts`). Each call gets a checked-out working tree of one commit. Builds run in a
  * sandbox with the storefront template's packages and no internet; page checks run in Chromium against the commit's
  * preview; publishing uploads a deployment and points the store's address at it on the edge.
- *
- * Packages loaded on use, not yet in apps/workspace's package.json: playwright-core and @axe-core/playwright (page
- * checks), @aws-sdk/client-s3, @aws-sdk/client-cloudfront-keyvaluestore, @aws-sdk/signature-v4a and
- * @aws-sdk/client-codeartifact (AWS storage, routing and registry tokens).
+
  */
 
 export type { StorefrontOptions } from './options';
@@ -200,7 +198,19 @@ export class Storefronts {
    * the Shop API are passed on locally) and, locally, for live sites by host, as the local edge.
    */
   handler(): (req: Request, res: Response, next: NextFunction) => void {
-    return storefrontHandler({ storage: this.deployStorage, routing: this.routing, verifyKey: (store, commit, key) => this.verifyKey(store, commit, key), localEdge: this.options.localEdge });
+    return storefrontHandler(this.handlerParts());
+  }
+
+  /**
+   * Locally (STOREFRONT_LOCAL_EDGE_PORT), the live sites at `http://<store>.localhost:<port>`, as CloudFront serves
+   * them on AWS: a store's live design, else the standard storefront from the web app. Null when it's off.
+   */
+  localEdgeServer(): Server | null {
+    return this.options.localEdge ? localEdgeServer(this.handlerParts()) : null;
+  }
+
+  private handlerParts() {
+    return { storage: this.deployStorage, routing: this.routing, verifyKey: (store: string, commit: string, key: string) => this.verifyKey(store, commit, key), localEdge: this.options.localEdge };
   }
 
   /** The store's live address. */

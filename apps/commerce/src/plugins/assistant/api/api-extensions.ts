@@ -51,7 +51,7 @@ export const assistantAdminApiExtensions = gql`
         status: String!
         """
         What the chat's assistant is given for the file when it's attached: the file itself when the model can read it
-        whole, otherwise a short note saying it's at /files/<name> for files_run.
+        whole, otherwise a short note saying to get it in the computer with eos files get.
         """
         assistantUrl: String!
         """

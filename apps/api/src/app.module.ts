@@ -6,7 +6,6 @@ import { OidcVerifiers } from './auth/oidc-verifiers';
 import { AssistantUsageService } from './chat/assistant-usage.service';
 import { ModelBudgetService } from './chat/model-budget.service';
 import { ChatRuntimeService } from './chat/chat-runtime.service';
-import { StudioClient } from './chat/studio.client';
 import { WorkspaceClient } from './chat/workspace.client';
 import { GatewayTokenService } from './chat/gateway-token.service';
 import { CommerceClient } from './commerce/commerce.client';
@@ -22,7 +21,6 @@ import { PrismaService } from './prisma/prisma.service';
     AssistantUsageService,
     ModelBudgetService,
     ChatRuntimeService,
-    StudioClient,
     WorkspaceClient,
     PrismaService,
     OidcVerifiers,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Brings a whole environment up from nothing (or updates it): every environment stack in order, the
-# api and studio migrations, the web bucket, then a smoke test. The worker resyncs every store's edge
+# api migrations, the web bucket, then a smoke test. The worker resyncs every store's edge
 # routing as it starts, so published sites come back by themselves.
 #   yarn aws:up <env>                          a new, empty database (or the existing one)
 #   yarn aws:up <env> --from-snapshot latest   restore the newest snapshot of endofszn-db-<env>

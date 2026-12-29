@@ -25,27 +25,21 @@ const AFFECTS: Record<string, RegExp> = {
     'customer.updated': /customer/i,
     'store.updated': /storeProfile|channel|activeChannel/i,
     'team.updated': /storeTeam|administrator/i,
-    'design.updated': /studioDesign/i,
-    'studio.draft': /studioDesignFile|studioDesignPreview|studioDesignCheck/i,
-    'studio.deployment': /studioDeployments|studioRouting/i,
-    'studio.routing': /studioDeployments|studioRouting/i,
-    'studio.version': /studioDesignVersions|studioRunVersions|studioDesigns|studioDesign\b/i,
+    // The designs pages refresh their own queries on it (designs/dashboard/common.ts); this only shows the toast.
+    'design.updated': /^$/,
 };
-
-const QUIET = new Set(['studio.draft', 'studio.deployment', 'studio.routing', 'studio.version']);
 
 const DESIGN_CHANGES: Record<string, string> = {
     created: 'Design created',
     duplicated: 'Design copied',
     renamed: 'Design renamed',
-    archived: 'Design archived',
-    unarchived: 'Design brought back',
-    restored: 'Older version restored',
-    saved: 'Design saved',
-    version: 'New design version',
-    deployed: 'Deployment started',
-    'set-live': 'Deployment is live',
-    'rolled-back': 'Storefront rolled back',
+    'change-request-opened': 'Change request opened',
+    'change-request-closed': 'Change request closed',
+    'change-request-reopened': 'Change request reopened',
+    saved: 'Design edits saved',
+    pushed: 'Work pushed to a change request',
+    merged: 'New design version',
+    published: 'New design is live',
 };
 
 function describe(type: string, event: LiveEvent): string {
@@ -115,7 +109,6 @@ export function LiveUpdates({ children }: { children: ReactNode }) {
                         return;
                     }
                     window.dispatchEvent(new CustomEvent('endofszn:live', { detail: { type, data: event } }));
-                    if (QUIET.has(type)) return;
                     const actor = event.actor;
                     if (actor?.kind === 'assistant') {
                         toast(`${describe(type, event)} by the assistant${actor.name ? ` for ${actor.name}` : ''}`);

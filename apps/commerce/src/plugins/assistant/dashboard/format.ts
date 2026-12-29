@@ -106,3 +106,9 @@ export function waitsForApproval(result: unknown): boolean {
         return false;
     }
 }
+
+/** The store's name as people know it (its storefront name), else its code. */
+export function storeNameOf(channel: { code: string; customFields?: unknown } | undefined): string | undefined {
+    const name = (channel?.customFields as { storefrontName?: string | null } | undefined)?.storefrontName;
+    return name || channel?.code;
+}

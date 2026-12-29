@@ -2,8 +2,8 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   EndofSzn agents on AgentCore Runtime - one arm64 kaboo-workflows image served over the HTTP protocol
   with IAM (SigV4) inbound auth as runtimes for the shopper agent (config.yaml) and the merchant agent
-  (merchant.yaml, which also builds storefronts, with the UI expert and variation builders as delegates in the
-  same runtime), plus their ECR repository and execution role
+  (merchant.yaml: one agent that works in each chat's computer through the workspace service), plus their
+  ECR repository and execution role
 
 Parameters:
   Environment:
@@ -134,7 +134,7 @@ Resources:
     Condition: HasImage
     Properties:
       AgentRuntimeName: !Sub endofszn_merchant_agent_${Environment}
-      Description: EndofSzn merchant agent - the one dashboard assistant, the Storefront studio included, invoked by the api with SigV4
+      Description: EndofSzn merchant agent - the one dashboard assistant, working in its computer, invoked by the api with SigV4
       RoleArn: !GetAtt ExecutionRole.Arn
       AgentRuntimeArtifact:
         ContainerConfiguration:
@@ -147,16 +147,8 @@ Resources:
       EnvironmentVariables:
         PORT: '8080'
         AGENT_CONFIG: merchant.yaml
-        ASSISTANT_GUIDE_URL: !Sub
-          - ${SiteUrl}/api/agent/guides/merchant
-          - SiteUrl:
-              Fn::ImportValue: !Sub endofszn-${Environment}-site-url
         SKILLS_CATALOG_URL: !Sub
           - ${SiteUrl}/api/agent/skills/catalog/merchant
-          - SiteUrl:
-              Fn::ImportValue: !Sub endofszn-${Environment}-site-url
-        UI_EXPERT_CATALOG_URL: !Sub
-          - ${SiteUrl}/api/agent/skills/catalog/ui-expert
           - SiteUrl:
               Fn::ImportValue: !Sub endofszn-${Environment}-site-url
         SITE_URL:

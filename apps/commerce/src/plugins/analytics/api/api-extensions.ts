@@ -59,7 +59,7 @@ export const analyticsShopApiExtensions = gql`
         experimentId: ID
         "a or b, with experimentId."
         variant: String
-        "The studio deployment that served the page, from the live site's built-in config."
+        "The design deployment that served the page, from the live site's built-in config."
         deploymentId: String
     }
 

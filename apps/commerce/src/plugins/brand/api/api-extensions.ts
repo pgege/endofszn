@@ -2,7 +2,7 @@ import gql from 'graphql-tag';
 
 const storeBrandType = `
     """
-    The store's brand: the checkout, emails, EndofSzn's standard storefront and new studio designs use it. Anything left
+    The store's brand: the checkout, emails, EndofSzn's standard storefront and new designs use it. Anything left
     empty keeps EndofSzn's standard look.
     """
     type StoreBrand {

@@ -7,13 +7,12 @@
 # {type}, {field}, {operation} and {arg} become the matched names.
 
 # Left out of eos and the docs check. Every entry of commerce's DENIED_MUTATIONS (assistant/mcp/limits.ts) must be
-# here (a test checks); the studio operations are here until the studio is deleted (the store computer plan, phase 5).
+# here (a test checks).
 exclude:
-  # Browser plumbing for attaching files (the assistant adds files with addAssistantFile), and the old files sandbox.
+  # Browser plumbing for attaching files (the assistant adds files with addAssistantFile).
   - startAssistantFileUpload
   - completeAssistantFileUpload
   - abortAssistantFileUpload
-  - runFilesCommand
   - deleteChannel
   - deleteChannels
   - deleteRole
@@ -36,37 +35,6 @@ exclude:
   - createStripeAccountSession
   - createStripePaymentIntent
   - recordStorefrontEvents
-  - archiveStudioDesign
-  - createStudioDesign
-  - deployStudioDesign
-  - duplicateStudioDesign
-  - editStudioImage
-  - editStudioText
-  - formatStudioDesignFile
-  - renameStudioDesign
-  - restoreStudioDesignVersion
-  - rollBackStudioDeployment
-  - runStudioCommand
-  - runStudioDesignCheck
-  - saveStudioDesignFiles
-  - setLiveStudioDeployment
-  - studioDeployments
-  - studioDesign
-  - studioDesignCheck
-  - studioDesignCodeArchive
-  - studioDesignFile
-  - studioDesignFiles
-  - studioDesignHealth
-  - studioDesignPreview
-  - studioDesignVersions
-  - studioDesigns
-  - studioPreviewAudit
-  - studioPreviewOutline
-  - studioPreviewShot
-  - studioRouting
-  - studioRunVersions
-  - unarchiveStudioDesign
-  - warmStudioDesign
 patterns:
   args:
     - operation: "*"

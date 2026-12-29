@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Builds the E2B template storefront builds run in on AWS (the workspace service's checks, previews and publishing): the
-// tools of the Docker build image (tools/studio-toolchain), plus templates/storefront's node_modules for its lockfile, so a
+// tools of the Docker build image (tools/storefront-toolchain), plus templates/storefront's node_modules for its lockfile, so a
 // build needs no install. Ported from kaboo-studio's bin/e2b-template.mjs when the studio was retired.
 //
 //   node scripts/storefront-template.mjs [template dir, default ../../templates/storefront]
 //
-// Reads E2B_API_URL / E2B_API_KEY (and E2B_SANDBOX_URL), STUDIO_E2B_TEMPLATE (the name, default kaboo-studio-sandbox),
-// STUDIO_NPM_REGISTRY, STUDIO_REGISTRY_SCOPES and, for CodeArtifact, STUDIO_CODEARTIFACT_DOMAIN / _OWNER / _REGION.
+// Reads E2B_API_URL / E2B_API_KEY (and E2B_SANDBOX_URL), STOREFRONT_E2B_TEMPLATE (the name, default kaboo-studio-sandbox),
+// STOREFRONT_NPM_REGISTRY, STOREFRONT_REGISTRY_SCOPES and, for CodeArtifact, STOREFRONT_CODEARTIFACT_DOMAIN / _OWNER / _REGION.
 // Rebuild it when the template's lockfile changes; sandboxes with another lockfile still install as before.
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -15,17 +15,17 @@ import path from 'node:path';
 import { Template } from 'e2b';
 
 const dir = path.resolve(process.argv[2] ?? '../../templates/storefront');
-const name = process.env.STUDIO_E2B_TEMPLATE ?? 'kaboo-studio-sandbox';
-const registry = process.env.STUDIO_NPM_REGISTRY ?? 'https://registry.npmjs.org/';
-const scopes = (process.env.STUDIO_REGISTRY_SCOPES ?? '').split(',').map(scope => scope.trim()).filter(Boolean);
+const name = process.env.STOREFRONT_E2B_TEMPLATE ?? 'kaboo-studio-sandbox';
+const registry = process.env.STOREFRONT_NPM_REGISTRY ?? 'https://registry.npmjs.org/';
+const scopes = (process.env.STOREFRONT_REGISTRY_SCOPES ?? '').split(',').map(scope => scope.trim()).filter(Boolean);
 const ROOT = '/workspace/design';
 
 async function registryToken() {
-  const domain = process.env.STUDIO_CODEARTIFACT_DOMAIN;
+  const domain = process.env.STOREFRONT_CODEARTIFACT_DOMAIN;
   if (!domain) return null;
   const { CodeartifactClient, GetAuthorizationTokenCommand } = await import('@aws-sdk/client-codeartifact');
-  const client = new CodeartifactClient({ region: process.env.STUDIO_CODEARTIFACT_REGION ?? process.env.AWS_REGION ?? 'us-east-1' });
-  const result = await client.send(new GetAuthorizationTokenCommand({ domain, domainOwner: process.env.STUDIO_CODEARTIFACT_OWNER || undefined, durationSeconds: 900 }));
+  const client = new CodeartifactClient({ region: process.env.STOREFRONT_CODEARTIFACT_REGION ?? process.env.AWS_REGION ?? 'us-east-1' });
+  const result = await client.send(new GetAuthorizationTokenCommand({ domain, domainOwner: process.env.STOREFRONT_CODEARTIFACT_OWNER || undefined, durationSeconds: 900 }));
   return result.authorizationToken;
 }
 

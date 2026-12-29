@@ -41,8 +41,8 @@ const storeQuotaBytes = () => Number(process.env.ASSISTANT_FILES_GB_PER_STORE ||
 
 /**
  * How the model reads a kind of file when it's attached: pictures as a resized copy, documents (Bedrock's limit is
- * 4.5 MB a document) and text whole up to `wholeBytes`. Anything bigger is worked with in the files sandbox
- * (files_run), and the model is given a note saying so.
+ * 4.5 MB a document) and text whole up to `wholeBytes`. Anything bigger is worked with in the agent's computer
+ * (`eos files get`), and the model is given a note saying so.
  */
 interface FileType {
     mimeType: string;
@@ -54,7 +54,7 @@ interface FileType {
 const image = (mimeType: string, signature: RegExp): FileType => ({ mimeType, reads: 'image', wholeBytes: 50 * MB, signature });
 const document = (mimeType: string, signature?: RegExp): FileType => ({ mimeType, reads: 'document', wholeBytes: 4_500_000, signature });
 const text = (mimeType: string): FileType => ({ mimeType, reads: 'text', wholeBytes: 200_000 });
-// The model can't read an archive: it's always unpacked in the files sandbox.
+// The model can't read an archive: it's always unpacked in the agent's computer.
 const archive = (mimeType: string, signature: RegExp): FileType => ({ mimeType, reads: 'archive', wholeBytes: 0, signature });
 
 const FILE_TYPES: Record<string, FileType> = {
@@ -84,7 +84,7 @@ function typeOf(file: Pick<AssistantFile, 'name'>): FileType | undefined {
     return FILE_TYPES[path.extname(file.name).slice(1).toLowerCase()];
 }
 
-/** The type a file's name says, for files the sandbox writes; files of other kinds are kept as binary. */
+/** The type a file's name says; files of other kinds are kept as binary. */
 export function mimeTypeFor(name: string): string {
     const known = typeOf({ name });
     if (known) return known.mimeType;
@@ -92,7 +92,7 @@ export function mimeTypeFor(name: string): string {
     return { json: 'application/json', zip: 'application/zip', svg: 'image/svg+xml', html: 'text/html', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }[extension] ?? 'application/octet-stream';
 }
 
-/** Whether the model reads the file whole when it's attached; otherwise it's worked with in the files sandbox. */
+/** Whether the model reads the file whole when it's attached; otherwise it's worked with in the agent's computer. */
 export function readsWhole(file: Pick<AssistantFile, 'name' | 'size' | 'mimeType'>): boolean {
     const type = typeOf(file);
     return !!type && file.size <= type.wholeBytes;
@@ -112,18 +112,12 @@ export function assistantFileView(file: AssistantFile) {
     };
 }
 
-/** The file's name in the files sandbox (files/<name>): its own name, made safe for a shell. */
-export function sandboxName(file: Pick<AssistantFile, 'name'> & { id?: ID }): string {
-    const safe = file.name.replace(/[^\w.\- ()+&,]/g, '_').replace(/^\.+/, '_');
-    return safe || `file-${String(file.id ?? '')}`;
-}
-
-/** What the model is given for a file too big to read whole. */
-export function sandboxNote(file: Pick<AssistantFile, 'name' | 'size' | 'mimeType'>): string {
+/** What the model is given for a file too big to read whole: where it is in the computer. */
+export function sandboxNote(file: Pick<AssistantFile, 'id' | 'name' | 'size' | 'mimeType'>): string {
     const size = file.size >= MB ? `${(file.size / MB).toFixed(1)} MB` : `${Math.ceil(file.size / 1024)} KB`;
     return (
         `${file.name} (${file.mimeType}, ${size}) ${typeOf(file)?.reads === 'archive' ? "is a zip archive, which can't be shown to you" : 'is too large to show you whole'}. ` +
-        `It's at files/${sandboxName(file)} in this chat's files sandbox: work with it with files_run (follow work-with-files).`
+        `It's chat file ${String(file.id)}: get a copy in your computer with \`eos files get --id ${String(file.id)}\` and work with it there.`
     );
 }
 
@@ -177,13 +171,13 @@ export class AssistantFileService {
 
     private transferInstance?: FileTransfer;
 
-    /** S3 on AWS (COMMERCE_ASSET_BUCKET), commerce's own signed upload route locally. */
+    /** S3 on AWS (COMMERCE_ASSET_BUCKET); locally, commerce's own signed upload route at ASSISTANT_FILES_URL, as computers reach it. */
     transfer(): FileTransfer {
         if (!this.transferInstance) {
             const bucket = process.env.COMMERCE_ASSET_BUCKET;
             this.transferInstance = bucket
                 ? new S3FileTransfer(bucket)
-                : new LocalFileTransfer(this.localParts, (process.env.FILES_SANDBOX_COMMERCE_URL || 'http://host.docker.internal:3101').replace(/\/$/, ''));
+                : new LocalFileTransfer(this.localParts, (process.env.ASSISTANT_FILES_URL || 'http://host.docker.internal:3101').replace(/\/$/, ''));
         }
         return this.transferInstance;
     }
@@ -290,27 +284,6 @@ export class AssistantFileService {
         return Buffer.alloc(0);
     }
 
-    async keepImage(owner: { userId: ID; channelId: ID; conversation: string }, image: { data: string; mimeType: string }, name: string): Promise<string> {
-        const data = Buffer.from(image.data, 'base64');
-        const storage = this.configService.assetOptions.assetStorageStrategy;
-        const storageKey = await storage.writeFileFromBuffer(`assistant-files/${randomUUID()}`, data);
-        const saved = await this.connection.rawConnection
-            .getRepository(AssistantFile)
-            .save(
-                new AssistantFile({
-                    conversation: owner.conversation,
-                    channelId: owner.channelId,
-                    userId: owner.userId,
-                    name,
-                    mimeType: image.mimeType,
-                    size: data.length,
-                    storageKey,
-                    origin: 'screenshot',
-                }),
-            );
-        return assistantFileUrl(saved.id);
-    }
-
     async ownerFor(ctx: RequestContext, conversation?: string | null): Promise<ChatOwner> {
         const userId = ctx.activeUserId;
         if (!userId) {
@@ -387,23 +360,6 @@ export class AssistantFileService {
         return { removed: old.length, abandoned: abandoned.length };
     }
 
-    /** Records a file the files sandbox wrote to output/ and uploaded to `storageKey`, as a file in the chat. */
-    keepOutput(owner: ChatOwner, file: { name: string; size: number; storageKey: string }): Promise<AssistantFile> {
-        return this.connection.rawConnection.getRepository(AssistantFile).save(
-            new AssistantFile({
-                conversation: owner.conversation,
-                channelId: owner.channelId,
-                userId: owner.userId,
-                name: file.name.slice(0, 255),
-                mimeType: mimeTypeFor(file.name),
-                size: file.size,
-                storageKey: file.storageKey,
-                origin: 'output',
-                status: 'ready',
-            }),
-        );
-    }
-
     /** The chat's ready files: the assistant's own chat, or the chat a person names. */
     async listForChat(ctx: RequestContext, conversation?: string | null): Promise<AssistantFile[]> {
         return this.chatFiles(await this.ownerFor(ctx, conversation));
@@ -456,7 +412,7 @@ export class AssistantFileService {
         }
     }
 
-    /** The chat's files, ready to use: what the files sandbox copies in. */
+    /** The chat's files, ready to use. */
     chatFiles(owner: ChatOwner): Promise<AssistantFile[]> {
         return this.connection.rawConnection
             .getRepository(AssistantFile)
@@ -472,7 +428,7 @@ export class AssistantFileService {
     /**
      * A file for the browser or the assistant. Pictures can come resized (`max`); everything else is streamed, never held
      * in memory. `forAssistant` is what the model is given when the file is attached: the file (a picture at 1568 px at
-     * most) when it can read it whole, otherwise the note pointing to the files sandbox.
+     * most) when it can read it whole, otherwise the note pointing to the computer.
      */
     async serve(
         ctx: RequestContext,

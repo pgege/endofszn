@@ -2,7 +2,7 @@ import type { Page } from 'playwright-core';
 
 /**
  * What a page shows, as an agent can act on it: Playwright's accessibility snapshot (the "ai" mode, with refs and
- * boxes) parsed into headings, links, buttons and fields, each with a ref such as e12. Modelled on kaboo-studio's
+ * boxes) parsed into headings, links, buttons and fields, each with a ref such as e12. Modelled on the old studio's
  * page outline, without the studio's source mapping.
  */
 

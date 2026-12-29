@@ -7,8 +7,7 @@ import { DesignsPage } from './designs-page';
 const SECTION = 'storefront';
 
 defineDashboardExtension({
-    // The section the storefront pages share (declared by the studio extension today); added here when it's missing, so
-    // Designs keeps its place once the studio goes.
+    // The section the storefront pages share, added here when no other extension declared it first.
     navSections: config => {
         const item = { id: 'storefront-designs', title: 'Designs', url: '/designs', icon: LayoutTemplateIcon, order: 1, requiresPermission: ['ReadCatalog'] };
         const sections = config.sections.some(section => section.id === SECTION)

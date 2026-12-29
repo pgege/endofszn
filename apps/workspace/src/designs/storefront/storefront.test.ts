@@ -17,8 +17,8 @@ import { kitAddsCanonical, robotsTxt, seoReview, sitemapXml, withConfigInShell }
 import { LocalFileStore, type FileStore } from './storage';
 import { packTar, unpackTar } from './tar';
 
-/** edge.yaml, from the repository (STUDIO_EDGE_TEMPLATE when the tests run from elsewhere). */
-const edgeTemplate = storefrontOptionsFromEnv({ STUDIO_EDGE_TEMPLATE: process.env.STUDIO_EDGE_TEMPLATE }).localEdge!.edgeTemplate;
+/** edge.yaml, from the repository (STOREFRONT_EDGE_TEMPLATE when the tests run from elsewhere). */
+const edgeTemplate = storefrontOptionsFromEnv({ STOREFRONT_LOCAL_EDGE_PORT: "4400", STOREFRONT_EDGE_TEMPLATE: process.env.STOREFRONT_EDGE_TEMPLATE }).localEdge!.edgeTemplate;
 const files = (entries: Record<string, string>) => new Map(Object.entries(entries).map(([name, text]) => [name, Buffer.from(text)]));
 
 describe('tar', () => {

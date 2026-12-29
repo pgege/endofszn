@@ -88,11 +88,11 @@ for (let attempt = 0; attempt < 20 && !summaries.length; attempt++) {
 }
 check('the activity log records brand changes', summaries.some(summary => /^Changed the store's brand: .*primary colour.*heading font.*corner radius.*logo/.test(summary)), summaries.join(' | '));
 
-const design = (await asOwner('mutation { createStudioDesign(name: "From the brand") { id } }')).data?.createStudioDesign;
-const notes = (await asOwner('query($id: String!) { studioDesignFile(design: $id, path: "DESIGN.md") { text } }', { id: design?.id })).data?.studioDesignFile?.text ?? '';
-const css = (await asOwner('query($id: String!) { studioDesignFile(design: $id, path: "app/styles/app.css") { text } }', { id: design?.id })).data?.studioDesignFile?.text ?? '';
-check("a new studio design starts from the store's brand", /primary #1D4ED8/.test(notes) && /Georgia for headings/.test(notes) && /--radius:\s*0\.375rem/.test(css), notes.match(/Seeded[^\n]*/)?.[0]);
-if (design?.id) await asOwner('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: design.id });
+const design = (await asOwner('mutation { createArtifact(name: "From the brand") { id } }')).data?.createArtifact;
+const designFile = async path => (await asOwner('query($id: String!, $path: String!) { artifact(id: $id) { file(path: $path) } }', { id: design?.id, path })).data?.artifact?.file ?? '';
+const notes = await designFile('DESIGN.md');
+const css = await designFile('app/styles/app.css');
+check("a new design starts from the store's brand", /primary #1D4ED8/.test(notes) && /Georgia for headings/.test(notes) && /--radius:\s*0\.375rem/.test(css), notes.match(/Seeded[^\n]*/)?.[0]);
 
 const profile = (await asOwner('{ storeProfile { storefrontUrl } }')).data?.storeProfile;
 const browser = await chromium.launch();

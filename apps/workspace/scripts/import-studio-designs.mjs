@@ -3,13 +3,32 @@
 // deleted (the store computer plan, phase 5). For each active design, its latest version becomes v1 of a new design
 // repository (no history is carried over); the store's live design becomes the live pointer as it is (the edge keeps
 // serving the deployment already live, so nothing is rebuilt). Run with the studio, Postgres and the env of the
-// workspace service (DATABASE_URL, WORKSPACE_GIT_ROOT, COMMERCE_INTERNAL_KEY, STUDIO_URL). Safe to run again: designs
+// workspace service (DATABASE_URL, WORKSPACE_GIT_ROOT, COMMERCE_INTERNAL_KEY, the old studio at STUDIO_URL). Safe to run again: designs
 // already imported (recorded in <git root>/imported-from-studio.json) are skipped.
 import { Artifacts, SqlArtifactStore } from '@pgege/kaboo-workspace/artifacts';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import pg from 'pg';
-import { studioGraph } from '../../studio/scripts/studio-graph.mjs';
+
+/** The old studio's internal GraphQL, as a platform caller in one store (the studio app itself is deleted). */
+function studioGraph({ base = process.env.STUDIO_URL ?? 'http://localhost:3105', key = process.env.COMMERCE_INTERNAL_KEY ?? '' } = {}) {
+  return async function graph(query, variables = {}, { store, actor } = {}) {
+    const response = await fetch(`${base}/internal/studio/graphql`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-internal-key': key,
+        ...(store ? { 'x-studio-store': store } : {}),
+        ...(actor ? { 'x-studio-principal': Buffer.from(JSON.stringify(actor)).toString('base64url') } : {}),
+      },
+      body: JSON.stringify({ query, variables }),
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body) throw new Error(`The studio answered ${response.status}: ${JSON.stringify(body).slice(0, 300)}`);
+    if (body.errors?.length) throw new Error(body.errors[0].message);
+    return body.data;
+  };
+}
 
 const root = resolve(process.env.WORKSPACE_GIT_ROOT ?? '.data/git');
 const pool = new pg.Pool({ connectionString: process.env.WORKSPACE_DATABASE_URL ?? process.env.DATABASE_URL });

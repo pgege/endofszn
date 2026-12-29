@@ -1,7 +1,7 @@
 import { Args, Context, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Ctx, RequestContext } from '@vendure/core';
 import type { Request } from 'express';
-import { isPreviewRequest } from '../../studio/services/preview-carts';
+import { isPreviewRequest } from '../../designs/services/preview-carts';
 import { StorefrontAnalyticsService, StorefrontEventInput } from '../services/storefront-analytics.service';
 
 @Resolver()

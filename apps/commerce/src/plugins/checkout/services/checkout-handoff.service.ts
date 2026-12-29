@@ -16,7 +16,7 @@ import Redis from 'ioredis';
 import { createHash, randomBytes } from 'node:crypto';
 import { redisConnection } from '../../../redis';
 import { StoreDomain } from '../../stores/entities/store-domain.entity';
-import { previewGrantOf } from '../../studio/services/preview-carts';
+import { isPreviewRequest } from '../../designs/services/preview-carts';
 
 const LINK_TTL_SECONDS = 600;
 const STRATEGY = 'endofszn-checkout';
@@ -62,7 +62,7 @@ export class CheckoutHandoffService implements OnModuleDestroy {
             orderId: String(order.id),
             userId: ctx.activeUserId != null ? String(ctx.activeUserId) : null,
             returnUrl: await this.safeReturn(ctx, returnUrl),
-            preview: !!previewGrantOf(ctx) || !!(order.customFields as { previewDesign?: string | null }).previewDesign,
+            preview: isPreviewRequest(ctx) || !!(order.customFields as { previewDesign?: string | null }).previewDesign,
         };
         await this.redis.set(keyOf(code), JSON.stringify(record), 'EX', LINK_TTL_SECONDS);
         return { url: `${checkoutOrigin()}/${encodeURIComponent(ctx.channel.code)}/c/${code}`, expiresAt: new Date(Date.now() + LINK_TTL_SECONDS * 1000) };
@@ -106,8 +106,9 @@ export class CheckoutHandoffService implements OnModuleDestroy {
             return null;
         }
         if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-        const preview = process.env.STUDIO_PREVIEW_ORIGIN ?? 'http://preview.localhost:4310';
-        if (url.origin === new URL(preview).origin) return url.toString();
+        // A design's preview (served by the workspace service under its own path) of this store.
+        const preview = process.env.WORKSPACE_PREVIEW_ORIGIN ?? 'http://localhost:3106';
+        if (url.origin === new URL(preview).origin && url.pathname.startsWith(`/api/agent/workspace/previews/${ctx.channel.code}/`)) return url.toString();
         const domains = await this.connection.getRepository(ctx, StoreDomain).find({ where: { channelId: ctx.channelId } });
         return domains.some(domain => domain.hostname === url.hostname) ? url.toString() : null;
     }

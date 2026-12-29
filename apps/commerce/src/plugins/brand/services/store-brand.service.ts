@@ -69,7 +69,7 @@ export class StoreBrandService {
         return this.forStore(ctx, channel.id);
     }
 
-    async forStudio(ctx: RequestContext): Promise<Brand> {
+    async forDesigns(ctx: RequestContext): Promise<Brand> {
         const brand = await this.forStore(ctx);
         return Object.fromEntries(FIELDS.flatMap(field => (brand[field] ? [[field, brand[field]]] : [])));
     }

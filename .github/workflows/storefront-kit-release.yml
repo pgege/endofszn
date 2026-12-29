@@ -38,7 +38,7 @@ jobs:
           aws-region: us-east-1
           role-session-name: endofszn-kit-release-${{ github.run_id }}
 
-      - name: Read the studio and packages stacks
+      - name: Read the storage and packages stacks
         id: stacks
         run: |
           ENV="${{ github.ref_name }}"
@@ -60,20 +60,10 @@ jobs:
           HOST="${URL#https://}"
           npm config set "//${HOST}:_authToken" "$TOKEN"
 
-      # The AgentCore sandbox runs on aarch64, so the toolchain bundle installs there (under QEMU on this x86 runner).
-      - name: Emulate arm64
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-
-      - name: Build the sandbox image for the toolchain bundle
-        run: docker build --platform linux/arm64 -t endofszn/studio-sandbox:local tools/studio-toolchain
-
-      - name: Publish the kit, the template and the bundles
+      - name: Publish the kit and record the template
         run: |
-          node tools/studio-toolchain/release.mjs \
+          node tools/storefront-toolchain/release.mjs \
             --registry="${{ steps.registry.outputs.url }}" \
-            --sandbox-registry="${{ steps.registry.outputs.url }}" \
             --s3="s3://${{ steps.stacks.outputs.bucket }}"
 
       # Design sandboxes on E2B start from a template holding this lockfile's node_modules: build it for the new

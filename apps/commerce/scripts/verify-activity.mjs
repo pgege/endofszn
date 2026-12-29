@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { execFileSync } from 'node:child_process';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
@@ -56,23 +54,22 @@ const exchange = await (
         body: JSON.stringify({ session: mira.token, actor: 'merchant-assistant', conversation: `admin:${adminId}:activity-${stamp}`, store: store.token }),
     })
 ).json();
-const tools = new Client({ name: 'verify-activity', version: '1.0.0' });
-await tools.connect(
-    new StreamableHTTPClientTransport(new URL(`${base}/api/agent/mcp/merchant`), { requestInit: { headers: { authorization: `Bearer ${exchange.token}` } } }),
-);
+// The merchant assistant changes the store from its computer: its assistant session on the Admin API, asked first.
 const PRICE = 'mutation($i: [UpdateProductVariantInput!]!) { updateProductVariants(input: $i) { id price } }';
-const ask = await tools.callTool({ name: 'run_mutation', arguments: { document: PRICE, variables: { i: [{ id: variant?.id, price: 1500 }] } } });
-const request = ask.structuredContent?.kaboo_approval?.request;
+const asAssistant = (headers = {}) =>
+    fetch(`${base}/admin-api`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'vendure-token': store.token, authorization: `Bearer ${exchange.token}`, ...headers },
+        body: JSON.stringify({ query: PRICE, variables: { i: [{ id: variant?.id, price: 1500 }] } }),
+    }).then(res => res.json());
+const ask = await asAssistant();
+const request = ask.errors?.find(error => error.extensions?.code === 'APPROVAL_REQUIRED')?.extensions?.approval?.request;
 await fetch(`${base}/internal/approvals/${request}/decision`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
     body: JSON.stringify({ owner: `admin:${adminId}`, conversation: `admin:${adminId}:activity-${stamp}`, decision: 'approved', scope: 'once' }),
 });
-await tools.callTool({
-    name: 'run_mutation',
-    arguments: { document: PRICE, variables: { i: [{ id: variant?.id, price: 1500 }] } },
-    _meta: { toolCallId: `tool-${stamp}` },
-});
+await asAssistant({ 'x-endofszn-tool-call-id': `tool-${stamp}` });
 
 await sleep(1500);
 const activity = (await asMira('{ storeActivity(options: { take: 100 }) { totalItems items { source who summary changes entity } } }')).data?.storeActivity;

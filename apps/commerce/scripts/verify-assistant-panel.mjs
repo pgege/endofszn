@@ -49,7 +49,6 @@ async function uploadAsset(name, bytes) {
 }
 
 const browser = await chromium.launch();
-let designId;
 let pictureProduct;
 try {
     const context = await browser.newContext({ viewport: { width: 1500, height: 950 } });
@@ -224,126 +223,8 @@ try {
     }
     await check('a stopped run ends with a message in the panel', stopped);
 
-    const design = (await asOwner('mutation { createStudioDesign(name: "Panel check") { id } }')).data?.createStudioDesign;
-    designId = design?.id;
-    await page.goto(`${admin}/dashboard/studio/${designId}`);
-    await panel.getByText('Design: Panel check').waitFor({ timeout: 60_000 });
-    await panel.getByRole('button', { name: 'New conversation' }).click();
-    const approveOnce = panel.getByRole('button', { name: /^Approve$/ });
-    const approveAll = panel.getByRole('button', { name: /^Approve all$/ });
-    const answerSent = panel.getByText(/^(Answer sent|Response submitted)$/);
-
-    await send('Take a phone screenshot of the home page with runStudioCommand (studio open / --phone --screenshot) and tell me in one sentence what it shows.');
-    const shot = panel.locator('img[alt="Screenshot of the preview"]').first();
-    const shown = await shot.waitFor({ timeout: WAIT }).then(() => true, () => false);
-    const loaded = shown && (await shot.evaluate(image => image.complete && image.naturalWidth > 0).catch(() => false));
-    await check('a read-only studio command runs without an approval card', shown && (await approveOnce.count()) === 0);
-    await check('a studio command step shows its screenshot in the panel', loaded);
-    await check('the step shows the command and its output', shown && (await panel.getByText('studio open / --phone --screenshot').count()) > 0 && (await panel.getByText('Output', { exact: true }).count()) > 0);
-
-    await send(
-        'Make two runStudioCommand calls at the same time, as parallel tool calls in one step: printf \'export const one = 1;\\n\' > app/one.ts and printf \'export const two = 2;\\n\' > app/two.ts. When both have run, reply with the words BOTH DONE.',
-    );
-    const bothDone = panel.getByText(/^BOTH DONE/);
-    const together = await approveAll.waitFor({ timeout: WAIT }).then(() => true, () => false);
-    await check('two edits in one turn wait for approval together', together);
-    if (together) await approveAll.click();
-    for (let started = Date.now(); !together && Date.now() - started < WAIT && !(await bothDone.count()); ) {
-        if (await approveOnce.count()) await approveOnce.first().click();
-        await page.waitForTimeout(2000);
-    }
-    const flowed = await bothDone.last().waitFor({ timeout: WAIT }).then(() => true, () => false);
-    await check('after Approve all, both edits finish live without a reload', flowed && (await answerSent.count()) === 0, flowed ? '' : 'no reply');
-
-    await send("Run printf 'export const three = 3;\\n' > app/three.ts with runStudioCommand, then reply with the words THREE DONE.");
-    const third = await approveOnce.first().waitFor({ timeout: WAIT }).then(() => true, () => false);
-    if (third) {
-        const [request, conversation] = psql(
-            `SELECT request || '|' || conversation FROM assistant_approval WHERE status = 'pending' AND "subjectKey" = 'store:${store}/design-code/${designId}' ORDER BY "createdAt" DESC LIMIT 1`,
-        ).split('|');
-        const administrator = (await asOwner('{ activeAdministrator { id } }')).data?.activeAdministrator?.id;
-        await fetch(`${base}/internal/approvals/${encodeURIComponent(request)}/decision`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
-            body: JSON.stringify({ owner: `admin:${administrator}`, conversation, decision: 'denied', reason: 'decided elsewhere' }),
-        });
-        await approveOnce.first().click();
-    }
-    const reason = panel.getByText(/Your answer wasn't recorded: This request was already decided/).first();
-    const explained = third && (await reason.waitFor({ timeout: 60_000 }).then(() => true, () => false));
-    const back = explained && (await approveOnce.first().waitFor({ timeout: 60_000 }).then(() => true, () => false));
-    await check('a refused answer says why, and its request comes back to be answered', explained && back && (await answerSent.count()) === 0);
-    if (back) {
-        await panel.getByRole('button', { name: /^Deny$/ }).first().click();
-        await panel.getByRole('button', { name: /^Deny$/ }).first().click();
-    }
-    const settled = back && (await reason.waitFor({ state: 'detached', timeout: WAIT }).then(() => true, () => false));
-    await idle();
-    await check('answering it again goes through', settled && (await approveOnce.count()) === 0 && (await answerSent.count()) === 0);
-
-    await send("Ask the UI expert to review the home page of this design's draft, focusing on the hero, then tell me which findings you confirmed.");
-    const review = panel.locator('.kaboo-agent-card', { hasText: 'Reviewing the storefront' }).first();
-    const reviewing = await review.waitFor({ timeout: WAIT }).then(() => true, () => false);
-    await check("a review shows the UI expert's work as a card in the chat", reviewing);
-    const reviewed = reviewing && (await review.locator('.kaboo-status-done').waitFor({ timeout: WAIT }).then(() => true, () => false));
-    await idle();
-    if (reviewed) {
-        await review.locator('.kaboo-drill-btn').click();
-        const drill = page.locator('.kaboo-drill-detail:not(.kaboo-hidden)');
-        const opened = await drill.waitFor({ timeout: 10_000 }).then(() => true, () => false);
-        await check("View details opens the UI expert's steps", opened && /Reading a rule|Looking up store data/.test(await drill.innerText()));
-        await page.locator('.kaboo-breadcrumb-link').first().click();
-        await check('the breadcrumb goes back to the chat', await drill.waitFor({ state: 'detached', timeout: 10_000 }).then(() => true, () => false));
-        const checkedAfter = await review.evaluate(card => {
-            const steps = [...card.ownerDocument.querySelectorAll('*')].filter(node => /^(Looked at the code|Studio: (screenshot|open|check|inspect))$/.test(node.textContent?.trim() ?? ''));
-            return steps.some(step => card.compareDocumentPosition(step) & Node.DOCUMENT_POSITION_FOLLOWING);
-        });
-        await check('the assistant checks the findings itself before it reports them', checkedAfter);
-    }
-
-    await send('Make one variation named quiet with variation_builder: on its copy, change only the big hero heading to say "Quiet hours". Then tell me what it looks like.');
-    const builder = panel.locator('.kaboo-agent-card', { hasText: 'Building a variation' }).first();
-    let answeredInCard = false;
-    for (let started = Date.now(), clicks = 0; Date.now() - started < WAIT * 2 && clicks < 12; ) {
-        if (await approveOnce.count()) {
-            if ((await builder.count()) && (await builder.locator('.kaboo-status-interrupted').count())) answeredInCard = true;
-            await approveOnce.first().click();
-            clicks++;
-        } else if ((await running.count()) === 0 && (await builder.locator('.kaboo-status-done').count())) {
-            break;
-        }
-        await page.waitForTimeout(2000);
-    }
-    await check("a variation shows its builder's work as a card", (await builder.count()) > 0);
-    await check('an approval the builder waits on shows with its card and can be answered', answeredInCard);
-    await check("the builder's card finishes", (await builder.locator('.kaboo-status-done').count()) > 0);
-    await check('a question shows once', (await panel.getByRole('button', { name: /^Submit$/ }).count()) <= 1);
-
-    const cardTitles = panel.getByText(/^Panel check · version \d+$/);
-    const newestCard = async () => Math.max(0, ...(await cardTitles.allTextContents()).map(title => Number(title.match(/version (\d+)/)?.[1] ?? 0)));
-    const before = await newestCard();
-    await send('Change the big heading in app/blocks/Hero.tsx to say "Built to last". Nothing else.');
-    const allow = panel.getByRole('button', { name: /^Allow for this chat$/ }).first();
-    if (await allow.waitFor({ timeout: WAIT }).then(() => true, () => false)) await allow.click();
-    let number = before;
-    for (const started = Date.now(); number <= before && Date.now() - started < WAIT; number = await newestCard()) await page.waitForTimeout(1000);
-    const carded = number > before;
-    await check("the turn ends with a card for the design's new version", carded);
-    if (carded) {
-        const card = () => panel.locator('div.rounded-lg.border', { hasText: `Panel check · version ${number}` }).last();
-        await page.reload();
-        await openPanel();
-        await check('the card is still there after a reload', await card().waitFor({ timeout: 60_000 }).then(() => true, () => false));
-        await card().getByRole('button', { name: 'Preview', exact: true }).click();
-        const pinned = await page.getByText(new RegExp(`You're looking at version ${number}`)).waitFor({ timeout: 30_000 }).then(() => true, () => false);
-        await check('Preview opens the studio pinned to that version', pinned && new URL(page.url()).searchParams.get('version') === String(number), page.url());
-        await card().getByRole('button', { name: 'Restore', exact: true }).click();
-        const answered = await page.getByText(/^Restored as version \d+$|already matches version/).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
-        await check('Restore answers: restored, or already the draft', answered, answered ? '' : (await page.locator('[data-sonner-toast]').allTextContents()).join(' | '));
-    }
 } finally {
     await asOwner('mutation { removeStoreTaxRate(regionCode: "US-NY") { homeRate } }').catch(() => undefined);
-    if (designId) await asOwner('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id: designId }).catch(() => undefined);
     if (pictureProduct) {
         const pictures = (await asOwner(`{ product(id: "${pictureProduct}") { assets { id } } }`).catch(() => undefined))?.data?.product?.assets ?? [];
         await asOwner(`mutation { deleteProduct(id: "${pictureProduct}") { result } }`).catch(() => undefined);

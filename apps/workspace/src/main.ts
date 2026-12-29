@@ -26,6 +26,13 @@ async function bootstrap() {
   const port = Number(process.env.WORKSPACE_PORT ?? 3106);
   await app.listen(port, process.env.WORKSPACE_HOST ?? '0.0.0.0');
   logLine('info', { context: 'bootstrap', message: `workspace listening on http://localhost:${port}` });
+  const edge = app.get(DesignsService).storefronts.localEdgeServer();
+  const edgePort = Number(process.env.STOREFRONT_LOCAL_EDGE_PORT ?? 0);
+  if (edge) {
+    edge.on('error', error => logLine('warn', { context: 'bootstrap', message: `The local edge couldn't listen on ${edgePort}: ${error.message}` }));
+    edge.listen(edgePort, process.env.WORKSPACE_HOST ?? '0.0.0.0', () => logLine('info', { context: 'bootstrap', message: `live sites on http://<store>.localhost:${edgePort}` }));
+    process.once('SIGTERM', () => edge.close());
+  }
 }
 
 bootstrap();
