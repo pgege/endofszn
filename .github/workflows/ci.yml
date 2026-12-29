@@ -24,24 +24,30 @@ permissions:
   actions: read
 
 jobs:
-  affected:
+  # What the change reaches, worked out once: the commits to compare (the last commit CI passed on), and the images
+  # to check on a pull request. The checks and the image builds then run side by side.
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    outputs:
+      base: ${{ steps.shas.outputs.base }}
+      head: ${{ steps.shas.outputs.head }}
+      images: ${{ steps.images.outputs.images }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # Nx compares with the last commit CI passed on (nx-set-shas), so it needs the history.
           fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
+          # Yarn's download cache, so the install doesn't fetch packages again (node_modules is cached below).
+          cache: 'yarn'
 
       - name: Dependencies from the cache
-        id: modules
         uses: actions/cache@v4
         with:
           path: |
@@ -51,13 +57,66 @@ jobs:
             .yarn/install-state.gz
           key: modules-${{ runner.os }}-node24-${{ hashFiles('yarn.lock', '.yarnrc.yml', '.yarn/patches/**', '.yarn/releases/**') }}
 
-      # With the cache restored this only checks the lockfile (seconds); it also fails if the dashboard patch no
-      # longer applies, as before.
+      # With the caches restored this mostly checks the lockfile; it also fails if the dashboard patch no longer
+      # applies, as before.
       - name: Install dependencies
         run: yarn install --immutable
 
       - name: Which commits to compare
+        id: shas
         uses: nrwl/nx-set-shas@v4
+
+      # Images are checked on pull requests only: on a push to dev or staging the deploy builds and pushes the same
+      # image moments later. Both read the same layer cache (type=gha, one scope per service, as build-push-images.sh).
+      - name: Which images changed
+        id: images
+        run: |
+          images='[]'
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            affected=" $(npx nx show projects --affected --exclude='tag:python,storefront-template' | tr '\n' ' ') "
+            for service in api commerce skills workspace; do
+              case "$affected" in *" $service "*) images="$(jq -c --arg s "$service" '. + [$s]' <<<"$images")" ;; esac
+            done
+            git diff --quiet "$NX_BASE" "$NX_HEAD" -- tools/workspace-computer || images="$(jq -c '. + ["computer"]' <<<"$images")"
+          fi
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          echo "images to check: $images"
+
+  checks:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NX_BASE: ${{ needs.plan.outputs.base }}
+      NX_HEAD: ${{ needs.plan.outputs.head }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          # Yarn's download cache, so the install doesn't fetch packages again (node_modules is cached below).
+          cache: 'yarn'
+
+      - name: Dependencies from the cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            libs/*/node_modules
+            .yarn/install-state.gz
+          key: modules-${{ runner.os }}-node24-${{ hashFiles('yarn.lock', '.yarnrc.yml', '.yarn/patches/**', '.yarn/releases/**') }}
+
+      # With the caches restored this mostly checks the lockfile; it also fails if the dashboard patch no longer
+      # applies, as before.
+      - name: Install dependencies
+        run: yarn install --immutable
 
       - name: Nx cache
         uses: actions/cache@v4
@@ -71,39 +130,31 @@ jobs:
           npx nx affected --exclude='tag:python,storefront-template'
           -t typecheck build test docs-check typecheck-dashboard --outputStyle=static
 
-      # Images are checked on pull requests only: on a push to dev or staging the deploy builds and pushes the same
-      # image moments later. Both read the same layer cache (type=gha, one scope per service, as build-push-images.sh).
-      - name: Which images changed
-        id: images
-        if: github.event_name == 'pull_request'
-        run: |
-          affected="$(npx nx show projects --affected --exclude='tag:python,storefront-template' | tr '\n' ' ')"
-          images=""
-          for service in api commerce skills workspace; do
-            case " $affected " in *" $service "*) images="$images $service" ;; esac
-          done
-          computer=false
-          git diff --quiet "$NX_BASE" "$NX_HEAD" -- tools/workspace-computer || computer=true
-          echo "images=${images# }" >> "$GITHUB_OUTPUT"
-          echo "computer=$computer" >> "$GITHUB_OUTPUT"
-          echo "images: ${images:-none}; computer image: $computer"
+  # One runner per changed image, in parallel.
+  images:
+    needs: plan
+    if: needs.plan.outputs.images != '[]' && needs.plan.outputs.images != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.plan.outputs.images) }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - uses: docker/setup-buildx-action@v3
-        if: github.event_name == 'pull_request' && (steps.images.outputs.images != '' || steps.images.outputs.computer == 'true')
 
       # Exposes the Actions cache to docker buildx (type=gha).
       - uses: crazy-max/ghaction-github-runtime@v3
-        if: github.event_name == 'pull_request' && steps.images.outputs.images != ''
 
-      - name: Build the changed service images
-        if: github.event_name == 'pull_request' && steps.images.outputs.images != ''
+      - name: Build the image
         run: |
-          for service in ${{ steps.images.outputs.images }}; do
-            echo "==> $service"
-            docker buildx build --provenance=false --cache-from "type=gha,scope=$service" \
-              -f "apps/$service/Dockerfile" .
-          done
-
-      - name: Build the computer image
-        if: github.event_name == 'pull_request' && steps.images.outputs.computer == 'true'
-        run: docker buildx build tools/workspace-computer
+          if [ "${{ matrix.image }}" = computer ]; then
+            docker buildx build tools/workspace-computer
+          else
+            docker buildx build --provenance=false --cache-from "type=gha,scope=${{ matrix.image }}" \
+              -f "apps/${{ matrix.image }}/Dockerfile" .
+          fi

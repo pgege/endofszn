@@ -79,6 +79,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+          # Yarn's download cache, so the install doesn't fetch packages again (node_modules is cached below).
+          cache: 'yarn'
 
       - name: Dependencies from the cache
         uses: actions/cache@v4

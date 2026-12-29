@@ -38,5 +38,6 @@
   "workspaceLayout": {
     "appsDir": "apps",
     "libsDir": "libs"
-  }
+  },
+  "cacheDirectory": ".nx/cache"
 }
