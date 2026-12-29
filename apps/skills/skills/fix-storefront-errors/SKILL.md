@@ -16,7 +16,7 @@ Run the checks yourself in the design's clone before pushing; each says what it 
 
 ## Find the cause
 - `cat -n` the file around the line; `rg -n "name" app` for where something is defined or used.
-- `git diff main` shows what this change request changed; `git log --oneline` and `git diff <commit>` narrow it down to one commit. If an older version worked, list what changed since: `eos api query 'query { artifact(id: "<id>") { diff(from: "v<n>", to: "cr/<n>") { path status } } }'`, and read the old file with `artifact(id: "<id>") { file(revision: "v<n>", path: "app/blocks/Hero.tsx") }`.
+- `git diff main` shows what this change request changed; `git log --oneline` and `git diff <commit>` narrow it down to one commit. If an older version worked, find its commit with `eos designs get --id <id> --fields "versions { number commit title }"`, list what changed since with `git diff --name-status <commit> HEAD`, and read the old file with `git show <commit>:app/blocks/Hero.tsx`.
 - On the page: `eos designs screenshot --artifact-id <id> --revision cr/<n> --path <path> --device phone -q | view`. A blank page or the not-found page usually means the route threw or a slug has no data.
 - Route data: ask the store what the route's `load` asks, with the same slug (`eos products list --filter '{"slug":{"eq":"<slug>"}}' --fields "id name variants { id price }"`); the kit's `shop.*` calls map to the Shop API, so the fields can differ slightly.
 - A conflict: `git pull --rebase origin main`, fix the files git names (keep this change's intent and main's fixes), `git rebase --continue`, check, then `git push --force-with-lease` (the branch is this change request's own). If that push is refused, `git merge origin/main` instead and push normally.

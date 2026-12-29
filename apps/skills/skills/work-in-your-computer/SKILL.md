@@ -1,6 +1,6 @@
 ---
 name: work-in-your-computer
-description: Use when you work in your computer with sandbox_run - finding and running eos commands, turning a skill's GraphQL into eos, changing many items in one command, working with files and pictures.
+description: Use when you work in your computer with sandbox_run - finding and running eos commands, passing objects and lists, combining data, changing many items in one command, working with files and pictures.
 metadata:
   title: Work in your computer
   audiences: [merchant]
@@ -8,13 +8,25 @@ metadata:
 
 ## Find the command
 
-- `eos search <words>` finds commands (✎ marks the ones that change something); `eos <group>` lists a group's commands.
+There is no raw GraphQL: every operation is an `eos` command, and the skills show the commands to run.
+
+- `eos search <words>` finds commands (✎ marks the ones that change something); `eos` lists the groups and
+  `eos <group>` lists a group's commands.
 - `eos <group> <verb> --help` gives the flags, their types and examples. Read it before the first use in a chat.
-- A skill's GraphQL maps to a command named after the operation: `productVariants` is `eos product-variants list`,
-  `updateProductVariants` is `eos product-variants update-many`, `createPromotion` is `eos promotions create`. The
-  catalog search (`search`) is `eos catalog search`.
-- Anything else, or a query that joins several things, runs as GraphQL:
-  `eos api query 'query { activeChannel { code currencyCode } }'`, or `eos api mutation -f ~/work/change.graphql --vars '{"id":"3"}'`.
+- Commands are named after the operation: `productVariants` is `eos product-variants list`, `productVariant` is
+  `eos product-variants get`, `updateProductVariants` is `eos product-variants update-many`, `createPromotion` is
+  `eos promotions create`, `activeChannel` is `eos active-channel`. The catalog search (`search`) is `eos catalog search`.
+- Scalar flags take the value: `--id 12`, `--take 20`. Object and list flags take JSON:
+  `--input '{"id":"12","price":4500}'`, `--input '[{"id":"12","price":4500},{"id":"13","price":4500}]'`. A list can
+  come from a file instead: `--from ~/work/prices.jsonl` (JSON Lines, a JSON array or CSV).
+- To combine things, choose nested fields (`eos products list --fields "id name variants { sku price stockOnHand }"`),
+  or run several commands with `--json`/`--jsonl` and join them with `jq`:
+
+```bash
+eos store-profile --json --fields "name storefrontUrl" > ~/work/store.json
+eos active-channel --json --fields "code currencyCode" > ~/work/channel.json
+jq -s '.[0] + .[1]' ~/work/store.json ~/work/channel.json
+```
 
 ## Read
 

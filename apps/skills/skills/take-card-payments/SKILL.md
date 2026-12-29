@@ -12,13 +12,8 @@ metadata:
 
 ## Read the status
 
-```graphql
-query StorePayments {
-  storePayments(refresh: true) {
-    configured status canTakeCards canReceivePayouts requirementsDue
-    platformFee { enabled percentBps fixedMinor }
-  }
-}
+```bash
+eos store-payments --refresh true --fields "configured status canTakeCards canReceivePayouts requirementsDue platformFee { enabled percentBps fixedMinor }"
 ```
 
 - `configured` false: card payments aren't available on EndofSzn yet, so no store can set them up. Nothing to do in the store.

@@ -401,19 +401,34 @@ index fcb0f24113df9c4c62dce8c17edc62140a36ff00..cf6e6b5c850e07f06d64f4954c81e9a6
 +    return code === DEFAULT_CHANNEL_CODE ? <Trans>All stores</Trans> : code;
  }
 diff --git a/src/lib/graphql/api.ts b/src/lib/graphql/api.ts
-index 4c4d640fe8695a9496f65013edea81c09275523b..a07acad6f9fc4937d7c551b2d061167b9e9335c1 100644
+index 4c4d640fe8695a9496f65013edea81c09275523b..2c9cd42119da33c157761d07fe2848cb344e9a24 100644
 --- a/src/lib/graphql/api.ts
 +++ b/src/lib/graphql/api.ts
+@@ -1,5 +1,4 @@
+ import {
+-    LS_KEY_SELECTED_CHANNEL_TOKEN,
+     LS_KEY_SESSION_TOKEN,
+     LS_KEY_USER_SETTINGS,
+ } from '@/vdb/constants.js';
+@@ -8,6 +7,7 @@ import { AwesomeGraphQLClient } from 'awesome-graphql-client';
+ import { DocumentNode, print } from 'graphql';
+ import { uiConfig } from 'virtual:vendure-ui-config';
+ 
++import { clearChannelToken, getChannelToken } from '../providers/channel-token.js';
+ import { getApiBaseUrl } from '../utils/config-utils.js';
+ 
+ const API_URL = getApiBaseUrl() + `/${uiConfig.api.adminApiPath}`;
 @@ -51,11 +51,8 @@ function buildRequestHeaders(existing?: HeadersInit): Headers {
      // header the same way @vendure/admin-ui does.
      headers.set('Apollo-Require-Preflight', 'true');
  
 -    const sessionToken = localStorage.getItem(LS_KEY_SESSION_TOKEN);
-+    localStorage.removeItem(LS_KEY_SESSION_TOKEN);
-     const channelToken = localStorage.getItem(LS_KEY_SELECTED_CHANNEL_TOKEN);
+-    const channelToken = localStorage.getItem(LS_KEY_SELECTED_CHANNEL_TOKEN);
 -    if (sessionToken) {
 -        headers.set('Authorization', `Bearer ${sessionToken}`);
 -    }
++    localStorage.removeItem(LS_KEY_SESSION_TOKEN);
++    const channelToken = getChannelToken();
      if (channelToken) {
          headers.set(uiConfig.api.channelTokenKey, channelToken);
      }
@@ -430,10 +445,66 @@ index 4c4d640fe8695a9496f65013edea81c09275523b..a07acad6f9fc4937d7c551b2d061167b
          });
      },
  });
+@@ -108,7 +99,7 @@ const awesomeClient = new AwesomeGraphQLClient({
+  */
+ function handleInvalidChannelToken(err: unknown) {
+     if (err instanceof Error && isChannelNotFoundCode((err as any).extensions?.code)) {
+-        localStorage.removeItem(LS_KEY_SELECTED_CHANNEL_TOKEN);
++        clearChannelToken();
+     }
+ }
+ 
+@@ -230,7 +221,7 @@ export function parseUploadResponse<T>(xhr: Pick<XMLHttpRequest, 'status' | 'res
+     const graphqlError = json?.errors?.[0];
+     if (graphqlError) {
+         if (isChannelNotFoundCode(graphqlError.extensions?.code)) {
+-            localStorage.removeItem(LS_KEY_SELECTED_CHANNEL_TOKEN);
++            clearChannelToken();
+         }
+         return { success: false, code: 'SERVER_ERROR', detail: graphqlError.message };
+     }
+diff --git a/src/lib/providers/auth.tsx b/src/lib/providers/auth.tsx
+index 6892907e9c08b461da70660db04371a804779035..fe83f15478b2b3c925338a95f8186d47b03a65dd 100644
+--- a/src/lib/providers/auth.tsx
++++ b/src/lib/providers/auth.tsx
+@@ -1,4 +1,4 @@
+-import { LS_KEY_SELECTED_CHANNEL_TOKEN } from '@/vdb/constants.js';
++import { clearChannelToken, setChannelToken } from './channel-token.js';
+ import { api } from '@/vdb/graphql/api.js';
+ import { graphql, ResultOf } from '@/vdb/graphql/graphql.js';
+ import { useUserSettings } from '@/vdb/hooks/use-user-settings.js';
+@@ -208,11 +208,7 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode
+                                 ? refetchedData.me.channels.find(c => c.id === settings.activeChannelId)
+                                 : undefined;
+                             const channel = previousChannel ?? refetchedData.me.channels[0];
+-                            try {
+-                                localStorage.setItem(LS_KEY_SELECTED_CHANNEL_TOKEN, channel.token);
+-                            } catch (e) {
+-                                console.error('Failed to store selected channel in localStorage', e);
+-                            }
++                            setChannelToken(channel.token);
+                             setActiveChannelId(channel.id);
+                         }
+                         // Invalidate all queries to ensure fresh data after login
+@@ -276,7 +272,7 @@ export function AuthProvider({ children }: Readonly<{ children: React.ReactNode
+                     // mode, security errors, storage disabled). The server-side
+                     // logout already succeeded — don't let storage cleanup
+                     // failure block the UI state transition below.
+-                    localStorage.removeItem(LS_KEY_SELECTED_CHANNEL_TOKEN);
++                    clearChannelToken();
+                 } catch {
+                     // intentionally swallowed — see comment above
+                 }
 diff --git a/src/lib/providers/channel-provider.tsx b/src/lib/providers/channel-provider.tsx
-index c8a7ac0884bb29b823cade9e2bc56bcbb40ae252..fe85af94e25928ba1a53d37dc1395b786fc4c325 100644
+index c8a7ac0884bb29b823cade9e2bc56bcbb40ae252..796e8416f0dddb0ae64fc40bb6a32922235610d3 100644
 --- a/src/lib/providers/channel-provider.tsx
 +++ b/src/lib/providers/channel-provider.tsx
+@@ -1,4 +1,4 @@
+-import { LS_KEY_SELECTED_CHANNEL_TOKEN } from '@/vdb/constants.js';
++import { getChannelToken, setChannelToken } from './channel-token.js';
+ import { api } from '@/vdb/graphql/api.js';
+ import { graphql, ResultOf } from '@/vdb/graphql/graphql.js';
+ import { useAuth } from '@/vdb/hooks/use-auth.js';
 @@ -17,6 +17,9 @@ const channelFragment = graphql(`
          pricesIncludeTax
          availableLanguageCodes
@@ -444,7 +515,34 @@ index c8a7ac0884bb29b823cade9e2bc56bcbb40ae252..fe85af94e25928ba1a53d37dc1395b78
      }
  `);
  
-@@ -167,6 +170,7 @@ export function ChannelProvider({ children }: Readonly<{ children: React.ReactNo
+@@ -101,12 +104,7 @@ export interface ChannelContext {
+  * Returns null if localStorage is unavailable or an error occurs.
+  */
+ function getChannelTokenFromLocalStorage(): string | null {
+-    try {
+-        return localStorage.getItem(LS_KEY_SELECTED_CHANNEL_TOKEN);
+-    } catch (e) {
+-        console.error('Failed to retrieve channel token from localStorage', e);
+-        return null;
+-    }
++    return getChannelToken();
+ }
+ 
+ /**
+@@ -114,11 +112,7 @@ function getChannelTokenFromLocalStorage(): string | null {
+  * object to ensure we add the correct token header to all API calls.
+  */
+ function setChannelTokenInLocalStorage(channelToken: string) {
+-    try {
+-        localStorage.setItem(LS_KEY_SELECTED_CHANNEL_TOKEN, channelToken);
+-    } catch (e) {
+-        console.error('Failed to store selected channel in localStorage', e);
+-    }
++    setChannelToken(channelToken);
+ }
+ 
+ // Create the context
+@@ -167,6 +161,7 @@ export function ChannelProvider({ children }: Readonly<{ children: React.ReactNo
                      pricesIncludeTax: fullChannelData?.pricesIncludeTax || false,
                      availableLanguageCodes: fullChannelData?.availableLanguageCodes || ['en'],
                      availableCurrencyCodes: fullChannelData?.availableCurrencyCodes || ['USD'],
@@ -452,3 +550,53 @@ index c8a7ac0884bb29b823cade9e2bc56bcbb40ae252..fe85af94e25928ba1a53d37dc1395b78
                  };
              });
          }
+@@ -190,7 +185,9 @@ export function ChannelProvider({ children }: Readonly<{ children: React.ReactNo
+             // would otherwise cause every visible query to flash through
+             // a fetching state for no reason.
+             if (previousToken !== channel.token) {
+-                queryClient.invalidateQueries();
++                // Reset rather than invalidate: nothing from the previous channel stays on screen, and every query
++                // refetches with the new token instead of filing its results under keys made for the old one.
++                queryClient.resetQueries();
+             }
+         },
+         [queryClient, channels, setActiveChannelId],
+diff --git a/src/lib/providers/channel-token.ts b/src/lib/providers/channel-token.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d409d15c9acb30120080d8187f29574871d664c
+--- /dev/null
++++ b/src/lib/providers/channel-token.ts
+@@ -0,0 +1,33 @@
++import { LS_KEY_SELECTED_CHANNEL_TOKEN } from '@/vdb/constants.js';
++
++/**
++ * The selected channel's token, kept per browser tab (sessionStorage), so picking a channel in one tab never changes
++ * which channel another tab's requests go to. localStorage holds the last channel picked, which a new tab starts in.
++ * (EndofSzn patch: a tab showing one store must never read or change another's data.)
++ */
++export function getChannelToken(): string | null {
++    try {
++        return sessionStorage.getItem(LS_KEY_SELECTED_CHANNEL_TOKEN) ?? localStorage.getItem(LS_KEY_SELECTED_CHANNEL_TOKEN);
++    } catch (e) {
++        console.error('Failed to read the selected channel token', e);
++        return null;
++    }
++}
++
++export function setChannelToken(channelToken: string): void {
++    try {
++        sessionStorage.setItem(LS_KEY_SELECTED_CHANNEL_TOKEN, channelToken);
++        localStorage.setItem(LS_KEY_SELECTED_CHANNEL_TOKEN, channelToken);
++    } catch (e) {
++        console.error('Failed to store the selected channel token', e);
++    }
++}
++
++export function clearChannelToken(): void {
++    try {
++        sessionStorage.removeItem(LS_KEY_SELECTED_CHANNEL_TOKEN);
++        localStorage.removeItem(LS_KEY_SELECTED_CHANNEL_TOKEN);
++    } catch {
++        // Storage can throw (private mode, quota); nothing to clear then.
++    }
++}

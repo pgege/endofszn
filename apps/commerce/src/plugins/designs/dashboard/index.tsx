@@ -3,6 +3,7 @@ import { LayoutTemplateIcon, StoreIcon } from 'lucide-react';
 import { ChangesWaitingWidget } from './changes-widget';
 import { DesignPage } from './design-page';
 import { DesignsPage } from './designs-page';
+import { FocusedShell } from './focused-shell';
 
 const SECTION = 'storefront';
 
@@ -22,7 +23,16 @@ defineDashboardExtension({
     },
     routes: [
         { path: '/designs', component: () => <DesignsPage /> },
-        { path: '/designs/$id', component: route => <DesignPage id={(route.useParams() as { id: string }).id} /> },
+        // A design opens full screen, outside the dashboard's frame; the shell signs in and connects the assistant.
+        {
+            path: '/designs/$id',
+            authenticated: false,
+            component: route => (
+                <FocusedShell>
+                    <DesignPage id={(route.useParams() as { id: string }).id} />
+                </FocusedShell>
+            ),
+        },
     ],
     insights: {
         widgets: [

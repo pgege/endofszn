@@ -23,5 +23,5 @@ Every page is prerendered as static HTML, so search engines see the full page. T
 ## Speed is SEO
 - Only the hero image gets `priority`; everything else lazy-loads through `Image` and `Picture`.
 - Keep fonts to two families and avoid large packages (add-a-package).
-- Nothing measures speed before publishing, so keep to these rules in the code; after going live, the store's real-visit numbers (`storefrontWebVitals`, with `eos api query`) show Largest Contentful Paint and layout shift against the budgets (2.5 s, 0.1).
+- Nothing measures speed before publishing, so keep to these rules in the code; after going live, the store's real-visit numbers (`eos storefront-web-vitals list --days 30`) show Largest Contentful Paint and layout shift against the budgets (2.5 s, 0.1).
 - The SEO review in the go-live checks (`eos designs check-version`, publish-a-design) flags pages without a title, description, canonical link or product structured data.

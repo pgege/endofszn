@@ -1,5 +1,5 @@
 import { useRenderTool } from '@copilotkit/react-core/v2';
-import { type StreamGroup, type ToolCall, type ToolRendererProps, type ToolRenderers, ToolRow, useActivity } from '@pgege/kaboo-react';
+import { type StreamGroup, type ToolCall, type ToolRendererProps, type ToolRenderers, ToolRow, useActivity, useToolOutcome } from '@pgege/kaboo-react';
 import { createContext } from 'react';
 import { z } from 'zod';
 import { humanize } from './format';
@@ -26,7 +26,7 @@ function AnyStep({ name, toolCallId, result, done }: { name: string; toolCallId?
                     toolUseId: toolCallId ?? name,
                     toolName: name,
                     toolLabel: fromActivity?.toolLabel || humanize(name.split('___').pop() ?? name),
-                    toolResult: fromActivity?.toolResult ?? (typeof result === 'string' ? result : undefined),
+                    toolResult: fromActivity?.toolResult ?? resultText(result),
                     status: fromActivity?.status ?? (done ? 'success' : 'running'),
                 }}
             />
@@ -34,32 +34,53 @@ function AnyStep({ name, toolCallId, result, done }: { name: string; toolCallId?
     );
 }
 
-/** The agent's computer: one card per command, labelled by what it did, with the command and its output to open. */
+/**
+ * A tool result as text. The agent's stream JSON-encodes a plain-text result (`"line one\nline two"`), so it's decoded
+ * once; anything else is shown as it came.
+ */
+function resultText(value: unknown): string | undefined {
+    if (typeof value !== 'string') return undefined;
+    if (!value.startsWith('"')) return value;
+    try {
+        const decoded: unknown = JSON.parse(value);
+        return typeof decoded === 'string' ? decoded : value;
+    } catch {
+        return value;
+    }
+}
+
+/**
+ * The agent's computer: one quiet line per command, saying what it did in the person's words (the label the workspace
+ * service sends with the result). The command and its output are there for the curious, under Details.
+ */
 const COMPUTER_TOOL = 'workspace___sandbox_run';
 
 function ComputerStep({ toolCallId, input, result, done }: { toolCallId?: string; input: unknown; result: unknown; done: boolean }) {
     const { groups } = useActivity();
     const fromActivity = findTool(groups, toolCallId);
+    const outcome = useToolOutcome(toolCallId);
     const command = typeof (input as { command?: unknown } | null)?.command === 'string' ? (input as { command: string }).command : '';
-    const output = fromActivity?.toolResult ?? (typeof result === 'string' ? result : undefined);
-    const failed = fromActivity?.status === 'error' || /\(exit [1-9]\d*\)|\(stopped: ran out of time/.test(output ?? '');
+    const output = resultText(fromActivity?.toolResult ?? result);
+    const failed = outcome?.status === 'error' || fromActivity?.status === 'error' || /\(exit [1-9]\d*\)|\(stopped: ran out of time/.test(output ?? '');
     const approval = !!output && output.includes('"kaboo_approval"');
+    const label = outcome?.label || (fromActivity?.toolLabel && fromActivity.toolLabel !== COMPUTER_TOOL ? fromActivity.toolLabel : undefined);
     return (
         <div className="kaboo-inline-tool">
             <ToolRow
                 tool={{
                     toolUseId: toolCallId ?? COMPUTER_TOOL,
                     toolName: COMPUTER_TOOL,
-                    toolLabel: fromActivity?.toolLabel && fromActivity.toolLabel !== COMPUTER_TOOL ? fromActivity.toolLabel : done ? 'Worked in the computer' : 'Working in the computer',
-                    toolInput: command.split('\n')[0].slice(0, 160),
+                    toolLabel: label ?? (done ? 'Done' : 'Working on it'),
                     status: !done ? 'running' : failed ? 'error' : 'success',
                 }}
             />
-            {done && !approval && (command.includes('\n') || output) && (
-                <details className="my-1 rounded-md border text-xs">
-                    <summary className="cursor-pointer px-2 py-1 text-muted-foreground">Command and output</summary>
-                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words border-b px-2 py-1 font-mono text-muted-foreground">{command}</pre>
-                    {output && <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words px-2 py-1 font-mono">{output}</pre>}
+            {done && !approval && (command || output) && (
+                <details className="my-1 text-xs">
+                    <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">Details</summary>
+                    <div className="mt-1 rounded-md border">
+                        {command && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words border-b px-2 py-1 font-mono text-muted-foreground">{command}</pre>}
+                        {output && <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words px-2 py-1 font-mono">{output}</pre>}
+                    </div>
                 </details>
             )}
         </div>

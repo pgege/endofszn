@@ -261,5 +261,22 @@ const foreignFile = await asNewMerchant(newStore, `{ artifact(id: "${design?.id}
 check("another merchant can't read a store's design code through their own store", !foreignFile.body.data?.artifact?.file);
 check('another merchant is refused the design code in that store', forbidden((await asNewMerchant(north, `{ artifact(id: "${design?.id}") { file(path: "package.json") } }`)).body));
 
+// One person in two stores: each store's designs stay in that store, whichever stores the person can open.
+const second = (await gql('admin-api', `mutation { createStore(input: { name: "Verify two ${stamp}", locale: "en-CA" }) { id code token } }`, { bearer: newMerchant.token })).body.data?.createStore;
+const secondDesign = (await asNewMerchant(second, 'mutation { createArtifact(name: "Second store only") { id } }')).body.data?.createArtifact;
+const firstList = (await asNewMerchant(newStore, '{ artifacts { id } }')).body.data?.artifacts ?? [];
+check("a person in two stores doesn't see the other store's designs in the list", !!secondDesign?.id && !firstList.some(item => item.id === secondDesign.id), JSON.stringify(firstList).slice(0, 120));
+check("nor by its id", !(await asNewMerchant(newStore, `{ artifact(id: "${secondDesign?.id}") { id } }`)).body.data?.artifact);
+const merchantAdminId = (await asNewMerchant(newStore, '{ activeAdministrator { id } }')).body.data?.activeAdministrator?.id;
+const assistantSession = await fetch(`${base}/internal/assistant-sessions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
+    body: JSON.stringify({ session: newMerchant.token, actor: 'merchant-assistant', conversation: `admin:${merchantAdminId}:tenancy-${stamp}`, store: newStore?.token }),
+}).then(res => res.json());
+const assistantElsewhere = await gql('admin-api', `{ artifact(id: "${secondDesign?.id}") { id } }`, { token: second?.token, bearer: assistantSession.token });
+check("the assistant of a chat in one store is refused the person's other store", forbidden(assistantElsewhere.body), JSON.stringify(assistantElsewhere.body).slice(0, 160));
+const assistantHere = await gql('admin-api', '{ artifacts { id } }', { token: newStore?.token, bearer: assistantSession.token });
+check("and works in its own store", Array.isArray(assistantHere.body.data?.artifacts), JSON.stringify(assistantHere.body).slice(0, 160));
+
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll tenancy checks passed');
 process.exit(failures ? 1 : 0);

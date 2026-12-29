@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { buildClientSchema, getIntrospectionQuery, parse, validate } from 'graphql';
 import { loadRecipes } from '../dist/recipes/recipe-library.js';
+import { checkSkill } from './eos-commands.mjs';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const commerce = process.env.COMMERCE_URL ?? 'http://localhost:3101';
@@ -49,6 +50,7 @@ const recipes = loadRecipes('skills').map(recipe => ({
     name: recipe.name,
     title: recipe.title,
     audience: recipe.audience,
+    body: recipe.body,
     blocks: [...recipe.body.matchAll(/```graphql\n([\s\S]*?)```/g)].map(match => match[1]),
 }));
 
@@ -60,34 +62,34 @@ check('the shopper catalogue lists every shopper recipe and no other', recipes.e
 check('the merchant catalogue tells the agent to read a skill in its computer before starting', /Before starting any task/.test(merchantCatalogue) && /cat \/skills\/<name>\/SKILL\.md/.test(merchantCatalogue));
 check('the shopper catalogue tells the agent to load a recipe before starting', /Before starting any task/.test(shopperCatalogue) && /skills___load_skill/.test(shopperCatalogue));
 
-// Every GraphQL example is checked against the live schemas: the Admin API's (merchant skills, which the computer's
-// eos runs) and the Shop API's (shopper-only skills).
-const schemaOf = async (api, bearer) => {
-    const res = await fetch(`${commerce}/${api}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
-        body: JSON.stringify({ query: getIntrospectionQuery({ descriptions: false }) }),
-    });
-    return buildClientSchema((await res.json()).data);
-};
-const reader = await signInWithTestIssuer({ api: 'admin-api', email: `schema-skills-${stamp}@example.com`, givenName: 'Sam' });
-const schemas = { merchant: await schemaOf('admin-api', reader.token), shopper: await schemaOf('shop-api') };
+// Merchant skills show eos commands (the agent's computer has no raw GraphQL): each must exist in the command list the
+// workspace service builds, with real flags. Shopper skills show GraphQL (the shopper assistant's tools), checked
+// against the live Shop API schema.
+const workspace = process.env.WORKSPACE_URL ?? 'http://localhost:3106';
+const manifest = await fetch(`${workspace}/internal/workspace/manifest`, { headers: { 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' } }).then(res => res.json());
+const commandProblems = recipes
+    .filter(recipe => recipe.audience.includes('merchant'))
+    .flatMap(recipe => checkSkill(recipe.body, manifest).map(problem => `${recipe.file}: ${problem}`));
+check(`every eos command in the merchant skills exists, with real flags, and none shows raw GraphQL (${manifest.commands?.length ?? 0} commands)`, !!manifest.commands?.length && commandProblems.length === 0, commandProblems.slice(0, 8).join(' | '));
+
+const shopSchema = buildClientSchema(
+    (await fetch(`${commerce}/shop-api`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: getIntrospectionQuery({ descriptions: false }) }) }).then(res => res.json())).data,
+);
 const invalid = [];
 let blocks = 0;
-for (const recipe of recipes) {
-    const api = recipe.audience.includes('shopper') && recipe.audience.length === 1 ? 'shopper' : 'merchant';
+for (const recipe of recipes.filter(item => item.audience.length === 1 && item.audience[0] === 'shopper')) {
     for (const block of recipe.blocks) {
         blocks++;
         let problems;
         try {
-            problems = validate(schemas[api], parse(block)).map(error => error.message);
+            problems = validate(shopSchema, parse(block)).map(error => error.message);
         } catch (error) {
             problems = [String(error.message ?? error)];
         }
         if (problems.length) invalid.push(`${recipe.file}: ${problems.join(' ').replace(/\s+/g, ' ').slice(0, 300)}`);
     }
 }
-check(`every example operation in the recipes is valid against the live schema (${blocks})`, blocks > 0 && invalid.length === 0, invalid.join(' | '));
+check(`every GraphQL example in the shopper skills is valid against the Shop API (${blocks})`, invalid.length === 0, invalid.join(' | '));
 
 const mira = await signInWithTestIssuer({ api: 'admin-api', email: `mira-skills-${stamp}@example.com`, givenName: 'Mira', familyName: 'Rossi' });
 const store = (await adminGql('mutation { createStore(input: { name: "Skills Test", locale: "en-US" }) { code token } }', { bearer: mira.token })).data?.createStore;

@@ -38,13 +38,11 @@ eos designs screenshot --artifact-id <id> --revision <revision> --path <path> --
 
   A screenshot is the first screen only, after the page has loaded. It misses what's further down and what happens on hover, tap and scroll; read the code for those, and say so when a finding rests on the code alone.
 - Read the code, so findings can name the block's file: clone the design and check out the revision (storefront-code-rules), then `cat app/routes/home.tsx` (the sections in order) and `rg -n "<words you see in the screenshot>" app` to find the block that draws them.
-- Read the store's own numbers as aggregates, with `eos api query`. Real-visit vitals are the only speed numbers you have (the checks don't measure speed); a step where the funnel drops sharply points at the page to look at. Cite them as `analytics` evidence, with the query as the source:
+- Read the store's own numbers as aggregates. Real-visit vitals are the only speed numbers you have (the checks don't measure speed); a step where the funnel drops sharply points at the page to look at. Cite them as `analytics` evidence, with the command as the source:
 
-```graphql
-query StoreNumbers {
-  storefrontFunnel(days: 30) { visitors conversionRate steps { type label visitors fromPrevious } }
-  storefrontWebVitals(days: 30) { metric device p75 samples rating }
-}
+```bash
+eos storefront-funnel --days 30 --fields "visitors conversionRate steps { type label visitors fromPrevious }"
+eos storefront-web-vitals list --days 30 --fields "metric device p75 samples rating"
 ```
 
 ## Rate each finding

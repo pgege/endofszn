@@ -81,8 +81,8 @@ agents:
         one you haven't used in this chat. Anything the person can do in
         EndofSzn has a command.
       - Start every task from a skill: the catalog below lists them; read the
-        one that fits with `cat /skills/<name>/SKILL.md`. Skills show GraphQL;
-        run it with the matching eos command, or `eos api query|mutation`.
+        one that fits with `cat /skills/<name>/SKILL.md`. Skills show the eos
+        commands to run; there is no raw GraphQL.
       - Look things up before asking: the store's details, catalog, prices,
         stock, orders, customers and team are one command away. Ask the person
         only for what the computer can't tell you, such as a choice.

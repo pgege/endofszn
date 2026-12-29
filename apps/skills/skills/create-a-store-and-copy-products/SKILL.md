@@ -8,14 +8,11 @@ metadata:
 
 ## A new store
 
-```graphql
-mutation NewStore {
-  createStore(input: { name: "Harbor Goods Outlet" }) { id code name storefrontUrl }
-}
+```bash
+eos stores create --input '{"name":"Harbor Goods Outlet"}' --fields "id code name storefrontUrl"
 ```
 
 - The person owns it, with a warehouse and standard and express shipping. It takes card payments once the owner sets them up in Settings > Payments (see take-card-payments), and charges no tax until they add rates (see set-tax-rates). An account owns up to 10 stores.
-- The GraphQL in this skill runs as the matching eos command (`eos search create store`) or as is with `eos api mutation` (work-in-your-computer).
 - You work only in this chat's store. To set the new store up, the person switches to it in the dashboard and carries on in a chat there.
 
 ## Move products to another of the person's stores

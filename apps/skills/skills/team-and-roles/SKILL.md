@@ -8,39 +8,25 @@ metadata:
 
 ## Who's on the team
 
-```graphql
-query Team {
-  storeTeam {
-    members { administratorId name emailAddress role isYou }
-    invitations { id emailAddress role expired }
-  }
-}
+```bash
+eos store-team --fields "members { administratorId name emailAddress role isYou } invitations { id emailAddress role expired }"
 ```
 
 Owners do everything, including the store's details and its team. Staff run the catalogue, orders and customers.
 
 ## Invite
 
-```graphql
-mutation Invite {
-  inviteStoreMember(input: { emailAddress: "sam@example.com", role: STAFF }) { id emailAddress role }
-}
+```bash
+eos store-members invite --input '{"emailAddress":"sam@example.com","role":"STAFF"}' --fields "id emailAddress role"
 ```
 
-They get an email and join when they accept. Cancel an invitation with `revokeStoreInvitation(id: "...")`.
+They get an email and join when they accept. Cancel an invitation with `eos store-invitations revoke --id <invitation id>`.
 
 ## Change a role or remove someone
 
-```graphql
-mutation ChangeRole {
-  updateStoreMemberRole(input: { administratorId: "5", role: OWNER }) { administratorId name role }
-}
-```
-
-```graphql
-mutation Remove {
-  removeStoreMember(administratorId: "5")
-}
+```bash
+eos store-member-roles update --input '{"administratorId":"5","role":"OWNER"}' --fields "administratorId name role"
+eos store-members remove --administrator-id 5
 ```
 
 - A store always keeps at least one owner, so the last owner can't be removed or made staff.

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Headers, HttpCode, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, Post, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { timingSafeEqual } from 'node:crypto';
 import { ComputersService } from '../computers.service';
 import { config } from '../config';
@@ -7,6 +7,15 @@ import { config } from '../config';
 @Controller('internal/workspace')
 export class InternalWorkspaceController {
   constructor(private computers: ComputersService) {}
+
+  /** The skills service's checks: the commands computers have, to check the ones skills tell the agent to run. */
+  @Get('manifest')
+  manifest(@Headers('x-internal-key') key: string | undefined) {
+    this.check(key);
+    const manifest = this.computers.commands;
+    if (!manifest) throw new ServiceUnavailableException('The command list is still being built');
+    return manifest;
+  }
 
   /** Commerce: whose call a command token carries (while its command runs), and whether it may change the store. */
   @Post('tokens/resolve')

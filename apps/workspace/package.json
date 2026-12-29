@@ -19,7 +19,7 @@
     "@nestjs/common": "12.1.2",
     "@nestjs/core": "12.1.2",
     "@nestjs/platform-express": "12.1.2",
-    "@pgege/kaboo-workspace": "0.3.8",
+    "@pgege/kaboo-workspace": "0.3.9",
     "e2b": "2.46.1",
     "express": "5.2.1",
     "graphql": "16.14.2",

@@ -138,7 +138,14 @@ check('a used approval does not run the change again', !!(await ask(price(v1, 11
 const other = await ask(price(v1, 2222));
 await decide(other.request, { owner, conversation, decision: 'approved', scope: 'once' });
 check('an approval for other variables does not cover this call', !!(await ask(price(v1, 3333))) && (await priceOf(first, v1)) === 1111);
-check('an approval in one store does not cover another', !!(await ask(price(v2, 2222), second.code)) && (await priceOf(second, v2)) === 1000);
+const elsewhereStore = await mutate(tools, PRICE, price(v2, 2222), second.code);
+check(
+    "the assistant can't touch another of the person's stores at all (refused, not asked)",
+    elsewhereStore.body?.errors?.[0]?.extensions?.code === 'FORBIDDEN' && (await priceOf(second, v2)) === 1000,
+    JSON.stringify(elsewhereStore).slice(0, 160),
+);
+const elsewhereRead = await gql('admin-api', `{ productVariant(id: "${v2}") { price } }`, { token: second.token, bearer: token });
+check("nor read it", elsewhereRead.errors?.[0]?.extensions?.code === 'FORBIDDEN' && !elsewhereRead.data?.productVariant, JSON.stringify(elsewhereRead).slice(0, 160));
 
 const chat = await ask(price(v1, 4444));
 await decide(chat.request, { owner, conversation, decision: 'approved', scope: 'thread' });
@@ -149,7 +156,7 @@ check(
     chatRun.body?.data && nextRun.body?.data?.updateProductVariants?.[0]?.price === 5555,
     JSON.stringify(nextRun).slice(0, 80),
 );
-check('it does not cover another store', !!(await ask(price(v2, 4444), second.code)));
+check('a chat approval does not reach another store', (await mutate(tools, PRICE, price(v2, 4444), second.code)).body?.errors?.[0]?.extensions?.code === 'FORBIDDEN');
 const chips = (await own(first)('query($c: String!) { assistantApprovals(conversation: $c) { id label expiresAt } }', { c: conversation })).data
     ?.assistantApprovals;
 const hours = chips?.[0] ? Math.round((Date.parse(chips[0].expiresAt) - Date.now()) / 3_600_000) : 0;
