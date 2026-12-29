@@ -15,7 +15,7 @@ fi
 
 DIST="$ROOT/apps/web/dist"
 aws s3 sync "$DIST/" "s3://$BUCKET/" --region "$REGION" --delete --only-show-errors \
-  --exclude index.html --exclude '*.json' --exclude 'd/*' --exclude '_preview/*' \
+  --exclude index.html --exclude '*.json' --exclude 'd/*' --exclude 'p/*' \
   --cache-control 'public,max-age=31536000,immutable'
 aws s3 sync "$DIST/" "s3://$BUCKET/" --region "$REGION" --delete --only-show-errors \
   --exclude '*' --include index.html --include '*.json' \
