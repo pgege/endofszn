@@ -55,6 +55,14 @@ export class AssistantGuardPlugin implements ApolloServerPlugin {
                 if (assistant === 'expired') {
                     throw new GraphQLError("The person's sign-in has ended (they signed out, or it timed out). Tell them to sign in again, then ask you to carry on; nothing done so far is lost.", { extensions: { code: 'FORBIDDEN' } });
                 }
+                // An assistant works in the one store its chat is in: a request naming another store (even one the
+                // person can also open) is refused, reads included. Computers and the MCP tools always send the chat's store.
+                const store = await channelService.getChannelFromToken(req.header('vendure-token') ?? '');
+                if (String(store.id) !== String(assistant.channelId)) {
+                    throw new GraphQLError("The assistant works only in this chat's store. Start a chat in the other store to work there.", {
+                        extensions: { code: 'FORBIDDEN' },
+                    });
+                }
                 const info: AssistantRequestInfo = {
                     assistantSessionId: assistant.id,
                     actor: assistant.actor,
@@ -85,7 +93,6 @@ export class AssistantGuardPlugin implements ApolloServerPlugin {
                         return;
                     }
                     const api = req.originalUrl.replace(/^\/+/, '').startsWith('shop-api') ? 'shop' : 'admin';
-                    const store = await channelService.getChannelFromToken(req.header('vendure-token') ?? '');
                     const result = await approvals.check({
                         api,
                         userId: assistant.userId,

@@ -15,11 +15,11 @@ metadata:
 - Any axe `critical` impact on the main path to buying is a `blocker`.
 
 ## Speed
-The go-live checks don't measure speed, so speed findings rest on the store's real visits (`storefrontWebVitals`, with `eos api query`) or, without enough of them, on what the code shows.
+The go-live checks don't measure speed, so speed findings rest on the store's real visits (`eos storefront-web-vitals list --days 30`) or, without enough of them, on what the code shows.
 - **PERF-1. LCP over 2.5 s on a phone** is `major`; over 4 s, a `blocker`. The usual cause in a design is a large hero image; suggest a smaller or simpler image, or moving it below a text hero.
 - **PERF-2. CLS over 0.1** is `major`: something moves as the page loads. Name what moved if the code shows it (a picture without `aspect`, a banner inserted after load, an animated height).
 - **PERF-3. Total Blocking Time over 200 ms** is `minor` for a design review: it's usually code, not design. Mention it without a design suggestion.
-- **PERF-4. Real visits decide.** With 50 or more samples, `storefrontWebVitals` decides PERF-1 and PERF-2 (its 75th percentile against the same budgets), and INP over 200 ms on phones is `major`. Say the figures come from real shoppers.
+- **PERF-4. Real visits decide.** With 50 or more samples, the real-visit vitals decide PERF-1 and PERF-2 (its 75th percentile against the same budgets), and INP over 200 ms on phones is `major`. Say the figures come from real shoppers.
 - Without enough samples, a speed finding from the code alone (several `priority` pictures, a large package, a hero image without `sizes`) has `low` confidence.
 
 ## Links

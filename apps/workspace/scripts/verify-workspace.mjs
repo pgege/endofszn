@@ -42,12 +42,16 @@ async function run(command, toolCallId = randomUUID()) {
 
 const listed = await run('eos products list --take 3 --fields "id name"');
 check('eos reads the store as the person', /^id\s+name/m.test(listed.text), listed.text);
+check('each step says what it did in the person\'s words', listed.result.structuredContent?.kaboo_step?.label === 'Looking up products', JSON.stringify(listed.result.structuredContent?.kaboo_step));
+const rawQuery = await run(`eos api query '{ activeChannel { code } }'`);
+check('raw GraphQL is refused, with the way to find the command', /eos api isn't available; use the command for this/.test(rawQuery.text) && /eos search/.test(rawQuery.text), rawQuery.text.slice(0, 200));
 const productId = (await run('eos products list --take 1 -q')).text.trim().split('\n')[0];
 check('-q prints ids for pipes', /^\d+$/.test(productId), productId);
 
 const skill = await run('head -5 /skills/change-prices-and-stock/SKILL.md');
 check('the merchant skills are in /skills', /name: change-prices-and-stock/.test(skill.text), skill.text);
 const read = await run('cat /skills/run-a-sale/SKILL.md > /dev/null && echo read');
+check('reading a skill is labelled with its title', read.result.structuredContent?.kaboo_step?.label === 'Reading the guide: Run a sale or coupon code', JSON.stringify(read.result.structuredContent?.kaboo_step));
 const recorded = execFileSync('psql', [process.env.COMMERCE_DATABASE_URL, '-qAtc', `SELECT skill FROM assistant_skill_use WHERE "runId" = '${runId}'`], { encoding: 'utf8' }).trim();
 check('reading a skill in the computer is recorded against the run', /read/.test(read.text) && recorded.split('\n').includes('run-a-sale'), recorded || 'nothing recorded');
 

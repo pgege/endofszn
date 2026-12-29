@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { api, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, useChannel, useNavigate, useRouterState } from '@vendure/dashboard';
-import { ArrowLeftIcon, CodeIcon, EyeIcon, GitCompareIcon, MoreHorizontalIcon, RocketIcon } from 'lucide-react';
+import { api, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, useNavigate, useRouterState } from '@vendure/dashboard';
+import { ArrowLeftIcon, CodeIcon, EyeIcon, GitCompareIcon, MoreHorizontalIcon, RocketIcon, SparklesIcon } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useAssistant } from '../../assistant/dashboard/assistant-provider';
 import { ChangeRequestPanel } from './change-request-panel';
@@ -26,9 +26,8 @@ interface Search {
 /** One design: its versions and change requests, previewed, compared, edited and published. */
 export function DesignPage({ id }: { id: string }) {
     const inStore = useInStore();
-    const { activeChannel } = useChannel();
     useDesignsLive();
-    const { data, isPending, isError, refetch } = useQuery({ queryKey: [...designKey(id), 'page', activeChannel?.id], enabled: inStore, queryFn: () => api.query(designDocument, { id }) });
+    const { data, isPending, isError, refetch } = useQuery({ queryKey: [...designKey(id), 'page'], enabled: inStore, queryFn: () => api.query(designDocument, { id }) });
 
     if (!inStore) return <Notice>Choose a store to see its storefront designs.</Notice>;
     if (isPending) return <Notice>Opening the design…</Notice>;
@@ -48,7 +47,7 @@ export function DesignPage({ id }: { id: string }) {
 function Notice({ children, back }: { children: React.ReactNode; back?: boolean }) {
     const navigate = useNavigate();
     return (
-        <div className="space-y-3 p-8 text-sm text-muted-foreground">
+        <div className="mx-auto max-w-xl space-y-3 p-8 text-sm text-muted-foreground">
             <p>{children}</p>
             {back && (
                 <Button variant="outline" size="sm" onClick={() => void navigate({ to: '/designs' })}>
@@ -108,15 +107,23 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
     const previewOf = (revision: Revision) => (revision.kind === 'cr' ? (crOf(revision.number)?.previewUrl ?? null) : (previews[revision.number] ?? null));
 
     if (!selected) return <Notice back>This design has no versions yet.</Notice>;
-    const compareFrom = parseRevision(search.from) ?? (liveHere ? { kind: 'version' as const, number: liveHere } : selected);
+    // Compare starts from what's live; when that's what's selected, from the version before it.
+    const previous = selected.kind === 'version' ? design.versions.find(version => version.number < selected.number) : undefined;
+    const compareFrom =
+        parseRevision(search.from) ??
+        (liveHere && !(selected.kind === 'version' && selected.number === liveHere)
+            ? { kind: 'version' as const, number: liveHere }
+            : previous
+              ? { kind: 'version' as const, number: previous.number }
+              : selected);
     const compareTo = parseRevision(search.to) ?? selected;
     const editable = canEdit && (selected.kind === 'cr' ? cr?.status === 'open' : selected.number === latest?.number);
 
     return (
-        <div className="flex h-[calc(100svh-4rem)] min-h-0 flex-col">
+        <div className="flex h-full min-h-0 flex-col">
             <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-                <Button variant="ghost" size="icon-sm" aria-label="All designs" title="All designs" onClick={() => void navigate({ to: '/designs' })}>
-                    <ArrowLeftIcon />
+                <Button variant="ghost" size="sm" aria-label="Back to designs" title="Back to designs" onClick={() => void navigate({ to: '/designs' })}>
+                    <ArrowLeftIcon /> Designs
                 </Button>
                 <h1 className="max-w-[16rem] truncate font-semibold">{design.name}</h1>
                 <RevisionSwitcher
@@ -139,9 +146,14 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
                         <GitCompareIcon /> Compare
                     </Button>
                 </div>
-                {view !== 'code' && <DeviceToggle device={device} onChange={setDevice} />}
+                {view === 'preview' && <DeviceToggle device={device} onChange={setDevice} />}
                 {view === 'preview' && <OpenPreviewButton url={previewOf(selected)} />}
                 <div className="ml-auto flex items-center gap-1">
+                    {assistant.available && (
+                        <Button size="sm" variant="outline" onClick={assistant.toggle} aria-expanded={assistant.open}>
+                            <SparklesIcon /> Edit with the assistant
+                        </Button>
+                    )}
                     {canEdit && selected.kind === 'version' && (
                         <Button size="sm" variant={selected.number === liveHere ? 'outline' : 'default'} onClick={() => setPublishing(selected.number)}>
                             <RocketIcon /> {selected.number === liveHere ? 'Live' : liveHere && selected.number < liveHere ? 'Roll back to this version' : 'Publish'}
@@ -175,7 +187,9 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
 
             <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
                 {view === 'compare' ? (
-                    <CompareView design={design} from={compareFrom} to={compareTo} device={device} previewOf={previewOf} onChange={(from, to) => go({ at: search.at, view: 'compare', from: revisionRef(from), to: revisionRef(to) })} />
+                    <div className="min-h-0 min-w-0 flex-1">
+                        <CompareView design={design} from={compareFrom} to={compareTo} previewOf={previewOf} onChange={(from, to) => go({ at: search.at, view: 'compare', from: revisionRef(from), to: revisionRef(to) })} />
+                    </div>
                 ) : (
                     <>
                         <div className="min-h-0 min-w-0 flex-1">

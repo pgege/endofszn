@@ -11,24 +11,17 @@ Every store uses EndofSzn's checkout and cart, with the store's name and brand. 
 
 ## Read the checkout settings
 
-```graphql
-query CheckoutSettings {
-  storeCheckoutSettings {
-    phone company marketingOptIn marketingOptInLabel wallets paymentLayout discountCode orderNotes
-    refundPolicyUrl privacyPolicyUrl termsUrl shippingPolicyUrl supportEmail supportPhone thankYouMessage
-  }
-}
+```bash
+eos store-checkout-settings --fields "phone company marketingOptIn marketingOptInLabel wallets paymentLayout discountCode orderNotes refundPolicyUrl privacyPolicyUrl termsUrl shippingPolicyUrl supportEmail supportPhone thankYouMessage"
 ```
 
 ## Change the checkout settings
 
-```graphql
-mutation UpdateCheckout($input: UpdateStoreCheckoutSettingsInput!) {
-  updateStoreCheckoutSettings(input: $input) { phone company wallets discountCode orderNotes refundPolicyUrl supportEmail }
-}
-```
+with only what changes:
 
-with only what changes, such as `{ "input": { "phone": "REQUIRED", "refundPolicyUrl": "https://harborgoods.com/refunds" } }`.
+```bash
+eos store-checkout-settings update --input '{"phone":"REQUIRED","refundPolicyUrl":"https://harborgoods.com/refunds"}' --fields "phone company wallets discountCode orderNotes refundPolicyUrl supportEmail"
+```
 
 - `phone` and `company` are `HIDDEN`, `OPTIONAL` or `REQUIRED`. Asking for less converts better: suggest `OPTIONAL` for phone unless the courier needs it.
 - `discountCode` is `COLLAPSED` (behind a link, the default), `OPEN` or `HIDDEN`. An open field tempts shoppers to leave and look for codes.
@@ -39,24 +32,17 @@ with only what changes, such as `{ "input": { "phone": "REQUIRED", "refundPolicy
 
 ## Read the cart settings
 
-```graphql
-query CartSettings {
-  storeCartSettings {
-    mode onAdd freeShippingThresholds { currencyCode amount } addOnSource addOnCollectionId addOnProductIds addOnMax addOnLabel
-    wallets discountCode orderNotes trustLine emptyCartLinks { label url }
-  }
-}
+```bash
+eos store-cart-settings --fields "mode onAdd freeShippingThresholds { currencyCode amount } addOnSource addOnCollectionId addOnProductIds addOnMax addOnLabel wallets discountCode orderNotes trustLine emptyCartLinks { label url }"
 ```
 
 ## Change the cart settings
 
-```graphql
-mutation UpdateCart($input: UpdateStoreCartSettingsInput!) {
-  updateStoreCartSettings(input: $input) { mode onAdd freeShippingThresholds { currencyCode amount } addOnSource addOnMax trustLine }
-}
-```
+with only what changes:
 
-with only what changes, such as `{ "input": { "freeShippingThresholds": [{ "currencyCode": "USD", "amount": 7500 }], "addOnSource": "RELATED" } }`.
+```bash
+eos store-cart-settings update --input '{"freeShippingThresholds":[{"currencyCode":"USD","amount":7500}],"addOnSource":"RELATED"}' --fields "mode onAdd freeShippingThresholds { currencyCode amount } addOnSource addOnMax trustLine"
+```
 
 - `mode` is `BOTH` (a drawer with a link to the cart page, the default), `DRAWER` or `PAGE`. `onAdd` is `OPEN_DRAWER`, `NOTICE` or `NOTHING`; with `PAGE` there is no drawer, so `OPEN_DRAWER` shows the notice.
 - Free-shipping amounts are in minor units (`7500` is $75.00), one per currency, and replace the whole list; an empty list hides the bar. Use the amount of the store's free-shipping promotion, so the bar never promises what checkout doesn't give.

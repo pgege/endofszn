@@ -35,7 +35,7 @@ eos designs publish --artifact-id <id> --version <n>
 ```
 
 The person approves it. It runs the go-live checks again and puts the version live; catalog and content changes reach the live site by themselves afterwards.
-- Then give them the store's address (`eos api query 'query { storeProfile { storefrontUrl } }'`) and say what changed for shoppers.
+- Then give them the store's address (`eos store-profile --fields storefrontUrl`) and say what changed for shoppers.
 
 ## Roll back
 Publishing an older version is a rollback: `eos designs get --id <id> --fields "versions { number title createdAt }"`, ask which one, then `eos designs publish --artifact-id <id> --version <older>`. Publishing another design's version switches the site to that design. Both need approval.

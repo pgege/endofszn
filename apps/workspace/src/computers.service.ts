@@ -75,8 +75,34 @@ export class ComputersService implements OnModuleInit {
       prepare: sandbox => this.prepare(sandbox),
       refresh: sandbox => this.refresh(sandbox),
       onSkillsRead: (skills, context) => this.skillsRead(skills, context),
+      // Each step in the chat, in the merchant's words: the skill's own title, and what git and npm do to a design.
+      labels: {
+        skillTitle: name => this.skillTitles.get(name),
+        skill: title => `Reading the guide: ${title}`,
+        programs: {
+          'git clone': 'Opening the design',
+          'git fetch': 'Getting the latest version',
+          'git pull': 'Getting the latest version',
+          'git checkout': 'Opening the change request',
+          'git switch': 'Opening the change request',
+          'git add': '',
+          'git commit': 'Saving the changes',
+          'git push': 'Saving the design',
+          'npm ci': 'Getting the storefront ready',
+          'npm install': 'Adding a package',
+          'npm run build': 'Building the storefront',
+          'npm run typecheck': 'Checking the storefront for mistakes',
+          'npm run lint': 'Checking the storefront for mistakes',
+        },
+        idle: 'Working on it',
+      },
     });
     logLine('info', { context: 'computers', message: `Computers on ${config.provider}, eos with ${this.manifest.commands.length} commands` });
+  }
+
+  /** The commands computers have (the generated eos manifest), once it's built. */
+  get commands(): Manifest | undefined {
+    return this.manifest;
   }
 
   get ready(): Workspace {
@@ -95,7 +121,8 @@ export class ComputersService implements OnModuleInit {
   async buildManifest(): Promise<Manifest> {
     const overlay = (parseYaml(readFileSync(path.resolve(config.overlayPath), 'utf8')) ?? {}) as Overlay & { exclude?: string[] };
     const sdl = await this.commerce.adminSchema();
-    return generateManifest(loadSchema(sdl), { tool: 'eos', overlay, exclude: overlay.exclude ?? [] });
+    // No raw GraphQL: the agent uses the commands, one per operation it may call.
+    return generateManifest(loadSchema(sdl), { tool: 'eos', overlay, exclude: overlay.exclude ?? [], rawApi: false });
   }
 
   private provider(): SandboxProvider {
@@ -154,7 +181,9 @@ this chat: what you put in ~/work stays between commands.
 - \`eos\`: the store's command-line tool, one command for every operation. \`eos\` lists the groups, \`eos search <words>\`
   finds a command, \`eos <group> <verb> --help\` shows its flags and examples. Tables by default; \`--json\` / \`--jsonl\` for
   pipes; \`--fields "a b"\` to choose; \`--all\` for every page; \`-q\` for ids or paths only; \`--from <file>\` fills a list
-  argument from JSON Lines, a JSON array or CSV, for many changes in one call. \`eos api query|mutation\` runs any GraphQL.
+  argument from JSON Lines, a JSON array or CSV, for many changes in one call. Object flags take JSON
+  (\`--input '{"id":"12","price":4500}'\`). There is no raw GraphQL: to combine things, choose nested fields with
+  \`--fields "name variants { sku price }"\`, or run several commands and join their \`--json\` output with \`jq\`.
 - \`/skills/<name>/SKILL.md\`: how to do each kind of task. Read the one that covers your task before starting.
 - \`~/files/\`: read-only copies of the chat's files: \`eos files list\`, then \`eos files get --id <id>\`.
 - \`~/work/\`: everything you make. \`eos files add --file <path>\` puts a file in the chat for the person;

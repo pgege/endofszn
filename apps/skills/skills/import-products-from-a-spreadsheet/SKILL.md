@@ -14,17 +14,13 @@ Get a copy into your computer with `eos files get --id <id>` and work with it th
 4. Save the rows to import to `~/work/import.csv`, with the columns you mapped.
 
 ## New or existing
-Look up the SKUs that already exist in one go, rather than batch by batch: `eos product-variants list --all --jsonl --fields "id sku name price stockOnHand product { id name }" > ~/work/variants.jsonl`, then match them to `~/work/import.csv` with pandas. The query behind it, for one batch:
+Look up the SKUs that already exist in one go, rather than batch by batch: `eos product-variants list --all --jsonl --fields "id sku name price stockOnHand product { id name }" > ~/work/variants.jsonl`, then match them to `~/work/import.csv` with pandas. For a few SKUs only:
 
-```graphql
-query ExistingSkus {
-  productVariants(options: { filter: { sku: { in: ["HG-TOTE-WAX-NAT", "HG-MUG-STONE"] } }, take: 50 }) {
-    items { id sku name price stockOnHand product { id name } }
-  }
-}
+```bash
+eos product-variants list --filter '{"sku":{"in":["HG-TOTE-WAX-NAT","HG-MUG-STONE"]}}' --take 50 --fields "id sku name price stockOnHand product { id name }"
 ```
 
-- Existing SKUs: update their price or stock with `updateProductVariants` (see change-prices-and-stock).
+- Existing SKUs: update their price or stock with `eos product-variants update-many` (see change-prices-and-stock).
 - New SKUs: create the product and its variants (see create-a-product). Rows that share a product name are variants of one product.
 
 ## Photos

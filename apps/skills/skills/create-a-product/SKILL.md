@@ -14,55 +14,39 @@ metadata:
 ## A product with one variant
 1. Create the product. The slug is the name in lowercase with hyphens.
 
-```graphql
-mutation CreateProduct($input: CreateProductInput!) {
-  createProduct(input: $input) { id name slug enabled }
-}
+```bash
+eos products create --input '{"enabled":true,"translations":[{"languageCode":"en","name":"Waxed Canvas Harbor Tote","slug":"waxed-canvas-harbor-tote","description":"Our everyday carry..."}]}' --fields "id name slug enabled"
 ```
-
-with `{ "input": { "enabled": true, "translations": [{ "languageCode": "en", "name": "Waxed Canvas Harbor Tote", "slug": "waxed-canvas-harbor-tote", "description": "Our everyday carry..." }] } }`.
 
 2. Create its variant, with the price and stock:
 
-```graphql
-mutation CreateVariants($input: [CreateProductVariantInput!]!) {
-  createProductVariants(input: $input) { id name sku price priceWithTax stockOnHand }
-}
+```bash
+eos product-variants create --input '[{"productId":"<product id>","sku":"HG-TOTE-WAX-NAT","price":6800,"stockOnHand":24,"translations":[{"languageCode":"en","name":"Waxed Canvas Harbor Tote"}]}]' --fields "id name sku price priceWithTax stockOnHand"
 ```
-
-with `{ "input": [{ "productId": "<product id>", "sku": "HG-TOTE-WAX-NAT", "price": 6800, "stockOnHand": 24, "translations": [{ "languageCode": "en", "name": "Waxed Canvas Harbor Tote" }] }] }`.
 
 ## Sizes and colours
 1. Create one option group per kind of choice, with its options:
 
-```graphql
-mutation CreateOptionGroup($input: CreateProductOptionGroupInput!) {
-  createProductOptionGroup(input: $input) { id code options { id code name } }
-}
+```bash
+eos product-option-groups create --input '{"code":"tote-size","translations":[{"languageCode":"en","name":"Size"}],"options":[{"code":"small","translations":[{"languageCode":"en","name":"Small"}]},{"code":"large","translations":[{"languageCode":"en","name":"Large"}]}]}' --fields "id code options { id code name }"
 ```
-
-with `{ "input": { "code": "tote-size", "translations": [{ "languageCode": "en", "name": "Size" }], "options": [{ "code": "small", "translations": [{ "languageCode": "en", "name": "Small" }] }, { "code": "large", "translations": [{ "languageCode": "en", "name": "Large" }] }] } }`.
 
 2. Add the group to the product:
 
-```graphql
-mutation AddOptionGroup {
-  addOptionGroupToProduct(productId: "4", optionGroupId: "9") { id optionGroups { id name } }
-}
+```bash
+eos option-groups add-to-product --product-id 4 --option-group-id 9 --fields "id optionGroups { id name }"
 ```
 
-3. Create one variant per combination, each with its `optionIds`, its own SKU (HG-TOTE-WAX-NAT-S, HG-TOTE-WAX-NAT-L) and price, in one `createProductVariants` call.
+3. Create one variant per combination, each with its `optionIds`, its own SKU (HG-TOTE-WAX-NAT-S, HG-TOTE-WAX-NAT-L) and price, in one `eos product-variants create` command.
 
 ## Pictures
 Pictures the person attached in this chat, or that you made for them (make-and-edit-pictures): put each one on the product as you save it:
 
-```graphql
-mutation AddPicture($file: ID!, $product: ID) {
-  saveAssistantFileAsAsset(id: $file, productId: $product, featured: true) { id name preview }
-}
+```bash
+eos files promote --id <file id> --product-id 4 --featured true
 ```
 
-with `featured: true` for the main picture and `false` for the others (see pictures-and-files).
+with `--featured true` for the main picture and `--featured false` for the others (see pictures-and-files).
 
 ## Finish
 - Each step asks the person for approval. "Allow for this chat" on the first one covers the rest of this store's catalogue changes.

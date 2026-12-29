@@ -19,7 +19,6 @@ import {
     PageLayout,
     PageTitle,
     toast,
-    useChannel,
     useNavigate,
 } from '@vendure/dashboard';
 import { GitPullRequestIcon, MoreHorizontalIcon, PlusIcon, RocketIcon, TriangleAlertIcon } from 'lucide-react';
@@ -36,10 +35,9 @@ const loadDesigns = () => api.query(designsDocument, {});
 export function DesignsPage() {
     const inStore = useInStore();
     const canEdit = useCanEdit();
-    const { activeChannel } = useChannel();
     const [naming, setNaming] = useState<NameAction | null>(null);
     useDesignsLive();
-    const { data, isPending, isError, refetch } = useQuery({ queryKey: [...designsKey, 'list', activeChannel?.id], enabled: inStore, queryFn: loadDesigns });
+    const { data, isPending, isError, refetch } = useQuery({ queryKey: [...designsKey, 'list'], enabled: inStore, queryFn: loadDesigns });
 
     const designs = data?.artifacts ?? [];
     const live = data?.liveVersion ?? null;

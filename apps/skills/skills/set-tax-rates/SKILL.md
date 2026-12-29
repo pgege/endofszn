@@ -14,53 +14,33 @@ metadata:
 
 ## Read the rates
 
-```graphql
-query StoreTax {
-  storeTax {
-    homeRegion { code name }
-    homeRate
-    pricesIncludeTax
-    rates { region { code name } percentage }
-  }
-}
+```bash
+eos store-tax --fields "homeRegion { code name } homeRate pricesIncludeTax rates { region { code name } percentage }"
 ```
 
 ## Find a region's code
 
-```graphql
-query TaxRegions {
-  taxRegions { code name kind }
-}
+```bash
+eos tax-regions list --fields "code name kind"
 ```
 
 - Codes are a country (`GB`, `US`, `CA`) or a country and state or province (`US-NY`, `CA-ON`). Match the person's words to a `name`, and ask with options when it's unclear.
 
 ## Set or change a rate
 
-```graphql
-mutation SetTaxRate($regionCode: String!, $percentage: Float!) {
-  setStoreTaxRate(regionCode: $regionCode, percentage: $percentage) {
-    homeRate
-    rates { region { name } percentage }
-  }
-}
+```bash
+eos store-tax-rates set --region-code US-NY --percentage 8.875 --fields "homeRate rates { region { name } percentage }"
 ```
 
-with `{ "regionCode": "US-NY", "percentage": 8.875 }`.
-
-- `percentage` is 0 to 50, up to three decimals: 8.875 is 8.875%.
+- `--percentage` is 0 to 50, up to three decimals: 8.875 is 8.875%.
 - Setting a region that already has a rate changes it.
 
 ## Remove a rate
 
-```graphql
-mutation RemoveTaxRate($regionCode: String!) {
-  removeStoreTaxRate(regionCode: $regionCode) {
-    rates { region { name } percentage }
-  }
-}
+```bash
+eos store-tax-rates remove --region-code US-NY --fields "rates { region { name } percentage }"
 ```
 
-with `{ "regionCode": "US-NY" }`. Shoppers there then pay their country's rate, or no tax.
+Shoppers there then pay their country's rate, or no tax.
 
 - Rate changes re-price carts in progress and listings, so say so before you change them. Placed orders keep their tax.

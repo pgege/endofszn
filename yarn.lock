@@ -3809,8 +3809,8 @@ __metadata:
     "@nestjs/common": "npm:12.1.2"
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/graphql": "npm:14.0.3"
-    "@pgege/kaboo-react": "npm:0.15.0"
-    "@pgege/kaboo-workspace": "npm:0.3.8"
+    "@pgege/kaboo-react": "npm:0.15.1"
+    "@pgege/kaboo-workspace": "npm:0.3.9"
     "@smithy/signature-v4": "npm:5.7.4"
     "@stripe/connect-js": "npm:3.4.6"
     "@stripe/react-connect-js": "npm:3.4.4"
@@ -3876,7 +3876,7 @@ __metadata:
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/platform-express": "npm:12.1.2"
     "@nestjs/schematics": "npm:12.0.7"
-    "@pgege/kaboo-workspace": "npm:0.3.8"
+    "@pgege/kaboo-workspace": "npm:0.3.9"
     "@types/express": "npm:5.0.6"
     "@types/node": "npm:24.19.2"
     reflect-metadata: "npm:0.2.2"
@@ -4026,7 +4026,7 @@ __metadata:
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/platform-express": "npm:12.1.2"
     "@nestjs/schematics": "npm:12.0.7"
-    "@pgege/kaboo-workspace": "npm:0.3.8"
+    "@pgege/kaboo-workspace": "npm:0.3.9"
     "@types/express": "npm:5.0.6"
     "@types/node": "npm:24.19.2"
     "@types/pg": "npm:8.23.1"
@@ -6808,9 +6808,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pgege/kaboo-react@npm:0.15.0":
-  version: 0.15.0
-  resolution: "@pgege/kaboo-react@npm:0.15.0"
+"@pgege/kaboo-react@npm:0.15.1":
+  version: 0.15.1
+  resolution: "@pgege/kaboo-react@npm:0.15.1"
   dependencies:
     "@tanstack/react-virtual": "npm:^3.14.13"
     streamdown: "npm:^1.3.0"
@@ -6818,7 +6818,7 @@ __metadata:
     "@copilotkit/react-core": ">=1.79.1 <2"
     react: ">=18.0.0"
     react-dom: ">=18.0.0"
-  checksum: 10c0/03caf09cbcf66a2b77882216a36934debe9df712af0fff5158981a9c640dd35f553dfdd93bc1a82cad998d1214ea1aa1a3aa4213f1e35cc5ed96941291e16900
+  checksum: 10c0/d7d8772fc0d541753c6ac2ea438a9b4bfac97cb7d92f461a52119f7f37f6ed50caf8557167bcbd61e35f0c7ba359a331c62ba6b768c8605451ce72c40d0117cf
   languageName: node
   linkType: hard
 
@@ -6839,9 +6839,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pgege/kaboo-workspace@npm:0.3.8":
-  version: 0.3.8
-  resolution: "@pgege/kaboo-workspace@npm:0.3.8"
+"@pgege/kaboo-workspace@npm:0.3.9":
+  version: 0.3.9
+  resolution: "@pgege/kaboo-workspace@npm:0.3.9"
   dependencies:
     graphql: "npm:16.14.2"
     yaml: "npm:2.9.1"
@@ -6852,7 +6852,7 @@ __metadata:
       optional: true
   bin:
     kaboo-workspace: dist/manifest/cli.js
-  checksum: 10c0/018f47d6e2f88f829d8da7c68047615d02176fec9c974b0ef03c1ffd8472aae9eec5d53ea1b29bfeee2dd51403cdd57df3ecf82686a1c08cd911a7da3502c082
+  checksum: 10c0/91ad010dcc44894aa315e7d823984519d69b5f8e816ab18d00ca716edc089d96bb2ce89fae177405bd20003c76e2ae4abd02ce812dfd83970e865895226667a0
   languageName: node
   linkType: hard
 
@@ -11870,7 +11870,7 @@ __metadata:
 
 "@vendure/dashboard@patch:@vendure/dashboard@npm%3A3.8.0#~/.yarn/patches/@vendure-dashboard-npm-3.8.0-190ba4b6bf.patch":
   version: 3.8.0
-  resolution: "@vendure/dashboard@patch:@vendure/dashboard@npm%3A3.8.0#~/.yarn/patches/@vendure-dashboard-npm-3.8.0-190ba4b6bf.patch::version=3.8.0&hash=9fcc8b"
+  resolution: "@vendure/dashboard@patch:@vendure/dashboard@npm%3A3.8.0#~/.yarn/patches/@vendure-dashboard-npm-3.8.0-190ba4b6bf.patch::version=3.8.0&hash=63250d"
   dependencies:
     "@babel/core": "npm:^7.29.0"
     "@babel/preset-react": "npm:^7.28.5"
@@ -11943,7 +11943,7 @@ __metadata:
       optional: true
     lightningcss-linux-x64-musl:
       optional: true
-  checksum: 10c0/0ce024aabddef3f49e9b9a9f9706635d6a75d7ebf2ee5f642afd4570105699c0a07b02973a843db1c244234a8d93d1bf747b2841b544f0508192625a83910b92
+  checksum: 10c0/d89746dc4a9009f1693ae5bf3afb4c5bb5436b593f28a1f5444b69a193cde39662bbc9dd5ff4222c3564f7ee5a222c2e8e1d69585370366fc3176432c7149016
   languageName: node
   linkType: hard
 

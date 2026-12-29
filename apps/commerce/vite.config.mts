@@ -64,6 +64,9 @@ export default defineConfig({
     base: '/dashboard',
     build: {
         outDir: OUT_DIR,
+        // Vendure's plugin builds from its own root, so Vite won't empty an outDir outside it by itself: old bundles
+        // (a deleted page's included) then pile up and stay reachable. Every build replaces the output.
+        emptyOutDir: true,
         watch: process.argv.includes('--watch') ? { exclude: ['src/gql/**'] } : null,
     },
     plugins: [

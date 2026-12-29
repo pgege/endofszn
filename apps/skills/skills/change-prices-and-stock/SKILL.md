@@ -8,28 +8,21 @@ metadata:
 
 ## Find the variants
 
-```graphql
-query FindVariants {
-  productVariants(options: { filter: { name: { contains: "tote" } }, take: 50 }) {
-    totalItems
-    items { id name sku price priceWithTax currencyCode stockOnHand product { id name } }
-  }
-}
+```bash
+eos product-variants list --filter '{"name":{"contains":"tote"}}' --take 50 --fields "id name sku price priceWithTax currencyCode stockOnHand product { id name }"
 ```
 
-Search by SKU with `filter: { sku: { contains: "HG-" } }`. All of one product's variants: `product(id: "4") { variants { id name sku price stockOnHand } }`.
+Search by SKU with `--filter '{"sku":{"contains":"HG-"}}'`. All of one product's variants: `eos product-variants list --product-id 4 --fields "id name sku price stockOnHand"`.
 
 ## Change them
 
-```graphql
-mutation UpdateVariants($input: [UpdateProductVariantInput!]!) {
-  updateProductVariants(input: $input) { id name sku price priceWithTax stockOnHand }
-}
+```bash
+eos product-variants update-many --input '[{"id":"12","price":2900},{"id":"13","stockOnHand":40}]' --fields "id name sku price priceWithTax stockOnHand"
 ```
 
-with `{ "input": [{ "id": "12", "price": 2900 }, { "id": "13", "stockOnHand": 40 }] }`.
+For many variants, write one line per change to `~/work/prices.jsonl` and pass `--from ~/work/prices.jsonl` instead of `--input`.
 
-- Prices are in minor units in the store's currency. They're before tax unless the store's prices include tax (`storeProfile { pricesIncludeTax }`).
+- Prices are in minor units in the store's currency. They're before tax unless the store's prices include tax (`eos store-profile --fields pricesIncludeTax`).
 - `stockOnHand` sets the count: to add 10 to 30, send 40.
 - For a percentage, work out each new price, round to the cent, and give old and new prices in the change's description, such as "Lower all 5 Washed Logo Tee variants from $42.00 to $37.80".
 - Change up to 50 variants in one call.

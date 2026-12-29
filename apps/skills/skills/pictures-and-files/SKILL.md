@@ -13,27 +13,21 @@ metadata:
 ## Adding a picture to the store
 Files stay in the chat until the person asks for one in the store, and so do pictures made or edited in the chat (make-and-edit-pictures). Then copy it into the media library, and put it on a product, variant or collection in the same step:
 
-```graphql
-mutation SavePicture($file: ID!, $product: ID) {
-  saveAssistantFileAsAsset(id: $file, productId: $product, featured: true) { id name preview }
-}
+```bash
+eos files promote --id 12 --product-id 4 --featured true --fields "id name preview"
 ```
 
-with `{ "file": "12", "product": "4" }`, which is `eos files promote --id 12 --product-id 4`. Leave out the item to only add it to Assets.
+Leave out the item to only add it to Assets.
 
-- `featured: true` makes it the main picture and first in the gallery; `false` adds it at the end. `variantId` and `collectionId` work the same way.
+- `--featured true` makes it the main picture and first in the gallery; `--featured false` adds it at the end. `--variant-id` and `--collection-id` work the same way.
 - Pictures and PDFs can be saved; spreadsheets and documents can't.
 - Saving is a catalogue change and asks for approval; the card shows the picture.
 
 ## Rearranging a product's pictures
 
-```graphql
-mutation SetPictures($input: UpdateProductInput!) {
-  updateProduct(input: $input) { id featuredAsset { id preview } assets { id } }
-}
+```bash
+eos products update --input '{"id":"4","featuredAssetId":"31","assetIds":["31","30"]}' --fields "id featuredAsset { id preview } assets { id }"
 ```
 
-with `{ "input": { "id": "4", "featuredAssetId": "31", "assetIds": ["31", "30"] } }`.
-
-- `assetIds` replaces the product's gallery, so read `product(id: "4") { assets { id } }` first and keep what it has.
+- `assetIds` replaces the product's gallery, so read `eos products get --id 4 --fields "assets { id }"` first and keep what it has.
 - `featuredAssetId` is the picture shown first.
