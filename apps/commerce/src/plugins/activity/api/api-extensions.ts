@@ -91,6 +91,10 @@ export const activityAdminApiExtensions = gql`
         Only entries from this source: dashboard, assistant or system.
         """
         source: String
+        """
+        Only entries from these assistant runs (50 at most), such as the runs of one chat turn.
+        """
+        runIds: [String!]
     }
 
     extend type Query {

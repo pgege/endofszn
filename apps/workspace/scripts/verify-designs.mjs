@@ -39,6 +39,8 @@ const saved = await admin(
   { id: design.id, n: cr.number },
 );
 check('a dashboard edit is one commit on the change request', /^[0-9a-f]{40}$/.test(saved.data?.saveArtifactFiles?.head ?? ''), JSON.stringify(saved.errors));
+const locked = await admin('mutation($id: String!, $n: Int!) { saveArtifactFiles(artifactId: $id, changeRequest: $n, message: "Root", files: [{ path: "app/root.tsx", content: "x" }]) { number } }', { id: design.id, n: cr.number });
+check("the template's protected files are kept as they are", /kept as it is/.test(locked.errors?.[0]?.message ?? ''), locked.errors?.[0]?.message);
 const picture = await admin('mutation($id: String!, $n: Int!) { saveArtifactFiles(artifactId: $id, changeRequest: $n, message: "Logo", files: [{ path: "public/logo.png", content: "x" }]) { number } }', { id: design.id, n: cr.number });
 check('pictures are refused in a design (they live in the store as files)', /can't be in this repository/.test(picture.errors?.[0]?.message ?? ''), picture.errors?.[0]?.message);
 
@@ -56,6 +58,8 @@ check('the computer clones the design with its command token', /Warmer\./.test(c
 const pushed = await run(`cd ~/work/d && echo "Pushed from the computer." >> DESIGN.md && git -c user.name=Assistant -c user.email=assistant@endofszn.invalid commit -qam "From the computer" && git push origin HEAD 2>&1; echo "exit $?"`);
 check('the computer pushes to its change request', /exit 0/.test(pushed), pushed);
 check('the push returns with its checks and preview (nothing to wait for)', /remote: .*checked:[\s\S]*passed\s+type check[\s\S]*passed\s+production build[\s\S]*preview\s+http/.test(pushed), pushed);
+const whole = await run(`eos designs screenshot --artifact-id ${design.id} --revision cr/${cr.number} --full-page true -q && eos designs screenshot --artifact-id ${design.id} --revision cr/${cr.number} --selector footer -q`);
+check('screenshots of the whole page and of one element', (whole.match(/\.jpg/g) ?? []).length === 2, whole);
 const toMain = await run(`cd ~/work/d && git push origin HEAD:main 2>&1; echo "exit $?"`);
 check('pushing to main is refused (main moves only by merging)', /refused: main moves only by merging/.test(toMain) && !/exit 0/.test(toMain), toMain);
 const anonymous = await fetch(`${design.gitUrl.replace('host.docker.internal', 'localhost')}/info/refs?service=git-upload-pack`);
@@ -83,8 +87,23 @@ const liveChecks = await admin('query($id: String!) { artifact(id: $id) { versio
 const live2 = liveChecks.data?.artifact?.versions?.find(item => item.number === 2)?.checks ?? [];
 check('going live ran the security scan (never overridable) and the page checks', live2.some(item => item.name === 'security scan' && !item.overridable) && live2.some(item => item.name === 'pages' && item.overridable), JSON.stringify(live2));
 check('the live pointer says so', live.data?.liveVersion?.artifact?.id === design.id && live.data.liveVersion.version === 2);
-const activity = await admin('{ storeActivity(options: { take: 10 }) { items { summary } } }');
-check('each step is in the activity log', ['Created the storefront design', 'Merged change request 1', 'Put version 2'].every(text => JSON.stringify(activity.data ?? activity.errors).includes(text)), JSON.stringify(activity.errors ?? activity.data?.storeActivity?.items?.map(item => item.summary)).slice(0, 300));
+const activity = await admin('{ storeActivity(options: { take: 12 }) { items { summary source } } }');
+check(
+  "each step is in the activity log, the computer's push as the assistant's",
+  ['Created the storefront design', 'Merged change request 1', 'Put version 2'].every(text => JSON.stringify(activity.data ?? activity.errors).includes(text)) &&
+    (activity.data?.storeActivity?.items ?? []).some(item => /Pushed work to change request 1/.test(item.summary) && item.source === 'assistant'),
+  JSON.stringify(activity.errors ?? activity.data?.storeActivity?.items?.map(item => `${item.source}: ${item.summary}`)).slice(0, 400),
+);
+
+// Auto-publish: off by default; on, a merged version of the live design goes live when its checks pass.
+const settings = await admin('{ artifactSettings { autoPublish } }');
+check('auto-publish is off by default', settings.data?.artifactSettings?.autoPublish === false, JSON.stringify(settings));
+await admin('mutation { updateArtifactSettings(autoPublish: true) { autoPublish } }');
+const next = await admin('mutation($id: String!) { saveArtifactFiles(artifactId: $id, message: "Auto", files: [{ path: "DESIGN.md", content: "# Notes\\n\\nAuto.\\n" }]) { number } }', { id: design.id });
+const auto = await admin('mutation($id: String!, $n: Int!) { mergeChangeRequest(artifactId: $id, number: $n) { merged published version { number } } }', { id: design.id, n: next.data?.saveArtifactFiles?.number });
+const liveNow = await admin('{ liveVersion { version } }');
+await admin('mutation { updateArtifactSettings(autoPublish: false) { autoPublish } }');
+check('with auto-publish on, the merged version went live by itself', auto.data?.mergeChangeRequest?.published === true && liveNow.data?.liveVersion?.version === auto.data?.mergeChangeRequest?.version?.number, JSON.stringify(auto.errors ?? auto.data));
 
 console.log(failures ? `${failures} checks failed` : 'All design checks passed');
 process.exitCode = failures ? 1 : 0;

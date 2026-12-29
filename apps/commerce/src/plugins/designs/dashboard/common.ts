@@ -71,11 +71,19 @@ export function useInStore(): boolean {
 }
 
 /** Refreshes every designs query when commerce reports a design change on the live stream (`design.updated`). */
-export function useDesignsLive(onEvent?: (event: { design?: string; change?: string; version?: number | null }) => void) {
+export interface DesignLiveEvent {
+    design?: string;
+    change?: string;
+    version?: number | null;
+    changeRequest?: number | null;
+    byAssistant?: boolean;
+}
+
+export function useDesignsLive(onEvent?: (event: DesignLiveEvent) => void) {
     const queryClient = useQueryClient();
     useEffect(() => {
         const listener = (event: Event) => {
-            const detail = (event as CustomEvent<{ type: string; data: { design?: string; change?: string; version?: number | null } }>).detail;
+            const detail = (event as CustomEvent<{ type: string; data: DesignLiveEvent }>).detail;
             if (detail?.type !== 'design.updated') return;
             void queryClient.invalidateQueries({ queryKey: designsKey });
             onEvent?.(detail.data);

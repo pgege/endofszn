@@ -148,7 +148,7 @@ export class StoreActivityService {
         }
     }
 
-    async list(ctx: RequestContext, options: { take?: number | null; skip?: number | null; entity?: string | null; source?: string | null } = {}) {
+    async list(ctx: RequestContext, options: { take?: number | null; skip?: number | null; entity?: string | null; source?: string | null; runIds?: string[] | null } = {}) {
         if (ctx.channel.code === DEFAULT_CHANNEL_CODE) {
             throw new UserInputError('Select a store first');
         }
@@ -162,6 +162,7 @@ export class StoreActivityService {
             .skip(Math.max(options.skip ?? 0, 0));
         if (options.entity) query.andWhere('event.entity = :entity', { entity: options.entity });
         if (options.source) query.andWhere('event.source = :source', { source: options.source });
+        if (options.runIds?.length) query.andWhere('event.runId IN (:...runIds)', { runIds: options.runIds.slice(0, 50) });
         const [rows, totalItems] = await query.getManyAndCount();
         const turnOf = (row: StoreAuditEvent) => (row.source === 'assistant' ? row.turnId ?? row.runId : null);
         const recipes = await recipeTitlesByTurn(
@@ -424,7 +425,7 @@ export class StoreActivityService {
         }
         if (event instanceof DesignEvent) {
             const { name } = event.design;
-            const { version, changeRequest, title, previousName, overrides = [] } = event.details;
+            const { version, changeRequest, title, previousName, overrides = [], failedChecks = [] } = event.details;
             const cr = changeRequest ? `change request ${changeRequest}${title ? ` (${title})` : ''}` : 'a change request';
             const summaries: Record<DesignEvent['action'], string> = {
                 created: `Created the storefront design ${name}`,
@@ -436,6 +437,7 @@ export class StoreActivityService {
                 saved: `Saved edits to ${cr} on ${name}`,
                 merged: `Merged ${cr} into ${name}${version ? ` as version ${version}` : ''}`,
                 published: `Put version ${version ?? '?'} of ${name} live${overrides.length ? `, past failed checks: ${overrides.join(', ')}` : ''}`,
+                pushed: `Pushed work to ${cr}${failedChecks.length ? `; failed: ${failedChecks.join(', ')}` : '; checks passed'}`,
             };
             return [
                 {
@@ -444,7 +446,12 @@ export class StoreActivityService {
                     entity: 'Design',
                     entityId: event.design.id,
                     summary: summaries[event.action],
-                    changes: null,
+                    // What the step produced, for cards that link to it: the change request and the version.
+                    changes: {
+                        ...(changeRequest ? { changeRequest: { before: null, after: changeRequest } } : {}),
+                        ...(version ? { version: { before: null, after: version } } : {}),
+                    },
+                    origin: event.details.origin,
                 },
             ];
         }

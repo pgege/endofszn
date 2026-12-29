@@ -1,4 +1,4 @@
-import { Channel, RequestContext, VendureEvent } from '@vendure/core';
+import { Channel, ID, RequestContext, VendureEvent } from '@vendure/core';
 
 /** What happened to a storefront design, for the activity log and the dashboard's live updates. */
 export type DesignAction =
@@ -10,7 +10,16 @@ export type DesignAction =
     | 'change-request-reopened'
     | 'saved'
     | 'merged'
-    | 'published';
+    | 'published'
+    | 'pushed';
+
+/** Who did a change made outside the Admin API (a push from an agent's computer): the assistant for a person, in a run. */
+export interface DesignOrigin {
+    source: 'assistant' | 'system';
+    actorUserId: ID | null;
+    assistant: string | null;
+    runId: string | null;
+}
 
 export class DesignEvent extends VendureEvent {
     constructor(
@@ -18,7 +27,16 @@ export class DesignEvent extends VendureEvent {
         public store: Channel,
         public action: DesignAction,
         public design: { id: string; name: string },
-        public details: { version?: number | null; changeRequest?: number | null; title?: string | null; previousName?: string | null; overrides?: string[] } = {},
+        public details: {
+            version?: number | null;
+            changeRequest?: number | null;
+            title?: string | null;
+            previousName?: string | null;
+            overrides?: string[];
+            commit?: string | null;
+            failedChecks?: string[];
+            origin?: DesignOrigin;
+        } = {},
     ) {
         super();
     }

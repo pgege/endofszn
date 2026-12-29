@@ -7,7 +7,7 @@ import { DesignBuild, npmrcFor, readDesign, ROOT, withBase, type Registry } from
 import { addressOf, cacheControlOf, contentType, deploymentPrefix, liveKey, liveValue, LocalRoutingStore, PAGE_CACHE, storeKey, type RoutingStore } from './edge';
 import { PREVIEW_PATH, previewPrefix, storefrontHandler } from './handler';
 import type { StorefrontOptions } from './options';
-import { checkedRoutes, pageChecks, pageChecksCouldnt, screenshotPage } from './page-checks';
+import { checkedRoutes, pageChecks, pageChecksCouldnt, type ScreenshotFrame, screenshotPage } from './page-checks';
 import { securityScan } from './security-scan';
 import { kitAddsCanonical, robotsTxt, seoReview, sitemapXml, withConfigInShell, type Finding } from './seo';
 import { LocalFileStore, uploadFiles, type FileStore } from './storage';
@@ -209,8 +209,10 @@ export class Storefronts {
   }
 
   /** A picture of a page of a commit's preview (which must be built), as a data: URL. */
-  async screenshot(store: string, commit: string, path: string, device: 'phone' | 'desktop'): Promise<string> {
-    const picture = await this.timed('screenshot', { store, commit }, () => screenshotPage(new URL(path.replace(/^\//, ''), this.previewUrl(store, commit)).toString(), device, { browserEndpoint: this.options.browserEndpoint }));
+  async screenshot(store: string, commit: string, path: string, device: 'phone' | 'desktop', frame: ScreenshotFrame = {}): Promise<string> {
+    const picture = await this.timed('screenshot', { store, commit }, () =>
+      screenshotPage(new URL(path.replace(/^\//, ''), this.previewUrl(store, commit)).toString(), device, { browserEndpoint: this.options.browserEndpoint, frame }),
+    );
     return `data:image/jpeg;base64,${picture.toString('base64')}`;
   }
 
@@ -273,6 +275,15 @@ export class Storefronts {
     // Written last: its presence means the whole preview is uploaded.
     await this.deployStorage.put(`${prefix}/${PREVIEW_MARKER}`, JSON.stringify({ design: designId, commit, pages, at: new Date().toISOString() }), 'application/json');
     return { url, pages };
+  }
+
+  /**
+   * Points the store's current address at one of its deployments (after its address changed, or when the edge's
+   * routing store was recreated).
+   */
+  async routeTo(store: string, deploymentId: string): Promise<void> {
+    const site = await this.deps.siteSettings(store);
+    await this.route(store, addressOf(site.url), deploymentId);
   }
 
   /** Points the store's address at a deployment, one change per store at a time, freeing an address it no longer has. */

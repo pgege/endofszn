@@ -181,6 +181,32 @@ patterns:
       field: "*"
       description: "The {field} in this language."
 operations:
+  # Web research: opening and using a browser changes nothing in the store (no approval), and its screenshots are
+  # saved for view.
+  openBrowser:
+    command: browsers open
+    effect: read
+    fields: session url title device outline changes notes screenshots { url width height mimeType }
+    download: screenshots.url
+    examples:
+      - eos browsers open --url https://example.com --device PHONE
+  browserAct:
+    command: browser-act
+    effect: read
+    fields: session url title device outline changes notes screenshots { url width height mimeType }
+    download: screenshots.url
+    examples:
+      - eos browser-act --session <id> --action '{"click":"e12"}'
+  browserLook:
+    command: browser-look
+    effect: read
+    fields: session url title device outline changes notes screenshots { url width height mimeType }
+    download: screenshots.url
+    examples:
+      - eos browser-look --session <id> --full-page true -q | view
+  closeBrowser:
+    command: browsers close
+    effect: read
   # Storefront designs (kaboo-workspace artifacts): named for what they are here.
   artifacts: { command: designs list, fields: id name parentId gitUrl }
   artifact: { command: designs get, fields: id name gitUrl }
@@ -190,6 +216,8 @@ operations:
   renameArtifact: { command: designs rename, fields: id name }
   saveArtifactFiles: { command: designs save-files }
   checkArtifactVersion: { command: designs check-version }
+  artifactSettings: { command: designs settings }
+  updateArtifactSettings: { command: designs update-settings }
   previewScreenshot:
     command: designs screenshot
     download: url

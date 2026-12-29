@@ -1,4 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { parse } from 'graphql';
 import {
     api,
     Badge,
@@ -16,6 +18,7 @@ import {
     PageBlock,
     PageLayout,
     PageTitle,
+    toast,
     useChannel,
     useNavigate,
 } from '@vendure/dashboard';
@@ -62,6 +65,7 @@ export function DesignsPage() {
                     ) : (
                         <div className="space-y-8">
                             <LiveCard live={live} design={liveDesign} canEdit={canEdit} onName={setNaming} />
+                            {canEdit && <AutoPublish />}
                             <section className="space-y-3">
                                 <div className="flex items-center justify-between gap-2">
                                     <div>
@@ -96,6 +100,48 @@ export function DesignsPage() {
                 </PageBlock>
             </PageLayout>
         </Page>
+    );
+}
+
+interface DesignSettings {
+    artifactSettings: { autoPublish: boolean };
+}
+
+const SETTINGS = parse(/* GraphQL */ `
+    query EndofsznDesignSettings {
+        artifactSettings { autoPublish }
+    }
+`) as TypedDocumentNode<DesignSettings, Record<string, never>>;
+
+const UPDATE_SETTINGS = parse(/* GraphQL */ `
+    mutation EndofsznUpdateDesignSettings($autoPublish: Boolean!) {
+        updateArtifactSettings(autoPublish: $autoPublish) { autoPublish }
+    }
+`) as TypedDocumentNode<{ updateArtifactSettings: { autoPublish: boolean } }, { autoPublish: boolean }>;
+
+/** Auto-publish (off by default): a merged version of the live design goes live by itself when every check passes. */
+function AutoPublish() {
+    const queryClient = useQueryClient();
+    const { data } = useQuery({ queryKey: [...designsKey, 'settings'], queryFn: () => api.query(SETTINGS, {}) });
+    const update = useMutation({
+        mutationFn: (autoPublish: boolean) => api.mutate(UPDATE_SETTINGS, { autoPublish }),
+        onSuccess: result => {
+            toast.success(result.updateArtifactSettings.autoPublish ? 'New versions of the live design will publish themselves when every check passes' : 'New versions wait for you to publish them');
+            void queryClient.invalidateQueries({ queryKey: [...designsKey, 'settings'] });
+        },
+        onError: error => toast.error(error instanceof Error ? error.message : "That setting couldn't be saved"),
+    });
+    const on = data?.artifactSettings.autoPublish ?? false;
+    return (
+        <label className="flex items-start gap-3 rounded-lg border p-4 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4" checked={on} disabled={!data || update.isPending} onChange={event => update.mutate(event.target.checked)} />
+            <span>
+                <span className="font-medium">Publish new versions automatically</span>
+                <span className="block text-muted-foreground">
+                    When a change to the live design is merged and every check passes, it goes live without you pressing Publish. A version with a failed check always waits for you.
+                </span>
+            </span>
+        </label>
     );
 }
 

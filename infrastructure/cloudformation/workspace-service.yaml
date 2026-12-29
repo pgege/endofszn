@@ -342,12 +342,8 @@ Resources:
             # public name, and may reach nothing else.
             - Name: WORKSPACE_COMPUTER_API
               Value: !Sub https://admin.${PlatformDomain}/admin-api
-            - Name: WORKSPACE_ALLOW_OUT
-              Value: !Join
-                - ','
-                - - !Sub admin.${PlatformDomain}
-                  - !Sub preview.${PlatformDomain}
-                  - !Select [2, !Split ['/', !ImportValue { 'Fn::Sub': 'endofszn-${Environment}-codeartifact-npm-url' }]]
+            # Computers reach the internet (the agent works like a person at a computer); the build sandboxes below stay
+            # limited to the registry and our API, since they run designs' code.
             # Designs: git repositories on EFS, cloned by computers through the public name; previews on their own
             # origin (preview.<domain>, never the dashboard's), and the storefront builds' settings.
             - Name: WORKSPACE_GIT_ROOT

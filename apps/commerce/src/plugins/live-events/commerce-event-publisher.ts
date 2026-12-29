@@ -91,7 +91,16 @@ export class CommerceEventPublisher implements OnApplicationBootstrap {
         this.eventBus.ofType(StoreMemberEvent).subscribe(event => this.toTeam(event.ctx, event.store.code, 'team.updated', { change: event.type }));
         this.eventBus
             .ofType(DesignEvent)
-            .subscribe(event => this.toTeam(event.ctx, event.store.code, 'design.updated', { design: event.design.id, change: event.action, version: event.details.version ?? null }));
+            .subscribe(event =>
+                this.toTeam(event.ctx, event.store.code, 'design.updated', {
+                    design: event.design.id,
+                    change: event.action,
+                    version: event.details.version ?? null,
+                    changeRequest: event.details.changeRequest ?? null,
+                    // The design page follows the assistant's change request when the person is watching.
+                    byAssistant: event.details.origin ? event.details.origin.source === 'assistant' : event.ctx.session?.authenticationStrategy === ASSISTANT_STRATEGY,
+                }),
+            );
         this.eventBus
             .ofType(StudioDesignEvent)
             .subscribe(event =>

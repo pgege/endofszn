@@ -7,6 +7,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { CommerceClient } from './commerce.client';
 import { config } from './config';
+import { createHash } from 'node:crypto';
 import { Database } from './database';
 import { DesignsService } from './designs/designs.service';
 import { packTar } from './designs/storefront/tar';
@@ -15,6 +16,7 @@ import { SkillsClient } from './skills.client';
 
 /** Where the generated manifest goes in each computer (the toolkit reads KABOO_WORKSPACE_MANIFEST). */
 const MANIFEST_PATH = '/home/agent/.kaboo-workspace/manifest.json';
+const MANIFEST_HASH_PATH = '/home/agent/.kaboo-workspace/manifest.sha256';
 /** The storefront template's files, as new designs start from them. */
 const TEMPLATE_FOLDER = '/opt/kaboo/template';
 /** Where skills are synced; the image links /skills to it (the sync needs to own the folder's parent). */
@@ -30,6 +32,7 @@ const AUDIENCE = 'merchant';
 export class ComputersService implements OnModuleInit {
   private workspace?: Workspace;
   private manifest?: Manifest;
+  private manifestHash = '';
 
   constructor(
     private commerce: CommerceClient,
@@ -60,6 +63,7 @@ export class ComputersService implements OnModuleInit {
     const store = new SqlStore(this.database.query);
     await store.migrate();
     this.manifest = await this.buildManifest();
+    this.manifestHash = createHash('sha256').update(JSON.stringify(this.manifest)).digest('hex');
     this.workspace = new Workspace({
       provider: this.provider(),
       store,
@@ -100,7 +104,6 @@ export class ComputersService implements OnModuleInit {
 
   /** A new computer: the manifest, the skills and the context file. */
   private async prepare(sandbox: Sandbox): Promise<void> {
-    await sandbox.writeFile(MANIFEST_PATH, JSON.stringify(this.manifest));
     await this.refresh(sandbox);
     await sandbox.writeFile('/home/agent/CONTEXT.md', CONTEXT);
     // The current storefront template (unbranded), read-only, for bringing template updates into a design with git.
@@ -111,6 +114,11 @@ export class ComputersService implements OnModuleInit {
 
   /** Before every command: the current skills (rewritten only when they changed). */
   private async refresh(sandbox: Sandbox): Promise<void> {
+    // A computer made before the API changed has an older eos: replace it when the manifest's hash differs.
+    if ((await sandbox.readFile(MANIFEST_HASH_PATH))?.toString() !== this.manifestHash) {
+      await sandbox.writeFile(MANIFEST_PATH, JSON.stringify(this.manifest));
+      await sandbox.writeFile(MANIFEST_HASH_PATH, this.manifestHash);
+    }
     await syncSkills(sandbox, await this.skills.bundle(AUDIENCE), { folder: SKILLS_FOLDER });
     // The package registry, for installing a design's packages (on AWS its token lasts minutes, so every command).
     await sandbox.writeFile('/home/agent/.npmrc', await this.designs.storefronts.npmrc(), 0o600);

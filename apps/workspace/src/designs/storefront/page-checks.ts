@@ -240,14 +240,34 @@ const item = (name: string, failures: string[], passed: string): CheckItem => ({
  * A picture of one page as a shopper sees it on a phone or a desktop: the first screen, after the page has loaded
  * and its pictures have arrived. JPEG, to keep it small for the model.
  */
-export async function screenshotPage(url: string, device: Device, options: { browserEndpoint?: string } = {}): Promise<Buffer> {
+export interface ScreenshotFrame {
+  /** The whole page, top to bottom. */
+  fullPage?: boolean;
+  /** Only the first element this CSS selector matches. */
+  selector?: string;
+  /** The screen after scrolling down this many pixels. */
+  scrollY?: number;
+}
+
+export async function screenshotPage(url: string, device: Device, options: { browserEndpoint?: string; frame?: ScreenshotFrame } = {}): Promise<Buffer> {
+  const frame = options.frame ?? {};
   const { chromium } = await import('playwright-core');
   const browser = options.browserEndpoint ? await chromium.connectOverCDP(options.browserEndpoint, { timeout: 20_000 }) : await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext(contextOptions(device));
     const page = await context.newPage();
     await page.goto(url, { waitUntil: 'networkidle', timeout: 30_000 });
-    return await page.screenshot({ type: 'jpeg', quality: 80 });
+    if (frame.selector) {
+      const element = page.locator(frame.selector).first();
+      if (!(await element.count())) throw new Error(`Nothing on the page matches ${frame.selector}`);
+      return await element.screenshot({ type: 'jpeg', quality: 80 });
+    }
+    if (frame.scrollY) {
+      await page.evaluate(y => window.scrollTo(0, y), frame.scrollY);
+      // Pictures that load as they scroll into view.
+      await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => undefined);
+    }
+    return await page.screenshot({ type: 'jpeg', quality: 80, fullPage: Boolean(frame.fullPage) });
   } finally {
     await browser.close();
   }

@@ -29,6 +29,17 @@ export class CommerceClient {
     return (await response.json()) as SessionOwner;
   }
 
+  /** Tells commerce about design work done outside its API (pushes from computers), for the activity log and live updates. */
+  async designActivity(activity: { store: string; actingFor: string; run: string; design: string; action: 'pushed'; changeRequest: number; title: string; commit: string; failed: string[] }): Promise<void> {
+    const response = await fetch(`${config.commerceUrl}/internal/designs/activity`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-internal-key': config.internalKey },
+      body: JSON.stringify(activity),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`commerce answered ${response.status}`);
+  }
+
   /** The Admin API's schema as SDL, for generating the agents' command-line tool. */
   async adminSchema(): Promise<string> {
     const response = await fetch(`${config.commerceUrl}/admin-api`, {

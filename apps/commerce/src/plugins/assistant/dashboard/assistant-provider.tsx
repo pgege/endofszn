@@ -576,7 +576,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
             {children}
             {available && layout && (
                 <AssistantSurface
-                    studio={route?.pathname.startsWith('/studio') ? studio : null}
+                    studio={route?.pathname.startsWith('/studio') || route?.pathname.startsWith('/designs/') ? studio : null}
                     outbox={outbox}
                     onOutboxTaken={takeOutbox}
                     layout={layout}

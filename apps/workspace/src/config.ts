@@ -8,7 +8,7 @@ export const config = {
   dockerImage: process.env.WORKSPACE_DOCKER_IMAGE ?? 'endofszn/workspace-computer:local',
   e2bTemplate: process.env.WORKSPACE_E2B_TEMPLATE ?? 'endofszn-computer',
   e2bDomain: process.env.E2B_DOMAIN || undefined,
-  /** Hosts a computer may reach (E2B): our API and the package registry. */
+  /** Hosts a computer may reach (E2B); empty means the internet, as agents' computers have.  */
   allowOut: (process.env.WORKSPACE_ALLOW_OUT ?? '').split(',').map(item => item.trim()).filter(Boolean),
   commerceUrl: (process.env.COMMERCE_URL ?? 'http://localhost:3101').replace(/\/$/, ''),
   /** The GraphQL address computers call with their command token (commerce's computer endpoint). */

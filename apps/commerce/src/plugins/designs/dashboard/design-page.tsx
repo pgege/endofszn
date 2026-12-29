@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { api, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, useChannel, useNavigate, useRouterState } from '@vendure/dashboard';
 import { ArrowLeftIcon, CodeIcon, EyeIcon, GitCompareIcon, MoreHorizontalIcon, RocketIcon } from 'lucide-react';
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useAssistant } from '../../assistant/dashboard/assistant-provider';
 import { ChangeRequestPanel } from './change-request-panel';
 import { CompareView } from './compare-view';
-import { parseRevision, type Revision, revisionRef, useCanEdit, useDesignsLive, useInStore, useMyName } from './common';
+import { type DesignLiveEvent, parseRevision, type Revision, revisionRef, useCanEdit, useDesignsLive, useInStore, useMyName } from './common';
 import { type NameAction, NameDialog } from './name-dialog';
 import { type ChangeRequest, type Design, designDocument, designKey, type LiveVersion } from './operations';
 import { type Device, DeviceToggle, OpenPreviewButton, PreviewPane } from './preview-pane';
@@ -80,6 +81,29 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
     const mine = design.changeRequests.find(item => item.status === 'open' && item.openedBy === myName);
 
     const go = useCallback((next: Search) => void navigate({ to: `/designs/${design.id}`, search: next } as never), [navigate, design.id]);
+
+    // The assistant knows which design and which version or change request the person is looking at.
+    const assistant = useAssistant();
+    const shownRevision = selected ? revisionRef(selected) : undefined;
+    useEffect(() => {
+        assistant.share({ design: { id: design.id, name: design.name }, path: '/', device, selection: null, revision: shownRevision });
+        return () => assistant.share(null);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- share is stable; re-share when what's on screen changes
+    }, [design.id, design.name, device, shownRevision]);
+
+    // When the assistant opens or pushes to a change request on this design, the page follows it (unless the person
+    // is editing code, which a jump would interrupt).
+    const following = useRef(view);
+    following.current = view;
+    useDesignsLive(
+        useCallback(
+            (event: DesignLiveEvent) => {
+                if (event.design !== design.id || !event.byAssistant || !event.changeRequest || following.current === 'code') return;
+                if (event.change === 'change-request-opened' || event.change === 'pushed' || event.change === 'saved') go({ at: `cr/${event.changeRequest}` });
+            },
+            [design.id, go],
+        ),
+    );
     const select = (revision: Revision, nextView: View = view === 'compare' ? 'preview' : view) => go({ at: revisionRef(revision), view: nextView === 'preview' ? undefined : nextView });
     const previewOf = (revision: Revision) => (revision.kind === 'cr' ? (crOf(revision.number)?.previewUrl ?? null) : (previews[revision.number] ?? null));
 

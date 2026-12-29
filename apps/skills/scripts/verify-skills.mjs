@@ -57,7 +57,9 @@ const shopperCatalogue = await catalogue('shopper');
 const uiExpertCatalogue = await catalogue('ui-expert');
 check('the merchant catalogue lists every merchant recipe and no other', recipes.every(r => r.audience.includes('merchant') === merchantCatalogue.includes(`**${r.name}**`)));
 check('the shopper catalogue lists every shopper recipe and no other', recipes.every(r => r.audience.includes('shopper') === shopperCatalogue.includes(`**${r.name}**`)));
-check('the UI expert catalogue lists its rulebook and no other recipe', recipes.every(r => r.audience.includes('ui-expert') === uiExpertCatalogue.includes(`**${r.name}**`)) && /\*\*ui-review-method\*\*/.test(uiExpertCatalogue));
+// The UI expert agent is gone (the merchant assistant reviews pages itself); its catalogue lists only what is still
+// marked for it, which is nothing.
+check('the UI expert catalogue lists only skills marked for it', recipes.every(r => r.audience.includes('ui-expert') === uiExpertCatalogue.includes(`**${r.name}**`)));
 check('the catalogue tells the agent to load a recipe before starting', /Before starting any task/.test(merchantCatalogue) && /skills___load_skill/.test(merchantCatalogue));
 
 const validators = { merchant: await connect(`${commerce}/api/agent/mcp/merchant`), shopper: await connect(`${commerce}/api/agent/mcp/shopper`) };

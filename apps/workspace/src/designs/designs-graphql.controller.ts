@@ -54,13 +54,36 @@ export class DesignsGraphqlController {
       gitUrl: id => `${config.gitBaseUrl}/${id}.git`,
       starterFiles: caller => this.designs.starterFiles(caller.brand),
       previewUrl: (artifact, commit) => this.designs.previewUrl(artifact.owner, artifact.id, commit),
-      screenshot: (artifact, commit, path, device) => this.designs.screenshot(artifact.owner, artifact.id, commit, path, device),
+      screenshot: (artifact, commit, path, device, frame) => this.designs.screenshot(artifact.owner, artifact.id, commit, path, device, frame),
     });
     const flat: Record<string, unknown> = {};
     for (const [name, resolve] of Object.entries({ ...resolvers.Query, ...resolvers.Mutation })) {
       flat[name] = (args: unknown, context: Caller) => (resolve as (parent: unknown, args: unknown, context: Caller) => unknown)(null, args, context);
     }
     return (this.rootValue = flat);
+  }
+
+  /** Commerce: the catalog or the store changed, so the live pages are rendered again (coalesced per store). */
+  @Post('rerender')
+  @HttpCode(202)
+  rerender(@Headers('x-internal-key') key: string | undefined, @Body() body: { store?: string }) {
+    this.authorize(key);
+    if (body.store) this.designs.rerender(body.store);
+    return { queued: Boolean(body.store) };
+  }
+
+  /** Commerce: the store's address changed, so the edge points the new address at its live deployment. */
+  @Post('routing')
+  @HttpCode(200)
+  async routing(@Headers('x-internal-key') key: string | undefined, @Body() body: { store?: string }) {
+    this.authorize(key);
+    return { routed: body.store ? await this.designs.syncRouting(body.store) : false };
+  }
+
+  private authorize(key: string | undefined): void {
+    const given = Buffer.from(key ?? '');
+    const expected = Buffer.from(config.internalKey);
+    if (!config.internalKey || given.length !== expected.length || !timingSafeEqual(given, expected)) throw new UnauthorizedException('Unknown caller');
   }
 
   @Post('graphql')
@@ -72,9 +95,7 @@ export class DesignsGraphqlController {
     @Headers('x-designs-brand') brand: string | undefined,
     @Body() body: { query?: string; variables?: Record<string, unknown> },
   ) {
-    const given = Buffer.from(key ?? '');
-    const expected = Buffer.from(config.internalKey);
-    if (!config.internalKey || given.length !== expected.length || !timingSafeEqual(given, expected)) throw new UnauthorizedException('Unknown caller');
+    this.authorize(key);
     const caller: Caller | null = store && decode(person) ? { store, person: decode<Caller['person']>(person)!, brand: decode<Brand>(brand) } : null;
     if (!caller || typeof body.query !== 'string') return { errors: [{ message: 'A store, a person and a query are required' }] };
     const result = await graphql({ schema: this.schema, source: body.query, variableValues: body.variables ?? {}, rootValue: this.root(), contextValue: caller });
