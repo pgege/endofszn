@@ -40,6 +40,17 @@ export class CommerceClient {
     if (!response.ok) throw new Error(`commerce answered ${response.status}`);
   }
 
+  /** Records that the assistant read a skill in a run (commerce links the run's changes to it). */
+  async skillUsed(use: { session: string; skill: string; title: string; audiences: string[]; runId: string }): Promise<void> {
+    const response = await fetch(`${config.commerceUrl}/internal/assistant-skill-uses`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-internal-key': config.internalKey },
+      body: JSON.stringify(use),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error(`commerce answered ${response.status}`);
+  }
+
   /** The Admin API's schema as SDL, for generating the agents' command-line tool. */
   async adminSchema(): Promise<string> {
     const response = await fetch(`${config.commerceUrl}/admin-api`, {

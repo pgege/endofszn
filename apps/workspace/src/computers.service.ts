@@ -33,6 +33,8 @@ export class ComputersService implements OnModuleInit {
   private workspace?: Workspace;
   private manifest?: Manifest;
   private manifestHash = '';
+  /** Each skill's title, from the last bundle synced, for the chat and the activity log. */
+  private skillTitles = new Map<string, string>();
 
   constructor(
     private commerce: CommerceClient,
@@ -72,6 +74,7 @@ export class ComputersService implements OnModuleInit {
       manifestPath: MANIFEST_PATH,
       prepare: sandbox => this.prepare(sandbox),
       refresh: sandbox => this.refresh(sandbox),
+      onSkillsRead: (skills, context) => this.skillsRead(skills, context),
     });
     logLine('info', { context: 'computers', message: `Computers on ${config.provider}, eos with ${this.manifest.commands.length} commands` });
   }
@@ -112,6 +115,18 @@ export class ComputersService implements OnModuleInit {
     await sandbox.exec(`mkdir -p ${TEMPLATE_FOLDER} && tar -xzf /tmp/template.tgz -C ${TEMPLATE_FOLDER} && rm /tmp/template.tgz && chmod -R a-w ${TEMPLATE_FOLDER}`);
   }
 
+  /**
+   * A command read skills (`cat /skills/<name>/SKILL.md`): commerce records each use against the run, so the changes
+   * the run makes name the recipe in the activity log. A failure is logged; it never fails the command.
+   */
+  private async skillsRead(skills: string[], context: RunContext): Promise<void> {
+    for (const skill of skills) {
+      await this.commerce
+        .skillUsed({ session: context.actingFor, skill, title: this.skillTitles.get(skill) ?? skill, audiences: [AUDIENCE], runId: context.run })
+        .catch(error => logLine('warn', { context: 'computers', message: `Recording the use of ${skill} failed: ${String(error)}` }));
+    }
+  }
+
   /** Before every command: the current skills (rewritten only when they changed). */
   private async refresh(sandbox: Sandbox): Promise<void> {
     // A computer made before the API changed has an older eos: replace it when the manifest's hash differs.
@@ -119,7 +134,13 @@ export class ComputersService implements OnModuleInit {
       await sandbox.writeFile(MANIFEST_PATH, JSON.stringify(this.manifest));
       await sandbox.writeFile(MANIFEST_HASH_PATH, this.manifestHash);
     }
-    await syncSkills(sandbox, await this.skills.bundle(AUDIENCE), { folder: SKILLS_FOLDER });
+    const bundle = await this.skills.bundle(AUDIENCE);
+    for (const file of bundle.files) {
+      const name = /^([^/]+)\/SKILL\.md$/.exec(file.path)?.[1];
+      const title = name && /^\s+title:\s*(.+)$/m.exec(file.data.toString('utf8'))?.[1]?.trim();
+      if (name) this.skillTitles.set(name, title || name);
+    }
+    await syncSkills(sandbox, bundle, { folder: SKILLS_FOLDER });
     // The package registry, for installing a design's packages (on AWS its token lasts minutes, so every command).
     await sandbox.writeFile('/home/agent/.npmrc', await this.designs.storefronts.npmrc(), 0o600);
   }

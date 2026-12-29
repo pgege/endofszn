@@ -4,6 +4,7 @@
 // Needs the local stack (commerce, skills, workspace) and Docker with endofszn/workspace-computer:local built.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
@@ -46,6 +47,9 @@ check('-q prints ids for pipes', /^\d+$/.test(productId), productId);
 
 const skill = await run('head -5 /skills/change-prices-and-stock/SKILL.md');
 check('the merchant skills are in /skills', /name: change-prices-and-stock/.test(skill.text), skill.text);
+const read = await run('cat /skills/run-a-sale/SKILL.md > /dev/null && echo read');
+const recorded = execFileSync('psql', [process.env.COMMERCE_DATABASE_URL, '-qAtc', `SELECT skill FROM assistant_skill_use WHERE "runId" = '${runId}'`], { encoding: 'utf8' }).trim();
+check('reading a skill in the computer is recorded against the run', /read/.test(read.text) && recorded.split('\n').includes('run-a-sale'), recorded || 'nothing recorded');
 
 const kept = await run('echo kept > ~/work/note.txt && cat ~/work/note.txt');
 const again = await run('cat ~/work/note.txt');
