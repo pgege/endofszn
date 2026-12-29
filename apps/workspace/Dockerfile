@@ -35,7 +35,9 @@ ENV NODE_ENV=production
 COPY --from=builder /app /app
 # A shared browser path: the service runs as the node user (uid 1000, the owner of the designs' EFS access point).
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN cd /app && npx --yes playwright-core@1.61.1 install --with-deps chromium && chmod -R a+rX /ms-playwright && rm -rf /var/lib/apt/lists/*
+# The service's own playwright-core (npx can't find its binary inside the yarn workspace) installs the matching Chromium.
+RUN cd /app/apps/workspace && node "$(dirname "$(node -p "require.resolve('playwright-core/package.json')")")/cli.js" install --with-deps chromium \
+ && chmod -R a+rX /ms-playwright && rm -rf /var/lib/apt/lists/*
 # The storefront template new designs start from.
 COPY templates/storefront /app/templates/storefront
 ENV WORKSPACE_TEMPLATE_DIR=/app/templates/storefront
