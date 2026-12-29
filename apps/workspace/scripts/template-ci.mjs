@@ -132,7 +132,7 @@ try {
   } else {
     results.push({ name: 'template: prerendered build', ok: true, skipped: 'Pass --store=<seeded store> to build against commerce' });
   }
-  await step('smoke: every block on phone and desktop with accessibility checks', () => run('node', [path.join(repo, 'apps/workspace/scripts/check-template.mjs')], { cwd: repo, maxBuffer: 64 * 1024 * 1024 }).then(() => undefined));
+  await step('smoke: every block on phone and desktop with accessibility checks', () => run('node', [path.join(repo, 'apps/workspace/scripts/check-template.mjs')], { cwd: repo, maxBuffer: 64 * 1024 * 1024, timeout: 5 * 60_000, killSignal: 'SIGKILL' }).then(() => undefined));
   process.stdout.write(`${JSON.stringify({ ok: true, results }, null, 2)}\n`);
 } catch {
   process.stdout.write(`${JSON.stringify({ ok: false, results }, null, 2)}\n`);

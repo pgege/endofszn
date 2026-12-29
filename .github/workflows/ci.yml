@@ -1,0 +1,109 @@
+name: CI
+
+# One workflow for the Node apps and libraries: Nx works out which projects a change affects (through the project
+# graph, so a libs/service-kit change reaches api, skills and workspace) and runs only their type checks, builds and
+# tests. Unchanged tasks replay from the Nx cache, and dependencies come from a cache keyed on the lockfile.
+# The storefront template (storefront-kit-ci), the infrastructure (infra-ci) and the Python agents keep their own.
+on:
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - prod
+  push:
+    branches:
+      - dev
+      - staging
+
+concurrency:
+  group: ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  affected:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Nx compares with the last commit CI passed on (nx-set-shas), so it needs the history.
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Dependencies from the cache
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            libs/*/node_modules
+            .yarn/install-state.gz
+          key: modules-${{ runner.os }}-node24-${{ hashFiles('yarn.lock', '.yarnrc.yml', '.yarn/patches/**', '.yarn/releases/**') }}
+
+      # With the cache restored this only checks the lockfile (seconds); it also fails if the dashboard patch no
+      # longer applies, as before.
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Which commits to compare
+        uses: nrwl/nx-set-shas@v4
+
+      - name: Nx cache
+        uses: actions/cache@v4
+        with:
+          path: .nx/cache
+          key: nx-${{ runner.os }}-${{ github.sha }}
+          restore-keys: nx-${{ runner.os }}-
+
+      - name: Type check, build and test what changed
+        run: >-
+          npx nx affected --exclude='tag:python,storefront-template'
+          -t typecheck build test docs-check typecheck-dashboard --outputStyle=static
+
+      # Images are checked on pull requests only: on a push to dev or staging the deploy builds and pushes the same
+      # image moments later. Both read the same layer cache (type=gha, one scope per service, as build-push-images.sh).
+      - name: Which images changed
+        id: images
+        if: github.event_name == 'pull_request'
+        run: |
+          affected="$(npx nx show projects --affected --exclude='tag:python,storefront-template' | tr '\n' ' ')"
+          images=""
+          for service in api commerce skills workspace; do
+            case " $affected " in *" $service "*) images="$images $service" ;; esac
+          done
+          computer=false
+          git diff --quiet "$NX_BASE" "$NX_HEAD" -- tools/workspace-computer || computer=true
+          echo "images=${images# }" >> "$GITHUB_OUTPUT"
+          echo "computer=$computer" >> "$GITHUB_OUTPUT"
+          echo "images: ${images:-none}; computer image: $computer"
+
+      - uses: docker/setup-buildx-action@v3
+        if: github.event_name == 'pull_request' && (steps.images.outputs.images != '' || steps.images.outputs.computer == 'true')
+
+      # Exposes the Actions cache to docker buildx (type=gha).
+      - uses: crazy-max/ghaction-github-runtime@v3
+        if: github.event_name == 'pull_request' && steps.images.outputs.images != ''
+
+      - name: Build the changed service images
+        if: github.event_name == 'pull_request' && steps.images.outputs.images != ''
+        run: |
+          for service in ${{ steps.images.outputs.images }}; do
+            echo "==> $service"
+            docker buildx build --provenance=false --cache-from "type=gha,scope=$service" \
+              -f "apps/$service/Dockerfile" .
+          done
+
+      - name: Build the computer image
+        if: github.event_name == 'pull_request' && steps.images.outputs.computer == 'true'
+        run: docker buildx build tools/workspace-computer

@@ -242,9 +242,10 @@ Resources:
       HealthyThresholdCount: 2
       UnhealthyThresholdCount: 3
       TargetGroupAttributes:
-        # Commands run up to 10 minutes; let one finish before a task stops.
+        # A short drain keeps deploys quick (decided 2026-12-29). A command still running when its task stops is cut
+        # off; its computer lives on in E2B, and the agent runs the command again.
         - Key: deregistration_delay.timeout_seconds
-          Value: '660'
+          Value: '90'
 
   ServerErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -310,6 +311,8 @@ Resources:
           Image: !Sub
             - '${Uri}:${ImageTag}'
             - Uri: !ImportValue endofszn-registry-workspace-uri
+          # Time to finish after SIGTERM, matching the 90-second drain (Fargate allows up to 120).
+          StopTimeout: 90
           Essential: true
           Command:
             - node

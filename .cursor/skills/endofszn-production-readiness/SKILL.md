@@ -33,17 +33,18 @@ description: EndofSzn production-readiness bar and audit checklist - browser sto
   - Agent run failures (a `RUN_ERROR` event or a broken stream) log `event: agent.run.failed` from the api's `MonitoredAgent`.
   - CloudWatch alarms to the `endofszn-alarms-<env>` topic (edge stack, optional `AlarmEmail`): 10 or more 5xx in 5 minutes per service (ALB target metrics), and 3 or more failed agent runs in 5 minutes (a metric filter on the api's logs).
 - **Migrations:**
-  - Commerce: Vendure migrations. The dev server applies them on restart; on AWS the deploy runs them.
+  - Commerce: Vendure migrations. The dev server applies them on restart; on AWS a one-off task runs them before the server and worker roll out together (`scripts/infra/migrate.sh <env> commerce`, `dist/migrate.js`), only when `src/migrations` changed since the running image.
   - api: Prisma migrations in schema `app`, applied with `prisma migrate deploy`. The kaboo tables live in `public`, so never run `migrate dev` against it.
-  - api on AWS: a one-off ECS task runs them before the service moves to the new image (`scripts/infra/migrate.sh <env> api`; the old `api-migrate.yml` couldn't reach the private database and is gone).
+  - api on AWS: a one-off ECS task runs them before the service moves to the new image, only when `prisma/migrations` changed since the running image (`scripts/infra/migrate.sh <env> api`; the old `api-migrate.yml` couldn't reach the private database and is gone).
   - workspace: kaboo-workspace's artifact tables and the service's own `ws_*` tables are created when the service starts (`SqlArtifactStore.migrate`, `create table if not exists`).
 - **CI:**
-  - Every workflow installs with `yarn install --immutable`, which fails if the `@vendure/dashboard` patch stops applying after an upgrade.
-  - `commerce-ci.yml`: the server and dashboard type checks, `yarn build` (Vendure's build is stricter than the plain type check) and the dashboard build, then the image; `api-ci.yml` and `web-ci.yml` likewise for theirs; `skills-ci.yml`: type check, build, the recipe tests (a bad recipe fails them), then the image.
+  - Every workflow installs with `yarn install --immutable` (which fails if the `@vendure/dashboard` patch stops applying after an upgrade), from a `node_modules` cache keyed on the lockfile and patches.
+  - `ci.yml` (decided 2026-12-29, replacing one workflow per app): `nx affected` against the last commit CI passed on runs only the projects a change reaches (`typecheck`, `build`, `test`, commerce's `docs-check` and `typecheck-dashboard`), with the Nx cache kept between runs. On pull requests it also builds the changed service images, reading the deploy's layer cache; on pushes the deploy builds them. The Python agents, the storefront template and the infrastructure keep their own workflows.
   - `assistant-bench.yml`: the assistant benchmark (`workspace:bench`), started by hand because every run spends on Bedrock; run it when a change touches the prompt, recipes or tools.
-  - The workspace service has no CI workflow of its own yet (type check, tests, image); `nx run workspace:verify` and `workspace:verify-designs` run locally.
+  - `nx run workspace:verify` and `workspace:verify-designs` run locally (they need the stack).
   - `infra-ci.yml`: `cfn-lint` on every template and `bash -n` on the deploy scripts. `yarn aws:validate` (which also calls `validate-template`) reports 0 errors before finishing.
-  - Images for AWS build with `yarn aws:images`.
+  - Images for AWS build with `yarn aws:images`; an image rebuilds only when its own folders, the lockfile or the Yarn setup changed.
+  - **Deploys** (`deploy.yml`, decided 2026-12-29): docs-only commits don't deploy. The infrastructure stacks deploy while the images build; then every service stack deploys at once (a stack waits for another only while that one doesn't exist yet). Each stack goes through a change set and the deploy moves on when its resources are done, not after CloudFormation's cleanup (an hour-long cleanup once failed a deploy that had worked). The web app uploads only when it changed. Measured before: 5 min with no changes, 26 min for commerce + skills + api, a failure at 67 min on a stuck cleanup.
 
 ## Known gaps and decisions
 

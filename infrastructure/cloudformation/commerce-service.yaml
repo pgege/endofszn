@@ -907,9 +907,9 @@ Resources:
       ServiceRegistries:
         - RegistryArn: !GetAtt DiscoveryService.Arn
 
+  # Rolls out at the same time as the server: the deploy applies migrations first, as a one-off task.
   WorkerService:
     Type: AWS::ECS::Service
-    DependsOn: ServerService
     Properties:
       ServiceName: !Sub endofszn-commerce-worker-${Environment}
       Cluster:

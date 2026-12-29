@@ -54,12 +54,15 @@ test('an unknown name suggests close recipes', () => {
   assert.deepEqual(closeMatches('zzzz', names), []);
 });
 
-test('each catalogue lists only its assistant\'s recipes, with the loading rule', () => {
+test('each catalogue lists only its assistant\'s recipes, with how to read them', () => {
   const recipes = loadRecipes('skills');
   const merchant = catalogOf(recipes, 'merchant');
   const shopper = catalogOf(recipes, 'shopper');
   assert.match(merchant, /^<available_skills>/);
-  assert.match(merchant, /skills___load_skill/);
+  // The merchant assistant reads skills as files in its computer; the shopper assistant loads them with a tool.
+  assert.match(merchant, /cat \/skills\/<name>\/SKILL\.md/);
+  assert.doesNotMatch(merchant, /skills___load_skill/);
+  assert.match(shopper, /skills___load_skill/);
   assert.ok(merchant.includes('**create-a-product**'));
   assert.ok(!merchant.includes('**manage-the-cart**'));
   assert.ok(shopper.includes('**manage-the-cart**'));

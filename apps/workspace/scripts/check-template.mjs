@@ -29,7 +29,19 @@ async function main() {
     cwd: template,
     env: { ...process.env, STUDIO_BLOCKS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
+    // Its own process group: npx doesn't pass a signal on to the dev server under it (on Linux), which then keeps
+    // this script's pipes open and the script (and CI) waiting forever. Stopping the group stops all of it.
+    detached: true,
   });
+  const stopServer = () => {
+    try {
+      process.kill(-server.pid, 'SIGTERM');
+    } catch {
+      // Already gone.
+    }
+    server.stdout.destroy();
+    server.stderr.destroy();
+  };
   let log = '';
   server.stdout.on('data', chunk => (log += chunk));
   server.stderr.on('data', chunk => (log += chunk));
@@ -65,7 +77,7 @@ async function main() {
     }
   } finally {
     await browser.close();
-    server.kill('SIGTERM');
+    stopServer();
   }
   await writeFile(path.join(outDir, 'dev-server.log'), log);
   if (failures.length) {
