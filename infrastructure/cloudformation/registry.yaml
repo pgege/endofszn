@@ -73,21 +73,6 @@ Resources:
         - Key: Project
           Value: endofszn
 
-  StudioRepository:
-    Type: AWS::ECR::Repository
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      RepositoryName: endofszn-studio
-      ImageTagMutability: IMMUTABLE
-      ImageScanningConfiguration:
-        ScanOnPush: true
-      LifecyclePolicy:
-        LifecyclePolicyText: !Sub '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep the newest ${KeepImages}","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":${KeepImages}},"action":{"type":"expire"}}]}'
-      Tags:
-        - Key: Project
-          Value: endofszn
-
   AgentRepository:
     Type: AWS::ECR::Repository
     DeletionPolicy: Retain
@@ -128,12 +113,6 @@ Outputs:
   WorkspaceRepositoryArn:
     Value: !GetAtt WorkspaceRepository.Arn
     Export: { Name: endofszn-registry-workspace-arn }
-  StudioRepositoryUri:
-    Value: !GetAtt StudioRepository.RepositoryUri
-    Export: { Name: endofszn-registry-studio-uri }
-  StudioRepositoryArn:
-    Value: !GetAtt StudioRepository.Arn
-    Export: { Name: endofszn-registry-studio-arn }
   AgentRepositoryUri:
     Value: !GetAtt AgentRepository.RepositoryUri
     Export: { Name: endofszn-registry-agent-uri }
