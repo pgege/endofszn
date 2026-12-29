@@ -85,14 +85,6 @@ Parameters:
     Default: tavily
     Description: The web search provider (WEB_SEARCH_PROVIDER) when WebSearchSecretArn is set.
 
-  S3PrefixListId:
-    Type: String
-    Default: pl-63a5400a
-    AllowedPattern: '^pl-[0-9a-f]+$'
-    Description: >-
-      The com.amazonaws.<region>.s3 managed prefix list (pl-63a5400a in us-east-1): the files sandbox reaches S3, and
-      nothing else, through the VPC's gateway endpoint.
-
   PicturesProvider:
     Type: String
     Default: bedrock-stability
@@ -196,7 +188,7 @@ Resources:
                   - !If [HasWebSearch, !Ref WebSearchSecretArn, !Ref AWS::NoValue]
 
   # The assistants' research browser (the web plugin): AWS-run Chrome outside our network, so it reaches only the
-  # public web. Separate from the studio's browser. Web Bot Auth signing (BrowserSigning) would let bot protection
+  # public web. Web Bot Auth signing (BrowserSigning) would let bot protection
   # recognise it, but needs an ExecutionRoleArn; not set up yet.
   WebBrowser:
     Type: AWS::BedrockAgentCore::BrowserCustom
@@ -205,40 +197,6 @@ Resources:
       Description: Read-only browser the assistants research public websites with
       NetworkConfiguration:
         NetworkMode: PUBLIC
-
-  # The chat's files sandbox (files_run): AWS's Code Interpreter in our VPC, whose only way out is S3 through the
-  # gateway endpoint, where commerce's presigned URLs copy chat files in and outputs back.
-  FilesSandboxSecurityGroup:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupName: !Sub endofszn-files-sandboxes-${Environment}
-      GroupDescription: Chat files sandboxes - out only to S3
-      VpcId:
-        Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
-      SecurityGroupEgress:
-        - IpProtocol: tcp
-          FromPort: 443
-          ToPort: 443
-          DestinationPrefixListId: !Ref S3PrefixListId
-          Description: S3 through the gateway endpoint
-      Tags:
-        - Key: Name
-          Value: !Sub endofszn-files-sandboxes-${Environment}
-
-  FilesSandbox:
-    Type: AWS::BedrockAgentCore::CodeInterpreterCustom
-    Properties:
-      Name: !Sub endofszn_files_${Environment}
-      Description: Chat files sandboxes in the VPC, without internet access
-      NetworkConfiguration:
-        NetworkMode: VPC
-        VpcConfig:
-          SecurityGroups:
-            - !Ref FilesSandboxSecurityGroup
-          # Zones the Code Interpreter supports (network.yaml's sandbox subnets).
-          Subnets:
-            - Fn::ImportValue: !Sub endofszn-${Environment}-sandbox-subnet-1
-            - Fn::ImportValue: !Sub endofszn-${Environment}-sandbox-subnet-2
 
   TaskRole:
     Type: AWS::IAM::Role
@@ -261,17 +219,6 @@ Resources:
         - - !ImportValue endofszn-bedrock-pictures-policy-arn
         - !Ref AWS::NoValue
       Policies:
-        - PolicyName: files-sandbox
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - bedrock-agentcore:StartCodeInterpreterSession
-                  - bedrock-agentcore:InvokeCodeInterpreter
-                  - bedrock-agentcore:GetCodeInterpreterSession
-                  - bedrock-agentcore:StopCodeInterpreterSession
-                Resource: !GetAtt FilesSandbox.CodeInterpreterArn
         - PolicyName: web-browser
           PolicyDocument:
             Version: '2012-10-17'
@@ -634,6 +581,10 @@ Resources:
             - ContainerPort: 3101
               Protocol: tcp
           Environment:
+            - Name: SKILLS_URL
+              Value: !Sub http://skills.endofszn-${Environment}.local:3103
+            - Name: WORKSPACE_URL
+              Value: !Sub http://workspace.endofszn-${Environment}.local:3106
             - Name: NODE_ENV
               Value: production
             - Name: APP_ENV
@@ -668,11 +619,9 @@ Resources:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
             - Name: STOREFRONT_URL_TEMPLATE
               Value: !Sub https://{code}.${PlatformDomain}
-            - Name: STUDIO_INTERNAL_URL
-              Value: !Sub http://studio.endofszn-${Environment}.local:3105
             - Name: CHECKOUT_ORIGIN
               Value: !Sub https://checkout.${PlatformDomain}
-            - Name: STUDIO_PREVIEW_ORIGIN
+            - Name: WORKSPACE_PREVIEW_ORIGIN
               Value: !Sub https://preview.${PlatformDomain}
             - Name: ADMIN_ORIGIN
               Value: !Sub https://admin.${PlatformDomain}
@@ -688,10 +637,6 @@ Resources:
               Value: !GetAtt WebBrowser.BrowserId
             - Name: WEB_BROWSER_REGION
               Value: !Ref AWS::Region
-            - Name: FILES_SANDBOX_PROVIDER
-              Value: agentcore
-            - Name: FILES_SANDBOX_ID
-              Value: !GetAtt FilesSandbox.CodeInterpreterId
           Secrets:
             - !If
               - HasWebSearch
@@ -810,6 +755,10 @@ Resources:
             - node
             - dist/index-worker.js
           Environment:
+            - Name: SKILLS_URL
+              Value: !Sub http://skills.endofszn-${Environment}.local:3103
+            - Name: WORKSPACE_URL
+              Value: !Sub http://workspace.endofszn-${Environment}.local:3106
             - Name: NODE_ENV
               Value: production
             - Name: APP_ENV
@@ -844,11 +793,9 @@ Resources:
                 Fn::ImportValue: !Sub endofszn-${Environment}-site-url
             - Name: STOREFRONT_URL_TEMPLATE
               Value: !Sub https://{code}.${PlatformDomain}
-            - Name: STUDIO_INTERNAL_URL
-              Value: !Sub http://studio.endofszn-${Environment}.local:3105
             - Name: CHECKOUT_ORIGIN
               Value: !Sub https://checkout.${PlatformDomain}
-            - Name: STUDIO_PREVIEW_ORIGIN
+            - Name: WORKSPACE_PREVIEW_ORIGIN
               Value: !Sub https://preview.${PlatformDomain}
             - Name: ADMIN_ORIGIN
               Value: !Sub https://admin.${PlatformDomain}

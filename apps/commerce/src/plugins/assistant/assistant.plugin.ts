@@ -1,4 +1,4 @@
-import { OnApplicationBootstrap } from '@nestjs/common';
+import { MiddlewareConsumer, NestModule, OnApplicationBootstrap } from '@nestjs/common';
 import {
     ChannelService,
     EventBus,
@@ -10,7 +10,6 @@ import {
     SettingsStoreScopes,
     VendurePlugin,
 } from '@vendure/core';
-import { StudioPlugin } from '../studio/studio.plugin';
 import cookieSession from 'cookie-session';
 import { assistantAdminApiExtensions } from './api/api-extensions';
 import { AssistantAdminResolver } from './api/assistant-admin.resolver';
@@ -32,6 +31,7 @@ import { AssistantApprovalService } from './services/assistant-approval.service'
 import { ASSISTANT_FILES_ROUTE, AssistantFileService } from './services/assistant-file.service';
 import { AssistantSessionService } from './services/assistant-session.service';
 import { AssistantSkillUseService } from './services/assistant-skill-use.service';
+import { ComputerTokenMiddleware } from './api/computer-token.middleware';
 
 const assistantGuard = new AssistantGuardPlugin();
 
@@ -63,7 +63,7 @@ const endExpiredAssistantSessions = new ScheduledTask({
 });
 
 @VendurePlugin({
-    imports: [PluginCommonModule, StudioPlugin],
+    imports: [PluginCommonModule],
     entities: [AssistantSession, AssistantApproval, AssistantFile, AssistantSkillUse],
     providers: [
         AssistantSessionService,
@@ -111,7 +111,12 @@ const endExpiredAssistantSessions = new ScheduledTask({
     dashboard: './dashboard/index.tsx',
     compatibility: '^3.8.0',
 })
-export class AssistantPlugin implements OnApplicationBootstrap {
+export class AssistantPlugin implements OnApplicationBootstrap, NestModule {
+    /** Calls from agents' computers carry their command's token; it becomes the person's assistant session here. */
+    configure(consumer: MiddlewareConsumer): void {
+        consumer.apply(ComputerTokenMiddleware).forRoutes('*path');
+    }
+
     constructor(
         private eventBus: EventBus,
         private sessionService: SessionService,

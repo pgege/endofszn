@@ -1,7 +1,7 @@
 import { Channel, DeepPartial, EntityId, ID, User, VendureEntity } from '@vendure/core';
 import { Column, Entity, Index, ManyToOne } from 'typeorm';
 
-/** upload: attached by the person; screenshot: kept from a tool; made: a picture made or edited; output: written by files_run. */
+/** upload: attached by the person; screenshot: kept from a tool; made: a picture made or edited; output: added from the agent's computer (eos files add). */
 export type AssistantFileOrigin = 'upload' | 'screenshot' | 'made' | 'output';
 
 export interface PictureMade {

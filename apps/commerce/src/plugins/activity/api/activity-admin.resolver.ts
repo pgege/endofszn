@@ -11,7 +11,7 @@ export class ActivityAdminResolver {
     @Allow(manageStorePermission.Permission)
     storeActivity(
         @Ctx() ctx: RequestContext,
-        @Args() args: { options?: { take?: number; skip?: number; entity?: string; source?: string } },
+        @Args() args: { options?: { take?: number; skip?: number; entity?: string; source?: string; runIds?: string[] } },
     ) {
         return this.activity.list(ctx, args.options ?? {});
     }

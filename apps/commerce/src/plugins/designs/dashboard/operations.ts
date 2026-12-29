@@ -1,0 +1,239 @@
+import { graphql, ResultOf } from '@/gql';
+
+/**
+ * The storefront designs' GraphQL: kaboo-workspace's artifacts fields as the Admin API mounts them (IDs as String).
+ * No aliases: the mount forwards each field by name, so two aliased copies of one field would read back the same.
+ */
+
+export const designsDocument = graphql(`
+    query EndofsznDesigns {
+        artifacts {
+            id
+            name
+            parentId
+            versions {
+                number
+                title
+                author
+                createdAt
+            }
+            changeRequests(status: "open") {
+                number
+                title
+                openedBy
+                updatedAt
+                checks {
+                    name
+                    status
+                    blocks
+                    overridable
+                }
+            }
+        }
+        liveVersion {
+            artifact {
+                id
+                name
+            }
+            version
+            setBy
+            setAt
+            overrides
+        }
+    }
+`);
+
+export const designDocument = graphql(`
+    query EndofsznDesign($id: String!) {
+        artifact(id: $id) {
+            id
+            name
+            parentId
+            versions {
+                number
+                commit
+                title
+                changeRequest
+                author
+                createdAt
+                previewUrl
+                checks(tier: "live") {
+                    name
+                    status
+                    message
+                    blocks
+                    overridable
+                }
+            }
+            changeRequests {
+                number
+                title
+                branch
+                status
+                openedBy
+                mergedVersion
+                createdAt
+                updatedAt
+                head
+                checks {
+                    name
+                    status
+                    message
+                    blocks
+                    overridable
+                }
+                previewUrl
+            }
+        }
+        liveVersion {
+            artifact {
+                id
+                name
+            }
+            version
+            setBy
+            setAt
+            overrides
+        }
+    }
+`);
+
+export const filesDocument = graphql(`
+    query EndofsznDesignFiles($id: String!, $revision: String) {
+        artifact(id: $id) {
+            id
+            files(revision: $revision) {
+                path
+                size
+            }
+        }
+    }
+`);
+
+export const fileDocument = graphql(`
+    query EndofsznDesignFile($id: String!, $revision: String, $path: String!) {
+        artifact(id: $id) {
+            id
+            file(revision: $revision, path: $path)
+        }
+    }
+`);
+
+export const diffDocument = graphql(`
+    query EndofsznDesignDiff($id: String!, $from: String!, $to: String!) {
+        artifact(id: $id) {
+            id
+            diff(from: $from, to: $to) {
+                path
+                status
+            }
+        }
+    }
+`);
+
+export const createDocument = graphql(`
+    mutation EndofsznCreateDesign($name: String!) {
+        createArtifact(name: $name) {
+            id
+        }
+    }
+`);
+
+export const duplicateDocument = graphql(`
+    mutation EndofsznDuplicateDesign($artifactId: String!, $name: String!) {
+        duplicateArtifact(artifactId: $artifactId, name: $name) {
+            id
+        }
+    }
+`);
+
+export const renameDocument = graphql(`
+    mutation EndofsznRenameDesign($artifactId: String!, $name: String!) {
+        renameArtifact(artifactId: $artifactId, name: $name) {
+            id
+            name
+        }
+    }
+`);
+
+export const saveFilesDocument = graphql(`
+    mutation EndofsznSaveDesignFiles($artifactId: String!, $changeRequest: Int, $message: String!, $files: [ArtifactFileInput!]!) {
+        saveArtifactFiles(artifactId: $artifactId, changeRequest: $changeRequest, message: $message, files: $files) {
+            number
+            title
+            head
+        }
+    }
+`);
+
+export const mergeDocument = graphql(`
+    mutation EndofsznMergeChangeRequest($artifactId: String!, $number: Int!) {
+        mergeChangeRequest(artifactId: $artifactId, number: $number) {
+            merged
+            version {
+                number
+            }
+            reason
+            conflicts
+            checks {
+                name
+                status
+                message
+                blocks
+                overridable
+            }
+        }
+    }
+`);
+
+export const closeDocument = graphql(`
+    mutation EndofsznCloseChangeRequest($artifactId: String!, $number: Int!) {
+        closeChangeRequest(artifactId: $artifactId, number: $number) {
+            number
+            status
+        }
+    }
+`);
+
+export const reopenDocument = graphql(`
+    mutation EndofsznReopenChangeRequest($artifactId: String!, $number: Int!) {
+        reopenChangeRequest(artifactId: $artifactId, number: $number) {
+            number
+            status
+        }
+    }
+`);
+
+export const checkVersionDocument = graphql(`
+    mutation EndofsznCheckDesignVersion($artifactId: String!, $version: Int!) {
+        checkArtifactVersion(artifactId: $artifactId, version: $version) {
+            name
+            status
+            message
+            blocks
+            overridable
+        }
+    }
+`);
+
+export const setLiveDocument = graphql(`
+    mutation EndofsznSetLiveDesignVersion($artifactId: String!, $version: Int!, $override: Boolean) {
+        setLiveVersion(artifactId: $artifactId, version: $version, override: $override) {
+            version
+            overrides
+            setAt
+        }
+    }
+`);
+
+export type DesignSummary = ResultOf<typeof designsDocument>['artifacts'][number];
+export type Design = NonNullable<ResultOf<typeof designDocument>['artifact']>;
+export type DesignVersion = Design['versions'][number];
+export type ChangeRequest = Design['changeRequests'][number];
+export type LiveVersion = NonNullable<ResultOf<typeof designDocument>['liveVersion']>;
+export type Check = ChangeRequest['checks'][number];
+export type MergeResult = ResultOf<typeof mergeDocument>['mergeChangeRequest'];
+
+/** Query keys: everything under `designsKey` refreshes on a `design.updated` live event. */
+export const designsKey = ['endofszn', 'designs'] as const;
+export const designKey = (id: string) => [...designsKey, 'design', id] as const;

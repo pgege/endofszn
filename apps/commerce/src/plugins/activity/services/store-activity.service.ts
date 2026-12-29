@@ -39,7 +39,7 @@ import { recipeTitlesByTurn } from '../../assistant/services/assistant-skill-use
 import { FeeTerms, PlatformFeeEvent, StorePaymentsEvent } from '../../payments/payments.events';
 import { STOREFRONT_SETTING_LABELS, StorefrontSettingsEvent } from '../../checkout/checkout.events';
 import { StoreEvent, StoreTaxEvent } from '../../stores/store.events';
-import { StudioDesignEvent, type StudioOrigin } from '../../studio/studio.events';
+import { DesignEvent, type DesignOrigin } from '../../designs/designs.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../../team/team.events';
 import { WebResearchEvent } from '../../web/web.events';
 import { ActivitySource, StoreAuditEvent } from '../entities/store-audit-event.entity';
@@ -76,7 +76,7 @@ export const RECORDED_EVENTS = [
     PlatformFeeEvent,
     StoreTaxEvent,
     StorefrontSettingsEvent,
-    StudioDesignEvent,
+    DesignEvent,
 ];
 
 const PICTURE_EDITS: Record<string, string> = {
@@ -103,7 +103,7 @@ interface Entry {
     entityId?: ID | null;
     summary: string;
     changes?: Record<string, { before: unknown; after: unknown }> | null;
-    origin?: StudioOrigin;
+    origin?: DesignOrigin;
 }
 
 export interface ActivityView {
@@ -146,7 +146,7 @@ export class StoreActivityService {
         }
     }
 
-    async list(ctx: RequestContext, options: { take?: number | null; skip?: number | null; entity?: string | null; source?: string | null } = {}) {
+    async list(ctx: RequestContext, options: { take?: number | null; skip?: number | null; entity?: string | null; source?: string | null; runIds?: string[] | null } = {}) {
         if (ctx.channel.code === DEFAULT_CHANNEL_CODE) {
             throw new UserInputError('Select a store first');
         }
@@ -160,6 +160,7 @@ export class StoreActivityService {
             .skip(Math.max(options.skip ?? 0, 0));
         if (options.entity) query.andWhere('event.entity = :entity', { entity: options.entity });
         if (options.source) query.andWhere('event.source = :source', { source: options.source });
+        if (options.runIds?.length) query.andWhere('event.runId IN (:...runIds)', { runIds: options.runIds.slice(0, 50) });
         const [rows, totalItems] = await query.getManyAndCount();
         const turnOf = (row: StoreAuditEvent) => (row.source === 'assistant' ? row.turnId ?? row.runId : null);
         const recipes = await recipeTitlesByTurn(
@@ -391,31 +392,34 @@ export class StoreActivityService {
                 },
             ];
         }
-        if (event instanceof StudioDesignEvent) {
+        if (event instanceof DesignEvent) {
             const { name } = event.design;
-            const { version, files = [], previousName, message } = event.details;
-            const listed = files.length > 5 ? `${files.slice(0, 5).join(', ')} and ${files.length - 5} more` : files.join(', ');
-            const summaries: Record<StudioDesignEvent['action'], string> = {
+            const { version, changeRequest, title, previousName, overrides = [], failedChecks = [] } = event.details;
+            const cr = changeRequest ? `change request ${changeRequest}${title ? ` (${title})` : ''}` : 'a change request';
+            const summaries: Record<DesignEvent['action'], string> = {
                 created: `Created the storefront design ${name}`,
-                duplicated: `Copied a storefront design as ${name}${message ? ` (${message.toLowerCase()})` : ''}`,
-                renamed: `Renamed the design ${previousName ?? ''} to ${name}`.replace('design  to', 'design to'),
-                archived: `Archived the design ${name}`,
-                unarchived: `Brought back the design ${name}`,
-                restored: `Restored an older version of ${name} as version ${version}${message ? `: ${message}` : ''}`,
-                saved: `Saved ${listed} in ${name}${version ? ` as version ${version}` : ''}`,
-                version: `Saved version ${version} of ${name}${message ? `: ${message}` : ''}`,
-                deployed: `Started deploying version ${version} of ${name}`,
-                'set-live': `Put version ${version} of ${name} live`,
-                'rolled-back': `Rolled the storefront back to ${message ?? `version ${version} of ${name}`}`,
+                duplicated: `Copied a storefront design as ${name}`,
+                renamed: `Renamed the design ${previousName ? `${previousName} ` : ''}to ${name}`,
+                'change-request-opened': `Opened ${cr} on ${name}`,
+                'change-request-closed': `Closed ${cr} on ${name}`,
+                'change-request-reopened': `Reopened ${cr} on ${name}`,
+                saved: `Saved edits to ${cr} on ${name}`,
+                merged: `Merged ${cr} into ${name}${version ? ` as version ${version}` : ''}`,
+                published: `Put version ${version ?? '?'} of ${name} live${overrides.length ? `, past failed checks: ${overrides.join(', ')}` : ''}`,
+                pushed: `Pushed work to ${cr}${failedChecks.length ? `; failed: ${failedChecks.join(', ')}` : '; checks passed'}`,
             };
             return [
                 {
                     channelId: event.store.id,
                     action: event.action,
-                    entity: 'StudioDesign',
+                    entity: 'Design',
                     entityId: event.design.id,
                     summary: summaries[event.action],
-                    changes: event.action === 'renamed' ? { name: { before: previousName ?? null, after: name } } : null,
+                    // What the step produced, for cards that link to it: the change request and the version.
+                    changes: {
+                        ...(changeRequest ? { changeRequest: { before: null, after: changeRequest } } : {}),
+                        ...(version ? { version: { before: null, after: version } } : {}),
+                    },
                     origin: event.details.origin,
                 },
             ];

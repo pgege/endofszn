@@ -5,10 +5,10 @@ import { type ApprovalScope, DrillDetailView, GlassTabs, KabooProvider, type Kab
 import { KabooChatInput, KabooMessageView } from '@pgege/kaboo-react/copilotkit';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Button, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Popover, PopoverContent, PopoverTrigger, toast } from '@vendure/dashboard';
+import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
+import { parse } from 'graphql';
 import { History, Paperclip, Plus, X } from 'lucide-react';
 import { type ComponentProps, useContext, useEffect, useMemo, useState } from 'react';
-import { ApprovalCard } from './approval-card';
-import { restoreRunVersionDocument, runVersionsDocument } from './operations';
 import { uploadChatFile, useChatUploads } from './upload-file';
 import { MERCHANT_RUNTIME_URL } from './threads';
 import { MerchantToolCards, merchantToolRenderers, NavigateContext } from './tool-cards';
@@ -26,12 +26,14 @@ export interface PageContext {
     label: string;
 }
 
-export interface StudioShare {
+export interface DesignShare {
     design: { id: string; name: string };
     path: string;
     /** The screen the person previews on, so the agent looks at what they see (and checks the other too). */
     device: 'phone' | 'desktop';
     selection: { source: string; text: string; tag: string } | null;
+    /** On a design page: what the person is looking at (v3 for a version, cr/2 for a change request). */
+    revision?: string;
 }
 
 export type Outgoing = { kind: 'message'; text: string } | { kind: 'reference'; reference: PendingReference };
@@ -46,17 +48,16 @@ export interface AssistantChatProps {
     role: 'owner' | 'staff';
     pathname?: string;
     page: PageContext | null;
-    studio: StudioShare | null;
+    studio: DesignShare | null;
     outbox: Outgoing[];
     onOutboxTaken: (count: number) => void;
     navigate: (path: string) => void;
     onStatus: (status: AssistantStatus) => void;
 }
 
-const INTERRUPT_RENDERERS = { approval: ApprovalCard };
 const APPROVAL_SCOPES: ApprovalScope[] = ['once', 'thread'];
 const FILE_TYPES = 'image/png,image/jpeg,image/gif,image/webp,.pdf,.csv,.txt,.md,.doc,.docx,.xls,.xlsx,.zip';
-// Large files go straight to storage and are worked with in the files sandbox (files_run), so the limit is storage's.
+// Large files go straight to storage and are worked with in the agent's computer (eos files get), so the limit is storage's.
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
 
 function useFileUploads(conversation: string): AttachmentsConfig {
@@ -69,7 +70,7 @@ function useFileUploads(conversation: string): AttachmentsConfig {
             maxConcurrentUploads: 3,
             onUpload: async (file: File) => {
                 const uploaded = await uploadChatFile(conversation, file);
-                // What the model is given: the file when it can read it whole, otherwise a note pointing to files_run.
+                // What the model is given: the file when it can read it whole, otherwise a note pointing to eos files get.
                 return {
                     type: 'url',
                     value: uploaded.assistantUrl,
@@ -110,51 +111,85 @@ function ReconnectOnDrop() {
     return null;
 }
 
-function TurnVersions({ runIds, canRestore }: { runIds: string[]; canRestore: boolean }) {
+interface DesignStep {
+    entityId: string | null;
+    action: string;
+    summary: string;
+    createdAt: string;
+    changes: { changeRequest?: { after?: number }; version?: { after?: number } } | null;
+}
+
+const TURN_DESIGNS = /* GraphQL */ `
+    query EndofsznTurnDesigns($runIds: [String!]) {
+        storeActivity(options: { entity: "Design", runIds: $runIds, take: 50 }) {
+            items { entityId action summary createdAt changes }
+        }
+    }
+`;
+
+interface MergeFromChat {
+    mergeChangeRequest: { merged: boolean; reason: string | null; conflicts: string[]; version: { number: number } | null; checks: Array<{ name: string; status: string }> };
+}
+
+const MERGE_FROM_CHAT = parse(/* GraphQL */ `
+    mutation EndofsznMergeFromChat($artifactId: String!, $number: Int!) {
+        mergeChangeRequest(artifactId: $artifactId, number: $number) { merged reason conflicts version { number } checks { name status } }
+    }
+`) as TypedDocumentNode<MergeFromChat, { artifactId: string; number: number }>;
+
+/** After a turn that worked on designs: each design's change request or new version, to open, merge or publish. */
+function TurnDesigns({ runIds, canMerge }: { runIds: string[]; canMerge: boolean }) {
     const navigate = useContext(NavigateContext);
     const queryClient = useQueryClient();
     const runs = useMemo(() => [...runIds].sort(), [runIds]);
     const { data } = useQuery({
-        queryKey: ['endofszn', 'studioRunVersions', runs],
+        queryKey: ['endofszn', 'designs', 'turn', runs],
         enabled: runs.length > 0,
-        queryFn: () => api.query(runVersionsDocument, { runs }),
-        staleTime: 60_000,
+        queryFn: () => api.query<{ storeActivity: { items: DesignStep[] } }, { runIds: string[] }>(TURN_DESIGNS, { runIds: runs }),
+        staleTime: 30_000,
     });
-    const restore = useMutation({
-        mutationFn: (target: { design: string; version: number }) => api.mutate(restoreRunVersionDocument, target),
-        onSuccess: result => {
-            toast.success(`Restored as version ${result.restoreStudioDesignVersion.number}`);
-            void queryClient.invalidateQueries({ predicate: query => /studioDesignVersions|studioDesigns/.test(query.queryHash) });
+    const merge = useMutation({
+        mutationFn: (target: { artifactId: string; number: number }) => api.mutate(MERGE_FROM_CHAT, target),
+        onSuccess: ({ mergeChangeRequest: result }) => {
+            if (result.merged) toast.success(`Merged as version ${result.version?.number}`);
+            else if (result.reason === 'conflict') toast.error(`It conflicts with the latest version in ${result.conflicts.join(', ')}`);
+            else if (result.reason === 'checks') toast.error(`Not merged: ${result.checks.filter(check => check.status === 'failed').map(check => check.name).join(', ')} failed`);
+            else toast.error('There was nothing to merge');
+            void queryClient.invalidateQueries({ queryKey: ['endofszn', 'designs'] });
         },
-        onError: error => toast.error(error instanceof Error ? error.message : 'That version could not be restored'),
+        onError: error => toast.error(error instanceof Error ? error.message : "That change request couldn't be merged"),
     });
-    const latest = new Map<string, NonNullable<typeof data>['studioRunVersions'][number]>();
-    for (const entry of data?.studioRunVersions ?? []) {
-        const known = latest.get(entry.design);
-        if (!known || entry.version.number > known.version.number) latest.set(entry.design, entry);
-    }
+    // Newest step per design: what the turn left (an open change request, or the version it was merged into).
+    const latest = new Map<string, DesignStep>();
+    for (const step of data?.storeActivity.items ?? []) if (step.entityId && !latest.has(step.entityId)) latest.set(step.entityId, step);
     if (!latest.size) return null;
     return (
         <div className="my-2 space-y-2">
-            {[...latest.values()].map(entry => (
-                <div key={entry.design} className="space-y-2 rounded-lg border bg-card p-3 text-sm">
-                    <p className="flex items-center gap-2 font-medium">
-                        <History className="size-4 text-primary" aria-hidden="true" />
-                        {entry.designName} · version {entry.version.number}
-                    </p>
-                    <p className="text-muted-foreground">{entry.version.message}</p>
-                    <div className="flex gap-2">
-                        <Button size="sm" variant="outline" onClick={() => navigate(`/studio/${entry.design}?version=${entry.version.number}`)}>
-                            Preview
-                        </Button>
-                        {canRestore && (
-                            <Button size="sm" variant="ghost" disabled={restore.isPending} onClick={() => restore.mutate({ design: entry.design, version: entry.version.number })}>
-                                Restore
+            {[...latest.entries()].map(([design, step]) => {
+                const changeRequest = step.changes?.changeRequest?.after;
+                const version = step.changes?.version?.after;
+                const open = !!changeRequest && ['change-request-opened', 'pushed', 'saved', 'change-request-reopened'].includes(step.action);
+                const at = open ? `cr/${changeRequest}` : version ? `v${version}` : undefined;
+                return (
+                    <div key={design} className="space-y-2 rounded-lg border bg-card p-3 text-sm">
+                        <p className="flex items-center gap-2 font-medium">
+                            <History className="size-4 text-primary" aria-hidden="true" />
+                            {open ? `Change request ${changeRequest}` : version ? `Version ${version}` : 'Design'}
+                        </p>
+                        <p className="text-muted-foreground">{step.summary}</p>
+                        <div className="flex gap-2">
+                            <Button size="sm" variant="outline" onClick={() => navigate(`/designs/${design}${at ? `?at=${at}` : ''}`)}>
+                                Open
                             </Button>
-                        )}
+                            {open && canMerge && (
+                                <Button size="sm" variant="ghost" disabled={merge.isPending} onClick={() => merge.mutate({ artifactId: design, number: changeRequest })}>
+                                    Merge
+                                </Button>
+                            )}
+                        </div>
                     </div>
-                </div>
-            ))}
+                );
+            })}
         </div>
     );
 }
@@ -313,14 +348,20 @@ function today() {
 function ContextSync({ storeName, storeCode, currency, firstName, role, pathname, page, studio }: Omit<AssistantChatProps, 'threadId' | 'channelToken' | 'navigate' | 'onStatus' | 'outbox' | 'onOutboxTaken'>) {
     useAgentContext({
         description:
-            'Where the person is in the EndofSzn dashboard: the store they selected (work in it), who they are, today\'s date in their time zone, and the page they have open. "This product", "this order" or "this customer" means page.item. In the Storefront studio, studio names the design they have open (its id, for GraphQL), the page its preview shows, the screen they preview it on (phone or desktop) and the element they picked in it.',
+            'Where the person is in the EndofSzn dashboard: the store they selected (work in it), who they are, today\'s date in their time zone, and the page they have open. "This product", "this order" or "this customer" means page.item. On a design page, studio names the design they have open (its id, as --artifact-id for eos), what they are looking at (revision: v<n> for a version, cr/<n> for a change request), the page its preview shows, the screen they preview it on (phone or desktop) and any element they picked in it.',
         value: {
             store: { name: storeName, code: storeCode, currency },
             person: { firstName, role },
             today: today(),
             ...(pathname ? { page: { path: pathname, ...(page ? { item: { kind: page.kind, id: page.id, name: page.name } } : {}) } } : {}),
             ...(studio
-                ? { studio: { design: studio.design, preview: { path: studio.path, device: studio.device, ...(studio.selection ? { picked: { source: studio.selection.source, text: studio.selection.text } } : {}) } } }
+                ? {
+                      studio: {
+                          design: studio.design,
+                          ...(studio.revision ? { revision: studio.revision } : {}),
+                          preview: { path: studio.path, device: studio.device, ...(studio.selection ? { picked: { source: studio.selection.source, text: studio.selection.text } } : {}) },
+                      },
+                  }
                 : {}),
         },
     });
@@ -343,8 +384,17 @@ function OutboxSync({ outbox, onTaken }: { outbox: Outgoing[]; onTaken: (count: 
 
 export default function AssistantChat({ threadId, channelToken, storeName, storeCode, currency, firstName, role, pathname, page, studio, outbox, onOutboxTaken, navigate, onStatus }: AssistantChatProps) {
     const design = studio?.design.id;
-    const canRestore = role === 'owner';
-    const slots = useMemo<KabooSlots>(() => ({ turnFooter: ({ runIds }) => <TurnVersions runIds={runIds} canRestore={canRestore} /> }), [canRestore]);
+    const canMerge = role === 'owner';
+    const slots = useMemo<KabooSlots>(
+        () => ({
+            turnFooter: ({ runIds }) => (
+                <>
+                    <TurnDesigns runIds={runIds} canMerge={canMerge} />
+                </>
+            ),
+        }),
+        [canMerge],
+    );
     const copilotKitProps = useMemo(() => ({ headers: { 'vendure-token': channelToken } }), [channelToken]);
     const properties = useMemo(() => (design ? { design } : undefined), [design]);
     const attachments = useFileUploads(threadId);
@@ -356,7 +406,6 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
                 agent="merchant"
                 threadId={threadId}
                 toolRenderers={merchantToolRenderers}
-                interruptRenderers={INTERRUPT_RENDERERS}
                 approvalScopes={APPROVAL_SCOPES}
                 copilotKitProps={copilotKitProps}
                 properties={properties}

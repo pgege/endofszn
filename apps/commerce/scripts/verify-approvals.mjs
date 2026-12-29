@@ -52,7 +52,22 @@ async function decide(request, body, key = process.env.COMMERCE_INTERNAL_KEY) {
     return { status: res.status, body: await res.json() };
 }
 
+/**
+ * The merchant assistant changes the store from its computer, so nothing of it goes through MCP: its assistant session
+ * calls the Admin API, where the same approvals apply (the guard answers APPROVAL_REQUIRED with the request).
+ */
+function adminAs(token) {
+    return { admin: token };
+}
+
+const stores = new Map();
+
 async function mutate(client, document, variables, store) {
+    if (client.admin) {
+        const body = await gql('admin-api', document, { token: stores.get(store) ?? first.token, bearer: client.admin, variables });
+        const approval = body.errors?.find(error => error.extensions?.code === 'APPROVAL_REQUIRED')?.extensions?.approval;
+        return approval ? { approval } : { body };
+    }
     const result = await client.callTool({ name: 'run_mutation', arguments: { document, variables, ...(store ? { store } : {}) } });
     const approval = result.structuredContent?.kaboo_approval;
     if (approval) return { approval };
@@ -73,6 +88,7 @@ const createStore = async name =>
         ?.createStore;
 const first = await createStore(`Ava One ${stamp}`);
 const second = await createStore(`Ava Two ${stamp}`);
+stores.set(second.code, second.token);
 const own = store => (query, variables) => gql('admin-api', query, { token: store.token, bearer: ava.token, variables });
 const adminId = (await own(first)('{ activeAdministrator { id } }')).data?.activeAdministrator?.id;
 const owner = `admin:${adminId}`;
@@ -92,7 +108,7 @@ const price = (id, amount) => ({ input: [{ id, price: amount }] });
 
 const conversation = `${owner}:approvals-${stamp}`;
 let token = await exchange(ava.token, 'merchant-assistant', conversation, first.token);
-let tools = await connect('merchant', token);
+let tools = adminAs(token);
 const ask = async (variables, store, document = PRICE) => (await mutate(tools, document, variables, store)).approval;
 
 const asked = await ask(price(v1, 1111));
@@ -194,46 +210,11 @@ await decide(later.request, { owner, conversation, decision: 'approved', scope: 
 const ended = token;
 token = await exchange(ava.token, 'merchant-assistant', conversation, first.token);
 check('the conversation continues with a new assistant session', !!token && token !== ended);
-tools = await connect('merchant', token);
+tools = adminAs(token);
 check(
     'an answer given after the session ended still applies to the conversation',
     (await mutate(tools, PRICE, price(v1, 8888))).body?.data?.updateProductVariants?.[0]?.price === 8888,
 );
-
-const COMMAND = 'mutation($design: String!, $command: String!) { runStudioCommand(design: $design, command: $command) { exitCode } }';
-const designA = (await own(first)('mutation { createStudioDesign(name: "Approvals A") { id } }')).data?.createStudioDesign?.id;
-const designB = (await own(first)('mutation { createStudioDesign(name: "Approvals B") { id } }')).data?.createStudioDesign?.id;
-for (const command of ['ls app', 'cat DESIGN.md', 'studio status']) {
-    const read = await mutate(tools, COMMAND, { design: designA, command });
-    const ran = !read.approval && !!read.body?.data?.runStudioCommand && read.body.data.runStudioCommand.exitCode !== 1;
-    check(`a read-only studio command runs without asking: ${command}`, ran, JSON.stringify(read).slice(0, 200));
-}
-const WRITE = "printf 'export const a = 1;\\n' > app/approvals.ts";
-const codeAsk = await ask({ design: designA, command: WRITE }, undefined, COMMAND);
-check(
-    'a studio command that edits asks to edit that design’s code, once or for the chat',
-    codeAsk?.subject?.key === `store:${first.code}/design-code/${designA}` && codeAsk.scopes.join(',') === 'once,thread',
-    JSON.stringify(codeAsk?.scopes),
-);
-check('approving it once is accepted', (await decide(codeAsk.request, { owner, conversation, decision: 'approved', scope: 'once' })).status === 200);
-check(
-    'the same answer again is accepted, so answering again after a refusal works',
-    (await decide(codeAsk.request, { owner, conversation, decision: 'approved', scope: 'once' })).status === 200,
-);
-check('a different answer after it is still refused', (await decide(codeAsk.request, { owner, conversation, decision: 'denied' })).status === 409);
-const once = await mutate(tools, COMMAND, { design: designA, command: WRITE });
-check('approved once, that command runs', once.body?.data?.runStudioCommand?.exitCode === 0, JSON.stringify(once).slice(0, 300));
-const nextAsk = await ask({ design: designA, command: 'rm app/approvals.ts' }, undefined, COMMAND);
-check('the next edit asks again', !!nextAsk?.request);
-await decide(nextAsk.request, { owner, conversation, decision: 'approved', scope: 'thread' });
-const allowed = await mutate(tools, COMMAND, { design: designA, command: 'rm app/approvals.ts' });
-check('allowed for the chat, commands on that design run', allowed.body?.data?.runStudioCommand?.exitCode === 0, JSON.stringify(allowed).slice(0, 300));
-check(
-    'another design still asks',
-    (await ask({ design: designB, command: WRITE }, undefined, COMMAND))?.subject?.key === `store:${first.code}/design-code/${designB}`,
-);
-check('a write dressed as a read still asks', !!(await ask({ design: designB, command: 'cat app/root.tsx > app/copy.tsx' }, undefined, COMMAND))?.request);
-for (const id of [designA, designB]) await own(first)('mutation($id: String!) { archiveStudioDesign(id: $id) { status } }', { id });
 
 const north = await (await fetch(`${base}/api/commerce/storefront?store=northside`)).json();
 const shopper = await signInWithTestIssuer({ channelToken: north.token, email: `approvals-shopper-${stamp}@example.com` });

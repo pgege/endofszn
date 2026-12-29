@@ -23,11 +23,11 @@ import { BrandPlugin } from './plugins/brand/brand.plugin';
 import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
 import { CheckoutPlugin } from './plugins/checkout/checkout.plugin';
 import { orderConfirmationEmailHandler } from './plugins/checkout/email/order-confirmation.handler';
-import { StudioPlugin } from './plugins/studio/studio.plugin';
 import { PaymentsPlugin } from './plugins/payments/payments.plugin';
 import { PicturesPlugin } from './plugins/pictures/pictures.plugin';
+import { SkillsPlugin } from './plugins/skills/skills.plugin';
+import { DesignsPlugin } from './plugins/designs/designs.plugin';
 import { WebPlugin } from './plugins/web/web.plugin';
-import { FilesPlugin } from './plugins/files/files.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
 import { storeInvitationEmailHandler } from './plugins/team/email/store-invitation.handler';
 import { TeamPlugin } from './plugins/team/team.plugin';
@@ -139,13 +139,13 @@ export const config: VendureConfig = {
         PaymentsPlugin,
         AnalyticsPlugin,
         BrandPlugin,
-        StudioPlugin,
         CheckoutPlugin,
         TeamPlugin,
         AssistantPlugin,
         PicturesPlugin,
         WebPlugin,
-        FilesPlugin,
+        SkillsPlugin,
+        DesignsPlugin,
         ActivityPlugin,
         LiveEventsPlugin,
     ],

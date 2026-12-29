@@ -8,14 +8,12 @@
 .git
 .gitignore
 *.md
-!apps/skills/recipes/*.md
+!apps/skills/skills/**/*.md
+!templates/storefront/**/*.md
 **/.env*
 .nx
 apps/commerce/static
 apps/commerce/.vendure
-apps/studio/static
-apps/studio/tmp
-apps/studio/spike
 templates/*/build
 templates/*/.react-router
 *.log

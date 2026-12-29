@@ -158,6 +158,7 @@ export const paymentsAdminApiExtensions = gql`
     }
 
     input PlatformFeeTermsInput {
+        "Whether the fee is taken at all."
         enabled: Boolean!
         """
         0 to 3000 basis points (0 to 30%).
@@ -170,7 +171,9 @@ export const paymentsAdminApiExtensions = gql`
     }
 
     input SetStorePlatformFeeInput {
+        "The store (channel) ID to set the fee for."
         storeId: ID!
+        "Follow the platform default, pay no fee, or pay its own CUSTOM fee."
         mode: StorePlatformFeeMode!
         """
         Needed when mode is CUSTOM. 0 to 3000 basis points.
@@ -187,7 +190,7 @@ export const paymentsAdminApiExtensions = gql`
         The selected store's card payments: whether it can take cards and receive payouts, and its platform fee.
         refresh asks Stripe for the latest status. Needs the ManageStore permission, which the store's owners hold.
         """
-        storePayments(refresh: Boolean): StorePayments!
+        storePayments("true asks Stripe for the latest status now; left out, it asks only when the saved status is over a minute old." refresh: Boolean): StorePayments!
         """
         The platform's default fee and every store's setting. Platform admins only.
         """
@@ -208,12 +211,12 @@ export const paymentsAdminApiExtensions = gql`
         Sets the platform's default fee, which applies to new payments of every store that follows the default.
         Platform admins only.
         """
-        updatePlatformFeeDefault(input: PlatformFeeTermsInput!): PlatformFees!
+        updatePlatformFeeDefault("The new default fee." input: PlatformFeeTermsInput!): PlatformFees!
         """
         Sets a store to follow the default fee, pay no fee, or pay its own fee. Applies to new payments.
         Platform admins only.
         """
-        setStorePlatformFee(input: SetStorePlatformFeeInput!): PlatformFees!
+        setStorePlatformFee("The store and its fee setting." input: SetStorePlatformFeeInput!): PlatformFees!
     }
 `;
 

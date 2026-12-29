@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { readdirSync, readFileSync } from 'node:fs';
+import { SkillLibrary, type Skill } from '@pgege/kaboo-workspace/skills';
 import path from 'node:path';
 
-export type Audience = 'merchant' | 'shopper' | 'ui-expert';
+export type Audience = 'merchant' | 'shopper';
 
-export const AUDIENCES: readonly Audience[] = ['merchant', 'shopper', 'ui-expert'];
+export const AUDIENCES: readonly Audience[] = ['merchant', 'shopper'];
 
 export interface Section {
   title: string;
@@ -22,23 +22,10 @@ export interface Recipe {
 
 export const LONG_RECIPE = 6000;
 
-const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 const LOADED = 'Follow these steps for this task. They take priority over conflicting general guidance.';
 
 export function isAudience(value: string): value is Audience {
   return (AUDIENCES as readonly string[]).includes(value);
-}
-
-function fieldsOf(frontmatter: string): Record<string, string> {
-  const fields: Record<string, string> = {};
-  for (const line of frontmatter.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    const match = /^([a-z]+):\s*(.*)$/.exec(line);
-    if (!match) throw new Error(`cannot read the line "${line}"`);
-    fields[match[1]] = match[2].trim();
-  }
-  return fields;
 }
 
 function sectionsOf(title: string, body: string): Section[] {
@@ -57,44 +44,23 @@ function sectionsOf(title: string, body: string): Section[] {
   return sections;
 }
 
-export function parseRecipe(file: string, source: string): Recipe {
-  const match = FRONTMATTER.exec(source);
-  if (!match) throw new Error(`${file}: a recipe starts with --- frontmatter ---`);
-  let fields: Record<string, string>;
-  try {
-    fields = fieldsOf(match[1]);
-  } catch (error) {
-    throw new Error(`${file}: ${(error as Error).message}`);
-  }
-  const name = fields.name ?? '';
-  if (!NAME.test(name)) throw new Error(`${file}: name must be lowercase words joined by hyphens`);
-  if (`${name}.md` !== path.basename(file)) throw new Error(`${file}: the file must be named ${name}.md`);
-  const title = fields.title ?? '';
-  if (!title || title.length > 80) throw new Error(`${file}: title is 1 to 80 characters`);
-  const description = fields.description ?? '';
-  if (!description || description.length > 300) throw new Error(`${file}: description is 1 to 300 characters`);
-  const audience = (fields.audience ?? '')
-    .replace(/^\[|\]$/g, '')
-    .split(',')
-    .map(value => value.trim())
-    .filter(Boolean);
-  if (!audience.length || !audience.every(isAudience)) throw new Error(`${file}: audience lists merchant, shopper or ui-expert`);
-  const body = match[2].trim();
-  if (!body) throw new Error(`${file}: the recipe has no steps`);
-  return { name, title, description, audience: audience as Audience[], body, sections: sectionsOf(title, body) };
+/** A skill from the Agent Skills library, as the recipe tools see it. */
+export function recipeOf(skill: Skill): Recipe {
+  const title = typeof skill.metadata.title === 'string' && skill.metadata.title ? skill.metadata.title : skill.name;
+  if (title.length > 80) throw new Error(`${skill.name}: metadata.title is up to 80 characters`);
+  if (skill.description.length > 300) throw new Error(`${skill.name}: description is up to 300 characters`);
+  if (!skill.audiences.length || !skill.audiences.every(isAudience)) throw new Error(`${skill.name}: metadata.audiences lists merchant or shopper`);
+  if (!skill.body) throw new Error(`${skill.name}: the skill has no steps`);
+  return { name: skill.name, title, description: skill.description, audience: skill.audiences as Audience[], body: skill.body, sections: sectionsOf(title, skill.body) };
 }
 
+/**
+ * The recipes: skills in the open Agent Skills format, one folder each (`skills/<name>/SKILL.md`, with `title` and
+ * `audiences` under `metadata`), read with kaboo-workspace's skill library.
+ */
 export function loadRecipes(dir: string): Recipe[] {
-  const recipes = readdirSync(dir)
-    .filter(file => file.endsWith('.md'))
-    .sort()
-    .map(file => parseRecipe(file, readFileSync(path.join(dir, file), 'utf8')));
-  const seen = new Set<string>();
-  for (const recipe of recipes) {
-    if (seen.has(recipe.name)) throw new Error(`two recipes are named ${recipe.name}`);
-    seen.add(recipe.name);
-  }
-  if (!recipes.length) throw new Error(`no recipes in ${dir}`);
+  const recipes = SkillLibrary.load(dir).skills.map(recipeOf);
+  if (!recipes.length) throw new Error(`no skills in ${dir}`);
   return recipes;
 }
 
@@ -154,18 +120,21 @@ export function catalogOf(recipes: Recipe[], audience: Audience): string {
   const lines = recipes
     .filter(recipe => recipe.audience.includes(audience))
     .map(recipe => `- **${recipe.name}** (${recipe.title}): ${recipe.description}`);
-  return (
-    '<available_skills>\n' +
-    'These recipes are NOT loaded yet. Before starting any task, check whether one of them covers it, and call\n' +
-    '`skills___load_skill` with its name if so. Do the work only after the relevant recipe is loaded. If a recipe you\n' +
-    'loaded earlier is no longer visible in your context (long chats compress old messages), load it again.\n\n' +
-    `${lines.join('\n')}\n</available_skills>`
-  );
+  // The merchant assistant reads skills as files in its computer; the shopper assistant loads them with a tool.
+  const how =
+    audience === 'merchant'
+      ? 'These skills are NOT read yet. Before starting any task, check whether one of them covers it, and read it in\n' +
+        'your computer with `cat /skills/<name>/SKILL.md` if so. Do the work only after reading it. If a skill you read\n' +
+        'earlier is no longer visible in your context (long chats compress old messages), read it again.\n\n'
+      : 'These recipes are NOT loaded yet. Before starting any task, check whether one of them covers it, and call\n' +
+        '`skills___load_skill` with its name if so. Do the work only after the relevant recipe is loaded. If a recipe you\n' +
+        'loaded earlier is no longer visible in your context (long chats compress old messages), load it again.\n\n';
+  return `<available_skills>\n${how}${lines.join('\n')}\n</available_skills>`;
 }
 
 @Injectable()
 export class RecipeLibrary {
-  readonly recipes = loadRecipes(path.resolve(process.env.SKILLS_RECIPES_DIR ?? 'recipes'));
+  readonly recipes = loadRecipes(path.resolve(process.env.SKILLS_DIR ?? 'skills'));
 
   find(name: string): Recipe | undefined {
     const wanted = name.trim().toLowerCase();

@@ -32,8 +32,7 @@ import {
 import { createHash, randomBytes } from 'node:crypto';
 import { In, IsNull, MoreThan } from 'typeorm';
 import { storeNameOf } from '../../stores/services/store-profile.service';
-import { StudioClient } from '../../studio/services/studio-client';
-import { ApprovalScope, isReadOnlyCommand, kindOf, THREAD_APPROVAL_HOURS } from '../approval-policy';
+import { ApprovalScope, kindOf, THREAD_APPROVAL_HOURS } from '../approval-policy';
 import { AssistantApprovalEvent } from '../assistant.events';
 import { AssistantApproval } from '../entities/assistant-approval.entity';
 import { fragmentsOf } from '../mcp/limits';
@@ -126,16 +125,6 @@ function sameDecision(approval: AssistantApproval, input: ApprovalDecisionInput)
     return approval.status === input.decision;
 }
 
-function stringArgument(field: FieldNode, name: string, variables: Record<string, unknown>): string | null {
-    const value = field.arguments?.find(argument => argument.name.value === name)?.value;
-    if (value?.kind === Kind.STRING) return value.value;
-    if (value?.kind === Kind.VARIABLE) {
-        const variable = variables?.[value.name.value];
-        return typeof variable === 'string' ? variable : null;
-    }
-    return null;
-}
-
 function collectIds(value: unknown, type: GraphQLInputType, name: string, out: IdArgument[]): void {
     if (value == null) return;
     if (isNonNullType(type)) return collectIds(value, type.ofType, name, out);
@@ -160,7 +149,6 @@ export class AssistantApprovalService {
         private schemas: AssistantSchemaService,
         private requestContextService: RequestContextService,
         private eventBus: EventBus,
-        private studio: StudioClient,
     ) {}
 
     async subjectOf(call: ApprovalCall): Promise<ApprovalSubject> {
@@ -169,12 +157,6 @@ export class AssistantApprovalService {
         const storeName = call.store.code === DEFAULT_CHANNEL_CODE ? 'All stores' : storeNameOf(call.store);
         const message = `${fields.map(field => humanize(field.name.value)).join(', ')} in ${storeName}`;
         const prefix = `store:${call.store.code}`;
-        const reading = fields.every(
-            field => field.name.value === 'runStudioCommand' && isReadOnlyCommand(stringArgument(field, 'command', call.variables)),
-        );
-        if (fields.length && reading) {
-            return { needsApproval: false, key: `${prefix}/design-read`, label: `reading a design in ${storeName}`, scopes: [], message, mutation };
-        }
         const kinds = fields.map(field => kindOf(call.api, field.name.value));
         if (kinds.length && kinds.every(kind => kind?.scopes === 'never')) {
             return { needsApproval: false, key: `${prefix}/${kinds[0]!.kind}`, label: `${kinds[0]!.label} in ${storeName}`, scopes: [], message, mutation };
@@ -184,14 +166,6 @@ export class AssistantApprovalService {
         if (kind && sameKind && kind.scopes !== 'never') {
             if (kind.per === 'store') {
                 return { needsApproval: true, key: `${prefix}/${kind.kind}`, label: `${kind.label} in ${storeName}`, scopes: kind.scopes, message, mutation };
-            }
-            if (kind.per === 'design') {
-                const designs = [...new Set(fields.map(field => stringArgument(field, 'design', call.variables)))];
-                if (designs.length === 1 && designs[0]) {
-                    const design = await this.studio.rootDesign(call.store.code, designs[0]);
-                    return { needsApproval: true, key: `${prefix}/${kind.kind}/${design}`, label: `${kind.label} in ${storeName}`, scopes: kind.scopes, message, mutation };
-                }
-                return { needsApproval: true, key: `${prefix}/call/${mutation}`, label: message, scopes: ['once'], message, mutation };
             }
             const orders = await this.ordersOf(call, fields);
             const codes = orders.map(order => `#${order.code}`).join(', ');

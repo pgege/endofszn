@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
 import { Channel, SessionService, TransactionalConnection } from '@vendure/core';
 import { Request, Response } from 'express';
 import { Kind, parse } from 'graphql';
@@ -11,13 +10,12 @@ import { z } from 'zod';
 import { bearerToken } from '../../tenancy/shopper-session';
 import { AssistantSession } from '../entities/assistant-session.entity';
 import { AssistantSessionService } from '../services/assistant-session.service';
-import { AssistantFileService } from '../services/assistant-file.service';
 import { AssistantApi, AssistantSchemaService, ownApiUrl } from './assistant-schema.service';
-import { MERCHANT_GUIDE, SHOPPER_GUIDE } from './guides';
-import { capResponse, RUN_TIMEOUT_MS, withImages } from './limits';
-import { formatWebResult, PRESET_TOOLS } from './preset-tools';
+import { SHOPPER_GUIDE } from './guides';
+import { capResponse, RUN_TIMEOUT_MS } from './limits';
 
-export type Audience = 'merchant' | 'shopper';
+/** The shopper agent's GraphQL tools. The merchant agent works in its computer (apps/workspace) through eos. */
+export type Audience = 'shopper';
 
 const ASSISTANT_SESSION_META = 'endofszn/assistantSession';
 const RUN_META = 'endofszn/runId';
@@ -37,12 +35,10 @@ interface Trace {
 interface Run {
     document: string;
     variables?: Record<string, unknown>;
-    store?: string;
     description?: string;
 }
 
 const AUDIENCES: Record<Audience, { api: AssistantApi; guide: string; who: string }> = {
-    merchant: { api: 'admin', guide: MERCHANT_GUIDE, who: 'the store team member chatting' },
     shopper: { api: 'shop', guide: SHOPPER_GUIDE, who: 'the shopper chatting' },
 };
 
@@ -95,7 +91,6 @@ export class AssistantMcpService {
         private sessionService: SessionService,
         private assistants: AssistantSessionService,
         private schemas: AssistantSchemaService,
-        private files: AssistantFileService,
     ) {}
 
     gatewayAllowed(req: Request): boolean {
@@ -128,7 +123,7 @@ export class AssistantMcpService {
         server.registerResource(
             `${audience}-guide`,
             `endofszn://guides/${audience}`,
-            { title: `How to help ${audience === 'merchant' ? 'merchants' : 'shoppers'}`, mimeType: 'text/markdown' },
+            { title: 'How to help shoppers', mimeType: 'text/markdown' },
             async uri => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: guide }] }),
         );
 
@@ -180,9 +175,6 @@ export class AssistantMcpService {
         const runInput = {
             document: z.string().min(1).max(20_000).describe('One GraphQL operation'),
             variables: z.record(z.string(), z.unknown()).optional().describe('The operation variables'),
-            ...(api === 'admin'
-                ? { store: z.string().max(100).optional().describe("A store code from me { channels { code } }; the selected store if left out") }
-                : {}),
         };
 
         server.registerTool(
@@ -215,25 +207,6 @@ export class AssistantMcpService {
             },
             async (run: Run, extra) => this.run(await caller(extra._meta), api, run, 'mutation', traceOf(req, extra._meta)),
         );
-
-        if (audience === 'merchant') {
-            for (const tool of PRESET_TOOLS) {
-                server.registerTool(
-                    tool.name,
-                    {
-                        title: tool.title,
-                        description: tool.description,
-                        inputSchema: tool.inputSchema,
-                        annotations: { readOnlyHint: tool.readOnly, openWorldHint: true },
-                    },
-                    async (args: Record<string, unknown>, extra) =>
-                        formatWebResult(
-                            tool,
-                            await this.run(await caller(extra._meta), api, { document: tool.document, variables: tool.variables(args) }, tool.kind, traceOf(req, extra._meta)),
-                        ),
-                );
-            }
-        }
 
         return server;
     }
@@ -274,9 +247,9 @@ export class AssistantMcpService {
         if (checked.operation !== kind) {
             return text(kind === 'query' ? 'run_query only reads. Use run_mutation for changes.' : 'run_mutation only changes. Use run_query to read.', true);
         }
-        const store = await this.storeFor(caller, api, run.store);
+        const store = await this.storeFor(caller);
         if (!store) {
-            return text(`Unknown store ${run.store}. List the stores with me { channels { code } }.`, true);
+            return text('The store of this chat no longer exists.', true);
         }
         let res: globalThis.Response;
         try {
@@ -303,29 +276,13 @@ export class AssistantMcpService {
                 return { content: [{ type: 'text', text: JSON.stringify({ kaboo_approval: approval }) }], structuredContent: { kaboo_approval: approval } };
             }
         }
-        const found = withImages(body);
-        const kept = await Promise.all(
-            found.images.map((image, index) =>
-                image.named
-                    ? null
-                    : this.files
-                          .keepImage(caller.assistant, image, `screenshot-${index + 1}.${image.mimeType === 'image/png' ? 'png' : image.mimeType === 'image/webp' ? 'webp' : 'jpg'}`)
-                          .catch(() => null),
-            ),
-        );
-        const shown = kept.some(Boolean) ? withImages(body, kept) : found;
         return {
-            content: [{ type: 'text', text: capResponse(JSON.stringify(shown.body)) }, ...shown.images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))],
+            content: [{ type: 'text', text: capResponse(JSON.stringify(body)) }],
             ...(!body.data && !!body.errors?.length ? { isError: true } : {}),
         };
     }
 
-    private async storeFor(caller: Caller, api: AssistantApi, requested?: string): Promise<Channel | null> {
-        const channels = this.connection.rawConnection.getRepository(Channel);
-        if (!requested || api === 'shop') {
-            return channels.findOne({ where: { id: caller.assistant.channelId } });
-        }
-        const store = await channels.findOne({ where: { code: requested.trim() } });
-        return store && store.code !== DEFAULT_CHANNEL_CODE ? store : null;
+    private storeFor(caller: Caller): Promise<Channel | null> {
+        return this.connection.rawConnection.getRepository(Channel).findOne({ where: { id: caller.assistant.channelId } });
     }
 }

@@ -1,0 +1,86 @@
+{
+  "name": "workspace",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/workspace/src",
+  "targets": {
+    "serve": {
+      "command": "WORKSPACE_LOG_FILE=.data/service.log STOREFRONT_LOCAL_EDGE_PORT=4400 yarn nest start --watch",
+      "options": {
+        "cwd": "apps/workspace"
+      },
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "build": {
+      "command": "yarn nest build",
+      "options": {
+        "cwd": "apps/workspace"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ]
+    },
+    "start": {
+      "command": "node dist/main",
+      "options": {
+        "cwd": "apps/workspace"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "typecheck": {
+      "command": "yarn tsc --noEmit",
+      "options": {
+        "cwd": "apps/workspace"
+      }
+    },
+    "test": {
+      "command": "node --test \"dist/**/*.test.js\"",
+      "options": {
+        "cwd": "apps/workspace"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "verify": {
+      "command": "node scripts/verify-workspace.mjs",
+      "options": {
+        "cwd": "apps/workspace"
+      }
+    },
+    "verify-designs": {
+      "command": "node scripts/verify-designs.mjs",
+      "options": {
+        "cwd": "apps/workspace"
+      }
+    },
+    "check-template": {
+      "command": "node scripts/check-template.mjs",
+      "options": {
+        "cwd": "apps/workspace"
+      }
+    },
+    "template-ci": {
+      "command": "node scripts/template-ci.mjs --store=northside",
+      "options": {
+        "cwd": "apps/workspace"
+      }
+    },
+    "bench": {
+      "command": "node --env-file-if-exists=../../.env ./bench/run.mjs",
+      "options": {
+        "cwd": "apps/workspace"
+      }
+    },
+    "bench:pairs": {
+      "command": "node ./bench/pairs.mjs",
+      "options": {
+        "cwd": "apps/workspace"
+      }
+    }
+  }
+}

@@ -2,7 +2,7 @@ name: Storefront assistant benchmark
 
 on:
   # Manual only: every run has the real assistant build storefronts on Bedrock, which costs model spend.
-  # Run it (here or with `nx run studio:bench`) when a change touches prompts, recipes or tools (AGENTS.md).
+  # Run it (here or with `nx run workspace:bench`) when a change touches prompts, recipes or tools (AGENTS.md).
   workflow_dispatch:
     inputs:
       tasks:
@@ -54,15 +54,16 @@ jobs:
           ./scripts/setup-env.sh
           echo "COMMERCE_INTERNAL_KEY=ci-$(openssl rand -hex 16)" >> .env
 
-      - name: Build the sandbox image and Chromium
+      - name: Build the build and computer images, and Chromium
         run: |
-          docker build -t endofszn/studio-sandbox:local tools/studio-toolchain
-          (cd apps/studio && npx playwright-core install --with-deps chromium)
+          docker build -t endofszn/studio-sandbox:local tools/storefront-toolchain
+          docker build -t endofszn/workspace-computer:local tools/workspace-computer
+          (cd apps/workspace && npx playwright-core install --with-deps chromium)
 
       - name: Start the stack with seeded stores
         run: |
           nohup yarn dev > /tmp/endofszn-dev.log 2>&1 &
-          # Each piece answers, or the step fails with the stack log. The api and studio migrate when they start.
+          # Each piece answers, or the step fails with the stack log. The api migrates when it starts.
           ready() {
             for i in $(seq 1 120); do curl -sf "$1" > /dev/null && return 0; sleep 5; done
             echo "::error::$1 never answered"; tail -n 300 /tmp/endofszn-dev.log; return 1
@@ -70,14 +71,14 @@ jobs:
           ready http://localhost:3101/api/commerce/health
           npx nx run commerce:seed
           ready "http://localhost:3101/api/commerce/storefront?store=northside"
-          ready http://localhost:3105/api/studio/health
+          ready http://localhost:3106/api/agent/workspace/health
           ready http://localhost:3100/api/health
           ready http://localhost:8101/ping
           ready http://localhost:8102/ping
-          node tools/studio-toolchain/release.mjs
+          node tools/storefront-toolchain/release.mjs
 
       - name: Run the benchmark
-        working-directory: apps/studio
+        working-directory: apps/workspace
         run: node --env-file=../../.env ./bench/run.mjs ${{ inputs.tasks && format('--tasks={0}', inputs.tasks) || '--all' }}
 
       - name: Keep the results
@@ -85,7 +86,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: assistant-bench
-          path: apps/studio/bench/results/
+          path: apps/workspace/bench/results/
 
       - name: Stack log
         if: failure()

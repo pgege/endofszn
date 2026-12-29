@@ -8,13 +8,13 @@
     "libs/*"
   ],
   "scripts": {
-    "dev": "docker compose up -d --wait && npx nx run-many -t serve --parallel=8",
+    "dev": "docker compose up -d --wait && npx nx run-many -t serve --parallel=16",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
     "infra:logs": "docker compose logs -f",
     "db:generate": "npx nx run api:db:generate",
-    "db:migrate": "npx nx run-many -t db:migrate -p api studio",
-    "db:migrate:prod": "npx nx run-many -t db:migrate:prod -p api studio",
+    "db:migrate": "npx nx run-many -t db:migrate -p api",
+    "db:migrate:prod": "npx nx run-many -t db:migrate:prod -p api",
     "db:push": "npx nx run api:db:push",
     "db:studio": "npx nx run api:db:studio",
     "setup": "./scripts/setup-env.sh",

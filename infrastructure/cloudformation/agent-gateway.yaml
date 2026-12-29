@@ -1,9 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   EndofSzn AgentCore Gateway - the managed MCP gateway the agents call. Inbound CUSTOM_JWT against a
-  machine-to-machine Cognito user pool; two MCP server targets, shopper and merchant, on commerce's
-  GraphQL MCP endpoints, whose calls carry the commerce API key in x-gateway-key and the person's
-  assistant session in x-assistant-session.
+  machine-to-machine Cognito user pool; MCP server targets: shopper (commerce's GraphQL MCP
+  endpoint) and skills for the shopper agent, and workspace (each chat's computer) for the merchant
+  agent. Calls carry the service's API key in x-gateway-key and the person's assistant session in
+  x-assistant-session.
 
 Parameters:
   Environment:
@@ -119,7 +120,7 @@ Resources:
     Type: AWS::BedrockAgentCore::Gateway
     Properties:
       Name: !Sub endofszn-gateway-${Environment}
-      Description: EndofSzn's GraphQL MCP tools for the shopper and merchant agents
+      Description: EndofSzn's MCP tools for the shopper and merchant agents
       ProtocolType: MCP
       RoleArn: !GetAtt GatewayRole.Arn
       AuthorizerType: CUSTOM_JWT
@@ -179,17 +180,17 @@ Resources:
           - x-assistant-session
           - x-endofszn-run-id
 
-  MerchantTarget:
+  SkillsTarget:
     Type: AWS::BedrockAgentCore::GatewayTarget
     Properties:
       GatewayIdentifier: !GetAtt Gateway.GatewayIdentifier
-      Name: merchant
-      Description: GraphQL MCP over commerce's Admin API, for the merchant agent
+      Name: skills
+      Description: Recipes for getting things done in EndofSzn, from the skills service, for the shopper agent
       TargetConfiguration:
         Mcp:
           McpServer:
             Endpoint: !Sub
-              - ${SiteUrl}/api/agent/mcp/merchant
+              - ${SiteUrl}/api/agent/skills/mcp
               - SiteUrl:
                   Fn::ImportValue: !Sub endofszn-${Environment}-site-url
       CredentialProviderConfigurations:
@@ -204,17 +205,17 @@ Resources:
           - x-assistant-session
           - x-endofszn-run-id
 
-  SkillsTarget:
+  WorkspaceTarget:
     Type: AWS::BedrockAgentCore::GatewayTarget
     Properties:
       GatewayIdentifier: !GetAtt Gateway.GatewayIdentifier
-      Name: skills
-      Description: Recipes for getting things done in EndofSzn, from the skills service, for both agents
+      Name: workspace
+      Description: The merchant agent's computer for each chat - sandbox_run (shell, eos for the store, scripts, pictures)
       TargetConfiguration:
         Mcp:
           McpServer:
             Endpoint: !Sub
-              - ${SiteUrl}/api/agent/skills/mcp
+              - ${SiteUrl}/api/agent/workspace/mcp
               - SiteUrl:
                   Fn::ImportValue: !Sub endofszn-${Environment}-site-url
       CredentialProviderConfigurations:
@@ -280,5 +281,5 @@ Outputs:
   ShopperTargetId:
     Value: !GetAtt ShopperTarget.TargetId
 
-  MerchantTargetId:
-    Value: !GetAtt MerchantTarget.TargetId
+  WorkspaceTargetId:
+    Value: !GetAtt WorkspaceTarget.TargetId

@@ -1,0 +1,160 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { api, Badge, Button, toast } from '@vendure/dashboard';
+import { GitMergeIcon, WandSparklesIcon } from 'lucide-react';
+import { useState } from 'react';
+import { useAssistant } from '../../assistant/dashboard/assistant-provider';
+import { errorMessage } from '../../tenancy/dashboard/error-message';
+import { ChangedFiles } from './changed-files';
+import { CheckBadge, CheckList, failuresText } from './checks';
+import { blocking, formatDate } from './common';
+import { type ChangeRequest, closeDocument, type Design, designsKey, mergeDocument, type MergeResult, reopenDocument } from './operations';
+
+interface PanelProps {
+    design: Design;
+    cr: ChangeRequest;
+    canEdit: boolean;
+    onMerged: (version: number) => void;
+    onOpenFile: (path: string) => void;
+}
+
+const STATUS: Record<string, { label: string; variant: 'success' | 'default' | 'outline' }> = {
+    open: { label: 'Open', variant: 'success' },
+    merged: { label: 'Merged', variant: 'default' },
+    closed: { label: 'Closed', variant: 'outline' },
+};
+
+/** A change request beside its preview: checks, what it changes, and merging, closing or reopening it. */
+export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }: PanelProps) {
+    const queryClient = useQueryClient();
+    const { ask } = useAssistant();
+    const [refused, setRefused] = useState<MergeResult | null>(null);
+    const refresh = () => queryClient.invalidateQueries({ queryKey: designsKey });
+    const args = { artifactId: design.id, number: cr.number };
+
+    const merge = useMutation({
+        mutationFn: () => api.mutate(mergeDocument, args),
+        onSuccess: ({ mergeChangeRequest: result }) => {
+            void refresh();
+            if (result.merged && result.version) {
+                setRefused(null);
+                toast.success(`Merged as version ${result.version.number}. Nothing went live.`);
+                onMerged(result.version.number);
+            } else setRefused(result);
+        },
+        onError: error => toast.error(errorMessage(error, "It couldn't be merged. Try again.")),
+    });
+    const close = useMutation({
+        mutationFn: () => api.mutate(closeDocument, args),
+        onSuccess: () => {
+            void refresh();
+            toast.success(`Change request ${cr.number} closed. Its work is kept, and it can be reopened.`);
+        },
+        onError: error => toast.error(errorMessage(error, 'Something went wrong. Try again.')),
+    });
+    const reopen = useMutation({
+        mutationFn: () => api.mutate(reopenDocument, args),
+        onSuccess: () => {
+            void refresh();
+            toast.success(`Change request ${cr.number} reopened`);
+        },
+        onError: error => toast.error(errorMessage(error, 'Something went wrong. Try again.')),
+    });
+
+    const stopping = blocking(cr.checks);
+    const failed = cr.checks.some(check => check.status !== 'passed');
+    const status = STATUS[cr.status] ?? STATUS.open;
+    const busy = merge.isPending || close.isPending || reopen.isPending;
+
+    return (
+        <aside className="flex w-full flex-col overflow-auto border-l lg:w-96 lg:shrink-0">
+            <div className="space-y-1 border-b p-4">
+                <div className="flex items-center gap-2">
+                    <Badge variant={status.variant}>{status.label}</Badge>
+                    <span className="text-sm text-muted-foreground">Change request {cr.number}</span>
+                </div>
+                <h2 className="font-semibold">{cr.title}</h2>
+                <p className="text-xs text-muted-foreground">
+                    Opened by {cr.openedBy} · {formatDate(cr.createdAt)}
+                    {cr.mergedVersion ? ` · became version ${cr.mergedVersion}` : ''}
+                </p>
+            </div>
+
+            {canEdit && cr.status === 'open' && (
+                <section className="space-y-2 border-b p-4">
+                    <Button className="w-full" disabled={busy} onClick={() => merge.mutate()}>
+                        <GitMergeIcon /> {merge.isPending ? 'Merging and checking…' : 'Merge into a new version'}
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                        {stopping.length ? `${stopping.length} check${stopping.length === 1 ? '' : 's'} would stop the merge. ` : ''}Merging makes the next version. Nothing goes live until you publish it.
+                    </p>
+                    {refused && <MergeRefusal result={refused} />}
+                </section>
+            )}
+
+            <section className="space-y-3 border-b p-4">
+                <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">Checks</h3>
+                    <CheckBadge checks={cr.checks} />
+                </div>
+                <CheckList checks={cr.checks} empty="Checks run on every save. None have finished yet." />
+                {canEdit && failed && cr.status === 'open' && (
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                            ask(`Fix the failing checks on change request ${cr.number} ("${cr.title}") of the design "${design.name}" (id ${design.id}), saving to that change request:\n${failuresText(cr.checks)}`)
+                        }
+                    >
+                        <WandSparklesIcon /> Ask the assistant to fix
+                    </Button>
+                )}
+            </section>
+
+            <section className="space-y-2 p-4">
+                <h3 className="text-sm font-semibold">Files changed</h3>
+                <ChangedFiles designId={design.id} from="main" to={`cr/${cr.number}`} onOpen={canEdit ? onOpenFile : undefined} />
+            </section>
+
+            {canEdit && cr.status !== 'merged' && (
+                <div className="mt-auto border-t p-4">
+                    {cr.status === 'open' ? (
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => close.mutate()}>
+                            Close without merging
+                        </Button>
+                    ) : (
+                        <Button variant="outline" size="sm" disabled={busy} onClick={() => reopen.mutate()}>
+                            Reopen
+                        </Button>
+                    )}
+                </div>
+            )}
+        </aside>
+    );
+}
+
+function MergeRefusal({ result }: { result: MergeResult }) {
+    return (
+        <div className="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+            {result.reason === 'conflict' ? (
+                <>
+                    <p className="font-medium">It changes the same lines as the latest version, so it can't merge yet.</p>
+                    <ul className="list-inside list-disc font-mono text-xs">
+                        {result.conflicts.map(path => (
+                            <li key={path}>{path}</li>
+                        ))}
+                    </ul>
+                    <p className="text-xs text-muted-foreground">Edit these files in the change request to match, or ask the assistant to bring it up to date.</p>
+                </>
+            ) : result.reason === 'checks' ? (
+                <>
+                    <p className="font-medium">Checks stopped the merge.</p>
+                    <CheckList checks={result.checks.filter(check => check.status !== 'passed')} />
+                </>
+            ) : result.reason === 'empty' ? (
+                <p className="font-medium">It doesn't change anything, so there's nothing to merge.</p>
+            ) : (
+                <p className="font-medium">It didn't merge{result.reason ? ` (${result.reason})` : ''}.</p>
+            )}
+        </div>
+    );
+}

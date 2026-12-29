@@ -86,9 +86,9 @@ await shopperCheckout(REDEEM, { code: codeOf(shopperLink?.url) });
 const shopperState = (await shopperCheckout(ACTIVE)).data;
 check('a signed-in shopper arrives signed in, with their cart', shopperState?.activeCustomer?.emailAddress === email && shopperState?.activeOrder?.totalQuantity === 1, JSON.stringify(shopperState));
 
-const design = (await admin(store, 'mutation { createStudioDesign(name: "Handoff preview") { id } }')).data?.createStudioDesign;
-const previewToken = (await admin(store, 'query($id: String!) { studioDesignPreview(design: $id) { url } }', { id: design?.id })).data?.studioDesignPreview?.url.match(/\/d\/[^/]+\/([^/]+)\//)?.[1];
-const previewShop = session(store, { 'x-endofszn-preview': previewToken });
+// A design's preview calls the Shop API on the preview's own origin, so the browser's Referer names the preview.
+const previewPage = `http://localhost:3106/api/agent/workspace/previews/${store.code}/${'a'.repeat(40)}/${'k'.repeat(32)}/products`;
+const previewShop = session(store, { referer: previewPage });
 await previewShop(`mutation { addItemToOrder(productVariantId: "${variant}", quantity: 1) { __typename } }`);
 await new Promise(resolve => setTimeout(resolve, 400));
 const previewLink = (await previewShop(LINK)).data?.createCheckoutLink;

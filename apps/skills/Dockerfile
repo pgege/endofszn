@@ -10,13 +10,11 @@ COPY .yarn/releases ./.yarn/releases
 COPY .yarn/patches ./.yarn/patches
 COPY apps/api/package.json ./apps/api/
 COPY apps/commerce/package.json ./apps/commerce/
-COPY apps/preview/package.json ./apps/preview/
 COPY apps/skills/package.json ./apps/skills/
-COPY apps/studio/package.json ./apps/studio/
 COPY apps/web/package.json ./apps/web/
+COPY apps/workspace/package.json ./apps/workspace/
 COPY libs/service-kit/package.json ./libs/service-kit/
 COPY libs/storefront-kit/package.json ./libs/storefront-kit/
-COPY libs/studio-contract/package.json ./libs/studio-contract/
 COPY libs/store-brand/package.json ./libs/store-brand/
 RUN yarn workspaces focus @endofszn/skills @endofszn/service-kit
 

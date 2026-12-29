@@ -183,12 +183,6 @@
         "cwd": "apps/commerce"
       }
     },
-    "verify-files": {
-      "command": "node ./scripts/verify-files.mjs",
-      "options": {
-        "cwd": "apps/commerce"
-      }
-    },
     "verify-web": {
       "command": "node ./scripts/verify-web.mjs",
       "options": {
@@ -209,12 +203,6 @@
     },
     "verify-assistant": {
       "command": "node ./scripts/verify-assistant.mjs",
-      "options": {
-        "cwd": "apps/commerce"
-      }
-    },
-    "verify-merchant-tools": {
-      "command": "node ./scripts/verify-merchant-tools.mjs",
       "options": {
         "cwd": "apps/commerce"
       }
@@ -252,12 +240,6 @@
         "cwd": "apps/commerce"
       }
     },
-    "verify-studio": {
-      "command": "node ./scripts/verify-studio.mjs",
-      "options": {
-        "cwd": "apps/commerce"
-      }
-    },
     "verify-assistant-panel": {
       "command": "node ./scripts/verify-assistant-panel.mjs",
       "options": {
@@ -266,6 +248,12 @@
     },
     "verify-checkout-handoff": {
       "command": "node ./scripts/verify-checkout-handoff.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
+    "docs-check": {
+      "command": "node ./scripts/docs-check.mjs",
       "options": {
         "cwd": "apps/commerce"
       }

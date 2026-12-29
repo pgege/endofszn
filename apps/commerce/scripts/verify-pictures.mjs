@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { execFileSync } from 'node:child_process';
 import sharp from 'sharp';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
@@ -46,17 +44,16 @@ async function decide(request, body) {
     return res.status;
 }
 
+/** A change as the merchant assistant makes it from its computer: its assistant session on the Admin API. */
 async function mutate(client, document, variables) {
-    const result = await client.callTool({ name: 'run_mutation', arguments: { document, variables } });
-    const approval = result.structuredContent?.kaboo_approval;
-    if (approval) return { approval };
-    const text = result.content?.filter(block => block.type === 'text').map(block => block.text).join('') ?? '';
-    const images = result.content?.filter(block => block.type === 'image') ?? [];
-    try {
-        return { body: JSON.parse(text), images };
-    } catch {
-        return { error: text, images };
-    }
+    const res = await fetch(`${base}/admin-api`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'vendure-token': client.store, authorization: `Bearer ${client.token}` },
+        body: JSON.stringify({ query: document, variables }),
+    });
+    const body = await res.json();
+    const approval = body.errors?.find(error => error.extensions?.code === 'APPROVAL_REQUIRED')?.extensions?.approval;
+    return approval ? { approval } : { body };
 }
 
 async function upload(store, bearer, name, bytes, type) {
@@ -131,14 +128,11 @@ const copies = Object.values(five).filter(asset => asset?.picture?.url).length;
 check('Asset.picture gives at most 4 copies in one request', copies === 4, `${copies} of 5`);
 
 const token = await exchange(owner.token, conversation, north.token);
-const client = new Client({ name: 'verify-pictures', version: '1.0.0' });
-await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/api/agent/mcp/merchant`), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
-const screenshotsBefore = Number(psql(`SELECT count(*) FROM assistant_file WHERE conversation = '${conversation}' AND origin = 'screenshot'`));
+const client = { token, store: north.token };
 const byAssistant = await mutate(client, `mutation($id: ID!) { editPicture(source: { assetId: $id }, edit: REMOVE_BACKGROUND) { ${PICTURE} } }`, { id: source?.id });
 const shown = byAssistant.body?.data?.editPicture;
 check("the assistant's edit runs without asking", !byAssistant.approval && !!shown?.file?.id, byAssistant.error ?? JSON.stringify(byAssistant.body?.errors ?? '').slice(0, 200));
-check('the assistant sees the edited picture', byAssistant.images?.length === 1 && shown?.copy?.url === '(image 1 below)');
-check('the GraphQL tools keep no second copy of it', Number(psql(`SELECT count(*) FROM assistant_file WHERE conversation = '${conversation}' AND origin = 'screenshot'`)) === screenshotsBefore);
+check('the assistant gets a copy of the edited picture to look at', /^data:image\/(jpeg|webp|png);base64,/.test(shown?.copy?.url ?? ''), shown?.copy?.url?.slice(0, 40));
 
 const SAVE = 'mutation($id: ID!, $product: ID) { saveAssistantFileAsAsset(id: $id, productId: $product) { id name preview } }';
 const asked = await mutate(client, SAVE, { id: setting.picture?.file?.id, product: product?.id });
@@ -161,7 +155,6 @@ check('the activity log records the picture added to the product', entries.some(
 const attached = await uploadChatFile({ base, storeToken: north.token, bearer: owner.token, conversation, name: 'swatch.jpg', bytes: photo });
 check("made pictures don't count as uploads", !!attached.file?.id, attached.error);
 
-await client.close();
 await asOwner(`mutation { deleteProduct(id: "${product?.id}") { result } }`);
 await asOwner('mutation($ids: [ID!]!) { deleteAssets(input: { assetIds: $ids, force: true }) { result } }', { ids: [source?.id, added?.id].filter(Boolean) });
 

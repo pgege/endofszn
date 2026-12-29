@@ -103,6 +103,7 @@ export const webAdminApiExtensions = gql`
     input BrowserTypeInput {
         "The field's ref."
         ref: String!
+        "The text to type."
         text: String!
         "Press Enter after typing, such as in a search box."
         submit: Boolean
@@ -139,8 +140,11 @@ export const webAdminApiExtensions = gql`
         hover: String
         "Press a key, such as Escape, Enter, Tab or ArrowDown."
         press: String
+        "Scroll a screen up or down, or to a ref."
         scroll: BrowserScrollInput
+        "true goes back one page in this tab's history."
         back: Boolean
+        "true goes forward one page in this tab's history."
         forward: Boolean
         "Go to a public web address in this tab."
         goto: String
@@ -157,9 +161,25 @@ export const webAdminApiExtensions = gql`
         Searches the web for research: pages with their main content, news, or pictures. Counts toward the store's daily
         searches. Open a result with openBrowser to see it, click through it and look at it.
         """
-        webSearch(query: String!, kind: WebSearchKind = WEB, sites: [String!], recency: WebRecency, limit: Int): WebSearchResults!
+        webSearch(
+            "What to search for."
+            query: String!
+            "Web pages, news or pictures."
+            kind: WebSearchKind = WEB
+            "Only search these sites (up to 10), such as example.com; left out, it searches the whole web."
+            sites: [String!]
+            "Only results from the last day, week, month or year; left out, results of any age."
+            recency: WebRecency
+            "How many results: 1 to 10 (pictures 1 to 12); left out, 5 (pictures 8)."
+            limit: Int
+        ): WebSearchResults!
         "Reads the open page as text, in parts: pass nextOffset for the next part."
-        browserRead(session: ID!, offset: Int = 0): BrowserText!
+        browserRead(
+            "The browser's id, from openBrowser."
+            session: ID!
+            "Where in the text to start, from the last part's nextOffset; 0 is the start."
+            offset: Int = 0
+        ): BrowserText!
     }
 
     extend type Mutation {
@@ -169,12 +189,36 @@ export const webAdminApiExtensions = gql`
         browsers open at most; they close after 10 idle minutes. conversation names the chat when a person, not the
         assistant, opens one.
         """
-        openBrowser(url: String!, device: BrowserDevice = DESKTOP, conversation: String): BrowserView!
+        openBrowser(
+            "The public web address to open."
+            url: String!
+            "Show the page as on a desktop or a phone."
+            device: BrowserDevice = DESKTOP
+            "The chat the browser belongs to; required for people, ignored for the assistant, which always uses its own chat."
+            conversation: String
+        ): BrowserView!
         "Does one step in an open browser, then returns what the page shows (and a screenshot unless screenshot is false)."
-        browserAct(session: ID!, action: BrowserActionInput!, screenshot: Boolean = true): BrowserView!
+        browserAct(
+            "The browser's id, from openBrowser."
+            session: ID!
+            "The one step to take, such as clicking a ref."
+            action: BrowserActionInput!
+            "false skips the screenshot after the step."
+            screenshot: Boolean = true
+        ): BrowserView!
         "Takes screenshots: the screen, the whole page (fullPage, up to four tiles) or one element (ref)."
-        browserLook(session: ID!, fullPage: Boolean, ref: String): BrowserView!
+        browserLook(
+            "The browser's id, from openBrowser."
+            session: ID!
+            "true shoots the whole page in up to four tiles; left out, just the screen."
+            fullPage: Boolean
+            "Shoot only the element with this ref; left out, the screen or whole page."
+            ref: String
+        ): BrowserView!
         "Closes a browser."
-        closeBrowser(session: ID!): Boolean!
+        closeBrowser(
+            "The browser's id, from openBrowser."
+            session: ID!
+        ): Boolean!
     }
 `;

@@ -16,12 +16,13 @@ targets:
     auth: { type: passthrough }
     timeout_sec: 60
   - type: mcp
-    name: merchant
-    url: http://localhost:3101/api/agent/mcp/merchant
-    auth: { type: passthrough }
-    timeout_sec: 60
-  - type: mcp
     name: skills
     url: http://localhost:3103/api/agent/skills/mcp
     auth: { type: passthrough }
     timeout_sec: 30
+  # The agents' computers (apps/workspace): sandbox_run. Commands run up to 10 minutes, so the timeout is longer.
+  - type: mcp
+    name: workspace
+    url: http://localhost:3106/api/agent/workspace/mcp
+    auth: { type: passthrough }
+    timeout_sec: 660

@@ -22,7 +22,7 @@ import {
     useChannel,
 } from '@vendure/dashboard';
 import { useEffect, useState } from 'react';
-import { storeNameOf } from '../../assistant/dashboard/approval-card';
+import { storeNameOf } from '../../assistant/dashboard/format';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
 
 const brandDocument = graphql(`
@@ -338,7 +338,7 @@ export function BrandSettingsPage() {
                 </PageBlock>
                 <PageBlock column="side" blockId="brand-about" title="Where it's used">
                     <p className="text-sm text-muted-foreground">
-                        The checkout, order emails and EndofSzn's standard storefront use your brand, and new studio designs start from it. A design you've
+                        The checkout, order emails and EndofSzn's standard storefront use your brand, and new designs start from it. A design you've
                         built keeps its own look.
                     </p>
                 </PageBlock>

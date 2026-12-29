@@ -177,6 +177,22 @@ Resources:
               awslogs-region: !Ref AWS::Region
               awslogs-stream-prefix: skills
 
+  # skills.endofszn-<env>.local: commerce (skills in the Admin API) and the workspace service (skills copied into
+  # computers) call its internal routes directly.
+  DiscoveryService:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: skills
+      NamespaceId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-sd-namespace-id
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 10
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+
   Service:
     Type: AWS::ECS::Service
     DependsOn: ListenerRule
@@ -203,6 +219,8 @@ Resources:
             - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
           SecurityGroups:
             - Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
+      ServiceRegistries:
+        - RegistryArn: !GetAtt DiscoveryService.Arn
       LoadBalancers:
         - ContainerName: skills
           ContainerPort: 3103

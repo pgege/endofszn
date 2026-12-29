@@ -210,22 +210,27 @@ export const storesAdminApiExtensions = gql`
         roles, with the caller as owner. Everything is created or nothing is. An account can own a limited number of
         stores (MAX_STORES_PER_ACCOUNT, 10 by default).
         """
-        createStore(input: CreateStoreInput!): CreatedStore!
+        createStore("The new store's name, and a locale that picks its currency and selling region." input: CreateStoreInput!): CreatedStore!
         """
         Changes the selected store's details: all of the given changes happen, or none do.
         Needs the ManageStore permission, which the store's owners hold.
         """
-        updateStoreProfile(input: UpdateStoreProfileInput!): StoreProfile!
+        updateStoreProfile("The details to change." input: UpdateStoreProfileInput!): StoreProfile!
         """
         Sets the selected store's tax rate for a region (a TaxRegion code such as US-NY, CA-ON or GB), 0 to 50%,
         up to three decimals. Carts in progress are re-priced and listings update. Needs the ManageStore permission.
         """
-        setStoreTaxRate(regionCode: String!, percentage: Float!): StoreTax!
+        setStoreTaxRate(
+            "A TaxRegion code, such as US-NY, CA-ON or GB."
+            regionCode: String!
+            "The rate in percent, 0 to 50, up to three decimals (8.875 is 8.875%)."
+            percentage: Float!
+        ): StoreTax!
         """
         Removes the selected store's tax rate for a region. Shoppers there then pay their country's rate, or no tax.
         Needs the ManageStore permission.
         """
-        removeStoreTaxRate(regionCode: String!): StoreTax!
+        removeStoreTaxRate("The TaxRegion code whose rate to remove, such as US-NY." regionCode: String!): StoreTax!
     }
 `;
 

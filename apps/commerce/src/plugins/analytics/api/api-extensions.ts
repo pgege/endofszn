@@ -35,9 +35,9 @@ export const analyticsAdminApiExtensions = gql`
 
     extend type Query {
         "The store's funnel over the last days (1 to 90)."
-        storefrontFunnel(days: Int = 30): StorefrontFunnel!
+        storefrontFunnel("How many days back to count, 1 to 90." days: Int = 30): StorefrontFunnel!
         "The store's Core Web Vitals from real visits over the last days (1 to 90)."
-        storefrontWebVitals(days: Int = 28): [StorefrontWebVital!]!
+        storefrontWebVitals("How many days back to count, 1 to 90." days: Int = 28): [StorefrontWebVital!]!
     }
 `;
 
@@ -59,7 +59,7 @@ export const analyticsShopApiExtensions = gql`
         experimentId: ID
         "a or b, with experimentId."
         variant: String
-        "The studio deployment that served the page, from the live site's built-in config."
+        "The design deployment that served the page, from the live site's built-in config."
         deploymentId: String
     }
 

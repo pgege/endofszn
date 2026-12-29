@@ -252,16 +252,14 @@ const disguised = await attach(north, admin.token, 'not-a-picture.png', Buffer.f
 check('a file that only claims to be a picture is refused', !!disguised.errors?.length && !disguised.data?.attached);
 check('chat files are refused outside a store', !!(await attach(undefined, admin.token, 'swatch.png', tinyPng)).errors?.length);
 
-const studioDesign = (await adminQuery(north, 'mutation { createStudioDesign(name: "Tenancy check") { id } }')).body.data?.createStudioDesign;
-check('a store admin starts a studio design', !!studioDesign?.id);
+const design = (await adminQuery(north, 'mutation { createArtifact(name: "Tenancy check") { id } }')).body.data?.createArtifact;
+check('a store admin starts a design', !!design?.id);
 const asNewMerchant = (store, query) => gql('admin-api', query, { token: store?.token, bearer: newMerchant.token });
-check("another merchant can't find a store's studio design", (await asNewMerchant(newStore, `{ studioDesign(id: "${studioDesign?.id}") { id } }`)).body.data?.studioDesign === null);
-check(
-    "another merchant can't read a store's design code through their own store",
-    !(await asNewMerchant(newStore, `{ studioDesignFiles(design: "${studioDesign?.id}") { tree } }`)).body.data?.studioDesignFiles,
-);
-check("another merchant is refused the design code in that store", forbidden((await asNewMerchant(north, `{ studioDesignFiles(design: "${studioDesign?.id}") { tree } }`)).body));
-await adminQuery(north, `mutation { archiveStudioDesign(id: "${studioDesign?.id}") { status } }`);
+const foreign = await asNewMerchant(newStore, `{ artifact(id: "${design?.id}") { id } }`);
+check("another merchant can't find a store's design", !foreign.body.data?.artifact, JSON.stringify(foreign.body).slice(0, 200));
+const foreignFile = await asNewMerchant(newStore, `{ artifact(id: "${design?.id}") { file(path: "package.json") } }`);
+check("another merchant can't read a store's design code through their own store", !foreignFile.body.data?.artifact?.file);
+check('another merchant is refused the design code in that store', forbidden((await asNewMerchant(north, `{ artifact(id: "${design?.id}") { file(path: "package.json") } }`)).body));
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll tenancy checks passed');
 process.exit(failures ? 1 : 0);

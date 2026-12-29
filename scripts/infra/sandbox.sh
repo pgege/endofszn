@@ -5,17 +5,15 @@
 #   yarn aws:sandbox <env> status
 #   yarn aws:sandbox <env> template  build the E2B template for templates/storefront's lockfile (through a temporary
 #                                    tunnel; CI runs this after releasing a template)
-#   yarn aws:sandbox <env> check   run apps/studio/scripts/e2b-check.mjs as a one-off task of the deployed studio
-#                                  (its network, role and settings): makes a sandbox and checks commands, files and
-#                                  what it can reach. The only check of the AWS path; a laptop tunnel reaches E2B
-#                                  differently. Run it after any change to the sandboxes or studio-service stacks.
+#   yarn aws:sandbox <env> computer-template  build the agents' computer template (tools/workspace-computer) the
+#                                    workspace service starts computers from (through a temporary tunnel)
 #   yarn aws:sandbox <env> tunnel  forward localhost:13000 (API) and :13002 (sandboxes) over SSM,
 #                                  and write .env.sandbox.local (E2B_API_URL, E2B_SANDBOX_URL, E2B_API_KEY); also a
-#                                  Cloudflare quick tunnel to local commerce, /shop-api only, for production checks
+#                                  Cloudflare quick tunnel to local commerce, /shop-api only, for builds that render the store's pages
 # The tunnel needs the Session Manager plugin (brew install --cask session-manager-plugin) and cloudflared (brew install cloudflared)
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-init_env "${1:?usage: sandbox.sh <env> start|stop|status|check|tunnel|template}"
+init_env "${1:?usage: sandbox.sh <env> start|stop|status|tunnel|template|computer-template}"
 ACTION="${2:-status}"
 STACK="endofszn-sandboxes-$ENV"
 
@@ -59,29 +57,6 @@ case "$ACTION" in
     id="$(instance)"
     if [ "$id" = None ]; then echo "stopped"; else echo "running: $id, healthy targets: $(healthy)"; fi
     ;;
-  check)
-    [ "$(instance)" != None ] || { echo "the machine is stopped; run: yarn aws:sandbox $ENV start" >&2; exit 1; }
-    cluster="$(export_value "endofszn-$ENV-cluster-name")"
-    subnets="$(export_value "endofszn-$ENV-private-subnet-1"),$(export_value "endofszn-$ENV-private-subnet-2")"
-    group="$(export_value "endofszn-$ENV-ecs-sg-id")"
-    # The studio service's current task definition: the same image, role, network and settings as the studio.
-    definition="$(aws ecs describe-services --region "$REGION" --cluster "$cluster" --services "endofszn-studio-$ENV" \
-      --query 'services[0].taskDefinition' --output text)"
-    task="$(aws ecs run-task --region "$REGION" --cluster "$cluster" --launch-type FARGATE --task-definition "$definition" \
-      --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$group],assignPublicIp=DISABLED}" \
-      --overrides '{"containerOverrides":[{"name":"studio","command":["node","scripts/e2b-check.mjs"]}]}' \
-      --started-by e2b-check --query 'tasks[0].taskArn' --output text)"
-    echo "checking sandboxes from inside $ENV ($definition)" >&2
-    aws ecs wait tasks-stopped --region "$REGION" --cluster "$cluster" --tasks "$task"
-    code="$(aws ecs describe-tasks --region "$REGION" --cluster "$cluster" --tasks "$task" \
-      --query "tasks[0].containers[?name=='studio'].exitCode | [0]" --output text)"
-    options="$(aws ecs describe-task-definition --region "$REGION" --task-definition "$definition" \
-      --query "taskDefinition.containerDefinitions[?name=='studio'].logConfiguration.options | [0]" --output json)"
-    log_group="$(printf '%s' "$options" | jq -r '."awslogs-group"')" prefix="$(printf '%s' "$options" | jq -r '."awslogs-stream-prefix"')"
-    aws logs get-log-events --region "$REGION" --log-group-name "$log_group" --log-stream-name "$prefix/studio/${task##*/}" \
-      --query 'events[].message' --output text | tr '\t' '\n'
-    [ "$code" = 0 ] || { echo "sandbox check failed (exit $code)" >&2; exit 1; }
-    ;;
   tunnel)
     command -v session-manager-plugin >/dev/null || {
       echo "install the Session Manager plugin first: brew install --cask session-manager-plugin" >&2
@@ -102,16 +77,15 @@ case "$ACTION" in
         exit 1
       fi
     done
-    # The environment's CodeArtifact, the only registry its sandboxes can reach (the studio reads these with
-    # STUDIO_WORKSPACES=e2b).
+    # The environment's CodeArtifact, the only registry its sandboxes can reach (the workspace service reads these
+    # with WORKSPACE_PROVIDER=e2b: `set -a; . .env.sandbox.local`).
     pkg() {
       aws cloudformation describe-stacks --region "$REGION" --stack-name "endofszn-packages-$ENV" \
         --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
     }
     registry="$(pkg CodeArtifactNpmUrl)"
-    # A design's production check pre-renders with the store's data, from this laptop's Shop API: a Cloudflare quick
-    # tunnel to a proxy that forwards only /shop-api (never the Admin API) to local commerce, and the studio's
-    # /_studio/sandbox/ route, which the `studio` program inside sandboxes calls.
+    # A design's build pre-renders with the store's data, from this laptop's Shop API: a Cloudflare quick tunnel to a
+    # proxy that forwards only /shop-api (never the Admin API) to local commerce.
     # SANDBOX_LOCAL=0 (CI, template builds) skips the way back to this computer.
     local_tunnel="${SANDBOX_LOCAL:-1}"
     trap 'for j in $(jobs -p); do pkill -P $j; kill $j; done 2>/dev/null' INT TERM EXIT
@@ -119,17 +93,17 @@ case "$ACTION" in
     account="$(aws sts get-caller-identity --query Account --output text)"
     registry_host="$(printf '%s' "$registry" | sed -E 's#^https?://([^/]+).*#\1#')"
     shop_url=""
-    # The settings the studio reads (STUDIO_WORKSPACES=e2b). Written whole, then moved into place, so a reader
-    # never sees half a file; the studio takes in a rewrite without restarting.
+    # The settings for E2B builds and computers. Written whole, then moved into place, so a reader never sees half a
+    # file.
     write_env() {
       {
         printf 'E2B_API_URL=http://localhost:%s\nE2B_SANDBOX_URL=http://localhost:%s\nE2B_API_KEY=%s\n' "$api_port" "$proxy_port" "$key"
-        printf 'STUDIO_NPM_REGISTRY=%s\nSTUDIO_CODEARTIFACT_DOMAIN=%s\nSTUDIO_CODEARTIFACT_OWNER=%s\n' "$registry" "$codeartifact_domain" "$account"
+        printf 'STOREFRONT_NPM_REGISTRY=%s\nSTOREFRONT_CODEARTIFACT_DOMAIN=%s\nSTOREFRONT_CODEARTIFACT_OWNER=%s\n' "$registry" "$codeartifact_domain" "$account"
         if [ -n "$shop_url" ]; then
-          printf 'STUDIO_E2B_ALLOW_OUT=%s,%s\n' "$registry_host" "${shop_url#https://}"
-          printf 'STUDIO_SANDBOX_COMMERCE_URL=%s\nSTUDIO_SANDBOX_URL=%s\n' "$shop_url" "$shop_url"
+          printf 'STOREFRONT_E2B_ALLOW_OUT=%s,%s\n' "$registry_host" "${shop_url#https://}"
+          printf 'STOREFRONT_SANDBOX_COMMERCE_URL=%s\n' "$shop_url"
         else
-          printf 'STUDIO_E2B_ALLOW_OUT=%s\n' "$registry_host"
+          printf 'STOREFRONT_E2B_ALLOW_OUT=%s\n' "$registry_host"
         fi
       } > "$ROOT/.env.sandbox.local.tmp" && mv "$ROOT/.env.sandbox.local.tmp" "$ROOT/.env.sandbox.local"
     }
@@ -155,11 +129,10 @@ case "$ACTION" in
         echo "port $shop_port is in use (another tunnel? check: lsof -iTCP:$shop_port -sTCP:LISTEN)" >&2
         exit 1
       fi
-      node "$INFRA_DIR/shop-api-proxy.mjs" "$shop_port" "${COMMERCE_URL:-http://localhost:3101}" "${STUDIO_URL:-http://localhost:3105}" &
+      node "$INFRA_DIR/shop-api-proxy.mjs" "$shop_port" "${COMMERCE_URL:-http://localhost:3101}" &
       open_cloudflare || { echo "the Cloudflare tunnel didn't start; see $cf_log" >&2; exit 1; }
       # Quick tunnels are temporary: Cloudflare can drop one (often when the laptop changes networks or sleeps).
-      # Open a new one and rewrite the settings; the studio takes in the new address, and replaces sandboxes made
-      # for the old one.
+      # Open a new one and rewrite the settings.
       (
         while sleep 15; do
           if kill -0 "$cf_pid" 2>/dev/null && ! tail -n 5 "$cf_log" | grep -q 'Tunnel not found'; then continue; fi
@@ -172,7 +145,7 @@ case "$ACTION" in
       ) &
     fi
     write_env
-    echo "wrote .env.sandbox.local; forwarding localhost:$api_port and :$proxy_port to $ENV's E2B${shop_url:+, and $shop_url to local commerce and the studio} (Ctrl-C to stop)"
+    echo "wrote .env.sandbox.local; forwarding localhost:$api_port and :$proxy_port to $ENV's E2B${shop_url:+, and $shop_url to local commerce} (Ctrl-C to stop)"
     # Session Manager ends a session after 20 idle minutes (and on network blips), so each forward reconnects,
     # following the machine if it was replaced.
     forward() {
@@ -193,9 +166,9 @@ case "$ACTION" in
     trap 'for j in $(jobs -p); do pkill -P $j; kill $j; done 2>/dev/null' INT TERM EXIT
     wait
     ;;
-  template)
+  template | computer-template)
     [ "$(instance)" != None ] || { echo "the machine is stopped; nothing to build on (yarn aws:sandbox $ENV start)" >&2; exit 0; }
-    [ ! -e "$ROOT/.env.sandbox.local" ] || { echo "a tunnel's .env.sandbox.local exists; build with that tunnel running: node apps/studio/node_modules/@pgege/kaboo-studio/bin/e2b-template.mjs templates/storefront" >&2; exit 1; }
+    [ ! -e "$ROOT/.env.sandbox.local" ] || { echo "a tunnel's .env.sandbox.local exists; build with that tunnel running: (cd apps/workspace && node scripts/storefront-template.mjs)" >&2; exit 1; }
     SANDBOX_LOCAL=0 "$0" "$ENV" tunnel &
     tunnel=$!
     trap 'kill $tunnel 2>/dev/null; pkill -P $tunnel 2>/dev/null; rm -f "$ROOT/.env.sandbox.local"' EXIT
@@ -203,11 +176,15 @@ case "$ACTION" in
       [ -s "$ROOT/.env.sandbox.local" ] && curl -s -m 5 -o /dev/null "http://localhost:${SANDBOX_API_PORT:-13000}/health" && break
       sleep 2
     done
-    (set -a; . "$ROOT/.env.sandbox.local"; set +a; STUDIO_REGISTRY_SCOPES="${STUDIO_REGISTRY_SCOPES:-@endofszn}" \
-      node "$ROOT/apps/studio/node_modules/@pgege/kaboo-studio/bin/e2b-template.mjs" "$ROOT/templates/storefront")
+    if [ "$ACTION" = computer-template ]; then
+      (set -a; . "$ROOT/.env.sandbox.local"; set +a; cd "$ROOT/apps/workspace" && node scripts/e2b-template.mjs)
+    else
+      (set -a; . "$ROOT/.env.sandbox.local"; set +a; STOREFRONT_REGISTRY_SCOPES="${STOREFRONT_REGISTRY_SCOPES:-@endofszn}" \
+        cd "$ROOT/apps/workspace" && node scripts/storefront-template.mjs "$ROOT/templates/storefront")
+    fi
     ;;
   *)
-    echo "unknown action '$ACTION' (start, stop, status, check, tunnel, template)" >&2
+    echo "unknown action '$ACTION' (start, stop, status, tunnel, template, computer-template)" >&2
     exit 1
     ;;
 esac

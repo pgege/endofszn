@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { readdirSync, readFileSync } from 'node:fs';
+import { buildClientSchema, getIntrospectionQuery, parse, validate } from 'graphql';
+import { loadRecipes } from '../dist/recipes/recipe-library.js';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const commerce = process.env.COMMERCE_URL ?? 'http://localhost:3101';
@@ -43,40 +44,47 @@ async function adminGql(query, { token, bearer, variables } = {}) {
     return res.json();
 }
 
-const recipes = readdirSync('recipes')
-    .filter(file => file.endsWith('.md'))
-    .map(file => {
-        const source = readFileSync(`recipes/${file}`, 'utf8');
-        const front = /^---\n([\s\S]*?)\n---/.exec(source)?.[1] ?? '';
-        const field = key => new RegExp(`^${key}:\\s*(.*)$`, 'm').exec(front)?.[1]?.trim() ?? '';
-        const audience = field('audience').replace(/^\[|\]$/g, '').split(',').map(value => value.trim());
-        const blocks = [...source.matchAll(/```graphql\n([\s\S]*?)```/g)].map(match => match[1]);
-        return { file, name: field('name'), title: field('title'), audience, blocks };
-    });
+const recipes = loadRecipes('skills').map(recipe => ({
+    file: `skills/${recipe.name}/SKILL.md`,
+    name: recipe.name,
+    title: recipe.title,
+    audience: recipe.audience,
+    blocks: [...recipe.body.matchAll(/```graphql\n([\s\S]*?)```/g)].map(match => match[1]),
+}));
 
 const catalogue = async audience => (await fetch(`${skills}/api/agent/skills/catalog/${audience}`)).text();
 const merchantCatalogue = await catalogue('merchant');
 const shopperCatalogue = await catalogue('shopper');
-const uiExpertCatalogue = await catalogue('ui-expert');
 check('the merchant catalogue lists every merchant recipe and no other', recipes.every(r => r.audience.includes('merchant') === merchantCatalogue.includes(`**${r.name}**`)));
 check('the shopper catalogue lists every shopper recipe and no other', recipes.every(r => r.audience.includes('shopper') === shopperCatalogue.includes(`**${r.name}**`)));
-check('the UI expert catalogue lists its rulebook and no other recipe', recipes.every(r => r.audience.includes('ui-expert') === uiExpertCatalogue.includes(`**${r.name}**`)) && /\*\*ui-review-method\*\*/.test(uiExpertCatalogue));
-check('the catalogue tells the agent to load a recipe before starting', /Before starting any task/.test(merchantCatalogue) && /skills___load_skill/.test(merchantCatalogue));
+check('the merchant catalogue tells the agent to read a skill in its computer before starting', /Before starting any task/.test(merchantCatalogue) && /cat \/skills\/<name>\/SKILL\.md/.test(merchantCatalogue));
+check('the shopper catalogue tells the agent to load a recipe before starting', /Before starting any task/.test(shopperCatalogue) && /skills___load_skill/.test(shopperCatalogue));
 
-const validators = { merchant: await connect(`${commerce}/api/agent/mcp/merchant`), shopper: await connect(`${commerce}/api/agent/mcp/shopper`) };
+// Every GraphQL example is checked against the live schemas: the Admin API's (merchant skills, which the computer's
+// eos runs) and the Shop API's (shopper-only skills).
+const schemaOf = async (api, bearer) => {
+    const res = await fetch(`${commerce}/${api}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+        body: JSON.stringify({ query: getIntrospectionQuery({ descriptions: false }) }),
+    });
+    return buildClientSchema((await res.json()).data);
+};
+const reader = await signInWithTestIssuer({ api: 'admin-api', email: `schema-skills-${stamp}@example.com`, givenName: 'Sam' });
+const schemas = { merchant: await schemaOf('admin-api', reader.token), shopper: await schemaOf('shop-api') };
 const invalid = [];
 let blocks = 0;
 for (const recipe of recipes) {
     const api = recipe.audience.includes('shopper') && recipe.audience.length === 1 ? 'shopper' : 'merchant';
     for (const block of recipe.blocks) {
         blocks++;
-        const result = await validators[api].callTool({ name: 'validate', arguments: { document: block } });
-        const problems = textOf(result)
-            .split('\n')
-            .filter(line => line.startsWith('- ') && !/^- Variable "\$\w+" of required type ".+" was not provided\.$/.test(line));
-        if (result.isError && (problems.length || !textOf(result).startsWith('Not valid:'))) {
-            invalid.push(`${recipe.file}: ${(problems.join(' ') || textOf(result)).replace(/\s+/g, ' ').slice(0, 300)}`);
+        let problems;
+        try {
+            problems = validate(schemas[api], parse(block)).map(error => error.message);
+        } catch (error) {
+            problems = [String(error.message ?? error)];
         }
+        if (problems.length) invalid.push(`${recipe.file}: ${problems.join(' ').replace(/\s+/g, ' ').slice(0, 300)}`);
     }
 }
 check(`every example operation in the recipes is valid against the live schema (${blocks})`, blocks > 0 && invalid.length === 0, invalid.join(' | '));
@@ -145,13 +153,20 @@ const product = (await asMira('mutation($i: CreateProductInput!) { createProduct
 const variant = (await asMira('mutation($i: [CreateProductVariantInput!]!) { createProductVariants(input: $i) { id } }', {
     i: [{ productId: product?.id, sku: `MUG-${stamp}`, price: 1800, stockOnHand: 10, translations: [{ languageCode: 'en', name: 'Harbor Mug' }] }],
 })).data?.createProductVariants?.[0];
-const merchantTools = await connect(`${commerce}/api/agent/mcp/merchant`, exchange.token);
+// The merchant assistant changes the store from its computer, which calls the Admin API as its assistant session with
+// the run and turn; the change asks first, then runs once approved (in a later run of the same turn).
 const PRICE = 'mutation($i: [UpdateProductVariantInput!]!) { updateProductVariants(input: $i) { id price } }';
-const change = { document: PRICE, variables: { i: [{ id: variant?.id, price: 1600 }] } };
-const ask = await merchantTools.callTool({ name: 'run_mutation', arguments: change, _meta: { 'endofszn/turnId': turn, 'endofszn/runId': `run-a-${stamp}` } });
-const request = ask.structuredContent?.kaboo_approval?.request;
+const change = { i: [{ id: variant?.id, price: 1600 }] };
+const asAssistant = run =>
+    fetch(`${commerce}/admin-api`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'vendure-token': store?.token, authorization: `Bearer ${exchange.token}`, 'x-endofszn-run-id': run, 'x-endofszn-turn-id': turn },
+        body: JSON.stringify({ query: PRICE, variables: change }),
+    }).then(res => res.json());
+const ask = await asAssistant(`run-a-${stamp}`);
+const request = ask.errors?.find(error => error.extensions?.code === 'APPROVAL_REQUIRED')?.extensions?.approval?.request;
 await internal(`/internal/approvals/${request}/decision`, { owner: `admin:${adminId}`, conversation, decision: 'approved', scope: 'once' });
-await merchantTools.callTool({ name: 'run_mutation', arguments: change, _meta: { 'endofszn/turnId': turn, 'endofszn/runId': `run-b-${stamp}` } });
+await asAssistant(`run-b-${stamp}`);
 
 await sleep(1500);
 const activity = (await asMira('{ storeActivity(options: { take: 50 }) { items { source entity summary recipes } } }')).data?.storeActivity?.items ?? [];

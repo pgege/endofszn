@@ -1,10 +1,29 @@
-import { Args, Mutation, Resolver } from '@nestjs/graphql';
+import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Asset, Ctx, ID, Permission, RequestContext, Transaction } from '@vendure/core';
-import { AssistantFileService, assistantFileView, PicturePlace } from '../services/assistant-file.service';
+import { AssistantFileService, assistantFileView, PicturePlace, type UploadedFile } from '../services/assistant-file.service';
 
 @Resolver()
 export class AssistantFileResolver {
     constructor(private files: AssistantFileService) {}
+
+    @Query()
+    @Allow(Permission.ReadCatalog)
+    async assistantFiles(@Ctx() ctx: RequestContext, @Args() args: { conversation?: string | null }) {
+        return (await this.files.listForChat(ctx, args.conversation)).map(assistantFileView);
+    }
+
+    @Query()
+    @Allow(Permission.ReadCatalog)
+    async assistantFile(@Ctx() ctx: RequestContext, @Args() args: { id: ID }) {
+        const file = await this.files.find(ctx, args.id);
+        return file ? assistantFileView(file) : null;
+    }
+
+    @Mutation()
+    @Allow(Permission.ReadCatalog)
+    async addAssistantFile(@Ctx() ctx: RequestContext, @Args() args: { file: Promise<UploadedFile>; name?: string | null; conversation?: string | null }) {
+        return assistantFileView(await this.files.addMade(ctx, await args.file, args));
+    }
 
     @Mutation()
     @Allow(Permission.ReadCatalog)
