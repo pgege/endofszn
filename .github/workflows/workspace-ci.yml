@@ -1,0 +1,70 @@
+name: Workspace CI
+
+# The workspace service (apps/workspace): the agents' computers, designs as git, storefront builds, previews and
+# publishing. Its storefront tests run the edge's own router (edge.yaml), so edge changes run them too.
+on:
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - prod
+    paths:
+      - 'apps/workspace/**'
+      - 'libs/service-kit/**'
+      - 'apps/commerce/graphql-overlay.yaml'
+      - 'templates/storefront/**'
+      - 'tools/workspace-computer/**'
+      - 'infrastructure/cloudformation/edge.yaml'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/workspace-ci.yml'
+  push:
+    branches:
+      - dev
+      - staging
+    paths:
+      - 'apps/workspace/**'
+      - 'libs/service-kit/**'
+      - 'apps/commerce/graphql-overlay.yaml'
+      - 'templates/storefront/**'
+      - 'tools/workspace-computer/**'
+      - 'infrastructure/cloudformation/edge.yaml'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/workspace-ci.yml'
+
+concurrency:
+  group: ci-workspace-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Build service-kit
+        run: npx nx run service-kit:build
+
+      - name: Type check
+        run: npx nx run workspace:typecheck
+
+      - name: Build and test (storefront builds, previews, the local edge, routing)
+        run: npx nx run workspace:test
+
+      - name: Build the service image
+        run: docker build -t endofszn-workspace-test -f apps/workspace/Dockerfile .
+
+      - name: Build the computer image
+        run: docker build -t endofszn/workspace-computer:ci tools/workspace-computer

@@ -169,7 +169,7 @@ Resources:
     Type: AWS::CloudFront::KeyValueStore
     Properties:
       Name: !Sub endofszn-routing-${Environment}
-      Comment: Each store address with a live studio deployment, as live:<address> -> <store>/<deployment>; the studio writes it
+      Comment: Each store address with a live design, as live:<address> -> <store>/<deployment>; the workspace service writes it
 
   StorefrontRouterFunction:
     Type: AWS::CloudFront::Function
@@ -178,7 +178,7 @@ Resources:
       AutoPublish: true
       FunctionConfig:
         # The workspace service's local edge runs this function's code. CloudFront caps this comment at 128 characters.
-        Comment: Live store sites by host from the KeyValueStore, the preview runtime, and the web app's SPA fallback
+        Comment: Live store sites by host from the KeyValueStore, and the web app's SPA fallback
         Runtime: cloudfront-js-2.0
         KeyValueStoreAssociations:
           - KeyValueStoreARN: !GetAtt RoutingStore.Arn
@@ -193,14 +193,9 @@ Resources:
           const host = request.headers.host ? request.headers.host.value.split(':')[0] : '';
           const label = host.split('.')[0];
           const file = uri.substring(uri.lastIndexOf('/') + 1).indexOf('.') !== -1;
-          if (label === 'preview') {
-            if (uri.indexOf('/_preview/') === 0) return request;
-            const referer = request.headers.referer ? request.headers.referer.value : '';
-            const preview = referer.match(/^https?:\/\/[^/]+\/d\/[^/]+\/([^/]+)\//);
-            request.uri = preview && file && uri.indexOf('/d/') !== 0 ? '/_studio/preview/' + preview[1] + '/files/public' + uri : '/_preview/index.html';
-            return request;
-          }
-          if (uri === '/d' || uri.indexOf('/d/') === 0 || uri.indexOf('/_preview/') === 0) {
+          // The preview host serves only the workspace service's signed previews (/api/agent/workspace/previews/, another
+          // behaviour). Deployments (d/) and previews (p/) are read from the bucket only through the routes that check them.
+          if (label === 'preview' || uri === '/d' || uri.indexOf('/d/') === 0 || uri === '/p' || uri.indexOf('/p/') === 0) {
             return { statusCode: 404, statusDescription: 'Not Found' };
           }
           let live = null;
@@ -443,21 +438,8 @@ Resources:
               OriginSSLProtocols: [TLSv1.2]
               OriginReadTimeout: 120
               OriginKeepaliveTimeout: 60
-        OriginGroups:
-          Quantity: 1
-          Items:
-            - Id: web-then-studio
-              FailoverCriteria:
-                StatusCodes:
-                  Quantity: 2
-                  Items: [403, 404]
-              Members:
-                Quantity: 2
-                Items:
-                  - OriginId: web
-                  - OriginId: alb
         DefaultCacheBehavior:
-          TargetOriginId: web-then-studio
+          TargetOriginId: web
           ViewerProtocolPolicy: redirect-to-https
           AllowedMethods: [GET, HEAD]
           CachedMethods: [GET, HEAD]
@@ -470,13 +452,6 @@ Resources:
             - EventType: viewer-response
               FunctionARN: !GetAtt SecurityHeadersFunction.FunctionARN
         CacheBehaviors:
-          - PathPattern: /_studio/*
-            TargetOriginId: alb-stream
-            ViewerProtocolPolicy: redirect-to-https
-            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
-            CachedMethods: [GET, HEAD]
-            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
-            OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
           - PathPattern: /api/copilotkit*
             TargetOriginId: alb-stream
             ViewerProtocolPolicy: redirect-to-https
@@ -595,7 +570,7 @@ Outputs:
 
 
   RoutingStoreArn:
-    Description: The KeyValueStore the studio writes live deployments to
+    Description: The KeyValueStore the workspace service writes live deployments to
     Value: !GetAtt RoutingStore.Arn
     Export:
       Name: !Sub endofszn-${Environment}-routing-store-arn
