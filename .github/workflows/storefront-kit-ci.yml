@@ -79,7 +79,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+          # Yarn's download cache, so the install doesn't fetch packages again (node_modules is cached below).
           cache: 'yarn'
+
+      - name: Dependencies from the cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            libs/*/node_modules
+            .yarn/install-state.gz
+          key: modules-${{ runner.os }}-node24-${{ hashFiles('yarn.lock', '.yarnrc.yml', '.yarn/patches/**', '.yarn/releases/**') }}
 
       - name: Install dependencies
         run: yarn install --immutable
@@ -119,6 +130,7 @@ jobs:
 
       - name: Test the kit against the template
         working-directory: apps/workspace
+        timeout-minutes: 15
         run: node ./scripts/template-ci.mjs --store=northside --commerce=http://localhost:3101
 
       - name: Commerce log

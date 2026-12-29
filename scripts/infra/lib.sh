@@ -1,4 +1,7 @@
 STACKS=(bedrock dns registry ci-identity identity network packages database storage edge commerce-service skills-service workspace-service agent-gateway agentcore api-service sandboxes)
+# The environment's stacks in two groups, for the deploy workflow: infra needs no images, so it deploys while they build.
+INFRA_STACKS=(identity network packages database storage edge)
+SERVICE_STACKS=(commerce-service skills-service workspace-service agent-gateway agentcore api-service)
 REGION="${AWS_REGION:-us-east-1}"
 INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # An IMAGE_TAG set by the caller pins every service's image (see service_tag).
@@ -100,15 +103,19 @@ out() {
   fi
 }
 
-# What each image is built from (its Dockerfile's COPY sources).
+# What each image is built from. The Dockerfiles also copy every other workspace's package.json (yarn needs the whole
+# workspace list), but only this service's own folders and the lockfile change what goes into its image: another
+# app's version bump or scripts don't rebuild it, and a dependency change shows in yarn.lock.
 service_inputs() {
-  local node=(package.json yarn.lock .yarnrc.yml .yarn tsconfig.base.json 'apps/*/package.json' 'libs/*/package.json')
+  local node=(package.json yarn.lock .yarnrc.yml .yarn tsconfig.base.json)
   case "$1" in
     api) echo "${node[*]} apps/api libs/service-kit" ;;
     commerce) echo "${node[*]} apps/commerce libs/service-kit libs/store-brand" ;;
     skills) echo "${node[*]} apps/skills libs/service-kit" ;;
     workspace) echo "${node[*]} apps/workspace libs/service-kit apps/commerce/graphql-overlay.yaml templates/storefront" ;;
     agent) echo "apps/agent" ;;
+    # Not an image: the web app in the web bucket (deploy-web.sh skips an upload when this tag is already there).
+    web) echo "${node[*]} apps/web libs/store-brand" ;;
     *) echo "service_inputs: unknown service $1" >&2; return 1 ;;
   esac
 }
@@ -149,6 +156,16 @@ select_stacks() {
     done
     return 0
   fi
+  # The group names stand for their stacks.
+  local names=()
+  for wanted in "$@"; do
+    case "$wanted" in
+      infra) names+=("${INFRA_STACKS[@]}") ;;
+      services) names+=("${SERVICE_STACKS[@]}") ;;
+      *) names+=("$wanted") ;;
+    esac
+  done
+  set -- "${names[@]}"
   for wanted in "$@"; do
     case " ${STACKS[*]} " in
       *" $wanted "*) ;;

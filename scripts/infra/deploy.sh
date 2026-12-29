@@ -10,31 +10,98 @@ TEMPLATES="$ROOT/infrastructure/cloudformation"
 # deploy turned every stack into an update and rolled every ECS service, changed or not. The deployed commit is
 # recorded once, in SSM (below), and each service's image tag names the commit it was built from.
 
+# Polls a stack until its resources have finished changing. The cleanup phase (CloudFormation deleting what the update
+# replaced) isn't waited for: it carries on by itself, and once AWS held a deleted resource's network interfaces for
+# an hour, which used to fail whole deploys that had already worked.
+await_stack() {
+  local name="$1" status
+  while true; do
+    status="$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$name" \
+      --query 'Stacks[0].StackStatus' --output text 2>/dev/null || echo GONE)"
+    case "$status" in
+      CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_COMPLETE_CLEANUP_IN_PROGRESS | IMPORT_COMPLETE) return 0 ;;
+      *ROLLBACK* | *FAILED | GONE | DELETE_COMPLETE)
+        echo "$name: $status" >&2
+        aws cloudformation describe-stack-events --region "$REGION" --stack-name "$name" --max-items 40 \
+          --query "StackEvents[?contains(ResourceStatus, 'FAILED')].[LogicalResourceId, ResourceStatusReason]" \
+          --output text 2>/dev/null | head -8 >&2 || true
+        return 1
+        ;;
+    esac
+    sleep 10
+  done
+}
+
+# Deploys a stack through a change set. Like `aws cloudformation deploy`: parameters left out keep the stack's
+# current values, and a change set with no changes is a no-op. Unlike it: it returns once the stack's resources are
+# done, without waiting for the cleanup phase.
 deploy() {
   local stack="$1"
   shift
-  local args=(
-    --region "$REGION"
-    --stack-name "$(stack_name "$stack")"
-    --template-file "$TEMPLATES/$stack.yaml"
-    --capabilities CAPABILITY_NAMED_IAM
-    --no-fail-on-empty-changeset
-  )
-  if is_foundation "$stack"; then
-    args+=(--tags Project=endofszn)
-    [ $# -gt 0 ] && args+=(--parameter-overrides "$@")
-  else
-    args+=(--tags Project=endofszn "Environment=$ENV" --parameter-overrides "Environment=$ENV" "$@")
-  fi
+  local name status type params pair key template="$TEMPLATES/$stack.yaml" changeset reason
+  name="$(stack_name "$stack")"
+  status="$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$name" \
+    --query 'Stacks[0].StackStatus' --output text 2>/dev/null || echo NONE)"
   # A first create that rolled back leaves a stack that owns nothing and can't be updated; clear it.
-  if [ "$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$(stack_name "$stack")" \
-    --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)" = ROLLBACK_COMPLETE ]; then
-    echo "==> $(stack_name "$stack") failed to create earlier; deleting it before trying again" >&2
-    aws cloudformation delete-stack --region "$REGION" --stack-name "$(stack_name "$stack")"
-    aws cloudformation wait stack-delete-complete --region "$REGION" --stack-name "$(stack_name "$stack")"
+  if [ "$status" = ROLLBACK_COMPLETE ]; then
+    echo "==> $name failed to create earlier; deleting it before trying again" >&2
+    aws cloudformation delete-stack --region "$REGION" --stack-name "$name"
+    aws cloudformation wait stack-delete-complete --region "$REGION" --stack-name "$name"
+    status=NONE
   fi
-  echo "==> deploying $(stack_name "$stack")" >&2
-  aws cloudformation deploy "${args[@]}"
+  # Still busy from an earlier deploy (such as a long cleanup): it can't take a change until that ends.
+  case "$status" in
+    *_IN_PROGRESS)
+      echo "==> $name is $status; waiting for it to finish before changing it" >&2
+      until case "$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$name" \
+        --query 'Stacks[0].StackStatus' --output text)" in *_IN_PROGRESS) false ;; *) true ;; esac; do sleep 15; done
+      ;;
+  esac
+  [ "$status" = NONE ] && type=CREATE || type=UPDATE
+
+  # The parameters as JSON: those given, then (on an update) every other template parameter at its current value.
+  if ! is_foundation "$stack"; then set -- "Environment=$ENV" "$@"; fi
+  params='[]'
+  for pair in "$@"; do
+    params="$(jq -c --arg k "${pair%%=*}" --arg v "${pair#*=}" '. + [{ParameterKey: $k, ParameterValue: $v}]' <<<"$params")"
+  done
+  if [ "$type" = UPDATE ]; then
+    local current
+    current="$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$name" \
+      --query 'Stacks[0].Parameters[].ParameterKey' --output text 2>/dev/null || true)"
+    for key in $(aws cloudformation get-template-summary --region "$REGION" --template-body "file://$template" \
+      --query 'Parameters[].ParameterKey' --output text); do
+      jq -e --arg k "$key" 'any(.[]; .ParameterKey == $k)' <<<"$params" >/dev/null && continue
+      case " $current " in *[[:space:]]"$key"[[:space:]]*)
+        params="$(jq -c --arg k "$key" '. + [{ParameterKey: $k, UsePreviousValue: true}]' <<<"$params")" ;;
+      esac
+    done
+  fi
+  local tags='[{"Key":"Project","Value":"endofszn"}]'
+  is_foundation "$stack" || tags='[{"Key":"Project","Value":"endofszn"},{"Key":"Environment","Value":"'"$ENV"'"}]'
+
+  echo "==> deploying $name" >&2
+  changeset="deploy-$(date +%s)-$RANDOM"
+  aws cloudformation create-change-set --region "$REGION" --stack-name "$name" --change-set-name "$changeset" \
+    --change-set-type "$type" --template-body "file://$template" --capabilities CAPABILITY_NAMED_IAM \
+    --parameters "$params" --tags "$tags" >/dev/null
+  if ! aws cloudformation wait change-set-create-complete --region "$REGION" --stack-name "$name" \
+    --change-set-name "$changeset" 2>/dev/null; then
+    reason="$(aws cloudformation describe-change-set --region "$REGION" --stack-name "$name" \
+      --change-set-name "$changeset" --query StatusReason --output text 2>/dev/null || true)"
+    aws cloudformation delete-change-set --region "$REGION" --stack-name "$name" --change-set-name "$changeset" 2>/dev/null || true
+    case "$reason" in
+      *"didn't contain changes"* | *"No updates are to be performed"*)
+        echo "    $name is up to date" >&2
+        return 0
+        ;;
+    esac
+    echo "$name: the change set failed: $reason" >&2
+    return 1
+  fi
+  aws cloudformation execute-change-set --region "$REGION" --stack-name "$name" --change-set-name "$changeset"
+  await_stack "$name"
+  echo "    $name deployed" >&2
 }
 
 # Images live in the shared registry stack, tagged with the commit; build the commit's image once,
@@ -173,14 +240,20 @@ web_search_params() {
   fi
 }
 
-# Migrations run only when the service's image changes: the database already matches the image it runs.
-# $2 is the image the service ran before this deploy (read before a first create, which uses the new one).
+# Migrations run only when the service's migrations changed since the image it runs (images are tagged with the
+# commit they were built from). $2 is that running image's tag (empty before a first create); $3 the migrations folder.
 migrate_if_changed() {
-  if [ "$2" = "$(service_tag "$1")" ]; then
-    echo "==> $1 runs $2 already; no migrations to run" >&2
+  local service="$1" running="$2" folder="$3"
+  if [ -n "$running" ] && [ "$running" = "$(service_tag "$service")" ]; then
+    echo "==> $service runs $running already; no migrations to run" >&2
     return 0
   fi
-  "$INFRA_DIR/migrate.sh" "$ENV" "$1"
+  if [ -n "$running" ] && git -C "$ROOT" cat-file -e "$running^{commit}" 2>/dev/null &&
+    git -C "$ROOT" diff --quiet "$running" HEAD -- "$folder"; then
+    echo "==> $service: no new migrations since $running" >&2
+    return 0
+  fi
+  "$INFRA_DIR/migrate.sh" "$ENV" "$service"
 }
 
 require_bedrock_export() {
@@ -252,6 +325,13 @@ run_stack() {
       while IFS= read -r line; do [ -n "$line" ] && stripe+=("$line"); done < <(stripe_params)
       while IFS= read -r line; do [ -n "$line" ] && search+=("$line"); done < <(web_search_params)
       ensure_image commerce-service commerce
+      # Migrations first, as their own task: the server and the worker then roll out at the same time. A first
+      # create starts with no tasks, so there is a task definition to migrate with.
+      local running=""
+      ! stack_ready commerce-service || running="$(stack_param commerce-service ImageTag)"
+      stack_ready commerce-service || deploy commerce-service "ImageTag=$(service_tag commerce)" "$domain" \
+        ServerDesiredCount=0 WorkerDesiredCount=0 ${ses[@]+"${ses[@]}"} ${stripe[@]+"${stripe[@]}"} ${search[@]+"${search[@]}"}
+      migrate_if_changed commerce "$running" apps/commerce/src/migrations
       deploy commerce-service "ImageTag=$(service_tag commerce)" "$domain" \
         "ServerDesiredCount=${COMMERCE_SERVER_DESIRED_COUNT:-$SERVICE_COUNT}" \
         "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}" \
@@ -295,15 +375,75 @@ run_stack() {
       running=""
       ! stack_ready api-service || running="$(stack_param api-service ImageTag)"
       stack_ready api-service || deploy api-service "ImageTag=$(service_tag api)" "$domain" DesiredCount=0
-      migrate_if_changed api "$running"
+      migrate_if_changed api "$running" apps/api/prisma/migrations
       deploy api-service "ImageTag=$(service_tag api)" "$domain" "DesiredCount=${API_DESIRED_COUNT:-$SERVICE_COUNT}"
       ;;
   esac
 }
 
-for stack in "${SELECTED[@]}"; do
-  run_stack "$stack"
+# What each stack needs from another (its imports, and the gateway's key secret from commerce). It only matters while
+# that stack doesn't exist yet: an existing stack's exports can't change under its importers, so on an existing
+# environment every stack deploys at once.
+needs() {
+  case "$1" in
+    packages | database) echo network ;;
+    edge) echo network storage ;;
+    commerce-service) echo identity network database storage edge ;;
+    skills-service) echo commerce-service edge network ;;
+    workspace-service) echo commerce-service database edge network packages storage ;;
+    agent-gateway) echo edge commerce-service ;;
+    agentcore) echo agent-gateway edge ;;
+    api-service) echo agent-gateway agentcore commerce-service database edge identity network ;;
+  esac
+}
+
+RUN_DIR="$(mktemp -d)"
+trap 'rm -rf "$RUN_DIR"' EXIT
+# Stacks that exist before this deploy never hold anything up.
+for stack in "${SELECTED[@]}"; do stack_ready "$stack" && touch "$RUN_DIR/$stack.ok"; done
+# shellcheck disable=SC2329
+blocked() {
+  local dep
+  for dep in $(needs "$1"); do
+    case " ${SELECTED[*]} " in *" $dep "*) ;; *) continue ;; esac
+    [ -e "$RUN_DIR/$dep.ok" ] || [ -e "$RUN_DIR/$dep.done" ] || { [ -e "$RUN_DIR/$dep.failed" ] && return 2; return 0; }
+  done
+  return 1
+}
+
+pending=("${SELECTED[@]}") running=() failed=()
+while [ "${#pending[@]}" -gt 0 ] || [ "${#running[@]}" -gt 0 ]; do
+  next=()
+  for stack in ${pending[@]+"${pending[@]}"}; do
+    set +e; blocked "$stack"; state=$?; set -e
+    if [ "$state" = 1 ]; then
+      # Each stack in the background, its lines marked with its name.
+      ( set -o pipefail; if run_stack "$stack" 2>&1 | awk -v p="[$stack] " '{ print p $0; fflush() }'; then
+          touch "$RUN_DIR/$stack.done"; else touch "$RUN_DIR/$stack.failed"; fi ) &
+      running+=("$stack")
+    elif [ "$state" = 2 ]; then
+      echo "[$stack] skipped: a stack it needs failed" >&2
+      touch "$RUN_DIR/$stack.failed"
+      failed+=("$stack")
+    else
+      next+=("$stack")
+    fi
+  done
+  pending=(${next[@]+"${next[@]}"})
+  still=()
+  for stack in ${running[@]+"${running[@]}"}; do
+    if [ -e "$RUN_DIR/$stack.done" ]; then :
+    elif [ -e "$RUN_DIR/$stack.failed" ]; then failed+=("$stack")
+    else still+=("$stack"); fi
+  done
+  running=(${still[@]+"${still[@]}"})
+  if [ "${#pending[@]}" -gt 0 ] || [ "${#running[@]}" -gt 0 ]; then sleep 3; fi
 done
+wait
+if [ "${#failed[@]}" -gt 0 ]; then
+  echo "deploy failed: ${failed[*]}" >&2
+  exit 1
+fi
 
 # The checkpoint: which commit this environment runs, when and by whom (images are tagged with the commits they were built from).
 # A deploy of optional stacks alone (sandboxes) is not a deploy of the environment's code, so it records nothing.
