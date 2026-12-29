@@ -3827,7 +3827,7 @@ __metadata:
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/graphql": "npm:14.0.3"
     "@pgege/kaboo-react": "npm:0.15.0"
-    "@pgege/kaboo-workspace": "npm:0.3.7"
+    "@pgege/kaboo-workspace": "npm:0.3.8"
     "@smithy/signature-v4": "npm:5.7.4"
     "@stripe/connect-js": "npm:3.4.6"
     "@stripe/react-connect-js": "npm:3.4.4"
@@ -3902,7 +3902,7 @@ __metadata:
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/platform-express": "npm:12.1.2"
     "@nestjs/schematics": "npm:12.0.7"
-    "@pgege/kaboo-workspace": "npm:0.3.7"
+    "@pgege/kaboo-workspace": "npm:0.3.8"
     "@types/express": "npm:5.0.6"
     "@types/node": "npm:24.19.2"
     reflect-metadata: "npm:0.2.2"
@@ -4109,7 +4109,7 @@ __metadata:
     "@nestjs/core": "npm:12.1.2"
     "@nestjs/platform-express": "npm:12.1.2"
     "@nestjs/schematics": "npm:12.0.7"
-    "@pgege/kaboo-workspace": "npm:0.3.7"
+    "@pgege/kaboo-workspace": "npm:0.3.8"
     "@types/express": "npm:5.0.6"
     "@types/node": "npm:24.19.2"
     "@types/pg": "npm:8.23.1"
@@ -7081,9 +7081,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pgege/kaboo-workspace@npm:0.3.7":
-  version: 0.3.7
-  resolution: "@pgege/kaboo-workspace@npm:0.3.7"
+"@pgege/kaboo-workspace@npm:0.3.8":
+  version: 0.3.8
+  resolution: "@pgege/kaboo-workspace@npm:0.3.8"
   dependencies:
     graphql: "npm:16.14.2"
     yaml: "npm:2.9.1"
@@ -7094,7 +7094,7 @@ __metadata:
       optional: true
   bin:
     kaboo-workspace: dist/manifest/cli.js
-  checksum: 10c0/325def0e1f5413de65327e02289fa8c18c0daf513f42766a02624ebd876705ac2b3fcf154658917598324af6a8878843d6cb5b9c7c0a38345d0ebdbd36c57ca9
+  checksum: 10c0/018f47d6e2f88f829d8da7c68047615d02176fec9c974b0ef03c1ffd8472aae9eec5d53ea1b29bfeee2dd51403cdd57df3ecf82686a1c08cd911a7da3502c082
   languageName: node
   linkType: hard
 

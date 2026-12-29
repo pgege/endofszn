@@ -8,7 +8,7 @@
     "libs/*"
   ],
   "scripts": {
-    "dev": "docker compose up -d --wait && npx nx run-many -t serve --parallel=8",
+    "dev": "docker compose up -d --wait && npx nx run-many -t serve --parallel=16",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
     "infra:logs": "docker compose logs -f",
