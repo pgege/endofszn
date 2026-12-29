@@ -35,7 +35,7 @@ eos designs screenshot --artifact-id <id> --revision cr/<n> --path / --device de
 eos designs screenshot --artifact-id <id> --revision cr/<n> --path /products/<slug> --device phone -q | view
 ```
 
-A screenshot shows the first screen only; judge the rest of the page from the code (section order, spacing classes, what each block renders when data is missing). Fix what looks wrong before moving on: spacing, contrast, long words, empty states. Check the push's results with `eos designs get --id <id> --fields "changeRequests { number checks { name status message } }"`.
+A screenshot shows the first screen only; judge the rest of the page from the code (section order, spacing classes, what each block renders when data is missing). Fix what looks wrong before moving on: spacing, contrast, long words, empty states. `git push` prints the server's checks and the preview's address when it returns.
 
 ## 6. Finish
 - Update DESIGN.md with the direction, fonts, colours and the person's preferences, and push.

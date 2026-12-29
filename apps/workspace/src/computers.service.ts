@@ -9,6 +9,7 @@ import { CommerceClient } from './commerce.client';
 import { config } from './config';
 import { Database } from './database';
 import { DesignsService } from './designs/designs.service';
+import { packTar } from './designs/storefront/tar';
 import { logLine } from './logging';
 import { SkillsClient } from './skills.client';
 
@@ -103,8 +104,9 @@ export class ComputersService implements OnModuleInit {
     await this.refresh(sandbox);
     await sandbox.writeFile('/home/agent/CONTEXT.md', CONTEXT);
     // The current storefront template (unbranded), read-only, for bringing template updates into a design with git.
-    for (const [path, data] of Object.entries(await this.designs.starterFiles(null))) await sandbox.writeFile(`${TEMPLATE_FOLDER}/${path}`, data);
-    await sandbox.exec(`chmod -R a-w ${TEMPLATE_FOLDER}`);
+    // One archive, one write: the files one by one cost a round trip each.
+    await sandbox.writeFile('/tmp/template.tgz', packTar(Object.entries(await this.designs.starterFiles(null))));
+    await sandbox.exec(`mkdir -p ${TEMPLATE_FOLDER} && tar -xzf /tmp/template.tgz -C ${TEMPLATE_FOLDER} && rm /tmp/template.tgz && chmod -R a-w ${TEMPLATE_FOLDER}`);
   }
 
   /** Before every command: the current skills (rewritten only when they changed). */
@@ -136,7 +138,7 @@ this chat: what you put in ~/work stays between commands.
 - Storefront designs are git repositories. \`eos designs list\` shows them with their \`gitUrl\`; \`git clone <gitUrl> ~/work/<name>\`
   (git signs in for you). Work on a change request: \`eos change-requests open --artifact-id <id> --title "<what>"\`, then
   \`git checkout <its branch>\`, edit, \`npm ci\` once, \`npm run typecheck\` and \`npm run build\` to check, commit and
-  \`git push\`. Look at the result with \`eos designs screenshot --artifact-id <id> --revision cr/<n> --device phone -q | view\`
+  \`git push\`: it returns when the server has checked the push, printing each check and the preview's address. Look at the result with \`eos designs screenshot --artifact-id <id> --revision cr/<n> --device phone -q | view\`
   (and desktop). The current storefront template is in /opt/kaboo/template (read-only), for template updates. Merging (\`eos change-requests merge\`) makes the next version; publishing (\`eos designs publish\`) is
   separate and asks the person. Pictures never go in a design: they're store files, used through the kit's Picture.
 - Long output is trimmed for you; all of it is in ~/work/.last-output.

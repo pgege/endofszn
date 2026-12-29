@@ -24,7 +24,7 @@ The store's registry is the only one your computer can reach; a package it doesn
 ## After installing
 - Import only what you use (`import { motion } from 'motion/react'`).
 - `npm run typecheck && npm run lint && npm run build`: the build must still pass, and its output shows the bundle sizes; a package that adds more than about 50 kB to the page is rarely worth it.
-- Push, check the push's results (`eos designs get --id <id> --fields "changeRequests { number checks { name status message } }"`), and look at the page with `eos designs screenshot --artifact-id <id> --revision cr/<n> --path <path> --device phone -q | view`.
+- Push (it prints the server's checks when it returns), and look at the page with `eos designs screenshot --artifact-id <id> --revision cr/<n> --path <path> --device phone -q | view`.
 - Note the package and why in DESIGN.md.
 
 ## Removing

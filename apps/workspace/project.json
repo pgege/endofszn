@@ -5,7 +5,7 @@
   "sourceRoot": "apps/workspace/src",
   "targets": {
     "serve": {
-      "command": "yarn nest start --watch",
+      "command": "WORKSPACE_LOG_FILE=.data/service.log yarn nest start --watch",
       "options": {
         "cwd": "apps/workspace"
       },

@@ -12,13 +12,7 @@ Run the checks yourself in the design's clone before pushing; each says what it 
 - **`npm run lint`**: rules for hooks, accessibility (`jsx-a11y`) and banned APIs.
 - **`npm run build`**: a syntax error, a bad import, or a page that threw while prerendering (look for undefined values when data is missing, and imports that don't exist).
 
-After a push, the server runs **packages**, **type check** and **production build** again:
-
-```bash
-eos designs get --id <id> --fields "changeRequests { number status checks { name status message } previewUrl }"
-```
-
-`couldnt` means the checker didn't run: push again or wait a minute. A merge that didn't happen says why (`checks` or `conflict` with the files). A failed `eos designs check-version` names the check, page and device (publish-a-design lists them).
+`git push` returns once the server has run **packages**, **type check** and **production build** again on what you pushed, and prints each result (with the error when one failed) and the preview's address. Read them there; there's nothing to wait for. `couldn't run` means the checker didn't run: push again. A merge that didn't happen says why (`checks` or `conflict` with the files). A failed `eos designs check-version` names the check, page and device (publish-a-design lists them).
 
 ## Find the cause
 - `cat -n` the file around the line; `rg -n "name" app` for where something is defined or used.

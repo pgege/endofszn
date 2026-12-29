@@ -1,5 +1,5 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { Artifacts, type ArtifactHooks, SqlArtifactStore } from '@pgege/kaboo-workspace/artifacts';
+import { Artifacts, type ArtifactHooks, type CheckItem, SqlArtifactStore } from '@pgege/kaboo-workspace/artifacts';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
@@ -48,9 +48,9 @@ export class DesignsService implements OnModuleInit {
     // Storefront designs: build and type check before merging, page checks and the security scan before going live,
     // a preview of every change request push and every new version, and publishing to the edge.
     this.hooks = {
-      checks: (tier, { artifact, commit, dir }) =>
+      checks: (tier, { artifact, commit, dir, tree }) =>
         this.timings.time(`checks:${tier}`, { ref: commit, detail: { store: artifact.owner, design: artifact.id } }, () =>
-          tier === 'live' ? this.storefronts.liveChecks(artifact.owner, artifact.id, commit, dir) : this.storefronts.buildChecks(artifact.owner, dir, tier === 'merge'),
+          tier === 'live' ? this.storefronts.liveChecks(artifact.owner, artifact.id, commit, dir) : this.buildChecks(artifact.owner, dir, tree, tier === 'merge'),
         ),
       buildPreview: async ({ artifact, commit, dir }) => {
         const built = await this.timings.time('preview', { ref: commit, detail: { store: artifact.owner, design: artifact.id, on: 'push' } }, () => this.storefronts.buildPreview(artifact.owner, artifact.id, commit, dir));
@@ -64,6 +64,20 @@ export class DesignsService implements OnModuleInit {
       },
       onMainMoved: async ({ artifact, version }) => this.preview(artifact.owner, artifact.id, version.commit),
     };
+  }
+
+  /**
+   * The type check and production build, run once per set of files: a merge whose result is exactly the change
+   * request's last push (it was up to date with main) reuses that push's results instead of building again.
+   */
+  private async buildChecks(owner: string, dir: string, tree: string, blocking: boolean): Promise<CheckItem[]> {
+    const [kept] = await this.database.query('select items from ws_build_check where store = $1 and tree = $2', [owner, tree]);
+    if (kept) return (kept.items as CheckItem[]).map(item => ({ ...item, blocks: blocking }));
+    const items = await this.storefronts.buildChecks(owner, dir, blocking);
+    if (!items.some(item => item.status === 'couldnt')) {
+      await this.database.query('insert into ws_build_check (store, tree, items) values ($1, $2, $3) on conflict do nothing', [owner, tree, JSON.stringify(items)]);
+    }
+    return items;
   }
 
   /**
@@ -114,6 +128,7 @@ export class DesignsService implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     await this.store.migrate();
+    await this.database.query('create table if not exists ws_build_check (store text not null, tree text not null, items jsonb not null, created_at timestamptz not null default now(), primary key (store, tree))');
     this.instance = new Artifacts({
       store: this.store,
       root: config.gitRoot,

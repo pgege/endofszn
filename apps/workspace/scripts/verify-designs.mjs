@@ -53,8 +53,9 @@ const run = async command => {
 };
 const cloned = await run(`rm -rf ~/work/d && git clone -q ${design.gitUrl} ~/work/d && cd ~/work/d && git checkout -q ${cr.branch} && cat DESIGN.md`);
 check('the computer clones the design with its command token', /Warmer\./.test(cloned), cloned);
-const pushed = await run(`cd ~/work/d && echo "Pushed from the computer." >> DESIGN.md && git -c user.name=Assistant -c user.email=assistant@endofszn.invalid commit -qam "From the computer" && git push -q origin HEAD 2>&1; echo "exit $?"`);
+const pushed = await run(`cd ~/work/d && echo "Pushed from the computer." >> DESIGN.md && git -c user.name=Assistant -c user.email=assistant@endofszn.invalid commit -qam "From the computer" && git push origin HEAD 2>&1; echo "exit $?"`);
 check('the computer pushes to its change request', /exit 0/.test(pushed), pushed);
+check('the push returns with its checks and preview (nothing to wait for)', /remote: .*checked:[\s\S]*passed\s+type check[\s\S]*passed\s+production build[\s\S]*preview\s+http/.test(pushed), pushed);
 const toMain = await run(`cd ~/work/d && git push origin HEAD:main 2>&1; echo "exit $?"`);
 check('pushing to main is refused (main moves only by merging)', /refused: main moves only by merging/.test(toMain) && !/exit 0/.test(toMain), toMain);
 const anonymous = await fetch(`${design.gitUrl.replace('host.docker.internal', 'localhost')}/info/refs?service=git-upload-pack`);

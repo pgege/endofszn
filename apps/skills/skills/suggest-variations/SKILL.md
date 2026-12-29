@@ -24,7 +24,7 @@ Note each one's number and branch.
 One at a time: `git checkout <its branch>`, build the direction from its brief (build-a-storefront, steps 4 and 5), `npm run typecheck && npm run lint && npm run build`, commit, push. Keep the copy and the sections the same unless the brief says otherwise, so the person compares the look, not the words. Spend about the same effort on each.
 
 ## 4. Check each one
-For each, confirm the push's checks passed (`eos designs get --id <id> --fields "changeRequests { number title checks { name status } }"`) and look at it on both screens:
+For each, confirm its push printed passing checks and look at it on both screens:
 
 ```bash
 eos designs screenshot --artifact-id <id> --revision cr/<n> --path / --device phone -q | view

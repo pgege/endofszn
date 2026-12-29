@@ -71,6 +71,6 @@ git add -A && git commit -m "Hero: split layout with the spring collection" && g
 
 - Push only to the change request's branch; main moves only by merging.
 - Fix type errors from the first one down; later ones often follow from it. Lint covers hooks, accessibility (`jsx-a11y`) and banned APIs, and runs only here, so don't skip it.
-- Every push is type checked and built again on the server and gets a preview. See the results with `eos designs get --id <id> --fields "changeRequests { number status checks { name status message } previewUrl }"`.
+- Every push is type checked and built again on the server and gets a preview; `git push` returns when that's done and prints the results and the preview's address. Never sleep or poll for them.
 - Look at the result (mobile-first): `eos designs screenshot --artifact-id <id> --revision cr/<n> --path / --device phone -q | view`.
 - Merge when the person is happy: `eos change-requests merge --artifact-id <id> --number <n>`. It becomes the next version; nothing goes live (publish-a-design).

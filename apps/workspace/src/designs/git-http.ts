@@ -1,4 +1,4 @@
-import { gitHandler } from '@pgege/kaboo-workspace/artifacts';
+import { describeChecks, gitHandler } from '@pgege/kaboo-workspace/artifacts';
 import type { NextFunction, Request, Response } from 'express';
 import { CommerceClient } from '../commerce.client';
 import { ComputersService } from '../computers.service';
@@ -27,6 +27,12 @@ export function designsGit(designs: DesignsService, computers: ComputersService,
       const person = await commerce.inspect(owner.actingFor);
       if (!person || (write && !person.canEditDesigns)) return null;
       return { user: `Assistant for ${person.name}` };
+    },
+    // git push prints this when the push's checks and preview are done.
+    describePush: async result => {
+      const artifact = await designs.store.getArtifact(result.changeRequest.artifactId);
+      const preview = artifact ? await designs.storefronts.previewBuilt(artifact.owner, result.commit) : false;
+      return [...describeChecks(result), preview && artifact ? `preview  ${designs.storefronts.previewUrl(artifact.owner, result.commit)}` : 'preview  not built (see the failed checks)'];
     },
     onPushed: result => {
       if (result) logLine('info', { context: 'designs', event: 'design.pushed', message: `${result.changeRequest.branch} at ${result.commit.slice(0, 7)}`, checks: result.checks.map(item => `${item.name}:${item.status}`).join(' ') });

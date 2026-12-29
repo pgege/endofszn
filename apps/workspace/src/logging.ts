@@ -2,6 +2,7 @@ import type { LoggerService } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
 
 export interface RequestFields {
   requestId: string;
@@ -12,7 +13,11 @@ const QUIET = /^\/api\/agent\/workspace\/health\b/;
 
 export const STRUCTURED_LOGS = process.env.NODE_ENV === 'production';
 
+/** Locally, `yarn dev` hides each service's output: WORKSPACE_LOG_FILE keeps a copy of every log line in a file. */
+const LOG_FILE = process.env.WORKSPACE_LOG_FILE;
+
 export function logLine(level: string, fields: Record<string, unknown>): void {
+  if (LOG_FILE) appendFileSync(LOG_FILE, `${JSON.stringify({ time: new Date().toISOString(), level, ...fields })}\n`);
   if (!STRUCTURED_LOGS) {
     const { message, ...rest } = fields;
     const detail = Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : '';
