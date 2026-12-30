@@ -26,7 +26,7 @@ export class SendingSettingsService {
   async overview(store: string) {
     const context = await this.commerce.store(store);
     const [resolved, domains, limits] = await Promise.all([
-      this.domains.storeSender(store, context.name),
+      this.domains.storeSender(context),
       this.prisma.domain.findMany({ where: { store, retireAt: null }, orderBy: { createdAt: 'asc' } }),
       this.prisma.limits.findUnique({ where: { store } }),
     ]);
@@ -48,7 +48,7 @@ export class SendingSettingsService {
       create: { store, fromName: result.data.fromName, replyTo: result.data.replyTo ?? null, domainId: domain },
       update: { fromName: result.data.fromName, replyTo: result.data.replyTo ?? null },
     });
-    const resolved = await this.domains.storeSender(store, context.name);
+    const resolved = await this.domains.storeSender(context);
     return { fromName: resolved.fromName, fromAddress: resolved.fromAddress, replyTo: resolved.replyTo };
   }
 

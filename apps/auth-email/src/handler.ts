@@ -5,7 +5,8 @@ import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-sec
  * Cognito's custom email sender. Cognito no longer emails anyone itself: for every code it would send (sign-up,
  * sign-in, password reset, email change, a new account's first sign-in) it calls this function with the code
  * encrypted under our KMS key. The function decrypts it and hands it to the messaging service as an `auth.code`
- * event, which sends it in EndofSzn's brand (merchants) or a store's (shoppers, when the web app names an existing store).
+ * event, which sends it from EndofSzn (a shopper account is one EndofSzn account that works at every store; Cognito's
+ * own sign-in pages can't say which store someone came from).
  * The code is never logged.
  */
 
@@ -16,7 +17,6 @@ export interface CustomEmailSenderEvent {
   request: {
     type: string;
     code?: string | null;
-    clientMetadata?: Record<string, string> | null;
     userAttributes: Record<string, string>;
   };
 }
@@ -30,9 +30,6 @@ const TRIGGERS: Record<string, 'sign-up' | 'sign-in' | 'forgot-password' | 'veri
   CustomEmailSender_VerifyUserAttribute: 'verify-email',
   CustomEmailSender_AdminCreateUser: 'admin-created',
 };
-
-/** What a store's code looks like (anything else in the client metadata is ignored). */
-const STORE_CODE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 /** The user pool id at the end of a Cognito issuer address. */
 const poolIdOf = (issuer: string | undefined) => issuer?.split('/').pop() ?? '';
@@ -62,11 +59,8 @@ export async function handle(event: CustomEmailSenderEvent, deps: Dependencies):
   const email = event.request.userAttributes.email;
   if (!email) throw new Error(`${event.triggerSource} came without an email address`);
   const code = unescape(await deps.decrypt(event.request.code));
-  // Anyone calling Cognito can put a store in the client metadata, so it only chooses the brand a shopper's code wears
-  // (messaging uses it only if that store exists). The event itself is always the platform's (store: null): a code is
-  // never filed under a store, where its team could read it.
-  const named = event.request.clientMetadata?.store;
-  const brandStore = pool === 'shopper' && typeof named === 'string' && STORE_CODE.test(named) ? named : null;
+  // Always the platform's (store: null): a code is never filed under a store, where its team could read it. Client
+  // metadata is ignored, since anyone calling Cognito's public API can set it.
   const body = {
     id: `cognito:${event.userPoolId}:${event.userName}:${trigger}:${deps.now().getTime()}`,
     type: 'auth.code',
@@ -74,7 +68,7 @@ export async function handle(event: CustomEmailSenderEvent, deps: Dependencies):
     occurredAt: deps.now().toISOString(),
     actor: { kind: 'system', userId: null, name: null },
     subject: null,
-    payload: { pool, trigger, email, name: event.request.userAttributes.given_name ?? null, code, brandStore },
+    payload: { pool, trigger, email, name: event.request.userAttributes.given_name ?? null, code },
   };
   const response = await deps.post(`${deps.env.MESSAGING_URL}/internal/events`, {
     headers: { 'content-type': 'application/json', 'x-internal-key': await deps.internalKey() },

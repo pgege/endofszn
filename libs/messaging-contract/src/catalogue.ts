@@ -22,11 +22,8 @@ export interface BuiltInRule {
   channels: Channel[];
   frequency: Frequency;
   template: string;
-  /**
-   * Sent from the store's own sender, from EndofSzn's, or (`brand`) from the store an auth code names as its brand when
-   * that store exists, else EndofSzn's. A brand never files the email under that store.
-   */
-  sender: 'store' | 'platform' | 'brand';
+  /** Sent from the store's own sender, or from EndofSzn's. */
+  sender: 'store' | 'platform';
   canDisable: boolean;
   enabled: boolean;
 }
@@ -118,7 +115,7 @@ export const CATALOGUE: { [T in EventType]: EventDefinition<T> } = {
     summary: () => ({ title: 'Sign-in code sent', body: '', link: null }),
     builtIn: [
       {
-        // Merchants' and shoppers' codes alike: platform email, in the brand of the store a shopper's code names.
+        // Merchants' and shoppers' codes alike: platform email from EndofSzn.
         key: 'auth-code',
         name: 'Sign-in codes',
         scope: 'platform',
@@ -126,7 +123,7 @@ export const CATALOGUE: { [T in EventType]: EventDefinition<T> } = {
         channels: ['email'],
         frequency: 'instant',
         template: 'auth-code',
-        sender: 'brand',
+        sender: 'platform',
         canDisable: false,
         enabled: true,
       },

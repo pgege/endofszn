@@ -47,7 +47,10 @@ export class SendService implements OnModuleInit {
     try {
       await this.send(delivery, delivery.event);
     } catch (error) {
-      const final = !(error instanceof ProviderError && error.kind === 'transient') || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+      // Only the provider turning the email down for good is final at once; anything else (commerce restarting, a
+      // database or network blip, the provider busy) is retried until the job's attempts run out.
+      const permanent = error instanceof ProviderError && error.kind !== 'transient';
+      const final = permanent || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
       await this.prisma.delivery.update({ where: { id: delivery.id }, data: { attempts: { increment: 1 }, error: String((error as Error).message).slice(0, 500), ...(final ? { status: 'FAILED' } : {}) } });
       if (!final) throw error;
       logLine('error', { context: 'send', message: `Delivery ${delivery.id} failed: ${(error as Error).message}`, store: delivery.store });
@@ -66,16 +69,6 @@ export class SendService implements OnModuleInit {
     await this.prisma.event.update({ where: { id: event.id }, data: { payload: { ...payload, code: null } } });
   }
 
-  /**
-   * The store whose brand a shopper's code wears: only for the shopper pool, only a store that exists. Anyone calling
-   * Cognito can name a store, so this picks colours and a sender name and nothing else; the email stays platform email.
-   */
-  private async brandStore(delivery: Delivery, event: Event | null): Promise<StoreContext | null> {
-    if (delivery.sender !== 'brand' || event?.type !== 'auth.code') return null;
-    const payload = event.payload as { pool?: string; brandStore?: string | null };
-    if (payload.pool !== 'shopper' || !payload.brandStore) return null;
-    return this.commerce.storeIfExists(payload.brandStore);
-  }
 
   async send(delivery: Delivery, event: Event | null): Promise<void> {
     const suppressed = await this.prisma.suppression.findUnique({ where: { store_address: { store: delivery.store ?? PLATFORM, address: delivery.recipient } } });
@@ -83,10 +76,9 @@ export class SendService implements OnModuleInit {
       await this.prisma.delivery.update({ where: { id: delivery.id }, data: { status: 'SUPPRESSED', error: `The address ${suppressed.reason === 'complaint' ? 'reported spam' : suppressed.reason === 'bounce' ? 'bounced before' : 'unsubscribed'}` } });
       return;
     }
-    // Which store the email speaks for: the store it belongs to, or the store a shopper's code is branded as.
-    const store = delivery.store ? await this.commerce.store(delivery.store) : await this.brandStore(delivery, event);
-    const asStore = Boolean(store) && (delivery.sender === 'store' || delivery.sender === 'brand');
-    const sender = asStore && store ? await this.domains.storeSender(store.code, store.name) : await this.domains.platformSender();
+    const store = delivery.store ? await this.commerce.store(delivery.store) : null;
+    const asStore = Boolean(store) && delivery.sender === 'store';
+    const sender = asStore && store ? await this.domains.storeSender(store) : await this.domains.platformSender();
     const built = builtInTemplate(delivery.template);
     const data = await this.dataFor(delivery, event, store, sender);
     const platform = await this.prisma.platformSettings.findUnique({ where: { id: 1 } });

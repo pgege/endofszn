@@ -63,15 +63,19 @@ export class NotifyService implements OnModuleInit {
     }
   }
 
-  /** Creates the delivery once (a retried job finds it already there) and queues it for when it may be sent. */
+  /**
+   * Creates the delivery once and queues its send job. A retried notify job finds the delivery already there and
+   * queues it again if it's still waiting (the job id makes that a no-op when the first queueing worked).
+   */
   private async queueDelivery(rule: Rule, event: CheckedEvent, recipient: Recipient, sendAfter: Date): Promise<void> {
-    const created = await this.prisma.delivery.createMany({
-      data: [{ store: event.store, eventId: event.id, ruleId: rule.id, recipient: recipient.email.toLowerCase(), recipientUserId: recipient.userId, template: rule.template, sender: rule.sender, status: 'QUEUED', sendAfter }],
+    const recipientEmail = recipient.email.toLowerCase();
+    await this.prisma.delivery.createMany({
+      data: [{ store: event.store, eventId: event.id, ruleId: rule.id, recipient: recipientEmail, recipientUserId: recipient.userId, template: rule.template, sender: rule.sender, status: 'QUEUED', sendAfter }],
       skipDuplicates: true,
     });
-    if (!created.count) return;
-    const delivery = await this.prisma.delivery.findUniqueOrThrow({ where: { eventId_ruleId_recipient: { eventId: event.id, ruleId: rule.id, recipient: recipient.email.toLowerCase() } } });
-    await this.queues.add('send', 'send', { deliveryId: delivery.id }, { jobId: delivery.id, delay: Math.max(0, sendAfter.getTime() - Date.now()) });
+    const delivery = await this.prisma.delivery.findUniqueOrThrow({ where: { eventId_ruleId_recipient: { eventId: event.id, ruleId: rule.id, recipient: recipientEmail } } });
+    if (delivery.status !== 'QUEUED') return;
+    await this.queues.add('send', 'send', { deliveryId: delivery.id }, { jobId: delivery.id, delay: Math.max(0, delivery.sendAfter.getTime() - Date.now()) });
   }
 
   private async recipientsOf(rule: Rule, event: CheckedEvent): Promise<Recipient[]> {

@@ -7,11 +7,14 @@ import { logLine } from '../logging';
 import type { EmailProvider, ProviderDomain, Tenant } from '../providers/email-provider';
 import { emailProvider } from '../providers/router';
 import { jobId, QueuesService } from '../queues/queues.service';
-import { CommerceClient } from '../stores/commerce.client';
+import { CommerceClient, type StoreContext } from '../stores/commerce.client';
 import { PlatformDns } from './route53';
 
 /** How long a store's old platform domain keeps working after its address changes. */
 const RETIRE_AFTER_DAYS = 90;
+
+/** Store setup jobs are keyed by store so they run once at a time, and removed when done or failed so a later need runs them again. */
+const ONCE_PER_STORE = { removeOnComplete: true, removeOnFail: true } as const;
 
 type StoreProfile = EventPayload<'store.created'>['store'];
 
@@ -41,12 +44,13 @@ export class DomainsService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    this.queues.work<{ kind: 'check' | 'sweep' | 'store' | 'existing-store'; domainId?: string; eventId?: string; store?: string }>(
+    this.queues.work<{ kind: 'check' | 'sweep' | 'store' | 'existing-store' | 'sync-store'; domainId?: string; eventId?: string; store?: string }>(
       'domains',
       async job => {
         if (job.data.kind === 'sweep') return this.sweep();
         if (job.data.kind === 'store') return this.storeEvent(job.data.eventId!);
         if (job.data.kind === 'existing-store') return this.provisionExisting(job.data.store!);
+        if (job.data.kind === 'sync-store') return this.syncStore(job.data.store!);
         await this.check(job.data.domainId!);
       },
       2,
@@ -77,6 +81,12 @@ export class DomainsService implements OnModuleInit {
     const store = await this.commerce.store(code);
     const owner = store.team.find(member => member.role === 'owner');
     await this.provisionStore({ code, name: store.name, address: store.address, supportEmail: store.supportEmail, storefrontUrl: store.storefrontUrl }, store.supportEmail ?? owner?.email ?? `hello@${this.storeDomainName(store.address)}`);
+  }
+
+  /** Brings a store's platform domain in line with its current address, from commerce's details. */
+  private async syncStore(code: string): Promise<void> {
+    const store = await this.commerce.store(code);
+    await this.storeUpdated({ code, name: store.name, address: store.address, supportEmail: store.supportEmail, storefrontUrl: store.storefrontUrl });
   }
 
   /** EndofSzn's own domain, created on first start. */
@@ -114,12 +124,21 @@ export class DomainsService implements OnModuleInit {
     ]);
   }
 
-  /** Who a store's email is from: its sender on a verified domain, else its platform domain, else EndofSzn's. */
-  async storeSender(store: string, storeName: string): Promise<ResolvedSender> {
+  /**
+   * Who a store's email is from: its sender on a verified domain, else its platform domain, else EndofSzn's. A store
+   * with no sender yet is set up, and one whose platform domain no longer matches its address (messaging missed the
+   * change) is brought in line, both as queued jobs, so this send isn't held up.
+   */
+  async storeSender(context: StoreContext): Promise<ResolvedSender> {
+    const store = context.code;
+    const storeName = context.name;
     const sender = await this.prisma.sender.findUnique({ where: { store } });
-    if (!sender) await this.queues.add('domains', 'existing-store', { kind: 'existing-store', store }, { jobId: jobId(`existing-store-${store}`) });
+    if (!sender) await this.queues.add('domains', 'existing-store', { kind: 'existing-store', store }, { jobId: jobId(`existing-store-${store}`), ...ONCE_PER_STORE });
     const tenant = await this.tenantOf(store);
     const chosen = sender?.domainId ? await this.prisma.domain.findUnique({ where: { id: sender.domainId } }) : null;
+    if (chosen?.kind === 'platform' && chosen.name !== this.storeDomainName(context.address)) {
+      await this.queues.add('domains', 'sync-store', { kind: 'sync-store', store }, { jobId: jobId(`sync-store-${store}`), ...ONCE_PER_STORE });
+    }
     const usable = chosen?.status === 'VERIFIED' ? chosen : await this.prisma.domain.findFirst({ where: { store, kind: 'platform', status: 'VERIFIED', retireAt: null } });
     if (!usable) {
       const platform = await this.platformSender();
@@ -175,10 +194,18 @@ export class DomainsService implements OnModuleInit {
     return `${address.toLowerCase()}.${config.platformDomain}`;
   }
 
-  /** Creates a platform domain at the provider and in our DNS once; later calls return the stored row. */
+  /**
+   * Creates a platform domain at the provider and in our DNS once; later calls return the stored row. A name another
+   * store still holds (an address it gave up, in its 90 days) is taken back from it first: the address, and so the
+   * domain, now speaks for the new store, whose mail must never go out through the old store's domain or subaccount.
+   */
   private async ensure(store: string | null, name: string, tenant: Tenant): Promise<Domain> {
     const existing = await this.prisma.domain.findUnique({ where: { name } });
-    if (existing) {
+    if (existing && existing.store !== store) {
+      await this.provider.removeDomain(existing.name, await this.tenantOf(existing.store));
+      await this.prisma.domain.delete({ where: { id: existing.id } });
+      logLine('info', { context: 'domains', message: `Took ${name} back from ${existing.store ?? 'the platform'} for ${store ?? 'the platform'}` });
+    } else if (existing) {
       if (existing.retireAt) return this.prisma.domain.update({ where: { id: existing.id }, data: { retireAt: null } });
       return existing;
     }

@@ -50,7 +50,10 @@ export class GraphqlController {
     const result = await graphql({ schema: this.schema, source: body.query, variableValues: body.variables ?? {}, contextValue: caller });
     return {
       data: result.data ?? null,
-      ...(result.errors?.length ? { errors: result.errors.map(error => ({ message: codeOf(error).message, path: error.path, extensions: { code: codeOf(error).code } })) } : {}),
+      ...(result.errors?.length ? { errors: result.errors.map(error => {
+        const { message, code } = codeOf(error);
+        return { message, path: error.path, extensions: { code } };
+      }) } : {}),
     };
   }
 }

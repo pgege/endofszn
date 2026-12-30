@@ -36,11 +36,18 @@ export const preferenceInput = z.object({
 export class PreferencesService {
   constructor(private prisma: PrismaService) {}
 
-  /** A person's own choice for an event, or what the rule says when they haven't chosen. */
+  /**
+   * How a rule reaches one person. For the built-in alerts (each person's own, in Settings > Notifications) their
+   * choice decides, or the rule when they haven't chosen. A store alert someone set up keeps its channels and
+   * frequency: a person can switch a channel off for themselves (their choice for that event), never add one.
+   */
   async effective(store: string, userId: string, rule: Rule): Promise<EffectivePreference> {
     const saved = await this.prisma.preference.findUnique({ where: { store_userId_eventType: { store, userId, eventType: rule.eventType } } });
-    if (saved) return { inApp: saved.inApp, email: saved.email, frequency: saved.frequency as Frequency };
     const channels = rule.channels as Channel[];
+    if (!rule.builtInKey) {
+      return { inApp: channels.includes('in_app') && (saved?.inApp ?? true), email: channels.includes('email') && (saved?.email ?? true), frequency: rule.frequency as Frequency };
+    }
+    if (saved) return { inApp: saved.inApp, email: saved.email, frequency: saved.frequency as Frequency };
     return { inApp: channels.includes('in_app'), email: channels.includes('email'), frequency: rule.frequency as Frequency };
   }
 

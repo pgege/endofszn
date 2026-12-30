@@ -49,6 +49,8 @@ eos notifications set-preference --input '{"eventType":"order.paid","inApp":true
 eos notifications quiet-hours --input '{"start":"22:00","end":"07:00","timeZone":"America/Toronto"}'
 ```
 
+These choices decide how the built-in alerts (new orders, the assistant waiting or finished) reach the person. For a store alert someone set up, they can only switch a channel off for the person: turning email off for `order.paid` stops that alert's emails to them, but turning email on doesn't add email to an alert that only shows in the bell.
+
 During quiet hours notification emails wait until the hours end; the bell still updates. Daily digests go out at 08:00 UTC.
 
 ## Their notifications

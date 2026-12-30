@@ -8,9 +8,15 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { config } from './config';
 import { PrismaService } from './database/prisma.service';
+import { DomainsService } from './domains/domains.service';
 import { DigestsService } from './pipeline/digests.service';
+import { NotifyService } from './pipeline/notify.service';
+import { PLATFORM } from './pipeline/rules.service';
 import { LocalProvider } from './providers/local/local.provider';
 import { QueuesService } from './queues/queues.service';
+import { SendService } from './sending/send.service';
+import { CommerceClient } from './stores/commerce.client';
+import { WebhooksService } from './webhooks/webhooks.service';
 
 /**
  * The pipeline end to end against real Postgres, Redis and Mailpit (docker compose locally, services in CI), with the
@@ -20,12 +26,16 @@ import { QueuesService } from './queues/queues.service';
 const run = Date.now().toString(36);
 const STORE = `it-${run}`;
 const OTHER = `it-${run}-other`;
+/** A store that takes an address another store gave up. */
+const THIRD = `it-${run}-third`;
 const OWNER = { userId: `u-${run}`, name: 'Pat Owner', email: `pat-${run}@example.test`, role: 'owner' as const };
 const mailpit = `http://localhost:${process.env.MAILPIT_WEB_PORT ?? 8025}`;
 
 let app: INestApplication;
 let base = '';
 let commerce: Server;
+/** While true, the stand-in for commerce answers 503, as commerce does while it restarts. */
+let commerceDown = false;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let prisma: any;
 
@@ -74,6 +84,10 @@ const order = (code: string, email: string) => ({
 before(async () => {
   commerce = createServer((request, response) => {
     const code = decodeURIComponent(request.url?.split('/').pop() ?? '');
+    if (commerceDown) {
+      response.writeHead(503).end();
+      return;
+    }
     if (request.headers['x-internal-key'] !== config.internalKey || ![STORE, OTHER].includes(code)) {
       response.writeHead(404).end();
       return;
@@ -99,7 +113,7 @@ before(async () => {
 
 after(async () => {
   if (prisma) {
-    for (const store of [STORE, OTHER]) {
+    for (const store of [STORE, OTHER, THIRD]) {
       await prisma.event.deleteMany({ where: { store } });
       for (const model of ['rule', 'inboxItem', 'digestItem', 'preference', 'quietHours', 'suppression', 'domain', 'sender', 'limits', 'tenant', 'delivery']) await prisma[model].deleteMany({ where: { store } });
     }
@@ -211,12 +225,12 @@ test('store alerts: built-in ones can be switched off but not deleted; new ones 
   assert.match(mail.Subject, /Fahmee Test Bakery: Order S/);
 });
 
-test('a shopper code wears the named store’s brand but stays platform email: no store sees it, and the code is forgotten once sent', async () => {
+test('a shopper code comes from EndofSzn as platform email: no store sees it, and the code is forgotten once sent', async () => {
   const to = `shopper-code-${run}@example.test`;
-  const sent = await post('/internal/events', event('auth.code', null, { pool: 'shopper', trigger: 'forgot-password', email: to, name: 'Sam', code: '246810', brandStore: STORE }));
+  const sent = await post('/internal/events', event('auth.code', null, { pool: 'shopper', trigger: 'forgot-password', email: to, name: 'Sam', code: '246810' }));
   assert.equal(sent.status, 202);
-  const mail = await email(to, 'code');
-  assert.equal(mail.From.Address, `hello@${STORE}.${config.platformDomain}`, 'sent in the store’s name');
+  const mail = await email(to, 'Your EndofSzn code');
+  assert.equal(mail.From.Name, 'EndofSzn');
   assert.match(mail.HTML, /246810/);
   assert.doesNotMatch(mail.Subject, /246810/);
   const delivery: { store: string | null } = await waitFor('the sent delivery', () => prisma.delivery.findFirst({ where: { recipient: to, status: 'SENT' } }));
@@ -230,22 +244,101 @@ test('a shopper code wears the named store’s brand but stays platform email: n
   assert.equal((stored.payload as { email: string }).email, to);
 });
 
-test('a code naming a store that does not exist goes out as EndofSzn’s', async () => {
-  const to = `made-up-${run}@example.test`;
-  await post('/internal/events', event('auth.code', null, { pool: 'shopper', trigger: 'sign-in', email: to, name: null, code: '135790', brandStore: 'no-such-store' }));
-  const mail = await email(to, 'code');
-  assert.equal(mail.From.Name, 'EndofSzn');
-});
-
-test('a merchant code never wears a store’s brand, even when one is named', async () => {
-  const to = `merchant-brand-${run}@example.test`;
-  await post('/internal/events', event('auth.code', null, { pool: 'merchant', trigger: 'sign-in', email: to, name: null, code: '112233', brandStore: STORE }));
-  const mail = await email(to, 'code');
-  assert.equal(mail.From.Name, 'EndofSzn');
-});
-
 test('a code filed under a store is refused: codes are always platform events', async () => {
   const refused = await post('/internal/events', event('auth.code', STORE, { pool: 'shopper', trigger: 'sign-in', email: `x-${run}@example.test`, name: null, code: '000111' }));
   assert.equal(refused.status, 400);
   assert.match(JSON.stringify(refused.body), /belong to the platform/);
+});
+
+test('an event stored by a request that then failed is finished by the producer’s retry', async () => {
+  const to = `half-done-${run}@example.test`;
+  const half = event('auth.code', null, { pool: 'merchant', trigger: 'sign-in', email: to, name: null, code: '555666' });
+  // As if the first request stored the event and failed before queueing it.
+  await prisma.event.create({ data: { id: half.id, store: null, type: half.type, actor: half.actor, subject: null, payload: half.payload, occurredAt: new Date(half.occurredAt) } });
+  const retried = await post('/internal/events', half);
+  assert.equal(retried.body.duplicate, true);
+  await email(to, 'Your EndofSzn code');
+});
+
+test('a delivery left waiting without a send job is queued when its notify job runs again', async () => {
+  const to = `no-job-${run}@example.test`;
+  const stranded = event('auth.code', null, { pool: 'merchant', trigger: 'sign-in', email: to, name: null, code: '777888' });
+  await prisma.event.create({ data: { id: stranded.id, store: null, type: stranded.type, actor: stranded.actor, subject: null, payload: stranded.payload, occurredAt: new Date(stranded.occurredAt) } });
+  const rule = await prisma.rule.findFirst({ where: { store: PLATFORM, builtInKey: 'auth-code' } });
+  // As if the first notify run created the delivery and failed before queueing its send.
+  await prisma.delivery.create({ data: { store: null, eventId: stranded.id, ruleId: rule.id, recipient: to, template: 'auth-code', sender: 'platform', status: 'QUEUED', sendAfter: new Date() } });
+  await app.get(NotifyService).notify(stranded.id);
+  await email(to, 'Your EndofSzn code');
+});
+
+test('commerce being briefly unreachable is retried, never a failed email', async () => {
+  const to = `retry-${run}@example.test`;
+  const paid = event('order.paid', OTHER, order(`R${run}`, to));
+  await prisma.event.create({ data: { id: paid.id, store: OTHER, type: paid.type, actor: paid.actor, subject: null, payload: paid.payload, occurredAt: new Date(paid.occurredAt) } });
+  const delivery = await prisma.delivery.create({ data: { store: OTHER, eventId: paid.id, ruleId: null, recipient: to, template: 'order-confirmation', sender: 'store', status: 'QUEUED', sendAfter: new Date() } });
+  app.get(CommerceClient).forget(OTHER);
+  commerceDown = true;
+  const job = { data: { deliveryId: delivery.id }, attemptsMade: 0, opts: { attempts: 8 }, token: 'test' };
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await assert.rejects((app.get(SendService) as any).process(job));
+  } finally {
+    commerceDown = false;
+  }
+  const after = await prisma.delivery.findUnique({ where: { id: delivery.id } });
+  assert.equal(after.status, 'QUEUED', 'left for the next attempt');
+  assert.equal(after.attempts, 1);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (app.get(SendService) as any).process({ ...job, attemptsMade: 1 });
+  await email(to, `R${run}`);
+});
+
+test('a webhook that failed to apply is applied when the provider retries it', async () => {
+  const to = `webhook-retry-${run}@example.test`;
+  await post('/internal/events', event('auth.code', null, { pool: 'merchant', trigger: 'sign-in', email: to, name: null, code: '121212' }));
+  const delivery: { id: string } = await waitFor('the sent delivery', () => prisma.delivery.findFirst({ where: { recipient: to, status: 'SENT' } }));
+  const data = { kind: 'bounced', deliveryId: delivery.id, providerMessageId: null, recipient: to, domain: null, at: new Date().toISOString(), detail: 'No such mailbox', eventId: `retry-${run}` };
+  const webhooks = app.get(WebhooksService);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const service = webhooks as any;
+  const apply = service.apply;
+  service.apply = async () => {
+    throw new Error('database unavailable');
+  };
+  try {
+    assert.equal((await post('/api/messaging/providers/local/events', { event: data, signature: LocalProvider.sign(data) })).status, 500);
+  } finally {
+    service.apply = apply;
+  }
+  const retried = await post('/api/messaging/providers/local/events', { event: data, signature: LocalProvider.sign(data) });
+  assert.equal(retried.status, 200);
+  assert.notEqual(retried.body?.repeat, true);
+  assert.ok(await prisma.suppression.findUnique({ where: { store_address: { store: '', address: to } } }), 'the bounce was recorded');
+});
+
+test('a store alert keeps its own channels: someone who wants order emails gets none from an in-app-only alert', async () => {
+  await gql(STORE, 'mutation($input: NotificationPreferenceInput!) { setNotificationPreference(input: $input) { email } }', { input: { eventType: 'order.paid', inApp: true, email: true, frequency: 'INSTANT' } });
+  const created = await gql(STORE, 'mutation($input: AlertRuleInput!) { createAlertRule(input: $input) { id } }', {
+    input: { name: 'Orders in the bell', eventType: 'order.paid', recipients: { roles: ['OWNER'], people: [], addresses: [] }, channels: ['IN_APP'], frequency: 'INSTANT', enabled: true },
+  });
+  const ruleId = created.body.data.createAlertRule.id;
+  const paid = await post('/internal/events', event('order.paid', STORE, order(`C${run}`, `channels-shopper-${run}@example.test`)));
+  await email(OWNER.email, `C${run}`);
+  assert.equal(await prisma.delivery.count({ where: { eventId: paid.body.id, ruleId } }), 0, 'the in-app-only alert sent no email');
+  assert.equal(await prisma.delivery.count({ where: { eventId: paid.body.id, recipient: OWNER.email } }), 1, 'the person’s own order alert did');
+});
+
+test('an address another store gave up is taken back for the store that now has it', async () => {
+  const domains = app.get(DomainsService);
+  await domains.storeUpdated({ code: OTHER, name: 'Other Store', address: `${OTHER}-moved`, supportEmail: null, storefrontUrl: `https://${OTHER}-moved.example.test` });
+  const name = domains.storeDomainName(OTHER);
+  assert.ok((await prisma.domain.findUnique({ where: { name } })).retireAt, 'the old domain is retiring');
+  await domains.provisionStore({ code: THIRD, name: 'Third Store', address: OTHER, supportEmail: null, storefrontUrl: `https://${OTHER}.example.test` }, OWNER.email);
+  const taken = await prisma.domain.findUnique({ where: { name } });
+  assert.equal(taken.store, THIRD);
+  assert.equal(taken.retireAt, null);
+  const sender = await prisma.sender.findUnique({ where: { store: THIRD } });
+  assert.equal(sender.domainId, taken.id);
+  const otherSender = await prisma.sender.findUnique({ where: { store: OTHER } });
+  assert.notEqual(otherSender.domainId, taken.id, 'the store that moved keeps its new domain');
 });

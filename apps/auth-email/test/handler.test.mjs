@@ -39,7 +39,7 @@ test('a merchant sign-in code goes to messaging as an auth.code event, decrypted
   assert.equal(posted.length, 1);
   assert.equal(posted[0].url, 'http://messaging.local:3104/internal/events');
   assert.equal(posted[0].headers['x-internal-key'], 'internal-key');
-  assert.deepEqual(posted[0].body.payload, { pool: 'merchant', trigger: 'sign-in', email: 'pat@example.com', name: 'Pat', code: '482913', brandStore: null });
+  assert.deepEqual(posted[0].body.payload, { pool: 'merchant', trigger: 'sign-in', email: 'pat@example.com', name: 'Pat', code: '482913' });
   assert.equal(posted[0].body.store, null);
   assert.equal(posted[0].body.type, 'auth.code');
 });
@@ -53,22 +53,12 @@ test('every code trigger maps to its kind of email', async () => {
   }
 });
 
-test('a shopper code carries the store the web app passed only as its brand; the event stays the platform’s', async () => {
+test('a shopper code is the platform’s, whatever store a caller puts in the client metadata', async () => {
   const { posted, deps } = fakes();
-  await handle(event('CustomEmailSender_SignUp', SHOPPER, { clientMetadata: { store: 'fahmee-bakery' } }), deps);
+  await handle(event('CustomEmailSender_ForgotPassword', SHOPPER, { clientMetadata: { store: 'fahmee-bakery' } }), deps);
   assert.equal(posted[0].body.store, null, 'a code is never filed under a store');
-  assert.equal(posted[0].body.payload.brandStore, 'fahmee-bakery');
   assert.equal(posted[0].body.payload.pool, 'shopper');
-});
-
-test('a merchant code never takes a brand from client metadata, and odd store names are ignored', async () => {
-  const merchant = fakes();
-  await handle(event('CustomEmailSender_Authentication', MERCHANT, { clientMetadata: { store: 'someone-else' } }), merchant.deps);
-  assert.equal(merchant.posted[0].body.store, null);
-  assert.equal(merchant.posted[0].body.payload.brandStore, null);
-  const odd = fakes();
-  await handle(event('CustomEmailSender_SignUp', SHOPPER, { clientMetadata: { store: '../Other Store' } }), odd.deps);
-  assert.equal(odd.posted[0].body.payload.brandStore, null);
+  assert.equal('store' in posted[0].body.payload, false);
 });
 
 test('temporary passwords are unescaped', async () => {

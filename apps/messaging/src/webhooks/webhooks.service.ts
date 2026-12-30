@@ -27,9 +27,16 @@ export class WebhooksService implements OnModuleDestroy {
   async receive(body: unknown): Promise<boolean> {
     const event = this.domains.provider.parseWebhook(body);
     if (!event) return true;
-    const fresh = await this.redis.set(`messaging:webhook:${event.eventId}`, '1', 'EX', SEEN_SECONDS, 'NX');
+    const key = `messaging:webhook:${event.eventId}`;
+    const fresh = await this.redis.set(key, '1', 'EX', SEEN_SECONDS, 'NX');
     if (!fresh) return false;
-    await this.apply(event);
+    try {
+      await this.apply(event);
+    } catch (error) {
+      // Not applied, so not seen: the provider's retry of this webhook must get through.
+      await this.redis.del(key).catch(() => undefined);
+      throw error;
+    }
     return true;
   }
 

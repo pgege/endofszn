@@ -3,6 +3,7 @@ import { BrandPlugin } from '../brand/brand.plugin';
 import { CheckoutPlugin } from '../checkout/checkout.plugin';
 import { StoresPlugin } from '../stores/stores.plugin';
 import { TeamPlugin } from '../team/team.plugin';
+import { TenancyPlugin } from '../tenancy/tenancy.plugin';
 import { InternalMessagingController } from './api/internal-messaging.controller';
 import { MessagingForwarder, MessagingMountResolver, messagingSchema } from './api/messaging-mount';
 import { MessagingOutbox } from './outbox/messaging-outbox.entity';
@@ -25,7 +26,7 @@ const sweepOutbox = new ScheduledTask({
  * tells messaging what it needs to know about a store.
  */
 @VendurePlugin({
-    imports: [PluginCommonModule, BrandPlugin, CheckoutPlugin, StoresPlugin, TeamPlugin],
+    imports: [PluginCommonModule, BrandPlugin, CheckoutPlugin, StoresPlugin, TeamPlugin, TenancyPlugin],
     entities: [MessagingOutbox],
     providers: [MessagingOutboxService, MessagingProducers, MessagingForwarder],
     controllers: [InternalMessagingController],

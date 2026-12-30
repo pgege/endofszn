@@ -329,7 +329,7 @@ export type NotificationListOptions = {
   unreadOnly?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
-/** How the signed-in person wants to hear about one kind of event. */
+/** How the signed-in person wants to hear about one kind of event. It decides how the built-in alerts reach them; for store alerts someone set up it can only switch a channel off for them, never add one. */
 export type NotificationPreference = {
   __typename?: 'NotificationPreference';
   /** Whether they get an email. */

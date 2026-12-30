@@ -57,9 +57,9 @@ export const EVENT_PAYLOADS = {
     link: z.url(),
   }),
   /**
-   * A sign-in, sign-up or reset code. Always a platform event (the envelope's store is null), so it never shows in a
-   * store's sent emails. `brandStore` is only which store's brand a shopper's code wears, as the web app asked
-   * Cognito for it; anyone calling Cognito can set it, so it never decides who sees the email.
+   * A sign-in, sign-up or reset code, merchants' and shoppers' alike. Always a platform event (the envelope's store is
+   * null) sent from EndofSzn: a shopper account is one EndofSzn account that works at every store, so no store's team
+   * ever sees a code in its sent emails.
    */
   'auth.code': z.object({
     pool: z.enum(['merchant', 'shopper']),
@@ -67,7 +67,6 @@ export const EVENT_PAYLOADS = {
     email: z.email(),
     name: z.string().nullable(),
     code: z.string().min(1).max(64),
-    brandStore: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).nullable().default(null),
   }),
   'store.created': z.object({ store: storeProfile, owner: person }),
   'store.updated': z.object({ store: storeProfile }),

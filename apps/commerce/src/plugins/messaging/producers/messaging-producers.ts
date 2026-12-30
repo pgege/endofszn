@@ -1,6 +1,7 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import type { EventEnvelope, EventPayload } from '@endofszn/messaging-contract';
 import { Administrator, Channel, EntityHydrator, EventBus, ID, Order, OrderStateTransitionEvent, RequestContext, TransactionalConnection } from '@vendure/core';
+import { ASSISTANT_STRATEGY } from '../../assistant/services/assistant-session.service';
 import { StorefrontSettingsEvent } from '../../checkout/checkout.events';
 import { OrderStatusService } from '../../checkout/services/order-status.service';
 import { StoreCheckoutSettingsService } from '../../checkout/services/store-checkout-settings.service';
@@ -12,14 +13,19 @@ import { MessagingOutboxService } from '../outbox/messaging-outbox.service';
 
 const PLACED = new Set(['PaymentAuthorized', 'PaymentSettled']);
 const ASSET_BASE = () => `${(process.env.COMMERCE_PUBLIC_URL ?? `http://localhost:${process.env.COMMERCE_PORT ?? 3101}`).replace(/\/$/, '')}/media/`;
-const ASSISTANT_STRATEGY = 'endofszn-assistant';
 
 const money = (amount: number, currency: string) => ({ amount: Math.round(amount), currency });
 
 /**
- * Turns commerce's own events into messaging events, written to the outbox inside the same transaction as the change
- * (blocking event handlers run in the publisher's transaction), so an order and its "order paid" event are saved
- * together or not at all.
+ * Turns commerce's own events into messaging events, written to the outbox by blocking event handlers, which run in
+ * the publisher's transaction: an order and its "order paid" event are saved together or not at all. Handlers on
+ * changes that matter (an order paid, a store made or changed) only insert a row; the payload, which reads the order's
+ * lines, links and the store's details, is built by the outbox's delivery job after the commit, so a failure there is
+ * retried and can never undo the change.
+ *
+ * A store's update is published after its transaction commits, so its row is written just after the change. If that
+ * write ever failed, messaging still catches up: names and reply-to are read from commerce at every send, and a sending
+ * domain that no longer matches the store's address is brought in line the next time the store sends.
  */
 @Injectable()
 export class MessagingProducers implements OnApplicationBootstrap {
@@ -34,12 +40,22 @@ export class MessagingProducers implements OnApplicationBootstrap {
     ) {}
 
     onApplicationBootstrap(): void {
+        this.outbox.registerBuilder('order.paid', (ctx, input) => this.orderPaid(ctx, input.orderId as ID));
+        this.outbox.registerBuilder('store.created', async (ctx, input) => {
+            const owner = await this.person(ctx, input.ownerUserId as ID);
+            return owner ? { store: await this.profile(ctx, ctx.channel), owner } : null;
+        });
+        this.outbox.registerBuilder('store.updated', async ctx => ({ store: await this.profile(ctx, ctx.channel) }));
+
         this.eventBus.registerBlockingEventHandler({
             event: OrderStateTransitionEvent,
             id: 'messaging-order-paid',
             handler: async event => {
                 if (event.fromState !== 'ArrangingPayment' || !PLACED.has(event.toState) || !event.order.customerId) return;
-                await this.orderPaid(event.ctx, event.order);
+                const order = event.order;
+                await this.outbox.writeLater(event.ctx, { type: 'order.paid', store: event.ctx.channel.code, actor: { kind: 'shopper', userId: null, name: null }, subject: { kind: 'order', id: String(order.id) } }, 'order.paid', {
+                    orderId: order.id,
+                });
             },
         });
         this.eventBus.registerBlockingEventHandler({
@@ -61,15 +77,14 @@ export class MessagingProducers implements OnApplicationBootstrap {
             id: 'messaging-store',
             handler: async event => {
                 if (event.type === 'created') {
-                    const owner = await this.person(event.ctx, event.actorUserId);
-                    if (!owner) return;
-                    await this.outbox.write(event.ctx, {
-                        type: 'store.created',
-                        store: event.store.code,
-                        actor: { kind: 'person', userId: owner.userId, name: owner.name },
-                        subject: { kind: 'store', id: event.store.code },
-                        payload: { store: await this.profile(event.ctx, event.store), owner },
-                    });
+                    if (!event.actorUserId) return;
+                    const ownerUserId = String(event.actorUserId);
+                    await this.outbox.writeLater(
+                        event.ctx,
+                        { type: 'store.created', store: event.store.code, actor: { kind: 'person', userId: ownerUserId, name: null }, subject: { kind: 'store', id: event.store.code } },
+                        'store.created',
+                        { ownerUserId },
+                    );
                 } else if (['name', 'address'].some(field => field in event.changes)) {
                     await this.storeUpdated(event.ctx, event.store, event.actorUserId);
                 }
@@ -84,7 +99,10 @@ export class MessagingProducers implements OnApplicationBootstrap {
         });
     }
 
-    private async orderPaid(ctx: RequestContext, order: Order): Promise<void> {
+    /** The order paid event's payload, built after the payment committed; null when there's nobody to email. */
+    private async orderPaid(ctx: RequestContext, orderId: ID): Promise<EventPayload<'order.paid'> | null> {
+        const order = await this.connection.getRepository(ctx, Order).findOne({ where: { id: orderId } });
+        if (!order) return null;
         await this.hydrator.hydrate(ctx, order, {
             relations: ['customer', 'lines.featuredAsset', 'lines.productVariant.product', 'lines.productVariant.options', 'shippingLines'],
         });
@@ -94,8 +112,8 @@ export class MessagingProducers implements OnApplicationBootstrap {
             ? [address.fullName, address.streetLine1, address.streetLine2, [address.city, address.province, address.postalCode].filter(Boolean).join(' '), address.country].filter((line): line is string => Boolean(line))
             : null;
         const email = (order.customFields as { checkoutEmail?: string | null }).checkoutEmail || order.customer?.emailAddress;
-        if (!email) return;
-        const payload: EventPayload<'order.paid'> = {
+        if (!email) return null;
+        return {
             order: {
                 id: String(order.id),
                 code: order.code,
@@ -117,11 +135,10 @@ export class MessagingProducers implements OnApplicationBootstrap {
             },
             customer: { email, firstName: order.customer?.firstName || null },
         };
-        await this.outbox.write(ctx, { type: 'order.paid', store: ctx.channel.code, actor: { kind: 'shopper', userId: null, name: null }, subject: { kind: 'order', id: String(order.id) }, payload });
     }
 
     private async storeUpdated(ctx: RequestContext, store: Channel, actorUserId: ID | undefined): Promise<void> {
-        await this.outbox.write(ctx, { type: 'store.updated', store: store.code, actor: await this.actorOf(ctx, actorUserId), subject: { kind: 'store', id: store.code }, payload: { store: await this.profile(ctx, store) } });
+        await this.outbox.writeLater(ctx, { type: 'store.updated', store: store.code, actor: await this.actorOf(ctx, actorUserId), subject: { kind: 'store', id: store.code } }, 'store.updated', {});
     }
 
     private async profile(ctx: RequestContext, store: Channel): Promise<EventPayload<'store.created'>['store']> {
