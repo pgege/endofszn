@@ -115,7 +115,7 @@ export const BUILT_IN_TEMPLATES: Record<string, BuiltInTemplate> = {
     allowedDataBlocks: ['eventDetails'],
     reason: 'You’re getting this because of your notification settings in {{store.name}}. Change them in Settings > Notifications.',
     template: {
-      subject: '{{event.title}}',
+      subject: '{{store.name}}: {{event.title}}',
       document: {
         version: 1,
         settings: { preheader: '{{event.body}}' },

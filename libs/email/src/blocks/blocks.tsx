@@ -30,6 +30,7 @@ interface OrderLine {
 interface Order {
   code: string;
   lines: OrderLine[];
+  discounts?: Array<{ description: string; amount: Money }>;
   subtotal: Money;
   shipping: Money;
   tax: Money;
@@ -92,6 +93,7 @@ function OrderSummary({ ctx }: { ctx: BlockContext }) {
   const cell: CSSProperties = { fontFamily: ctx.theme.bodyFont, fontSize: 14, color: ctx.theme.text, padding: '6px 0' };
   const totals: Array<[string, Money, boolean]> = [
     ['Subtotal', order.subtotal, false],
+    ...(order.discounts ?? []).map((discount): [string, Money, boolean] => [discount.description, discount.amount, false]),
     ['Shipping', order.shipping, false],
     ['Tax', order.tax, false],
     ['Total', order.total, true],

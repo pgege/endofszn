@@ -38,6 +38,7 @@ export const EVENT_PAYLOADS = {
       code: z.string(),
       placedAt: z.iso.datetime(),
       lines: z.array(orderLine).min(1),
+      discounts: z.array(z.object({ description: z.string(), amount: money })).default([]),
       subtotal: money,
       shipping: money,
       tax: money,
@@ -55,7 +56,7 @@ export const EVENT_PAYLOADS = {
   }),
   'auth.code': z.object({
     pool: z.enum(['merchant', 'shopper']),
-    trigger: z.enum(['sign-up', 'sign-in', 'forgot-password', 'verify-email', 'admin-created', 'account-takeover']),
+    trigger: z.enum(['sign-up', 'sign-in', 'forgot-password', 'verify-email', 'admin-created']),
     email: z.email(),
     name: z.string().nullable(),
     code: z.string().min(1).max(64),

@@ -35,6 +35,8 @@ exclude:
   - createStripeAccountSession
   - createStripePaymentIntent
   - recordStorefrontEvents
+  # Platform-wide settings are for platform admins in person, never through the assistant.
+  - updatePlatformMessagingSettings
 patterns:
   args:
     - operation: "*"
