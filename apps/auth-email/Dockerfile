@@ -30,7 +30,8 @@ RUN cd apps/auth-email && yarn build \
 # Cognito's custom email sender runs on Lambda (Node 24), as a container image.
 FROM public.ecr.aws/lambda/nodejs:24
 
-COPY --from=builder /app/node_modules ${LAMBDA_TASK_ROOT}/node_modules
+# Packages live with the workspace (nmHoistingLimits: workspaces), production ones only.
+COPY --from=builder /app/apps/auth-email/node_modules ${LAMBDA_TASK_ROOT}/node_modules
 COPY --from=builder /app/apps/auth-email/dist ${LAMBDA_TASK_ROOT}
 
 CMD ["handler.handler"]

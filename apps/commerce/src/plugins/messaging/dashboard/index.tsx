@@ -6,7 +6,9 @@ import { NotificationsBell } from './notifications-bell';
 import { PlatformMessagingPage } from './platform-messaging';
 
 defineDashboardExtension({
-    toolbarItems: [{ id: 'endofszn-notifications', component: NotificationsBell, position: { itemId: 'endofszn-assistant', order: 'before' } }],
+    // The store's notifications take the place of Vendure's alerts bell, whose only alert (buffered search indexing)
+    // can't happen here: search updates aren't buffered (vendure-config.ts).
+    toolbarItems: [{ id: 'endofszn-notifications', component: NotificationsBell, position: { itemId: 'alerts', order: 'replace' } }],
     routes: [
         {
             path: '/notifications',

@@ -177,6 +177,42 @@ operations:
   closeBrowser:
     command: browsers close
     effect: read
+  # Messaging (the messaging service's GraphQL, mounted by commerce): the signed-in person's notifications and
+  # settings, the store's alerts, and its email sending.
+  notifications:
+    command: notifications list
+    examples:
+      - eos notifications list --options '{"unreadOnly":true,"take":10}'
+  unreadNotificationCount: { command: notifications unread-count }
+  markNotificationsRead:
+    command: notifications mark-read
+    examples:
+      - eos notifications mark-read --all true
+  archiveNotifications: { command: notifications archive }
+  notificationEventTypes: { command: notifications event-types }
+  notificationSettings: { command: notifications settings }
+  setNotificationPreference:
+    command: notifications set-preference
+    examples:
+      - eos notifications set-preference --input '{"eventType":"order.paid","inApp":true,"email":true,"frequency":"DAILY"}'
+  setQuietHours:
+    command: notifications quiet-hours
+    examples:
+      - eos notifications quiet-hours --input '{"start":"22:00","end":"07:00","timeZone":"America/Toronto"}'
+  createAlertRule:
+    command: alert-rules create
+    examples:
+      - eos alert-rules create --input '{"name":"Orders to support","eventType":"order.paid","recipients":{"roles":[],"people":[],"addresses":["support@yourbrand.com"]},"channels":["EMAIL"],"frequency":"INSTANT","enabled":true}'
+  emailSending: { command: email-sending get }
+  updateEmailSender:
+    command: email-sending update-sender
+    examples:
+      - eos email-sending update-sender --input '{"fromName":"Fahmee Bakery","replyTo":"orders@fahmeebakery.ca"}'
+  emailDeliveries:
+    command: email-sending sent
+    examples:
+      - eos email-sending sent --options '{"status":"BOUNCED","take":20}'
+  platformMessagingSettings: { command: platform-email get }
   # Storefront designs (kaboo-workspace artifacts): named for what they are here.
   artifacts: { command: designs list, fields: id name parentId gitUrl }
   artifact: { command: designs get, fields: id name gitUrl }

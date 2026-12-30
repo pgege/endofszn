@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildSchema } from 'graphql';
+import { buildSchema, GraphQLInputObjectType } from 'graphql';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -27,6 +27,11 @@ test('the schema stands alone with its base, and every field is described', () =
       assert.ok(field.description, `${root.name}.${field.name} has no description`);
       for (const arg of field.args) assert.ok(arg.description, `${root.name}.${field.name}(${arg.name}) has no description`);
     }
+  }
+  // Input fields too: eos shows them as the flags' help (commerce's docs-check checks the same).
+  for (const type of Object.values(schema.getTypeMap())) {
+    if (!(type instanceof GraphQLInputObjectType) || type.name.startsWith('__')) continue;
+    for (const field of Object.values(type.getFields())) assert.ok(field.description, `${type.name}.${field.name} has no description`);
   }
 });
 

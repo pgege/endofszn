@@ -6,7 +6,8 @@ import type { Domain } from '../generated/prisma/client';
 import { logLine } from '../logging';
 import type { EmailProvider, ProviderDomain, Tenant } from '../providers/email-provider';
 import { emailProvider } from '../providers/router';
-import { QueuesService } from '../queues/queues.service';
+import { jobId, QueuesService } from '../queues/queues.service';
+import { CommerceClient } from '../stores/commerce.client';
 import { PlatformDns } from './route53';
 
 /** How long a store's old platform domain keeps working after its address changes. */
@@ -36,14 +37,16 @@ export class DomainsService implements OnModuleInit {
   constructor(
     private prisma: PrismaService,
     private queues: QueuesService,
+    private commerce: CommerceClient,
   ) {}
 
   async onModuleInit(): Promise<void> {
-    this.queues.work<{ kind: 'check' | 'sweep' | 'store'; domainId?: string; eventId?: string }>(
+    this.queues.work<{ kind: 'check' | 'sweep' | 'store' | 'existing-store'; domainId?: string; eventId?: string; store?: string }>(
       'domains',
       async job => {
         if (job.data.kind === 'sweep') return this.sweep();
         if (job.data.kind === 'store') return this.storeEvent(job.data.eventId!);
+        if (job.data.kind === 'existing-store') return this.provisionExisting(job.data.store!);
         await this.check(job.data.domainId!);
       },
       2,
@@ -62,6 +65,18 @@ export class DomainsService implements OnModuleInit {
     } else if (event.type === 'store.updated') {
       await this.storeUpdated((event.payload as unknown as EventPayload<'store.updated'>).store);
     }
+  }
+
+  /**
+   * A store made before messaging existed (or whose setup never ran) has no sender yet: set it up from commerce's
+   * details, as at store creation. Queued the first time the store needs it; until it's done, its email goes out from
+   * EndofSzn's sender with the store's name.
+   */
+  private async provisionExisting(code: string): Promise<void> {
+    if (await this.prisma.sender.findUnique({ where: { store: code } })) return;
+    const store = await this.commerce.store(code);
+    const owner = store.team.find(member => member.role === 'owner');
+    await this.provisionStore({ code, name: store.name, address: store.address, supportEmail: store.supportEmail, storefrontUrl: store.storefrontUrl }, store.supportEmail ?? owner?.email ?? `hello@${this.storeDomainName(store.address)}`);
   }
 
   /** EndofSzn's own domain, created on first start. */
@@ -102,6 +117,7 @@ export class DomainsService implements OnModuleInit {
   /** Who a store's email is from: its sender on a verified domain, else its platform domain, else EndofSzn's. */
   async storeSender(store: string, storeName: string): Promise<ResolvedSender> {
     const sender = await this.prisma.sender.findUnique({ where: { store } });
+    if (!sender) await this.queues.add('domains', 'existing-store', { kind: 'existing-store', store }, { jobId: jobId(`existing-store-${store}`) });
     const tenant = await this.tenantOf(store);
     const chosen = sender?.domainId ? await this.prisma.domain.findUnique({ where: { id: sender.domainId } }) : null;
     const usable = chosen?.status === 'VERIFIED' ? chosen : await this.prisma.domain.findFirst({ where: { store, kind: 'platform', status: 'VERIFIED', retireAt: null } });

@@ -10,7 +10,6 @@ export type QueueName = 'notify' | 'send' | 'digest' | 'domains' | 'maintenance'
 export const jobId = (value: string) => value.replace(/:/g, '-');
 
 const connection: ConnectionOptions = { ...config.redis, maxRetriesPerRequest: null };
-const PREFIX = 'messaging';
 
 /** Retries with backoff for every job unless a queue says otherwise: about 2 hours in all. */
 const DEFAULTS: JobsOptions = { attempts: 8, backoff: { type: 'exponential', delay: 30_000 }, removeOnComplete: 1000, removeOnFail: 5000 };
@@ -23,7 +22,7 @@ export class QueuesService implements OnApplicationShutdown {
   queue(name: QueueName): Queue {
     let queue = this.queues.get(name);
     if (!queue) {
-      queue = new Queue(name, { connection, prefix: PREFIX, defaultJobOptions: DEFAULTS });
+      queue = new Queue(name, { connection, prefix: config.queuePrefix, defaultJobOptions: DEFAULTS });
       this.queues.set(name, queue);
     }
     return queue;
@@ -36,7 +35,7 @@ export class QueuesService implements OnApplicationShutdown {
 
   /** Runs a queue's jobs in this task. */
   work<T>(name: QueueName, processor: Processor<T>, concurrency = 5): void {
-    const worker = new Worker<T>(name, processor, { connection, prefix: PREFIX, concurrency });
+    const worker = new Worker<T>(name, processor, { connection, prefix: config.queuePrefix, concurrency });
     worker.on('failed', (job, error) =>
       logLine(job && job.attemptsMade >= (job.opts.attempts ?? 1) ? 'error' : 'warn', { context: `queue:${name}`, message: `${job?.name ?? 'job'} ${job?.id ?? ''} failed (attempt ${job?.attemptsMade ?? '?'}): ${error.message}` }),
     );

@@ -163,6 +163,12 @@ One agent works like a proficient member of the team at a computer: it looks thi
 - **Brand kit:** `brandKitFromWebsite` renders the site in the browser (`PageRenderService`, found by `ModuleRef` because the brand plugin can't import the web plugin's module) and reads what's on screen (`brandKitFromRendered`: colours by area, text and buttons; the fonts headings and text use; the header's logo; the largest pictures), falling back to reading the page's code. `importAssetFromUrl` also takes SVG (as PNG) and AVIF (as WebP).
 - **Checks:** `nx run commerce:verify-web` (a real multi-page browse, read-only rules, limits, the log, search, and the brand kit) and the brand library's tests.
 
+## Notifications and alerts (2026-12-30)
+
+- **The messaging service** keeps every person's inbox, preferences and the store's alerts (skill `endofszn-messaging`). The assistant reaches them through `eos` like everything else: `notifications`, `alert-rules`, `email-sending` (recipe `set-up-alerts`).
+- **Approvals:** store alerts and the email sender are the policy's `alerts` kind (asks every time, `['once']`); the person's own notifications and settings are `notifications` (`['once','thread']`); reading is free. `updatePlatformMessagingSettings` is in `DENIED_MUTATIONS`.
+- **The assistant tells people who left:** the api sends `assistant.waiting` when a merchant run ends paused for the person (a question or an approval; in the bell by default, email if they turn it on) and `assistant.finished` when a run over 2 minutes ends. Both link to `/dashboard/?chat=<id>`, which opens that chat in the panel (the bell does the same without a reload).
+
 ## Chat files (2026-12-16; worked with in the computer since 2026-12-29)
 
 - **Merchants never shrink files.** Storage and reading are separate: the file is kept whole (up to 500 MB), and the model gets what it can read. Zip archives are accepted too (checked by their first bytes).
@@ -217,6 +223,7 @@ The assistant plugin's dashboard extension (`apps/commerce/src/plugins/assistant
 
 | Date | Decision | Status |
 |---|---|---|
+| 2026-12-30 | Notifications and alerts through the messaging service: `eos` commands and the `set-up-alerts` recipe, approval kinds `alerts` (asks every time) and `notifications` (allow for the chat), the assistant waiting or finished as events with chat links | Implemented |
 | 2026-12-29 | No knowledge service or store ontology for now (see Rejected alternatives for why and what would reopen it) | Decided |
 | 2026-12-29 | After testing: steps say what they did in plain words, with the command and output under Details; no raw GraphQL in the computer (`eos api` refused) and every merchant skill shows `eos` commands, checked against the live manifest by `verify-skills` (`scripts/eos-commands.mjs`); an assistant session works only in its own chat's store (the guard refuses another store's token, reads included) | Implemented |
 | 2026-12-29 | The merchant assistant is one computer-first agent (`merchant.yaml`: `sandbox_run` and `ask_user`): `eos`, git, `view` and recipes as files in its chat's computer; no delegates (the UI expert and variation builders), no pictures or finish hook; every command one labelled step; store-changing commands approved as a whole (`script-run`, kaboo-react's card), commerce's policy kept for direct GraphQL calls and to say which operations are free; the merchant MCP endpoint, its preset tools and the files sandbox removed; one store per chat; computers reach the internet. Decided by a fair benchmark run (tools agent 9/9, 677 s, $3.12; computer agent 9/9, 658 s, $3.03); the benchmark moved to `nx run workspace:bench` with its baseline rebased | Implemented |

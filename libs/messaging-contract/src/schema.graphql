@@ -157,10 +157,13 @@ input AlertRuleInput {
   name: String!
   "The event's name, from notificationEventTypes."
   eventType: String!
+  "Who gets the alert: roles, team members and outside addresses."
   recipients: AlertRecipientsInput!
   "IN_APP, EMAIL or both. Outside addresses only get email."
   channels: [NotificationChannel!]!
+  "For email: INSTANT, or HOURLY or DAILY digests."
   frequency: NotificationFrequency!
+  "Whether the alert is on."
   enabled: Boolean!
 }
 

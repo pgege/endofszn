@@ -55,12 +55,15 @@ export type AlertRule = {
 export type AlertRuleInput = {
   /** IN_APP, EMAIL or both. Outside addresses only get email. */
   channels: Array<NotificationChannel>;
+  /** Whether the alert is on. */
   enabled: Scalars['Boolean']['input'];
   /** The event's name, from notificationEventTypes. */
   eventType: Scalars['String']['input'];
+  /** For email: INSTANT, or HOURLY or DAILY digests. */
   frequency: NotificationFrequency;
   /** A name people recognise. */
   name: Scalars['String']['input'];
+  /** Who gets the alert: roles, team members and outside addresses. */
   recipients: AlertRecipientsInput;
 };
 

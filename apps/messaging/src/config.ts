@@ -19,6 +19,8 @@ export const config = {
   adminOrigin: (process.env.ADMIN_ORIGIN ?? 'http://admin.localhost:4210').replace(/\/$/, ''),
   /** This service's public address, for unsubscribe and confirm links and provider webhooks. */
   publicUrl: (process.env.MESSAGING_PUBLIC_URL ?? 'http://localhost:3104').replace(/\/$/, ''),
+  /** BullMQ's key prefix; tests use their own so a running dev service never takes their jobs. */
+  queuePrefix: process.env.MESSAGING_QUEUE_PREFIX ?? 'messaging',
   redis: {
     host: process.env.REDIS_HOST ?? 'localhost',
     port: Number(process.env.REDIS_PORT ?? 6380),

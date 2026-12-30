@@ -72,7 +72,8 @@ export class SendService implements OnModuleInit {
     };
     const brand: EmailBrand | null = delivery.sender === 'store' ? (store?.brand ?? null) : null;
     const email = await render({ template: built.template, brand, senderName: sender.fromName, data, adminOrigin: config.adminOrigin, footer });
-    const testMode = !deliverable(delivery.recipient);
+    // Test mode exists only at the provider; the local provider delivers everything to Mailpit, which emails nobody.
+    const testMode = this.domains.provider.name !== 'local' && !deliverable(delivery.recipient);
     const { providerMessageId } = await this.domains.provider.send({
       domain: sender.domain,
       from: { name: sender.fromName, address: sender.fromAddress },
