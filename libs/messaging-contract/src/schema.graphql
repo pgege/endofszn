@@ -1,0 +1,376 @@
+# The messaging service's GraphQL, mounted into commerce's Admin API. Written by hand: the TypeScript types in
+# src/generated are made from this file (yarn codegen), and commerce imports the same text, so the service and the
+# Admin API can never disagree. Every field and argument is described: the assistant's eos commands are built from it.
+# DateTime and JSON are commerce's scalars; the messaging service declares them itself.
+
+"Something that happened in the store, in a person's notification inbox."
+type Notification {
+  id: String!
+  "The kind of event, such as order.paid or assistant.waiting."
+  eventType: String!
+  "One line saying what happened."
+  title: String!
+  "More detail, or empty."
+  body: String!
+  "Where to go to act on it, a dashboard path or a full address; empty when there's nowhere to go."
+  link: String
+  createdAt: DateTime!
+  "When the person read it; empty while unread."
+  readAt: DateTime
+}
+
+"A page of notifications."
+type NotificationList {
+  items: [Notification!]!
+  "How many notifications match, across all pages."
+  totalItems: Int!
+}
+
+"Which notifications to list."
+input NotificationListOptions {
+  "Leave out the first this many."
+  skip: Int
+  "At most this many; 20 when not given, 100 at most."
+  take: Int
+  "Only notifications not read yet."
+  unreadOnly: Boolean
+}
+
+"How often a notification channel delivers: at once, or grouped into a digest."
+enum NotificationFrequency {
+  INSTANT
+  HOURLY
+  DAILY
+}
+
+"A way to be notified."
+enum NotificationChannel {
+  "The bell in the dashboard."
+  IN_APP
+  EMAIL
+}
+
+"A kind of event people can be notified about."
+type NotificationEventType {
+  "The event's name, such as order.paid."
+  type: String!
+  "What happened, in plain words."
+  label: String!
+  description: String!
+}
+
+"How the signed-in person wants to hear about one kind of event."
+type NotificationPreference {
+  eventType: String!
+  "Whether it appears in their dashboard inbox."
+  inApp: Boolean!
+  "Whether they get an email."
+  email: Boolean!
+  "For email: at once, or in an hourly or daily digest."
+  frequency: NotificationFrequency!
+}
+
+"Hours when the signed-in person gets no notification emails; they wait until the quiet hours end."
+type QuietHours {
+  "Start time, 24-hour HH:MM."
+  start: String!
+  "End time, 24-hour HH:MM."
+  end: String!
+  "The IANA time zone the times are in, such as America/Toronto."
+  timeZone: String!
+}
+
+"The signed-in person's notification settings in this store."
+type NotificationSettings {
+  "One entry for every kind of event they can be notified about."
+  preferences: [NotificationPreference!]!
+  "Empty when they have no quiet hours."
+  quietHours: QuietHours
+}
+
+"A change to how the signed-in person hears about one kind of event."
+input NotificationPreferenceInput {
+  "The event's name, from notificationEventTypes."
+  eventType: String!
+  "Show it in the dashboard inbox."
+  inApp: Boolean!
+  "Send an email."
+  email: Boolean!
+  "For email: INSTANT, HOURLY or DAILY."
+  frequency: NotificationFrequency!
+}
+
+"Quiet hours for the signed-in person; send null to remove them."
+input QuietHoursInput {
+  "Start time, 24-hour HH:MM."
+  start: String!
+  "End time, 24-hour HH:MM."
+  end: String!
+  "An IANA time zone, such as America/Toronto."
+  timeZone: String!
+}
+
+"A role in the store's team."
+enum StoreTeamRole {
+  OWNER
+  STAFF
+}
+
+"Who a store alert goes to."
+type AlertRecipients {
+  "Everyone with these roles."
+  roles: [StoreTeamRole!]!
+  "These team members, by user id."
+  people: [String!]!
+  "These email addresses, such as a shared support inbox."
+  addresses: [String!]!
+}
+
+"A store-wide rule: when an event happens, who is told and how."
+type AlertRule {
+  id: String!
+  "A name people recognise, such as New orders to owners."
+  name: String!
+  "The event's name, such as order.paid."
+  eventType: String!
+  recipients: AlertRecipients!
+  channels: [NotificationChannel!]!
+  frequency: NotificationFrequency!
+  enabled: Boolean!
+  "Built in rules exist in every store; they can be changed or switched off, never deleted."
+  builtIn: Boolean!
+}
+
+"Who a store alert goes to."
+input AlertRecipientsInput {
+  "Everyone with these roles."
+  roles: [StoreTeamRole!]!
+  "Team members by user id."
+  people: [String!]!
+  "Email addresses outside the team, such as support@yourbrand.com."
+  addresses: [String!]!
+}
+
+"A new store alert, or changes to one."
+input AlertRuleInput {
+  "A name people recognise."
+  name: String!
+  "The event's name, from notificationEventTypes."
+  eventType: String!
+  recipients: AlertRecipientsInput!
+  "IN_APP, EMAIL or both. Outside addresses only get email."
+  channels: [NotificationChannel!]!
+  frequency: NotificationFrequency!
+  enabled: Boolean!
+}
+
+"The name and addresses the store's emails are sent with."
+type EmailSender {
+  "Shown as the sender, such as Fahmee Bakery."
+  fromName: String!
+  "The address emails come from."
+  fromAddress: String!
+  "Where replies go: the store's own mailbox."
+  replyTo: String
+}
+
+"A record to add to a domain's DNS."
+type EmailDnsRecord {
+  "TXT, CNAME or MX."
+  type: String!
+  "The record's full host name."
+  host: String!
+  value: String!
+  "Whether the record is found with the right value."
+  valid: Boolean!
+}
+
+"Whether a sending domain can send."
+enum EmailDomainStatus {
+  "Waiting for its DNS records."
+  PENDING
+  VERIFIED
+  "Its records were removed or changed; sending fell back to the store's platform domain."
+  FAILED
+}
+
+"A domain the store sends email from."
+type EmailDomain {
+  id: String!
+  "The sending domain, such as mail.yourbrand.com."
+  name: String!
+  "PLATFORM: one EndofSzn made for the store. CUSTOM: the store's own."
+  kind: String!
+  status: EmailDomainStatus!
+  "What to add to DNS (custom domains); platform domains are set up automatically."
+  records: [EmailDnsRecord!]!
+  verifiedAt: DateTime
+  lastCheckedAt: DateTime
+}
+
+"How much the store may send in campaigns, and whether campaigns are paused."
+type EmailSendingLimits {
+  "Campaign emails the store may send a day."
+  dailyCampaignCap: Int!
+  "Grows as the store sends without complaints or bounces."
+  warmupStage: Int!
+  "Whether campaigns are paused; store emails such as order confirmations are never paused."
+  campaignsPaused: Boolean!
+  "Why campaigns are paused, and what to fix."
+  pausedReason: String
+}
+
+"The store's email sending setup."
+type EmailSending {
+  sender: EmailSender!
+  domains: [EmailDomain!]!
+  limits: EmailSendingLimits!
+}
+
+"Changes to the store's sender."
+input EmailSenderInput {
+  "Shown as the sender, such as Fahmee Bakery."
+  fromName: String!
+  "Where replies go; a real mailbox the store reads."
+  replyTo: String
+}
+
+"What happened to an email."
+enum EmailDeliveryStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  "Accepted by the recipient's server but not delivered yet; it's retried."
+  DEFERRED
+  "Couldn't be delivered: no such address, or refused."
+  BOUNCED
+  "The recipient reported it as spam."
+  COMPLAINED
+  "Not sent: the address unsubscribed, bounced before or complained."
+  SUPPRESSED
+  FAILED
+}
+
+"One email the store sent, and what happened to it."
+type EmailDelivery {
+  id: String!
+  "Who it was sent to."
+  recipient: String!
+  subject: String!
+  "The event that caused it, such as order.paid."
+  eventType: String
+  status: EmailDeliveryStatus!
+  sentAt: DateTime
+  openedAt: DateTime
+  clickedAt: DateTime
+  "Why it bounced or failed."
+  error: String
+  createdAt: DateTime!
+}
+
+"A page of sent emails."
+type EmailDeliveryList {
+  items: [EmailDelivery!]!
+  totalItems: Int!
+}
+
+"Which sent emails to list."
+input EmailDeliveryListOptions {
+  "Leave out the first this many."
+  skip: Int
+  "At most this many; 20 when not given, 100 at most."
+  take: Int
+  "Only emails with this status."
+  status: EmailDeliveryStatus
+  "Only emails to this address."
+  recipient: String
+}
+
+"Settings for every store, kept by platform admins."
+type PlatformMessagingSettings {
+  "EndofSzn's postal address, in the footer of platform emails."
+  businessAddress: String
+}
+
+"Changes to the platform's messaging settings."
+input PlatformMessagingSettingsInput {
+  "EndofSzn's postal address, one line, as it should appear in email footers."
+  businessAddress: String
+}
+
+extend type Query {
+  "The signed-in person's notifications in this store, newest first."
+  notifications(
+    "Paging and filters."
+    options: NotificationListOptions
+  ): NotificationList!
+  "How many of the signed-in person's notifications are unread."
+  unreadNotificationCount: Int!
+  "The kinds of events people can be notified about."
+  notificationEventTypes: [NotificationEventType!]!
+  "The signed-in person's notification settings in this store."
+  notificationSettings: NotificationSettings!
+  "The store's alert rules, built-in ones first."
+  alertRules: [AlertRule!]!
+  "The store's email sender, sending domains and limits."
+  emailSending: EmailSending!
+  "Emails the store sent, newest first, with what happened to each."
+  emailDeliveries(
+    "Paging and filters."
+    options: EmailDeliveryListOptions
+  ): EmailDeliveryList!
+  "Settings for every store. Platform admins only."
+  platformMessagingSettings: PlatformMessagingSettings!
+}
+
+extend type Mutation {
+  "Marks the signed-in person's notifications read: the ones given, or all when all is true. Returns how many changed."
+  markNotificationsRead(
+    "The notifications to mark."
+    ids: [String!]
+    "Mark every unread notification instead."
+    all: Boolean
+  ): Int!
+  "Removes notifications from the signed-in person's inbox. Returns how many were removed."
+  archiveNotifications(
+    "The notifications to remove."
+    ids: [String!]!
+  ): Int!
+  "Changes how the signed-in person hears about one kind of event."
+  setNotificationPreference(
+    "The new preference."
+    input: NotificationPreferenceInput!
+  ): NotificationPreference!
+  "Sets or removes the signed-in person's quiet hours."
+  setQuietHours(
+    "The quiet hours, or null to remove them."
+    input: QuietHoursInput
+  ): NotificationSettings!
+  "Adds a store alert."
+  createAlertRule(
+    "The new rule."
+    input: AlertRuleInput!
+  ): AlertRule!
+  "Changes a store alert. For a built-in rule, only recipients, channels, frequency and enabled change, and enabled only where it can be switched off."
+  updateAlertRule(
+    "The rule to change."
+    id: String!
+    "Its new settings."
+    input: AlertRuleInput!
+  ): AlertRule!
+  "Deletes a store alert you created; built-in rules can't be deleted."
+  deleteAlertRule(
+    "The rule to delete."
+    id: String!
+  ): Boolean!
+  "Changes the store's sender name and reply-to address."
+  updateEmailSender(
+    "The new sender."
+    input: EmailSenderInput!
+  ): EmailSender!
+  "Changes settings for every store. Platform admins only."
+  updatePlatformMessagingSettings(
+    "The new settings."
+    input: PlatformMessagingSettingsInput!
+  ): PlatformMessagingSettings!
+}

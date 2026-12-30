@@ -1,0 +1,33 @@
+{
+  "name": "email",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/email/src",
+  "targets": {
+    "build": {
+      "command": "yarn build",
+      "options": {
+        "cwd": "libs/email"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ],
+      "cache": true
+    },
+    "typecheck": {
+      "command": "yarn typecheck",
+      "options": {
+        "cwd": "libs/email"
+      }
+    },
+    "test": {
+      "command": "yarn test",
+      "options": {
+        "cwd": "libs/email"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "@endofszn/messaging-contract",
+  "version": "0.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./src/index.ts",
+        "default": "./src/index.ts"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "codegen": "node scripts/generate.mjs",
+    "codegen-check": "node scripts/generate.mjs --check",
+    "build": "tsc -p tsconfig.lib.json",
+    "typecheck": "tsc -p tsconfig.lib.json --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@graphql-codegen/cli": "8.0.0",
+    "@graphql-codegen/typescript": "7.0.1",
+    "@graphql-codegen/typescript-resolvers": "7.0.1",
+    "@types/node": "24.19.2",
+    "graphql": "16.14.2",
+    "typescript": "6.0.3",
+    "zod": "4.6.7"
+  },
+  "volta": {
+    "extends": "../../package.json"
+  }
+}
