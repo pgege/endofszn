@@ -52,6 +52,29 @@ export class SendService implements OnModuleInit {
       if (!final) throw error;
       logLine('error', { context: 'send', message: `Delivery ${delivery.id} failed: ${(error as Error).message}`, store: delivery.store });
     }
+    await this.forgetSecrets(delivery.event);
+  }
+
+  /**
+   * A sign-in code (or a new account's temporary password) is kept only until its email is sent or given up on, so
+   * the database never holds codes that still work.
+   */
+  private async forgetSecrets(event: Event | null): Promise<void> {
+    if (event?.type !== 'auth.code') return;
+    const payload = event.payload as Record<string, unknown>;
+    if (payload.code === null) return;
+    await this.prisma.event.update({ where: { id: event.id }, data: { payload: { ...payload, code: null } } });
+  }
+
+  /**
+   * The store whose brand a shopper's code wears: only for the shopper pool, only a store that exists. Anyone calling
+   * Cognito can name a store, so this picks colours and a sender name and nothing else; the email stays platform email.
+   */
+  private async brandStore(delivery: Delivery, event: Event | null): Promise<StoreContext | null> {
+    if (delivery.sender !== 'brand' || event?.type !== 'auth.code') return null;
+    const payload = event.payload as { pool?: string; brandStore?: string | null };
+    if (payload.pool !== 'shopper' || !payload.brandStore) return null;
+    return this.commerce.storeIfExists(payload.brandStore);
   }
 
   async send(delivery: Delivery, event: Event | null): Promise<void> {
@@ -60,17 +83,19 @@ export class SendService implements OnModuleInit {
       await this.prisma.delivery.update({ where: { id: delivery.id }, data: { status: 'SUPPRESSED', error: `The address ${suppressed.reason === 'complaint' ? 'reported spam' : suppressed.reason === 'bounce' ? 'bounced before' : 'unsubscribed'}` } });
       return;
     }
-    const store = delivery.store ? await this.commerce.store(delivery.store) : null;
-    const sender = delivery.sender === 'store' && store ? await this.domains.storeSender(store.code, store.name) : await this.domains.platformSender();
+    // Which store the email speaks for: the store it belongs to, or the store a shopper's code is branded as.
+    const store = delivery.store ? await this.commerce.store(delivery.store) : await this.brandStore(delivery, event);
+    const asStore = Boolean(store) && (delivery.sender === 'store' || delivery.sender === 'brand');
+    const sender = asStore && store ? await this.domains.storeSender(store.code, store.name) : await this.domains.platformSender();
     const built = builtInTemplate(delivery.template);
     const data = await this.dataFor(delivery, event, store, sender);
     const platform = await this.prisma.platformSettings.findUnique({ where: { id: 1 } });
     const footer: Footer = {
       kind: 'transactional',
       reason: built.reason,
-      businessAddress: delivery.sender === 'store' ? (store?.businessAddress ?? null) : (platform?.businessAddress ?? null),
+      businessAddress: asStore ? (store?.businessAddress ?? null) : (platform?.businessAddress ?? null),
     };
-    const brand: EmailBrand | null = delivery.sender === 'store' ? (store?.brand ?? null) : null;
+    const brand: EmailBrand | null = asStore ? (store?.brand ?? null) : null;
     const email = await render({ template: built.template, brand, senderName: sender.fromName, data, adminOrigin: config.adminOrigin, footer });
     // Test mode exists only at the provider; the local provider delivers everything to Mailpit, which emails nobody.
     const testMode = this.domains.provider.name !== 'local' && !deliverable(delivery.recipient);

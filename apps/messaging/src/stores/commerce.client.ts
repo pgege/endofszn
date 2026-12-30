@@ -24,6 +24,12 @@ export interface StoreContext {
 
 const CACHE_MS = 60_000;
 
+export class StoreNotFound extends Error {
+  constructor(code: string) {
+    super(`Commerce has no store ${code}`);
+  }
+}
+
 /** Commerce's internal routes for messaging, behind the shared internal key. */
 @Injectable()
 export class CommerceClient {
@@ -36,10 +42,21 @@ export class CommerceClient {
       headers: { 'x-internal-key': config.internalKey },
       signal: AbortSignal.timeout(10_000),
     });
+    if (response.status === 404) throw new StoreNotFound(code);
     if (!response.ok) throw new Error(`Commerce answered ${response.status} for store ${code}`);
     const value = (await response.json()) as StoreContext;
     this.cache.set(code, { at: Date.now(), value });
     return value;
+  }
+
+  /** A store's details, or null when commerce has no such store (an unknown name is not an error to retry). */
+  async storeIfExists(code: string): Promise<StoreContext | null> {
+    try {
+      return await this.store(code);
+    } catch (error) {
+      if (error instanceof StoreNotFound) return null;
+      throw error;
+    }
   }
 
   /** Drops a store's cached details, after commerce says they changed. */

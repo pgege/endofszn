@@ -190,7 +190,8 @@ const prefAsk = (await asAssistant('mutation { setNotificationPreference(input: 
 check('changing notification settings can be allowed for the chat', prefAsk?.scopes?.includes('thread'), JSON.stringify(prefAsk?.scopes));
 check("platform settings can't be changed by the assistant", (await asAssistant('mutation { updatePlatformMessagingSettings(input: { businessAddress: "x" }) { businessAddress } }')).errors?.length > 0);
 
-// A shopper sign-in code, through the Cognito Lambda's handler (decryption stands in for KMS), in the store's brand.
+// A shopper sign-in code, through the Cognito Lambda's handler (decryption stands in for KMS): in the store's brand, but
+// platform email, so the store's team can't read it.
 const { handle } = require('../../auth-email/dist/handler.js');
 const shopperEmail = emailFor('code-shopper');
 await handle(
@@ -203,8 +204,12 @@ await handle(
         now: () => new Date(),
     },
 );
-const shopperCode = await findEmail({ to: shopperEmail, subject: '204816' });
-check('a shopper sign-in code arrives from the store, with the code', shopperCode?.from?.Name === 'Fahmee Check' && /204816/.test(shopperCode?.html ?? ''), shopperCode?.subject);
+const shopperCode = await findEmail({ to: shopperEmail, subject: 'Fahmee Check code' });
+check('a shopper sign-in code arrives in the store’s name, with the code inside and not in the subject', shopperCode?.from?.Name === 'Fahmee Check' && /204816/.test(shopperCode?.html ?? '') && !/204816/.test(shopperCode?.subject ?? ''), shopperCode?.subject);
+for (const [who, as] of [['owner', asPat], ['staff', asLee]]) {
+    const listed = (await as(`{ emailDeliveries(options: { recipient: "${shopperEmail}" }) { totalItems } }`)).data?.emailDeliveries;
+    check(`the store’s ${who} never sees shoppers’ codes in its sent emails`, listed?.totalItems === 0, JSON.stringify(listed));
+}
 
 console.log(failures ? `\n${failures} messaging checks failed` : '\nAll messaging checks passed');
 process.exit(failures ? 1 : 0);

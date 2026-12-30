@@ -116,8 +116,9 @@ after(async () => {
 test('a merchant sign-in code is emailed from EndofSzn, with the code', async () => {
   const to = `code-${run}@example.test`;
   assert.equal((await post('/internal/events', event('auth.code', null, { pool: 'merchant', trigger: 'sign-in', email: to, name: 'Pat', code: '482913' }))).status, 202);
-  const mail = await email(to, '482913');
+  const mail = await email(to, 'Your EndofSzn code');
   assert.equal(mail.From.Name, 'EndofSzn');
+  assert.doesNotMatch(mail.Subject, /482913/, 'the code is never in the subject (subjects are kept and shown in lists)');
   assert.match(mail.HTML, /482913/);
   assert.match(mail.HTML, /sign in/);
 });
@@ -127,7 +128,7 @@ test('an event sent twice is stored and sent once', async () => {
   const once = event('auth.code', null, { pool: 'merchant', trigger: 'sign-in', email: to, name: null, code: '111222' });
   assert.equal((await post('/internal/events', once)).body.duplicate, false);
   assert.equal((await post('/internal/events', once)).body.duplicate, true);
-  await email(to, '111222');
+  await email(to, 'Your EndofSzn code');
   assert.equal(await prisma.delivery.count({ where: { recipient: to } }), 1);
 });
 
@@ -208,4 +209,43 @@ test('store alerts: built-in ones can be switched off but not deleted; new ones 
   await post('/internal/events', event('order.paid', STORE, order(`S${run}`, `support-shopper-${run}@example.test`)));
   const mail = await email(`support-${run}@example.test`, `S${run}`);
   assert.match(mail.Subject, /Fahmee Test Bakery: Order S/);
+});
+
+test('a shopper code wears the named store’s brand but stays platform email: no store sees it, and the code is forgotten once sent', async () => {
+  const to = `shopper-code-${run}@example.test`;
+  const sent = await post('/internal/events', event('auth.code', null, { pool: 'shopper', trigger: 'forgot-password', email: to, name: 'Sam', code: '246810', brandStore: STORE }));
+  assert.equal(sent.status, 202);
+  const mail = await email(to, 'code');
+  assert.equal(mail.From.Address, `hello@${STORE}.${config.platformDomain}`, 'sent in the store’s name');
+  assert.match(mail.HTML, /246810/);
+  assert.doesNotMatch(mail.Subject, /246810/);
+  const delivery: { store: string | null } = await waitFor('the sent delivery', () => prisma.delivery.findFirst({ where: { recipient: to, status: 'SENT' } }));
+  assert.equal(delivery.store, null, 'filed as platform email, never under the store');
+  const listed = (await gql(STORE, '{ emailDeliveries(options: { recipient: "' + to + '" }) { totalItems items { subject } } }')).body.data.emailDeliveries;
+  assert.equal(listed.totalItems, 0, 'the store’s team can’t see shoppers’ codes');
+  const stored = await waitFor('the code to be forgotten', async () => {
+    const row = await prisma.event.findUnique({ where: { id: sent.body.id } });
+    return row && (row.payload as { code: unknown }).code === null ? row : null;
+  });
+  assert.equal((stored.payload as { email: string }).email, to);
+});
+
+test('a code naming a store that does not exist goes out as EndofSzn’s', async () => {
+  const to = `made-up-${run}@example.test`;
+  await post('/internal/events', event('auth.code', null, { pool: 'shopper', trigger: 'sign-in', email: to, name: null, code: '135790', brandStore: 'no-such-store' }));
+  const mail = await email(to, 'code');
+  assert.equal(mail.From.Name, 'EndofSzn');
+});
+
+test('a merchant code never wears a store’s brand, even when one is named', async () => {
+  const to = `merchant-brand-${run}@example.test`;
+  await post('/internal/events', event('auth.code', null, { pool: 'merchant', trigger: 'sign-in', email: to, name: null, code: '112233', brandStore: STORE }));
+  const mail = await email(to, 'code');
+  assert.equal(mail.From.Name, 'EndofSzn');
+});
+
+test('a code filed under a store is refused: codes are always platform events', async () => {
+  const refused = await post('/internal/events', event('auth.code', STORE, { pool: 'shopper', trigger: 'sign-in', email: `x-${run}@example.test`, name: null, code: '000111' }));
+  assert.equal(refused.status, 400);
+  assert.match(JSON.stringify(refused.body), /belong to the platform/);
 });

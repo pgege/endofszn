@@ -56,12 +56,18 @@ export const EVENT_PAYLOADS = {
     inviterName: z.string(),
     link: z.url(),
   }),
+  /**
+   * A sign-in, sign-up or reset code. Always a platform event (the envelope's store is null), so it never shows in a
+   * store's sent emails. `brandStore` is only which store's brand a shopper's code wears, as the web app asked
+   * Cognito for it; anyone calling Cognito can set it, so it never decides who sees the email.
+   */
   'auth.code': z.object({
     pool: z.enum(['merchant', 'shopper']),
     trigger: z.enum(['sign-up', 'sign-in', 'forgot-password', 'verify-email', 'admin-created']),
     email: z.email(),
     name: z.string().nullable(),
     code: z.string().min(1).max(64),
+    brandStore: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).nullable().default(null),
   }),
   'store.created': z.object({ store: storeProfile, owner: person }),
   'store.updated': z.object({ store: storeProfile }),
@@ -96,8 +102,14 @@ export interface CheckedEvent<T extends EventType = EventType> extends Omit<Even
 }
 
 /** Parses an envelope and its payload; throws a ZodError naming what's wrong. */
+/** Events that belong to the platform, never to a store: their envelope's store must be null. */
+export const PLATFORM_EVENTS: EventType[] = ['auth.code'];
+
 export function checkEvent(input: unknown): CheckedEvent {
   const envelope = eventEnvelope.parse(input);
+  if (PLATFORM_EVENTS.includes(envelope.type) && envelope.store !== null) {
+    throw new z.ZodError([{ code: 'custom', path: ['store'], message: `${envelope.type} events belong to the platform; send store: null`, input: envelope.store }]);
+  }
   const payload = EVENT_PAYLOADS[envelope.type].parse(envelope.payload);
   return { ...envelope, payload } as CheckedEvent;
 }

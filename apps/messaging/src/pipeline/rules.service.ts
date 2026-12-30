@@ -35,6 +35,7 @@ export class RulesService {
   async ensureBuiltIns(store: string): Promise<void> {
     const scope = store === PLATFORM ? 'platform' : 'store';
     const rules = EVENT_TYPES.flatMap(type => CATALOGUE[type].builtIn.filter(rule => rule.scope === scope).map(rule => ({ type, rule })));
+    await this.prisma.rule.deleteMany({ where: { store, builtInKey: { not: null, notIn: rules.map(({ rule }) => rule.key) } } });
     if (!rules.length) return;
     await this.prisma.rule.createMany({
       data: rules.map(({ type, rule }) => this.row(store, type, rule)),

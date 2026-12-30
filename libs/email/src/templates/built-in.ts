@@ -86,10 +86,11 @@ export const BUILT_IN_TEMPLATES: Record<string, BuiltInTemplate> = {
     allowedDataBlocks: ['code'],
     reason: 'You’re getting this because someone asked for a code for this email address. If it wasn’t you, ignore this email.',
     template: {
-      subject: 'Your {{senderName}} code: {{code}}',
+      // Never the code itself: subjects are kept in the sent-email record and shown in inbox previews.
+      subject: 'Your {{senderName}} code',
       document: {
         version: 1,
-        settings: { preheader: 'Use this code to {{action}}. It expires soon.' },
+        settings: { preheader: 'Use the code inside to {{action}}. It expires soon.' },
         sections: [
           {
             columns: [
