@@ -168,7 +168,8 @@ export const CATALOGUE: { [T in EventType]: EventDefinition<T> } = {
         name: 'The assistant is waiting for you',
         scope: 'store',
         recipients: { kind: 'subjectPerson' },
-        channels: ['in_app', 'email'],
+        // In the bell by default; people who want an email too turn it on in Settings > Notifications.
+        channels: ['in_app'],
         frequency: 'instant',
         template: 'alert',
         sender: 'platform',
@@ -180,7 +181,7 @@ export const CATALOGUE: { [T in EventType]: EventDefinition<T> } = {
   },
   'assistant.finished': {
     label: 'The assistant finished',
-    description: 'The assistant finished what you asked while you were away.',
+    description: 'The assistant finished a long task you asked for (one that took over two minutes).',
     alertable: true,
     summary: ({ chat, summary, link }) => ({ title: `The assistant finished: ${chat}`, body: summary, link }),
     builtIn: [

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Button, Popover, PopoverContent, PopoverTrigger, toast, useChannel, useNavigate } from '@vendure/dashboard';
 import { Bell, Settings2, X } from 'lucide-react';
 import { useState } from 'react';
+import { OPEN_CHAT_EVENT } from '../../assistant/dashboard/assistant-provider';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
 import { archiveDocument, keys, markReadDocument, notificationsDocument, type NotificationItem } from './operations';
 
@@ -15,11 +16,19 @@ function when(value: string): string {
     return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-/** A dashboard path in a notification (`/dashboard/orders/42`) as a route inside the dashboard. */
-function routeOf(link: string): string | null {
-    if (link.startsWith('/dashboard/')) return link.slice('/dashboard'.length);
-    if (link.startsWith('/')) return link;
-    return null;
+/** A dashboard link in a notification (`/dashboard/orders/42`, `/dashboard/?chat=…`) as a route and its search. */
+function routeOf(link: string): { to: string; search: Record<string, string> } | null {
+    let path: string;
+    try {
+        const url = new URL(link, window.location.origin);
+        if (url.origin !== window.location.origin) return null;
+        path = `${url.pathname}${url.search}`;
+    } catch {
+        return null;
+    }
+    const [pathname, query] = path.split('?');
+    const to = pathname.startsWith('/dashboard') ? pathname.slice('/dashboard'.length) || '/' : pathname;
+    return { to, search: Object.fromEntries(new URLSearchParams(query ?? '')) };
 }
 
 /**
@@ -58,8 +67,14 @@ export function NotificationsBell() {
         if (!item.link) return;
         const route = routeOf(item.link);
         setOpen(false);
-        if (route) void navigate({ to: route } as never);
-        else window.open(item.link, '_blank', 'noopener');
+        if (!route) {
+            window.open(item.link, '_blank', 'noopener');
+            return;
+        }
+        const { chat, ...search } = route.search;
+        // A chat link opens the chat in the assistant panel, wherever the person is.
+        if (chat) window.dispatchEvent(new CustomEvent(OPEN_CHAT_EVENT, { detail: { id: chat } }));
+        else void navigate({ to: route.to, search } as never);
     };
 
     const archive = async (item: NotificationItem) => {

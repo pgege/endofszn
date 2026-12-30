@@ -19,6 +19,7 @@
     "@aws-crypto/sha256-js": "5.2.0",
     "@aws-sdk/credential-providers": "3.1150.0",
     "@copilotkit/runtime": "1.79.1",
+    "@endofszn/messaging-contract": "workspace:*",
     "@endofszn/service-kit": "workspace:*",
     "@nestjs/common": "12.1.2",
     "@nestjs/core": "12.1.2",

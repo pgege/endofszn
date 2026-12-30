@@ -66,6 +66,8 @@ jobs:
         include:
           - { service: api, runner: ubuntu-latest }
           - { service: commerce, runner: ubuntu-latest }
+          - { service: messaging, runner: ubuntu-latest }
+          - { service: auth-email, runner: ubuntu-latest }
           - { service: skills, runner: ubuntu-latest }
           - { service: workspace, runner: ubuntu-latest }
           # The agent runs on arm64 (AgentCore); a native arm runner instead of emulation.
@@ -139,6 +141,8 @@ jobs:
       ENVIRONMENT: ${{ inputs.environment || github.ref_name }}
       AWS_REGION: us-east-1
       ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
+      # Outside production: the test mailboxes real email may reach (a GitHub variable, never in the repo).
+      MESSAGING_DELIVER_TO: ${{ vars.MESSAGING_DELIVER_TO }}
 
     steps:
       - name: Checkout

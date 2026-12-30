@@ -16,6 +16,10 @@ COPY apps/workspace/package.json ./apps/workspace/
 COPY libs/service-kit/package.json ./libs/service-kit/
 COPY libs/storefront-kit/package.json ./libs/storefront-kit/
 COPY libs/store-brand/package.json ./libs/store-brand/
+COPY apps/auth-email/package.json ./apps/auth-email/
+COPY apps/messaging/package.json ./apps/messaging/
+COPY libs/email/package.json ./libs/email/
+COPY libs/messaging-contract/package.json ./libs/messaging-contract/
 RUN yarn workspaces focus @endofszn/web
 
 COPY tsconfig.base.json ./

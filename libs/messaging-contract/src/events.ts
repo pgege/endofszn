@@ -23,6 +23,8 @@ const storeProfile = z.object({
   storefrontUrl: z.url(),
 });
 
+const dashboardPath = z.string().regex(/^\/dashboard\//, 'A dashboard path such as /dashboard/?chat=…');
+
 export const orderLine = z.object({
   name: z.string(),
   variant: z.string().nullable(),
@@ -63,8 +65,9 @@ export const EVENT_PAYLOADS = {
   }),
   'store.created': z.object({ store: storeProfile, owner: person }),
   'store.updated': z.object({ store: storeProfile }),
-  'assistant.waiting': z.object({ person, chat: z.string(), question: z.string(), link: z.url() }),
-  'assistant.finished': z.object({ person, chat: z.string(), summary: z.string(), link: z.url() }),
+  /** `link` is the dashboard path that opens the chat (`/dashboard/?chat=<id>`). */
+  'assistant.waiting': z.object({ person, chat: z.string(), question: z.string(), link: dashboardPath }),
+  'assistant.finished': z.object({ person, chat: z.string(), summary: z.string(), link: dashboardPath }),
 } as const;
 
 export type EventType = keyof typeof EVENT_PAYLOADS;

@@ -11,6 +11,9 @@ export interface ShopperSession {
 export interface AdminSession {
   token: string;
   administratorId: string;
+  /** The person's user id and email, for notifications addressed to them (the messaging service). */
+  userId: string;
+  email: string;
   name: string;
   store: string;
 }
@@ -59,8 +62,8 @@ export class CommerceClient {
     if (!res.ok && ![400, 401, 403].includes(res.status)) {
       throw new BadGatewayException('The commerce service could not check the session');
     }
-    const body = res.ok ? ((await res.json()) as { administrator_id: string; name: string; store: string }) : null;
-    const session = body ? { token, administratorId: body.administrator_id, name: body.name, store: body.store } : null;
+    const body = res.ok ? ((await res.json()) as { administrator_id: string; user_id: string; email: string; name: string; store: string }) : null;
+    const session = body ? { token, administratorId: body.administrator_id, userId: body.user_id, email: body.email, name: body.name, store: body.store } : null;
     if (this.adminSessions.size >= MAX_ADMIN_SESSIONS) {
       this.adminSessions.clear();
     }
