@@ -42,3 +42,15 @@ test('prerender paths list every product and collection from the Shop API', asyn
   assert.deepEqual(await prerenderPaths(), ['/', '/cart', '/collections/all', '/products/example']);
   assert.deepEqual(await prerenderPaths({ pages: ['shipping'] }), ['/', '/cart', '/collections/all', '/pages/shipping', '/products/example']);
 });
+
+test('a store with no products yet still prerenders one product page, so its first preview builds', async () => {
+  process.env.ENDOFSZN_CHANNEL_TOKEN = 'new-store';
+  process.env.ENDOFSZN_SHOP_API = 'https://shop.example.com/shop-api';
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.query.includes('KitSearch')) return Response.json({ data: { search: { totalItems: 0, items: [] } } });
+    return Response.json({ data: { collections: { totalItems: 0, items: [] } } });
+  };
+  assert.deepEqual(await prerenderPaths(), ['/', '/cart', '/collections/all', '/products/example']);
+  delete process.env.ENDOFSZN_CHANNEL_TOKEN;
+});

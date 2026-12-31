@@ -68,7 +68,7 @@ With `src=""` it draws an empty box, so the owner can pick the picture on the pr
 
 `Seo` adds the page's canonical URL on live sites, from the store's address; pass `canonical` only to point somewhere else. Live sites also get a `sitemap.xml` and `robots.txt` when they're deployed.
 
-`react-router.config.ts` prerenders `prerenderPaths()`: the home page, the cart, every collection and every product. After a catalog change, only the pages it affects are rendered again: the studio names them in `ENDOFSZN_PRERENDER_PATHS` and `prerenderPaths()` keeps those, plus one page of every other route so the build stays valid. Always build the list with it.
+`react-router.config.ts` prerenders `prerenderPaths()`: the home page, the cart, every collection and every product. After a catalog change, only the pages it affects are rendered again: the studio names them in `ENDOFSZN_PRERENDER_PATHS` and `prerenderPaths()` keeps those, plus one page of every other route so the build stays valid. A store with no products yet gets `/products/example`, because React Router only builds a route with a `loader` that has a prerendered page; so a product page's loader returns a missing product as `null` and shows "not found", never throws a 404 (a thrown 404 stops the build). Always build the list with it.
 
 ## Copy
 
