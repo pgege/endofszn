@@ -12,12 +12,13 @@ import {
 } from '@endofszn/storefront-kit';
 import { useMemo, useState } from 'react';
 import { Button } from '../components/ui/button';
+import NotFound from './not-found';
 import type { Route } from './+types/products.$slug';
 
+// A missing product renders "not found" rather than throwing: the build prerenders a placeholder product page when the
+// store has none yet, and a thrown 404 would stop the build.
 async function load({ params }: Route.LoaderArgs) {
-  const product = await shop.product(params.slug);
-  if (!product) throw new Response('Not found', { status: 404 });
-  return { product };
+  return { product: await shop.product(params.slug) };
 }
 
 export const loader = load;
@@ -25,6 +26,11 @@ export const clientLoader = clientLoaderFor(load);
 
 export default function ProductPage({ loaderData }: Route.ComponentProps) {
   const { product } = loaderData;
+  if (!product) return <NotFound />;
+  return <ProductDetail product={product} />;
+}
+
+function ProductDetail({ product }: { product: NonNullable<Route.ComponentProps['loaderData']['product']> }) {
   const { add, pending, error } = useAddToCart();
   const [selected, setSelected] = useState<Record<string, string>>(() =>
     Object.fromEntries(

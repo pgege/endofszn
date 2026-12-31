@@ -14,6 +14,13 @@ function onlyPaths(): string[] | null {
   }
 }
 
+/**
+ * A product page prerendered when there's no real product to prerender: React Router builds a site without server
+ * rendering only if each route with a loader has at least one prerendered page, so a store with no products yet still
+ * gets one (it shows "not found" and is never linked).
+ */
+export const PLACEHOLDER_PRODUCT_PATH = '/products/example';
+
 const groupOf = (path: string) => (path === '/' ? '/' : `/${path.split('/')[1]}`);
 
 export async function prerenderPaths(options: PrerenderOptions = {}): Promise<string[]> {
@@ -34,10 +41,11 @@ async function allPaths(options: PrerenderOptions): Promise<string[]> {
   const paths = new Set<string>(['/', '/cart', '/collections/all', ...(options.extra ?? [])]);
   const connected = !!getKitConfig().channelToken && /^https?:/.test(getKitConfig().shopApi);
   for (const slug of options.pages ?? []) paths.add(`/pages/${slug}`);
-  if (!connected) return [...new Set([...paths, '/products/example'])];
+  if (!connected) return [...new Set([...paths, PLACEHOLDER_PRODUCT_PATH])];
   const [products, collections] = await Promise.all([shop.productSlugs(), shop.collectionSlugs()]);
   const limit = options.sample ? 1 : Infinity;
   for (const slug of collections.slice(0, limit)) paths.add(`/collections/${slug}`);
   for (const slug of products.slice(0, limit)) paths.add(`/products/${slug}`);
+  if (!products.length) paths.add(PLACEHOLDER_PRODUCT_PATH);
   return [...paths];
 }
