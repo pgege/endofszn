@@ -70,7 +70,7 @@ Do these once per environment; only keys and signing secrets are ever redone (se
 3. Click **+ Create secret key** (top right).
 4. **Choose how you'll use this key:** **Building your own integration**, then Continue.
 5. **Start with a template:** tick nothing and click **Customize permissions** (the **Facilitate payments as a SaaS platform** template also works, with more permissions than commerce needs).
-6. **Select permissions:** find each permission below with **Search by resource or endpoint** and click **Write** in the column the table says. **In your account** is what EndofSzn does as the platform; **In connected accounts** is what it does inside a store's own Stripe account (payments are direct charges there). Leave everything else at None.
+6. **Select permissions:** find each permission below with **Search by resource or endpoint** and click **Write** in the column the table says. **In your account** is what EndofSzn does as the platform; **In connected accounts** is what it does inside a store's own Stripe account (payments are direct charges there). Leave everything else at None, including Connect's **Accounts** (the older v1 API, which commerce doesn't use) and the Customer and Recipient configurations. Account Sessions shows "Elevated risk": expected, since it opens a store's Stripe pages.
 7. **Name and review your key:** name it `commerce <env>` and click **Create key** (Stripe may ask for a code from your email or authenticator).
 8. Click the key to copy it (`rk_…`). In live mode Stripe shows it only once.
 
@@ -81,7 +81,9 @@ The permissions are every Stripe call commerce makes:
 | PaymentIntents | In connected accounts | Card payments: create, update, capture when the order is placed, cancel a hold |
 | Refunds | In connected accounts | Refunds from the order, and looking one up before sending it again |
 | Payment Method Domains | In connected accounts | Registering storefront and checkout domains for Apple Pay and Google Pay on each store's account |
-| Accounts (the Accounts v2 section), and Persons if listed separately | In your account | Creating and updating each store's connected account and its owner |
+| Accounts v2 (the row named Accounts v2; it offers only Read) | **Read** in your account | Reading each store's account and its requirements |
+| Merchant Configuration (Accounts v2 section) | In your account | Creating and updating a store's account: card payments and Link are its merchant configuration |
+| Persons (Accounts v2 section) | In your account | Adding the store owner as the account's representative |
 | Account Sessions | In your account | Stripe's embedded components in Settings > Payments |
 
 Registering the event destinations needs the Event destinations permission, which commerce doesn't: the setup script asks once for the account's full-access secret key for that, uses it only to register, and never stores it. If Stripe adds a call commerce needs, the dashboard shows a permission error and commerce's key gets one more permission.
