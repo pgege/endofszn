@@ -1,9 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, toast } from '@vendure/dashboard';
+import { LoaderCircleIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
 import { CheckBadge, CheckList } from './checks';
+import { TimedProgress } from './progress';
 import { type Check, checkVersionAgainDocument, checkVersionDocument, type Design, designsKey, type LiveVersion, setLiveDocument } from './operations';
+
+/** How long the checks before going live usually take (a browser opens every page twice): the bar fills towards it. */
+const TYPICAL_CHECK_SECONDS = 60;
 
 interface PublishProps {
     design: Design;
@@ -78,7 +83,13 @@ export function PublishDialog({ design, version, live, onClose }: PublishProps) 
                         </div>
                     </div>
                     {check.isPending ? (
-                        <p className="text-sm text-muted-foreground">Checking every page, the security scan and the build… This can take a minute.</p>
+                        <div className="space-y-2 rounded-md border p-3">
+                            <p className="flex items-center gap-2 text-sm">
+                                <LoaderCircleIcon className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+                                Checking every page on phone and desktop: pictures, links, the shopper journey, accessibility and the security scan.
+                            </p>
+                            <TimedProgress typicalSeconds={TYPICAL_CHECK_SECONDS} label="Checking before going live" className="overflow-hidden rounded-full" showTime />
+                        </div>
                     ) : check.isError ? (
                         <Button variant="outline" size="sm" onClick={() => check.mutate({ number: version, again: false })}>
                             Run the checks again

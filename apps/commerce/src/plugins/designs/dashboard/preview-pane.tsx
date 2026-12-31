@@ -1,7 +1,8 @@
 import { Button } from '@vendure/dashboard';
 import { ExternalLinkIcon, HourglassIcon, LoaderCircleIcon, MonitorIcon, SmartphoneIcon, TriangleAlertIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { DesignPreview } from './operations';
+import { TimedProgress } from './progress';
 
 export type Device = 'phone' | 'desktop';
 
@@ -94,27 +95,8 @@ export function PreviewPane({
 /** How long a preview usually takes to build: the bar fills towards this, then waits for the real finish. */
 const TYPICAL_BUILD_SECONDS = 45;
 
-/**
- * A progress bar for a preview build. Builds don't report their steps, so it fills towards the typical build time
- * (never past 90%) and the preview replaces it the moment the build finishes; the elapsed time is shown with it.
- */
 function BuildProgress({ className, showTime }: { className?: string; showTime?: boolean }) {
-    const [started] = useState(() => Date.now());
-    const [now, setNow] = useState(started);
-    useEffect(() => {
-        const tick = setInterval(() => setNow(Date.now()), 500);
-        return () => clearInterval(tick);
-    }, []);
-    const seconds = (now - started) / 1000;
-    const percent = 90 * (1 - Math.exp(-seconds / (TYPICAL_BUILD_SECONDS / 2)));
-    return (
-        <div className={className}>
-            <div className="h-1.5 w-full bg-muted" role="progressbar" aria-label="Building the preview" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}>
-                <div className="h-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${percent}%` }} />
-            </div>
-            {showTime && <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">{Math.floor(seconds)}s</p>}
-        </div>
-    );
+    return <TimedProgress typicalSeconds={TYPICAL_BUILD_SECONDS} label="Building the preview" className={className} showTime={showTime} />;
 }
 
 function Frame({ url, device, title }: { url: string; device: Device; title: string }) {
