@@ -63,14 +63,16 @@ function useDelivery(order: Order) {
   const saved = useRef(order.shippingAddress?.streetLine1 ? 'saved' : '')
   const timer = useRef<number>(undefined)
   const save = useLatest(saveAddress.mutate)
-  const reopened = useRef(false)
+  // A cart that arrives already waiting for payment (the shopper left a payment unfinished) opens for changes again.
+  // Decided once, on arrival: paying here moves the order to ArrangingPayment too, and reopening it then would undo a
+  // payment in progress (Stripe takes the money, the order is left unplaced and nothing is recorded).
+  const reopenOnArrival = useRef(order.state === 'ArrangingPayment')
 
   useEffect(() => {
-    if (order.state === 'ArrangingPayment' && !reopened.current) {
-      reopened.current = true
-      reopen.mutate()
-    }
-  }, [order.state, reopen])
+    if (!reopenOnArrival.current) return
+    reopenOnArrival.current = false
+    reopen.mutate()
+  }, [reopen])
 
   useEffect(() => {
     if (!ready || order.state !== 'AddingItems' || options.isFetching || !methods.length || setShipping.isPending) return
