@@ -115,9 +115,11 @@ export class StripeCheckoutService {
 
     /**
      * A refund, at most once per request: the payment row is locked so two requests at once can't share a key, and the
-     * key counts the payment's earlier refunds, so a second refund of the same amount is a new refund. When Stripe can't
-     * be reached the refund stays Pending with its key, and the reconciliation sends the same request again (Stripe
-     * answers a repeated key with the refund it already made), so a timeout never refunds twice.
+     * key counts the payment's earlier refunds, so a second refund of the same amount is a new refund. The key goes on
+     * the refund in Stripe too. When Stripe can't be reached (after the client's own retries with the same key), Stripe
+     * is asked whether the refund arrived; if it can't say, the refund stays Pending and marked unsent. Stripe's refund
+     * event settles it if it did arrive (matched by the key), and otherwise the merchant sends it again from the order
+     * (`sendAgain`), which looks for it in Stripe first, so a refund is never made twice, however late.
      */
     async createRefund(ctx: RequestContext, amount: number, order: Order, payment: Payment): Promise<CreateRefundResult> {
         const account = await this.payments.accountFor(ctx, ctx.channelId);
@@ -131,26 +133,60 @@ export class StripeCheckoutService {
             const refund = await this.sendRefund(account.stripeAccountId, payment.transactionId, amount, order.code, refundKey);
             return { state: refundState(refund), transactionId: refund.id, metadata: { stripeRefundId: refund.id, refundKey } };
         } catch (error) {
-            if (isRetryable(error)) {
-                return { state: 'Pending', metadata: { refundKey, unsent: true, error: stripeMessage(error) } };
+            if (!isRetryable(error)) {
+                return { state: 'Failed', metadata: { error: stripeMessage(error) } };
             }
-            return { state: 'Failed', metadata: { error: stripeMessage(error) } };
+            const arrived = await this.findRefund(account.stripeAccountId, payment.transactionId, refundKey).catch(() => undefined);
+            if (arrived) {
+                return { state: refundState(arrived), transactionId: arrived.id, metadata: { stripeRefundId: arrived.id, refundKey } };
+            }
+            return { state: 'Pending', metadata: { refundKey, unsent: true, error: stripeMessage(error) } };
         }
     }
 
-    /** Sends a refund request again with its key, for a refund Stripe couldn't be reached for. */
-    async resendRefund(stripeAccountId: string, refund: Refund, orderCode: string, intentId: string): Promise<Stripe.Refund> {
+    /**
+     * Sends a refund Stripe couldn't be reached for, when the merchant asks: the refund Stripe already has under its key
+     * if it arrived after all, or the same request again. Looking first means a retry days later (when Stripe has
+     * forgotten the key) can't refund twice.
+     */
+    async sendAgain(stripeAccountId: string, refund: Refund, orderCode: string, intentId: string): Promise<Stripe.Refund> {
         const key = (refund.metadata as { refundKey?: string } | undefined)?.refundKey;
         if (!key) {
-            throw new Error(`Refund ${String(refund.id)} has no key to resend with`);
+            throw new UserInputError('This refund has no key to send it again with');
         }
-        return this.sendRefund(stripeAccountId, intentId, refund.total, orderCode, key);
+        return (await this.findRefund(stripeAccountId, intentId, key)) ?? this.sendRefund(stripeAccountId, intentId, refund.total, orderCode, key);
+    }
+
+    /** A full refund of a charged card payment that isn't on any order, when a person decides to refund it. */
+    async refundUnplaced(stripeAccountId: string, intentId: string, orderCode: string): Promise<Stripe.Refund> {
+        const key = `unplaced:${intentId}`;
+        return (
+            (await this.findRefund(stripeAccountId, intentId, key)) ??
+            this.stripe
+                .api()
+                .refunds.create(
+                    { payment_intent: intentId, refund_application_fee: true, metadata: { order_code: orderCode, refund_key: key } },
+                    { stripeAccount: stripeAccountId, idempotencyKey: key },
+                )
+        );
+    }
+
+    private async findRefund(stripeAccountId: string, intentId: string, key: string): Promise<Stripe.Refund | undefined> {
+        for await (const refund of this.stripe.api().refunds.list({ payment_intent: intentId, limit: 100 }, { stripeAccount: stripeAccountId })) {
+            if (refund.metadata?.refund_key === key) {
+                return refund;
+            }
+        }
+        return undefined;
     }
 
     private sendRefund(stripeAccountId: string, intentId: string, amount: number, orderCode: string, key: string): Promise<Stripe.Refund> {
         return this.stripe
             .api()
-            .refunds.create({ payment_intent: intentId, amount, refund_application_fee: true, metadata: { order_code: orderCode } }, { stripeAccount: stripeAccountId, idempotencyKey: key });
+            .refunds.create(
+                { payment_intent: intentId, amount, refund_application_fee: true, metadata: { order_code: orderCode, refund_key: key } },
+                { stripeAccount: stripeAccountId, idempotencyKey: key },
+            );
     }
 
     async withTrustedIntent<T>(intent: Stripe.PaymentIntent, work: () => Promise<T>): Promise<T> {

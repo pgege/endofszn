@@ -4,6 +4,12 @@
   "projectType": "application",
   "sourceRoot": "apps/commerce/src",
   "targets": {
+    "stripe-listen": {
+      "command": "./scripts/stripe-listen.sh",
+      "options": {
+        "cwd": "."
+      }
+    },
     "serve": {
       "executor": "nx:run-commands",
       "options": {

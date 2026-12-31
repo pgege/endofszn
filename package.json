@@ -8,7 +8,7 @@
     "libs/*"
   ],
   "scripts": {
-    "dev": "docker compose up -d --wait && npx nx run-many -t serve --parallel=16",
+    "dev": "docker compose up -d --wait && npx nx run-many -t serve stripe-listen --parallel=17",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
     "infra:logs": "docker compose logs -f",
@@ -32,7 +32,7 @@
     "aws:images": "./scripts/infra/build-push-images.sh",
     "aws:web": "./scripts/infra/deploy-web.sh",
     "aws:sandbox": "./scripts/infra/sandbox.sh",
-    "stripe:listen": "./scripts/stripe-listen.sh",
+    "stripe:listen": "npx nx run commerce:stripe-listen",
     "bench": "node --env-file-if-exists=.env scripts/bench.mjs",
     "test-issuer": "node scripts/test-issuer.mjs",
     "link-admin": "node apps/commerce/scripts/link-admin.mjs"

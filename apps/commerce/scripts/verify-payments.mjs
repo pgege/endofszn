@@ -237,5 +237,50 @@ psql(`UPDATE refund SET state = 'Pending', "transactionId" = '${refundId}' WHERE
 await post('connect-webhook', stripeEvent(`evt_r${stamp}`, 'refund.updated', { id: refundId, object: 'refund', amount: 1000, currency: 'usd', status: 'succeeded', payment_intent: intentId }), connectSecret);
 check('a refund Stripe completes is settled on the order', psql(`SELECT state FROM refund WHERE "transactionId" = '${refundId}'`) === 'Settled');
 
+// A refund Stripe couldn't be reached for: listed for a person, and settled by Stripe's event when it arrived after all.
+const PROBLEMS = 'query($id: ID!) { cardPaymentProblems(orderId: $id) { unsentRefunds { id total } chargedPayments { paymentIntentId amount } } }';
+const orderIdOf = async code => (await asOwner(`{ orders(options: { filter: { code: { eq: "${code}" } } }) { items { id } } }`)).data?.orders?.items?.[0]?.id;
+const paidId = await orderIdOf(order?.code);
+const paymentId = psql(`SELECT id FROM payment WHERE "transactionId" = '${intentId}'`);
+const refundKey = `refund:verify${stamp}`;
+psql(
+    `INSERT INTO refund ("createdAt", "updatedAt", method, reason, state, items, shipping, adjustment, total, "paymentId", metadata) ` +
+        `VALUES (now(), now(), 'card', 'Verify', 'Pending', 0, 0, 0, 500, ${paymentId}, '{"refundKey":"${refundKey}","unsent":true,"error":"Stripe could not be reached"}')`,
+);
+const unsent = (await asOwner(PROBLEMS, { id: paidId })).data?.cardPaymentProblems;
+check('a refund Stripe could not be reached for is listed for a person', unsent?.unsentRefunds?.length === 1 && unsent.unsentRefunds[0].total === 500, JSON.stringify(unsent));
+const lateId = `re_late${stamp}`;
+await post('connect-webhook', stripeEvent(`evt_rl${stamp}`, 'refund.created', { id: lateId, object: 'refund', amount: 500, currency: 'usd', status: 'succeeded', payment_intent: intentId, metadata: { refund_key: refundKey } }), connectSecret);
+check(
+    "Stripe's event for it (matched by its key) settles it, so it's never sent again",
+    psql(`SELECT state FROM refund WHERE "transactionId" = '${lateId}'`) === 'Settled' && (await asOwner(PROBLEMS, { id: paidId })).data?.cardPaymentProblems?.unsentRefunds?.length === 0,
+);
+
+// A payment charged for an order that can't take it (here, cancelled): never refunded automatically, but flagged.
+const cancelledId = await orderIdOf(second?.code);
+await asOwner('mutation($input: CancelOrderInput!) { cancelOrder(input: $input) { __typename } }', { input: { orderId: cancelledId, reason: 'Verify' } });
+const strayId = `pi_stray${stamp}`;
+psql(
+    `INSERT INTO card_payment_intent ("intentId", "orderId", "orderCode", "channelId", "stripeAccountId", amount, currency, status) ` +
+        `VALUES ('${strayId}', ${Number(cancelledId)}, '${second?.code}', ${Number(store?.id)}, '${accountId}', 4200, 'usd', 'requires_capture')`,
+);
+const stray = { id: strayId, object: 'payment_intent', amount: 4200, currency: 'usd', status: 'succeeded', metadata: { order_code: second?.code } };
+await post('connect-webhook', stripeEvent(`evt_s1${stamp}`, 'payment_intent.succeeded', stray), connectSecret);
+await post('connect-webhook', stripeEvent(`evt_s2${stamp}`, 'payment_intent.succeeded', stray), connectSecret);
+check('a charged payment that can\'t be placed is left for a person, not refunded', psql(`SELECT status FROM card_payment_intent WHERE "intentId" = '${strayId}'`) === 'needs_attention');
+check(
+    'it is noted on the order once, and the owners are alerted once',
+    psql(`SELECT count(*) FROM history_entry WHERE "orderId" = ${Number(cancelledId)} AND data::text LIKE '%${strayId}%'`) === '1' &&
+        psql(`SELECT count(*) FROM messaging_outbox WHERE type = 'payment.attention' AND envelope LIKE '%${strayId}%'`) === '1',
+);
+const flagged = (await asOwner(PROBLEMS, { id: cancelledId })).data?.cardPaymentProblems;
+check('it is listed on the order for a person to refund', flagged?.chargedPayments?.[0]?.paymentIntentId === strayId && flagged.chargedPayments[0].amount === 4200, JSON.stringify(flagged));
+const refused = await asOwner('mutation($o: ID!, $p: String!) { refundChargedCardPayment(orderId: $o, paymentIntentId: $p) { chargedPayments { paymentIntentId } } }', { o: cancelledId, p: strayId });
+check(
+    "refunding it when Stripe refuses leaves it waiting, nothing marked refunded",
+    /Stripe couldn't refund/.test(errorOf(refused)) && psql(`SELECT status FROM card_payment_intent WHERE "intentId" = '${strayId}'`) === 'needs_attention',
+    errorOf(refused),
+);
+
 console.log(failures ? `${failures} payment check(s) failed` : 'All payment checks passed');
 process.exit(failures ? 1 : 0);

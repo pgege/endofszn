@@ -40,15 +40,6 @@ const removeOldStripeEvents = new ScheduledTask({
     },
 });
 
-const reconcileCardPayments = new ScheduledTask({
-    id: 'endofszn-reconcile-card-payments',
-    description: 'Records, releases or cancels card payments no Stripe webhook reported, and resends refunds Stripe could not be reached for',
-    schedule: '*/5 * * * *',
-    async execute({ injector }) {
-        return injector.get(CardPaymentService).reconcile();
-    },
-});
-
 @VendurePlugin({
     imports: [PluginCommonModule, TenancyPlugin],
     entities: [StorePaymentAccount, PlatformFee, StripeEvent, CardPaymentIntent],
@@ -70,7 +61,7 @@ const reconcileCardPayments = new ScheduledTask({
         (config.paymentOptions.paymentMethodEligibilityCheckers ??= []).push(stripeAccountReadyChecker);
         (config.customFields.Order ??= []).push({ name: 'stripePaymentIntentId', type: 'string', internal: true, nullable: true });
         config.orderOptions.process = [...(config.orderOptions.process ?? []), cardPaymentProcess];
-        config.schedulerOptions.tasks.push(removeOldStripeEvents, reconcileCardPayments);
+        config.schedulerOptions.tasks.push(removeOldStripeEvents);
         config.apiOptions.middleware.push({ route: STRIPE_WEBHOOK_ROUTE, handler: rawBody, beforeListen: true });
         return config;
     },

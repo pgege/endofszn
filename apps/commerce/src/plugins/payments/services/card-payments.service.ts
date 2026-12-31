@@ -1,10 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { HistoryEntryType } from '@vendure/common/lib/generated-types';
-import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
 import {
     ActiveOrderService,
-    Channel,
-    ChannelService,
+    EventBus,
     HistoryService,
     ID,
     isGraphQlErrorResult,
@@ -13,28 +11,24 @@ import {
     OrderService,
     Refund,
     RequestContext,
-    RequestContextService,
     TransactionalConnection,
     UserInputError,
 } from '@vendure/core';
 import type Stripe from 'stripe';
-import { In, IsNull, LessThan, MoreThan, Not } from 'typeorm';
+import { In, Not } from 'typeorm';
 import { CardPaymentIntent, FINAL_INTENT_STATUSES } from '../entities/card-payment-intent.entity';
 import { feeAmount, PlatformFeeService } from './platform-fee.service';
 import { paymentMethodTypesOf, StorePaymentsService } from './store-payments.service';
+import { CardPaymentAttentionEvent } from '../payments.events';
 import { refundState, StripeCheckoutService } from './stripe-checkout.service';
 import { StripeService, stripeMessage } from './stripe.service';
 
-/** Statuses where the shopper has authorised (or Stripe is completing) the payment: it must be recorded or released. */
+/** Statuses where the shopper has authorised (or Stripe is completing) the payment: it's recorded, or its hold cancelled. */
 const HELD = new Set(['requires_capture', 'processing', 'succeeded']);
 /** Statuses where the payment is still waiting for the shopper; it can be updated, or cancelled so it can't complete. */
 const OPEN = new Set(['requires_payment_method', 'requires_confirmation', 'requires_action']);
-/** How long an abandoned payment stays open before the reconciliation cancels it. */
-const ABANDONED_AFTER_MS = 24 * 3_600_000;
-/** How long a charged payment that can't be placed is retried before it's refunded. */
-const GIVE_UP_AFTER_MS = 3_600_000;
-/** How far back the reconciliation looks (card authorisations last at most 7 days). */
-const RECONCILE_WINDOW_MS = 8 * 86_400_000;
+/** What the shopper sees for a charged payment the store's team has been asked to sort out. */
+const WITH_THE_STORE = 'The store has been told about this payment and will contact you about your order.';
 
 const money = (amount: number, currency: string) => `${(amount / 100).toFixed(2)} ${currency.toUpperCase()}`;
 
@@ -52,6 +46,12 @@ export interface CardPaymentStart {
     paidOrderCode: string | null;
 }
 
+/** What on an order needs a person: refunds Stripe couldn't be reached for, and charged payments that aren't on it. */
+export interface CardPaymentProblems {
+    unsentRefunds: Array<{ id: ID; total: number; createdAt: Date; error: string | null }>;
+    chargedPayments: Array<{ paymentIntentId: string; amount: number; currency: string; createdAt: Date }>;
+}
+
 export interface CardPaymentOutcome {
     placed: boolean;
     orderCode: string;
@@ -60,11 +60,15 @@ export interface CardPaymentOutcome {
 
 /**
  * Card payments for orders, from the payment to the placed order. One path records a payment on its order
- * (`complete`), under a lock on the order, and the browser, Stripe's webhooks, the reconciliation and checkout all use
- * it, so a payment is recorded once whoever arrives first. Payments are only authorised in the browser and charged
- * when they're recorded (the `stripe-card` handler), so a payment that can't be recorded is released: the hold is
- * cancelled and nothing is taken. Every payment made for an order is kept (`CardPaymentIntent`), so none is lost when
- * a cart changes or a tab is left open, and a reconciliation every few minutes settles any that no webhook reported.
+ * (`complete`), under a lock on the order, and the browser, Stripe's webhooks and checkout all use it, so a payment is
+ * recorded once whoever arrives first. Stripe sends its webhooks again until commerce accepts them (for up to three
+ * days), so no timer is needed to catch a payment the browser didn't report.
+ *
+ * Payments are only authorised in the browser and charged when they're recorded (the `stripe-card` handler), so a
+ * payment that can't be recorded is usually just a hold, which is cancelled: nothing was taken. Money is never sent
+ * back without a person: a payment that was charged and still can't be placed is noted on the order and the store's
+ * owners are alerted, to fulfil the order or refund it from the order page. Every payment made for an order is kept
+ * (`CardPaymentIntent`), so none is lost when a cart changes or a tab is left open.
  */
 @Injectable()
 export class CardPaymentService {
@@ -77,8 +81,7 @@ export class CardPaymentService {
         private orderService: OrderService,
         private checkout: StripeCheckoutService,
         private historyService: HistoryService,
-        private channelService: ChannelService,
-        private requestContextService: RequestContextService,
+        private eventBus: EventBus,
     ) {}
 
     /**
@@ -198,7 +201,8 @@ export class CardPaymentService {
 
     /**
      * Records a card payment on its order and places it, once, under a lock on the order. A payment that can't be
-     * recorded (the order changed, or was already paid) is released: its hold cancelled, or refunded if it was charged.
+     * recorded (the order changed, or was already paid) has its hold cancelled; one that was already charged is handed
+     * to the store's team (`cannotPlace`), never refunded here.
      */
     async complete(ctx: RequestContext, orderId: ID, intentId: string): Promise<CardPaymentOutcome> {
         return this.connection.withTransaction(ctx, async tx => {
@@ -212,6 +216,11 @@ export class CardPaymentService {
             if (onOrder?.state === 'Settled') {
                 await this.setStatus(tx, intentId, 'recorded');
                 return { placed: true, orderCode: order.code, message: null };
+            }
+            if (row.status === 'needs_attention') {
+                // Already handed to the store's team: a repeated report changes nothing and alerts nobody again.
+                const placed = !order.active && order.state !== 'Cancelled';
+                return { placed, orderCode: order.code, message: placed ? null : WITH_THE_STORE };
             }
             const intent = await this.remember(tx, await this.checkout.intent(intentId, row.stripeAccountId));
             if (onOrder) {
@@ -227,14 +236,14 @@ export class CardPaymentService {
             }
             if (!order.active) {
                 const placed = order.state !== 'Cancelled';
-                await this.release(tx, order, row, intent, placed ? 'the order was already paid' : 'the order was cancelled');
-                return { placed, orderCode: order.code, message: placed ? null : 'This order was cancelled' };
+                const charged = await this.cannotPlace(tx, order, row, intent, placed ? 'the order was already paid by another payment' : 'the order was cancelled');
+                return { placed, orderCode: order.code, message: placed ? null : charged ? WITH_THE_STORE : 'This order was cancelled' };
             }
             if (order.state === 'AddingItems') {
                 const moved = await this.orderService.transitionToState(tx, order.id, 'ArrangingPayment');
                 if (isGraphQlErrorResult(moved)) {
-                    await this.release(tx, order, row, intent, moved.message);
-                    return { placed: false, orderCode: order.code, message: moved.message };
+                    const charged = await this.cannotPlace(tx, order, row, intent, moved.message);
+                    return { placed: false, orderCode: order.code, message: charged ? WITH_THE_STORE : moved.message };
                 }
             }
             const added = await this.orderService.addPaymentToOrder(tx, order.id, { method: await this.checkout.cardMethodCode(tx), metadata: { paymentIntentId: intentId } });
@@ -243,8 +252,8 @@ export class CardPaymentService {
             const payment = payments.find(candidate => candidate.transactionId === intentId && candidate.state !== 'Declined' && candidate.state !== 'Error') ?? payments.filter(candidate => candidate.transactionId === intentId).pop();
             if (isGraphQlErrorResult(added) || !payment || (payment.state !== 'Authorized' && payment.state !== 'Settled')) {
                 const reason = isGraphQlErrorResult(added) ? added.message : (payment?.errorMessage ?? 'the payment was refused');
-                await this.release(tx, order, row, await this.checkout.intent(intentId, row.stripeAccountId), reason);
-                return { placed: false, orderCode: order.code, message: isGraphQlErrorResult(added) ? added.message : reason };
+                const charged = await this.cannotPlace(tx, order, row, await this.checkout.intent(intentId, row.stripeAccountId), reason);
+                return { placed: false, orderCode: order.code, message: charged ? WITH_THE_STORE : reason };
             }
             // The handler captured it, so Stripe's status is newer than `intent`: recorded once settled, or still completing.
             await this.setStatus(tx, intentId, payment.state === 'Settled' ? 'recorded' : 'processing');
@@ -348,9 +357,12 @@ export class CardPaymentService {
         if (!order) {
             return null;
         }
+        // Stripe's webhook and the browser can both arrive first: the one that loses finds the row already there.
         await this.connection
             .getRepository(ctx, CardPaymentIntent)
-            .insert(
+            .createQueryBuilder()
+            .insert()
+            .values(
                 new CardPaymentIntent({
                     intentId: intent.id,
                     orderId: Number(order.id),
@@ -362,81 +374,102 @@ export class CardPaymentService {
                     status: intent.status,
                 }),
             )
-            .catch(() => undefined);
+            .orIgnore()
+            .execute();
         return order.id;
     }
 
-    /**
-     * Settles every card payment no webhook has: authorised ones are recorded (or released), charged ones that can't be
-     * placed are refunded after an hour, abandoned ones are cancelled after a day, and refunds Stripe couldn't be reached
-     * for are sent again with their keys. It runs every few minutes, so payments are right even when webhooks are late,
-     * misconfigured or (locally) not forwarded.
-     */
-    async reconcile(): Promise<{ checked: number; placed: number; released: number; refundsResent: number }> {
-        const summary = { checked: 0, placed: 0, released: 0, refundsResent: 0 };
-        if (!this.stripe.configured()) {
-            return summary;
-        }
-        const rows = await this.connection.rawConnection.getRepository(CardPaymentIntent).find({
-            where: { status: Not(In([...FINAL_INTENT_STATUSES])), createdAt: MoreThan(new Date(Date.now() - RECONCILE_WINDOW_MS)) },
-            order: { createdAt: 'ASC' },
-        });
-        for (const row of rows) {
-            summary.checked++;
-            try {
-                const ctx = await this.contextFor(row.channelId);
-                if (!ctx) continue;
-                const intent = await this.stripe.api().paymentIntents.retrieve(row.intentId, {}, { stripeAccount: row.stripeAccountId });
-                await this.remember(ctx, intent);
-                if (HELD.has(intent.status)) {
-                    const outcome = await this.complete(ctx, row.orderId, intent.id);
-                    if (outcome.placed) {
-                        summary.placed++;
-                    } else if (intent.status === 'succeeded' && Date.now() - row.createdAt.getTime() > GIVE_UP_AFTER_MS) {
-                        await this.connection.withTransaction(ctx, async tx => {
-                            const order = (await this.orderService.findOne(tx, row.orderId)) as Order;
-                            await this.release(tx, order, row, intent, outcome.message ?? 'the order could not be placed');
-                        });
-                        summary.released++;
-                    }
-                } else if (OPEN.has(intent.status) && Date.now() - row.updatedAt.getTime() > ABANDONED_AFTER_MS) {
-                    await this.remember(ctx, await this.stripe.api().paymentIntents.cancel(intent.id, {}, { stripeAccount: row.stripeAccountId }));
-                    summary.released++;
-                }
-            } catch (error) {
-                Logger.error(`Reconciling card payment ${row.intentId} failed: ${String(error)}`, 'Payments');
-            }
-        }
-        summary.refundsResent = await this.resendRefunds();
-        return summary;
+    /** What on the order needs a person (the order page's Card payment problems). */
+    async problems(ctx: RequestContext, orderId: ID): Promise<CardPaymentProblems> {
+        const order = await this.orderInStore(ctx, orderId);
+        const refunds = await this.connection
+            .getRepository(ctx, Refund)
+            .find({ where: { payment: { order: { id: order.id } }, state: 'Pending' }, order: { createdAt: 'ASC' } });
+        const charged = await this.connection
+            .getRepository(ctx, CardPaymentIntent)
+            .find({ where: { orderId: Number(order.id), status: 'needs_attention' }, order: { createdAt: 'ASC' } });
+        return {
+            unsentRefunds: refunds
+                .filter(refund => (refund.metadata as { unsent?: boolean } | undefined)?.unsent)
+                .map(refund => ({ id: refund.id, total: refund.total, createdAt: refund.createdAt, error: (refund.metadata as { error?: string }).error ?? null })),
+            chargedPayments: charged.map(row => ({ paymentIntentId: row.intentId, amount: row.amount, currency: row.currency, createdAt: row.createdAt })),
+        };
     }
 
-    private async resendRefunds(): Promise<number> {
-        const refunds = await this.connection.rawConnection
-            .getRepository(Refund)
-            .find({ where: { state: 'Pending', transactionId: IsNull(), createdAt: LessThan(new Date(Date.now() - 60_000)) }, relations: { payment: { order: { channels: true } } } });
-        let resent = 0;
-        for (const refund of refunds) {
-            if (!(refund.metadata as { unsent?: boolean } | undefined)?.unsent) continue;
-            const channel = refund.payment.order.channels.find(candidate => candidate.code !== DEFAULT_CHANNEL_CODE);
-            const ctx = channel ? await this.contextFor(Number(channel.id)) : null;
-            const account = ctx ? await this.payments.accountFor(ctx, ctx.channelId) : null;
-            if (!ctx || !account || !refund.payment.transactionId) continue;
-            try {
-                const sent = await this.checkout.resendRefund(account.stripeAccountId, refund, refund.payment.order.code, refund.payment.transactionId);
-                refund.transactionId = sent.id;
-                refund.metadata = { ...(refund.metadata ?? {}), unsent: false, stripeRefundId: sent.id };
-                await this.connection.rawConnection.getRepository(Refund).save(refund, { reload: false });
-                const state = refundState(sent);
-                if (state !== 'Pending') {
-                    await this.connection.withTransaction(ctx, tx => this.orderService.transitionRefundToState(tx, refund.id, state, sent.id));
-                }
-                resent++;
-            } catch (error) {
-                Logger.error(`Sending refund ${String(refund.id)} again failed: ${String(error)}`, 'Payments');
+    /** Sends a refund Stripe couldn't be reached for again, when a person asks; never twice (`StripeCheckoutService.sendAgain`). */
+    async sendRefundAgain(ctx: RequestContext, refundId: ID): Promise<Refund> {
+        return this.connection.withTransaction(ctx, async tx => {
+            const refund = await this.connection
+                .getRepository(tx, Refund)
+                .createQueryBuilder('refund')
+                .setLock('pessimistic_write', undefined, ['refund'])
+                .innerJoinAndSelect('refund.payment', 'payment')
+                .innerJoinAndSelect('payment.order', 'order')
+                .innerJoin('order.channels', 'channel', 'channel.id = :channelId', { channelId: tx.channelId })
+                .where('refund.id = :id', { id: refundId })
+                .getOne();
+            if (!refund || refund.state !== 'Pending' || !(refund.metadata as { unsent?: boolean } | undefined)?.unsent || !refund.payment.transactionId) {
+                throw new UserInputError('That refund was already sent to Stripe');
             }
+            const account = await this.payments.accountFor(tx, tx.channelId);
+            if (!account) {
+                throw new UserInputError("This store's Stripe account could not be found");
+            }
+            let sent: Stripe.Refund;
+            try {
+                sent = await this.checkout.sendAgain(account.stripeAccountId, refund, refund.payment.order.code, refund.payment.transactionId);
+            } catch (error) {
+                throw new UserInputError(`Stripe couldn't be reached, so the refund still isn't sent: ${stripeMessage(error)}. Try again in a moment.`);
+            }
+            refund.metadata = { ...(refund.metadata ?? {}), unsent: false, stripeRefundId: sent.id };
+            refund.transactionId = sent.id;
+            await this.connection.getRepository(tx, Refund).save(refund, { reload: false });
+            const state = refundState(sent);
+            if (state !== 'Pending') {
+                const moved = await this.orderService.transitionRefundToState(tx, refund.id, state, sent.id);
+                if (isGraphQlErrorResult(moved)) {
+                    throw new UserInputError(moved.message);
+                }
+            }
+            return (await this.connection.getRepository(tx, Refund).findOne({ where: { id: refund.id } })) as Refund;
+        });
+    }
+
+    /**
+     * Refunds a charged card payment that couldn't be placed on the order, in full, when a person decides to. Once only:
+     * the order is locked and the payment must still be waiting for a decision.
+     */
+    async refundUnplaced(ctx: RequestContext, orderId: ID, intentId: string): Promise<CardPaymentProblems> {
+        await this.connection.withTransaction(ctx, async tx => {
+            const order = await this.orderInStore(tx, orderId);
+            await this.locked(tx, order.id);
+            const row = await this.connection.getRepository(tx, CardPaymentIntent).findOne({ where: { intentId, orderId: Number(order.id), status: 'needs_attention' } });
+            if (!row) {
+                throw new UserInputError('That payment is not waiting for a decision');
+            }
+            let refund: Stripe.Refund;
+            try {
+                refund = await this.checkout.refundUnplaced(row.stripeAccountId, intentId, order.code);
+            } catch (error) {
+                throw new UserInputError(`Stripe couldn't refund the payment: ${stripeMessage(error)}. Try again in a moment.`);
+            }
+            await this.setStatus(tx, intentId, 'refunded');
+            await this.note(tx, order.id, `The card payment of ${money(row.amount, row.currency)} (${intentId}) that wasn't on this order was refunded in full (${refund.id}).`);
+        });
+        return this.problems(ctx, orderId);
+    }
+
+    private async orderInStore(ctx: RequestContext, orderId: ID): Promise<Order> {
+        const order = await this.connection
+            .getRepository(ctx, Order)
+            .createQueryBuilder('order')
+            .innerJoin('order.channels', 'channel', 'channel.id = :channelId', { channelId: ctx.channelId })
+            .where('order.id = :id', { id: orderId })
+            .getOne();
+        if (!order) {
+            throw new UserInputError('The order could not be found');
         }
-        return resent;
+        return order;
     }
 
     /** Records or cancels the order's unfinished payments; true when one placed the order. */
@@ -455,35 +488,46 @@ export class CardPaymentService {
         return false;
     }
 
-    /** Gives a payment that can't be placed back: its hold cancelled, or a refund if it was charged; noted on the order. */
-    private async release(ctx: RequestContext, order: Order, row: CardPaymentIntent, intent: Stripe.PaymentIntent, reason: string): Promise<void> {
-        const options = { stripeAccount: row.stripeAccountId };
+    /**
+     * A card payment that can't be placed on its order. A hold is cancelled, so nothing is taken. A payment that was
+     * already charged is never refunded here: it's marked as needing attention, noted on the order, and the store's
+     * owners are alerted to fulfil the order or refund it from the order page. One still completing at the bank is left
+     * alone; Stripe reports it again when it succeeds or fails. True when the payment was charged.
+     */
+    private async cannotPlace(ctx: RequestContext, order: Order, row: CardPaymentIntent, intent: Stripe.PaymentIntent, reason: string): Promise<boolean> {
+        const amount = money(intent.amount, intent.currency);
+        if (intent.status === 'succeeded') {
+            await this.setStatus(ctx, intent.id, 'needs_attention');
+            Logger.error(`Card payment ${intent.id} of ${amount} was charged but can't be placed on order ${order.code} (${reason}); the store's owners were alerted`, 'Payments');
+            await this.note(
+                ctx,
+                order.id,
+                `A card payment of ${amount} (${intent.id}) was charged but couldn't be added to this order, because ${reason}. Nothing was refunded. Fulfil the order or refund the payment from Card payment problems on this page.`,
+            );
+            await this.eventBus.publish(new CardPaymentAttentionEvent(ctx, order, intent.id, intent.amount, intent.currency, reason));
+            return true;
+        }
+        if (intent.status === 'processing') {
+            Logger.warn(`Card payment ${intent.id} for order ${order.code} is still completing at the bank and can't be placed (${reason}); Stripe reports it again when it finishes`, 'Payments');
+            return false;
+        }
         let outcome: string;
         try {
-            if (intent.status === 'succeeded') {
-                await this.stripe
-                    .api()
-                    .refunds.create({ payment_intent: intent.id, refund_application_fee: true, metadata: { order_code: order.code } }, { ...options, idempotencyKey: `release:${intent.id}` });
-                await this.setStatus(ctx, intent.id, 'refunded');
-                outcome = 'was refunded in full';
-            } else if (intent.status === 'processing') {
-                outcome = 'is still completing at the bank; it will be refunded once it does';
-            } else {
-                await this.remember(ctx, await this.stripe.api().paymentIntents.cancel(intent.id, {}, options));
-                outcome = 'was cancelled, so nothing was taken';
-            }
+            await this.remember(ctx, await this.stripe.api().paymentIntents.cancel(intent.id, {}, { stripeAccount: row.stripeAccountId }));
+            outcome = 'was cancelled, so nothing was taken';
         } catch (error) {
-            Logger.error(`Releasing card payment ${intent.id} for order ${order.code} failed (the reconciliation tries again): ${String(error)}`, 'Payments');
-            outcome = 'could not be released yet; it will be retried';
+            Logger.error(`Cancelling the hold of card payment ${intent.id} for order ${order.code} failed: ${String(error)}`, 'Payments');
+            outcome = "couldn't be cancelled; nothing was taken, and the shopper's bank releases the hold within 7 days";
         }
-        Logger.warn(`Card payment ${intent.id} for order ${order.code} ${outcome}: ${reason}`, 'Payments');
-        await this.note(ctx, order.id, `A card payment of ${money(intent.amount, intent.currency)} (${intent.id}) ${outcome}, because ${reason}.`);
+        Logger.warn(`The hold of card payment ${intent.id} for order ${order.code} ${outcome}: ${reason}`, 'Payments');
+        await this.note(ctx, order.id, `A card payment hold of ${amount} (${intent.id}) ${outcome}, because ${reason}.`);
+        return false;
     }
 
     private async remember(ctx: RequestContext, intent: Stripe.PaymentIntent): Promise<Stripe.PaymentIntent> {
         await this.connection
             .getRepository(ctx, CardPaymentIntent)
-            .update({ intentId: intent.id, status: Not(In(['recorded', 'refunded'])) }, { status: intent.status, amount: intent.amount });
+            .update({ intentId: intent.id, status: Not(In(['recorded', 'refunded', 'needs_attention'])) }, { status: intent.status, amount: intent.amount });
         return intent;
     }
 
@@ -508,13 +552,4 @@ export class CardPaymentService {
     private async note(ctx: RequestContext, orderId: ID, note: string): Promise<void> {
         await this.historyService.createHistoryEntryForOrder({ ctx, orderId, type: HistoryEntryType.ORDER_NOTE, data: { note } }, false);
     }
-
-    private async contextFor(channelId: number): Promise<RequestContext | null> {
-        const channel = await this.connection.rawConnection.getRepository(Channel).findOne({ where: { id: channelId }, select: { id: true, token: true } });
-        if (!channel) {
-            return null;
-        }
-        return this.requestContextService.create({ apiType: 'admin', channelOrToken: await this.channelService.getChannelFromToken(channel.token) });
-    }
 }
-

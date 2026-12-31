@@ -17,9 +17,10 @@ export class CheckoutCleanupService {
                    AND o."updatedAt" < $1 AND o."aggregateOrderId" IS NULL
                    AND NOT EXISTS (SELECT 1 FROM "order" seller WHERE seller."aggregateOrderId" = o.id)
                    AND NOT EXISTS (SELECT 1 FROM payment p WHERE p."orderId" = o.id AND p.state <> ALL($2))
-                   AND NOT EXISTS (SELECT 1 FROM card_payment_intent i WHERE i."orderId" = o.id AND i.status <> ALL($3))`,
-                // A cart with a card payment Stripe might still hold or have taken is kept until the reconciliation settles it.
-                [cutoff, PAYMENT_ATTEMPTS, ['canceled', 'refunded', 'requires_payment_method']],
+                   AND NOT EXISTS (SELECT 1 FROM card_payment_intent i WHERE i."orderId" = o.id AND i.status = ANY($3))`,
+                // A cart with a card payment that took (or is taking) money is kept for the store's team. A hold alone
+                // never becomes a charge without the order being placed, and the bank releases it within 7 days.
+                [cutoff, PAYMENT_ATTEMPTS, ['succeeded', 'processing', 'needs_attention']],
             );
             const cartIds = carts.map(cart => cart.id);
             if (cartIds.length) {

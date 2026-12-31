@@ -1,4 +1,4 @@
-import { Channel, ID, RequestContext, VendureEvent } from '@vendure/core';
+import { Channel, ID, Order, RequestContext, VendureEvent } from '@vendure/core';
 
 export interface FeeTerms {
     enabled: boolean;
@@ -24,6 +24,20 @@ export class PlatformFeeEvent extends VendureEvent {
         public before: FeeTerms,
         public after: FeeTerms,
         public actorUserId: ID | undefined,
+    ) {
+        super();
+    }
+}
+
+/** A card payment was charged but couldn't be placed on its order: the store's team decides to fulfil or refund. */
+export class CardPaymentAttentionEvent extends VendureEvent {
+    constructor(
+        public ctx: RequestContext,
+        public order: Order,
+        public paymentIntentId: string,
+        public amount: number,
+        public currency: string,
+        public reason: string,
     ) {
         super();
     }

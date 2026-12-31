@@ -3,6 +3,7 @@ import type { EventEnvelope, EventPayload } from '@endofszn/messaging-contract';
 import { Administrator, Channel, EntityHydrator, EventBus, ID, Order, OrderStateTransitionEvent, RequestContext, TransactionalConnection } from '@vendure/core';
 import { ASSISTANT_STRATEGY } from '../../assistant/services/assistant-session.service';
 import { StorefrontSettingsEvent } from '../../checkout/checkout.events';
+import { CardPaymentAttentionEvent } from '../../payments/payments.events';
 import { OrderStatusService } from '../../checkout/services/order-status.service';
 import { StoreCheckoutSettingsService } from '../../checkout/services/store-checkout-settings.service';
 import { storefrontUrlFor, StoreDomainService } from '../../stores/services/store-domain.service';
@@ -55,6 +56,24 @@ export class MessagingProducers implements OnApplicationBootstrap {
                 const order = event.order;
                 await this.outbox.writeLater(event.ctx, { type: 'order.paid', store: event.ctx.channel.code, actor: { kind: 'shopper', userId: null, name: null }, subject: { kind: 'order', id: String(order.id) } }, 'order.paid', {
                     orderId: order.id,
+                });
+            },
+        });
+        this.eventBus.registerBlockingEventHandler({
+            event: CardPaymentAttentionEvent,
+            id: 'messaging-payment-attention',
+            handler: async event => {
+                await this.outbox.write(event.ctx, {
+                    type: 'payment.attention',
+                    store: event.ctx.channel.code,
+                    actor: { kind: 'system', userId: null, name: null },
+                    subject: { kind: 'order', id: String(event.order.id) },
+                    payload: {
+                        order: { id: String(event.order.id), code: event.order.code },
+                        paymentId: event.paymentIntentId,
+                        amount: money(event.amount, event.currency.toUpperCase()),
+                        reason: event.reason,
+                    },
                 });
             },
         });
