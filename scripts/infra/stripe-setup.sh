@@ -26,7 +26,7 @@ SITE="$(aws cloudformation list-exports --region "$REGION" --query "Exports[?Nam
 BASE="$SITE/api/commerce/payments/stripe"
 echo "Environment $ENV, webhooks at $BASE"
 
-printf 'Key commerce uses (restricted rk_… recommended, or sk_…): '; read -rs KEY; echo
+printf "Commerce's key (a secret key with custom permissions, rk_…): "; read -rs KEY; echo
 printf 'Publishable key (pk_…): '; read -r PK
 case "$ENV:$KEY" in
   prod:sk_live_*|prod:rk_live_*) ;;
@@ -35,7 +35,7 @@ case "$ENV:$KEY" in
   *) echo "Error: $ENV needs a test key from its own sandbox" >&2; exit 1 ;;
 esac
 
-# Registering destinations needs the Event destinations permission, which commerce's restricted key doesn't need.
+# Registering destinations needs the Event destinations permission, which commerce's key doesn't need.
 SETUP_KEY="$KEY"
 stripe_v2() { # method, path, [json body]
   local args=(-sS -X "$1" "https://api.stripe.com$2" -H "Authorization: Bearer $SETUP_KEY" -H "Stripe-Version: $STRIPE_VERSION")
@@ -43,7 +43,7 @@ stripe_v2() { # method, path, [json body]
   curl "${args[@]}"
 }
 if ! stripe_v2 GET /v2/core/event_destinations | jq -e '.data' > /dev/null; then
-  printf "That key can't manage event destinations. The sandbox's secret key (sk_…, used only for this setup): "; read -rs SETUP_KEY; echo
+  printf "That key can't register event destinations. The account's full-access secret key (sk_…, used only for this setup, never stored): "; read -rs SETUP_KEY; echo
   stripe_v2 GET /v2/core/event_destinations | jq -e '.data' > /dev/null || { echo "Error: Stripe refused the key" >&2; exit 1; }
 fi
 
