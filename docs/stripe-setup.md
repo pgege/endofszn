@@ -44,18 +44,18 @@ If the Connect page already shows **Connect overview** (with Connected accounts 
 
    If a question doesn't fit these, take a screenshot and ask before answering: some answers can't be changed later. The [platform profile](https://dashboard.stripe.com/connect/settings/profile) page shows your answers afterwards.
 4. Skip **Add business details to activate your account** for now. That activates live payments, and it's only needed for going live.
-5. Set the [Connect branding](https://dashboard.stripe.com/settings/connect/stripe-dashboard/branding): click **Customize**, then set the **Business name** to **EndofSzn** (Stripe's form says "EndofSzn uses Stripe…"), the icon and logo, the **Brand color** `#EA580C` and the **Accent color** `#C2410C`, and save. Stripe shows them in onboarding and in its emails to stores, and new sandboxes copy them.
+5. Set the [Connect branding](https://dashboard.stripe.com/settings/connect/stripe-dashboard/branding) (Settings > Connect > Branding, not Settings > Business > Branding, which is for Stripe's own Checkout and receipts that EndofSzn doesn't use): click **Customize**, then set the **Business name** to **EndofSzn** (Stripe's form says "EndofSzn uses Stripe…"), the icon and logo, the **Brand color** `#EA580C` and the **Accent color** `#C2410C`, and save. Stripe shows them in onboarding and in its emails to stores, and new sandboxes copy them. Without a business name here Stripe shows the account's own name (such as "EOS Prod uses Stripe…"); set it in each sandbox made before this step too.
 
 ## 2. Create a sandbox that copies it
 
 A sandbox is an isolated test copy of your account. Nothing in it moves real money.
 
 1. In the account picker, choose **Switch to sandbox > Create sandbox**.
-2. Name it **EndofSzn local** and choose **Copy your account**, so it's a Connect platform with the settings from step 1.
+2. Name it **EOS Local** and choose **Copy your account**, so it's a Connect platform with the settings from step 1.
 3. Open the sandbox, then its **Connect** page from the left menu. It should show your connected accounts (none yet). If it offers **Get started with Connect** instead, the sandbox was made before step 1: create a new one the same way. You can delete the old one under **Switch to sandbox > Manage sandboxes**.
 4. A sandbox copies the branding only when it's created. If Stripe's form in EndofSzn names your company (for example "Geeg Ltd sandbox uses Stripe…") instead of EndofSzn, set the [Connect branding](https://dashboard.stripe.com/settings/connect/stripe-dashboard/branding) again while in the sandbox.
 
-A Stripe account can have up to five sandboxes. Create one per AWS environment you test against (for example **EndofSzn dev**), the same way, so their test data stays apart.
+A Stripe account can have up to five sandboxes. Create one per AWS environment you test against (**EOS Dev**; the main account itself is named **EOS Prod**, since live mode is production), the same way, so their test data stays apart.
 
 Two settings can wait:
 
@@ -170,7 +170,7 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
 
    By hand, copy each destination's **signing secret** (`whsec_…`) from its page. Stripe's v2 account events come from "Your account" even though they're about stores, which is why the two destinations differ.
 
-3. **Fill in the [site links](https://dashboard.stripe.com/settings/connect/site-links).** Every component is on one page, so use `https://admin.<platform domain>/dashboard/payments` for the notification banner, account management, payments, payouts, balances and documents. Click **Validate** next to each to check it opens.
+3. **Fill in the [site links](https://dashboard.stripe.com/settings/connect/site-links)** (Settings > Connect > Site links, in the environment's sandbox; the local sandbox has no public address, so it has none). Every component is on one page, so use `https://admin.<platform domain>/dashboard/payments` for the notification banner, account management, payments, payouts, balances and documents. Click **Validate** next to each to check it opens.
 
 4. **Only if you registered the destinations by hand**, store the four values in an `endofszn-<env>-stripe` secret. This asks for each value without showing it:
 
