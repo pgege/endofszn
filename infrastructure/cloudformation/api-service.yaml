@@ -254,6 +254,8 @@ Resources:
                 Fn::ImportValue: !Sub endofszn-${Environment}-merchant-agent-runtime-arn
             - Name: WORKSPACE_URL
               Value: !Sub http://workspace.endofszn-${Environment}.local:3106
+            - Name: MESSAGING_URL
+              Value: !Sub http://messaging.endofszn-${Environment}.local:3104
             - Name: CHECKOUT_ORIGIN
               Value: !Sub https://checkout.${PlatformDomain}
             - Name: AWS_REGION

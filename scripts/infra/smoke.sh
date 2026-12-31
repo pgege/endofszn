@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks a running environment from the outside: the platform hosts answer over HTTPS, the api and
-# commerce are healthy behind CloudFront, and the WAF is attached. Exits non-zero on the first failure.
+# Checks a running environment from the outside: the platform hosts answer over HTTPS, the api, commerce and
+# messaging are healthy behind CloudFront, and the WAF is attached. Exits non-zero on the first failure.
 #   scripts/infra/smoke.sh <env> [store-address]
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
@@ -32,6 +32,9 @@ check "dashboard" "https://admin.$DOMAIN/dashboard/" '200|301|302'
 check "checkout host" "https://checkout.$DOMAIN/" '200|302|404'
 check "preview host" "https://preview.$DOMAIN/" '200|404'
 check "api health" "https://accounts.$DOMAIN/api/health" '200'
+check "messaging health" "https://admin.$DOMAIN/api/messaging/health" '200'
+# Mailgun's webhook refuses anything unsigned (406 tells Mailgun not to retry).
+check "messaging webhooks refuse unsigned" "https://admin.$DOMAIN/api/messaging/providers/mailgun/events" '406' -X POST -H 'content-type: application/json' --data '{}'
 # A real GraphQL POST: a bare GET is refused as possible CSRF, as it should be.
 check "shop api" "https://accounts.$DOMAIN/shop-api" '200' -X POST -H 'content-type: application/json' --data '{"query":"{ __typename }"}'
 [ -z "$STORE" ] || check "store $STORE" "https://$STORE.$DOMAIN/" '200'

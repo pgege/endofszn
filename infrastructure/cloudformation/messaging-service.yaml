@@ -1,0 +1,485 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EndofSzn messaging - every email and notification: the messaging service on Fargate (internal GraphQL and events
+  over Cloud Map; Mailgun's webhooks through the ALB at /api/messaging/*), and Cognito's custom email sender (a Lambda
+  and the KMS key Cognito encrypts sign-in codes with)
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Default: dev
+
+  PlatformDomain:
+    Type: String
+    AllowedPattern: '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
+    Description: Platform domain, such as dev.endofszn.com; email goes out from mail.<domain> and <store>.mail.<domain>
+
+  ImageTag:
+    Type: String
+    Default: latest
+    Description: Image tag (the git commit) in the endofszn-messaging repository (registry stack)
+
+  AuthEmailImageTag:
+    Type: String
+    Default: latest
+    Description: Image tag (the git commit) in the endofszn-auth-email repository (registry stack)
+
+  MailgunSecretArn:
+    Type: String
+    Description: >-
+      Secrets Manager secret endofszn-<env>-mailgun with MAILGUN_API_KEY and MAILGUN_WEBHOOK_SIGNING_KEY (made by the
+      account owner, like the Stripe secret; deploy.sh finds it)
+
+  DeliverTo:
+    Type: String
+    Default: ''
+    Description: >-
+      Outside production: the only addresses or @domains real email reaches, comma-separated (everything else is
+      Mailgun test mode). Must be empty in production.
+
+  Cpu:
+    Type: String
+    Default: '512'
+    AllowedValues: ['256', '512', '1024', '2048', '4096']
+
+  Memory:
+    Type: String
+    Default: '1024'
+    Description: MiB, valid for Cpu on Fargate
+
+  DesiredCount:
+    Type: Number
+    Default: 1
+    MinValue: 0
+
+Rules:
+  NoAllowlistInProduction:
+    RuleCondition: !Equals [!Ref Environment, prod]
+    Assertions:
+      - Assert: !Equals [!Ref DeliverTo, '']
+        AssertDescription: Production delivers to everyone; DeliverTo must be empty
+
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/endofszn-messaging-${Environment}
+      RetentionInDays: 30
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-messaging-execution-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: pull-log-secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !ImportValue endofszn-registry-messaging-arn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt LogGroup.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+                  - Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
+                  - !Ref MailgunSecretArn
+
+  # The service's own AWS access: only the platform mail domain's records in our zone.
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-messaging-task-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: platform-mail-dns
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: route53:ChangeResourceRecordSets
+                Resource: !Sub
+                  - arn:aws:route53:::hostedzone/${Zone}
+                  - Zone: !ImportValue endofszn-dns-HostedZoneId
+                Condition:
+                  ForAllValues:StringLike:
+                    route53:ChangeResourceRecordSetsNormalizedRecordNames:
+                      - !Sub mail.${PlatformDomain}
+                      - !Sub '*.mail.${PlatformDomain}'
+              - Effect: Allow
+                Action: route53:GetChange
+                Resource: arn:aws:route53:::change/*
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub endofszn-messaging-${Environment}
+      VpcId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-vpc-id
+      Port: 3104
+      Protocol: HTTP
+      TargetType: ip
+      HealthCheckPath: /api/messaging/health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: '30'
+
+  # Public paths only: the health check and Mailgun's signed webhooks. The internal GraphQL and events (/internal/*)
+  # are reached over Cloud Map, never through the ALB.
+  ListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn:
+        Fn::ImportValue: !Sub endofszn-${Environment}-alb-listener-arn
+      Priority: 8
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values:
+              - /api/messaging/*
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  ServerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-messaging-${Environment}-5xx
+      AlarmDescription: The messaging service answered 10 or more requests with a 5xx in 5 minutes
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - Name: LoadBalancer
+          Value:
+            Fn::ImportValue: !Sub endofszn-${Environment}-alb-full-name
+        - Name: TargetGroup
+          Value: !GetAtt TargetGroup.TargetGroupFullName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  # A delivery that failed for good, or a provider refusing sends, logs `context: send` at error level.
+  SendFailuresMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '{ $.level = "error" && $.context = "send" }'
+      MetricTransformations:
+        - MetricNamespace: EndofSzn/Messaging
+          MetricName: !Sub SendFailures-${Environment}
+          MetricValue: '1'
+          DefaultValue: 0
+
+  SendFailuresAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-messaging-${Environment}-send-failures
+      AlarmDescription: 5 or more emails failed for good in 15 minutes
+      Namespace: EndofSzn/Messaging
+      MetricName: !Sub SendFailures-${Environment}
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub endofszn-messaging-${Environment}
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      Cpu: !Ref Cpu
+      Memory: !Ref Memory
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: messaging
+          Image: !Sub
+            - '${Uri}:${ImageTag}'
+            - Uri: !ImportValue endofszn-registry-messaging-uri
+          Essential: true
+          Command:
+            - node
+            - dist/main.js
+          PortMappings:
+            - ContainerPort: 3104
+              Protocol: tcp
+          Environment:
+            - Name: NODE_ENV
+              Value: production
+            - Name: APP_ENV
+              Value: !Ref Environment
+            - Name: MESSAGING_PORT
+              Value: '3104'
+            - Name: MESSAGING_TRUST_PROXY_HOPS
+              Value: '2'
+            - Name: COMMERCE_URL
+              Value: !Sub http://commerce.endofszn-${Environment}.local:3101
+            - Name: ADMIN_ORIGIN
+              Value: !Sub https://admin.${PlatformDomain}
+            - Name: MESSAGING_PUBLIC_URL
+              Value: !Sub https://admin.${PlatformDomain}
+            - Name: REDIS_HOST
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-cache-endpoint
+            - Name: REDIS_PORT
+              Value:
+                Fn::ImportValue: !Sub endofszn-${Environment}-cache-port
+            - Name: REDIS_TLS
+              Value: 'true'
+            - Name: EMAIL_PROVIDER
+              Value: mailgun
+            - Name: MESSAGING_PLATFORM_DOMAIN
+              Value: !Sub mail.${PlatformDomain}
+            - Name: MESSAGING_DNS_ZONE_ID
+              Value: !ImportValue endofszn-dns-HostedZoneId
+            - Name: MESSAGING_DELIVER_TO
+              Value: !Ref DeliverTo
+          Secrets:
+            - Name: COMMERCE_INTERNAL_KEY
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+            - Name: DATABASE_URL
+              ValueFrom:
+                Fn::ImportValue: !Sub endofszn-${Environment}-api-database-url-secret-arn
+            - Name: MAILGUN_API_KEY
+              ValueFrom: !Sub '${MailgunSecretArn}:MAILGUN_API_KEY::'
+            - Name: MAILGUN_WEBHOOK_SIGNING_KEY
+              ValueFrom: !Sub '${MailgunSecretArn}:MAILGUN_WEBHOOK_SIGNING_KEY::'
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: messaging
+
+  # messaging.endofszn-<env>.local: commerce (its GraphQL mount and outbox), the api and the auth-email Lambda.
+  DiscoveryService:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: messaging
+      NamespaceId:
+        Fn::ImportValue: !Sub endofszn-${Environment}-sd-namespace-id
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 10
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: ListenerRule
+    Properties:
+      ServiceName: !Sub endofszn-messaging-${Environment}
+      Cluster:
+        Fn::ImportValue: !Sub endofszn-${Environment}-cluster-name
+      TaskDefinition: !Ref TaskDefinition
+      DesiredCount: !Ref DesiredCount
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 30
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+            - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
+          SecurityGroups:
+            - Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
+      ServiceRegistries:
+        - RegistryArn: !GetAtt DiscoveryService.Arn
+      LoadBalancers:
+        - ContainerName: messaging
+          ContainerPort: 3104
+          TargetGroupArn: !Ref TargetGroup
+
+  # Cognito encrypts each code with this key; only the auth-email Lambda can decrypt.
+  AuthEmailKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: !Sub Cognito custom email sender codes (${Environment})
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AccountAdministers
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:aws:iam::${AWS::AccountId}:root
+            Action: kms:*
+            Resource: '*'
+          - Sid: CognitoEncryptsCodes
+            Effect: Allow
+            Principal:
+              Service: cognito-idp.amazonaws.com
+            Action:
+              - kms:CreateGrant
+              - kms:Encrypt
+              - kms:GenerateDataKey
+            Resource: '*'
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+
+  AuthEmailKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub alias/endofszn-auth-email-${Environment}
+      TargetKeyId: !Ref AuthEmailKey
+
+  AuthEmailRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub endofszn-auth-email-${Environment}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+      Policies:
+        - PolicyName: decrypt-and-key
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: kms:Decrypt
+                Resource: !GetAtt AuthEmailKey.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+
+  AuthEmailLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/endofszn-auth-email-${Environment}
+      RetentionInDays: 30
+
+  AuthEmailFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: AuthEmailLogGroup
+    Properties:
+      FunctionName: !Sub endofszn-auth-email-${Environment}
+      Description: Cognito's custom email sender - decrypts each code and hands it to the messaging service
+      PackageType: Image
+      Code:
+        ImageUri: !Sub
+          - '${Uri}:${AuthEmailImageTag}'
+          - Uri: !ImportValue endofszn-registry-auth-email-uri
+      Role: !GetAtt AuthEmailRole.Arn
+      Architectures:
+        - x86_64
+      MemorySize: 256
+      Timeout: 10
+      VpcConfig:
+        SubnetIds:
+          - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-1
+          - Fn::ImportValue: !Sub endofszn-${Environment}-private-subnet-2
+        SecurityGroupIds:
+          - Fn::ImportValue: !Sub endofszn-${Environment}-ecs-sg-id
+      Environment:
+        Variables:
+          MESSAGING_URL: !Sub http://messaging.endofszn-${Environment}.local:3104
+          KMS_KEY_ARN: !GetAtt AuthEmailKey.Arn
+          INTERNAL_KEY_SECRET_ARN:
+            Fn::ImportValue: !Sub endofszn-${Environment}-commerce-internal-key-secret-arn
+          MERCHANT_ISSUER:
+            Fn::ImportValue: !Sub endofszn-${Environment}-oidc-merchant-issuer
+          SHOPPER_ISSUER:
+            Fn::ImportValue: !Sub endofszn-${Environment}-oidc-shopper-issuer
+
+  AuthEmailInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref AuthEmailFunction
+      Principal: cognito-idp.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  AuthEmailErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-auth-email-${Environment}-errors
+      AlarmDescription: Sign-in code emails failed 3 or more times in 5 minutes (people can't get their codes)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AuthEmailFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+Outputs:
+  ServiceName:
+    Value: !GetAtt Service.Name
+    Export:
+      Name: !Sub endofszn-${Environment}-messaging-service-name
+
+  # Passed to the identity stack by deploy.sh as parameters (not imports, so the two stacks never lock each other).
+  AuthEmailFunctionArn:
+    Value: !GetAtt AuthEmailFunction.Arn
+
+  AuthEmailKeyArn:
+    Value: !GetAtt AuthEmailKey.Arn

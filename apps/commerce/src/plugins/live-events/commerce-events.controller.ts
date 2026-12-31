@@ -48,6 +48,7 @@ export class CommerceEventsController {
         if (session?.apiType !== 'admin' || session.authenticationStrategy === ASSISTANT_STRATEGY || !inStore) {
             throw new ForbiddenError();
         }
-        return from(this.live.stream([`${ctx.channel.code}:admin`]));
+        // The store's changes, plus this person's own (their notification inbox, kept by the messaging service).
+        return from(this.live.stream([`${ctx.channel.code}:admin`, `${ctx.channel.code}:person:${session.user!.id}`]));
     }
 }

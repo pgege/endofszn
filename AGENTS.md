@@ -9,8 +9,14 @@ Read the matching decision skill in `.cursor/skills/` before changing one of the
   - Anything outside GraphQL (sign-in plumbing, streaming, webhooks, internal routes) exists only for technical reasons. A custom route that browsers call with their session cookie needs Vendure's cookie session mounted for it, as the live streams do.
   - Outside providers sit behind ports chosen by env, so any job can move to another provider with one adapter file: picture making and editing (`PictureProvider`, per job; Bedrock Stability for now) is the example.
   - Live updates use SSE (store-scoped events through Redis to `@Sse` routes). Use WebSockets only when two-way, low-latency messaging is truly needed, and record that decision in the skill.
+  - Every email and notification goes through the messaging service (`apps/messaging`): commerce writes events to an outbox in the change's transaction and mounts messaging's GraphQL with one forwarding resolver (the `messaging` plugin), like designs. Commerce never sends email. The GraphQL is schema-first in `libs/messaging-contract`.
   - Storefront designs are git repositories kept by the workspace service (`apps/workspace`, on `@pgege/kaboo-workspace`'s artifacts); commerce mounts the artifacts GraphQL into the Admin API with one forwarding resolver (the `designs` plugin), so the dashboard, the assistant and `eos` use one graph, with permissions and the activity log.
-- **Identity** (`endofszn-identity-auth`): Cognito only signs people in, over OIDC, swappable by env. Permissions come only from Vendure roles per store, and no token carries permissions.
+- **Identity** (`endofszn-identity-auth`): Cognito only signs people in, over OIDC, swappable by env. Permissions come only from Vendure roles per store, and no token carries permissions. Cognito's codes go through its custom email sender (`apps/auth-email`) to the messaging service.
+- **Messaging** (`endofszn-messaging`):
+  - One pipeline for every email (event, rule, template, delivery) and one provider, Mailgun, behind the `EmailProvider` port: a domain per store now, Enterprise subaccounts per store later.
+  - Each store sends from its own domain (`<address>.mail.<env domain>`, made at store creation; the store's own domain later). EndofSzn's own mail comes from `mail.<env domain>`.
+  - Alerts are rules (built-in ones can be switched off, never deleted); each person's preferences and quiet hours apply on top; the bell updates live.
+  - Outside production, real email reaches only the test mailboxes (`MESSAGING_DELIVER_TO`); everything else is Mailgun's test mode.
 - **Tenancy** (`endofszn-tenancy-stores`):
   - Everything merchants touch is scoped to a store (a Vendure channel). Vendure's global entities, such as customer groups and tags, are not exposed to merchants.
   - An account can have many stores, with owners and staff; the platform is self-serve.
@@ -34,4 +40,5 @@ Read the matching decision skill in `.cursor/skills/` before changing one of the
   - Limits that hold across tasks, audit, alarms, and `yarn aws:validate` passing.
   - Storefront build sandboxes have no internet: packages come only from the registry (CodeArtifact on AWS, Verdaccio locally), and `@endofszn` packages only from CI. The agents' computers do reach the internet, for research.
   - On AWS, deploy only the stacks the user approves.
-- **Local development** (`endofszn-dev-environment`): hosts, ports, the test issuer, scripts and known quirks. The gateway (lcgw, `apps/gateway`) is local only: AWS uses AgentCore Gateway, so never build, push or deploy it.
+  - Email: only through the messaging service; suppressions honoured on every send; the dev allowlist never set in production.
+- **Local development** (`endofszn-dev-environment`): hosts, ports, the test issuer, scripts and known quirks. Every email lands in Mailpit (http://localhost:8025). The gateway (lcgw, `apps/gateway`) is local only: AWS uses AgentCore Gateway, so never build, push or deploy it.

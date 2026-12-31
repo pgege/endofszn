@@ -187,6 +187,15 @@ identity_params() {
   else
     echo "    no SES identity (SES_SOURCE_ARN); one-time email codes stay off" >&2
   fi
+  # Cognito's codes go through the messaging service once its stack exists (its auth-email Lambda and key).
+  local sender key
+  sender="$(out messaging-service AuthEmailFunctionArn)"
+  key="$(out messaging-service AuthEmailKeyArn)"
+  if [ -n "$sender" ] && [ -n "$key" ]; then
+    params+=("AuthEmailFunctionArn=$sender" "AuthEmailKeyArn=$key")
+  else
+    echo "    no messaging stack yet; Cognito keeps sending its own codes until identity deploys after messaging-service" >&2
+  fi
   if aws secretsmanager describe-secret --region "$REGION" --secret-id "${GOOGLE_SECRET_NAME:-endofszn-google-oauth}" >/dev/null 2>&1; then
     params+=("EnableGoogle=true" "GoogleSecretName=${GOOGLE_SECRET_NAME:-endofszn-google-oauth}")
   else
@@ -196,15 +205,14 @@ identity_params() {
   printf '%s\n' "${params[@]}"
 }
 
-ses_params() {
-  local ses_arn ses_from
-  ses_arn="${SES_SOURCE_ARN:-$(stack_param identity SesSourceArn)}"
-  ses_from="${SES_FROM_ADDRESS:-$(stack_param identity SesFromAddress)}"
-  if [ -n "$ses_arn" ] && [ "$ses_arn" != None ] && [ -n "$ses_from" ] && [ "$ses_from" != None ]; then
-    printf '%s\n' "SesSourceArn=$ses_arn" "SesFromAddress=$ses_from"
-  else
-    echo "    no SES identity and from address (SES_SOURCE_ARN, SES_FROM_ADDRESS); store emails stay off" >&2
+mailgun_params() {
+  local name="${MAILGUN_SECRET_NAME:-endofszn-$ENV-mailgun}" arn
+  arn="$(aws secretsmanager describe-secret --region "$REGION" --secret-id "$name" --query ARN --output text 2>/dev/null || true)"
+  if [ -z "$arn" ] || [ "$arn" = None ]; then
+    echo "no $name secret (MAILGUN_SECRET_NAME): create it with MAILGUN_API_KEY and MAILGUN_WEBHOOK_SIGNING_KEY first" >&2
+    return 1
   fi
+  echo "MailgunSecretArn=$arn"
 }
 
 stripe_params() {
@@ -320,8 +328,7 @@ run_stack() {
       ;;
     commerce-service)
       domain="$(platform_domain)"
-      local ses=() stripe=() search=()
-      while IFS= read -r line; do [ -n "$line" ] && ses+=("$line"); done < <(ses_params)
+      local stripe=() search=()
       while IFS= read -r line; do [ -n "$line" ] && stripe+=("$line"); done < <(stripe_params)
       while IFS= read -r line; do [ -n "$line" ] && search+=("$line"); done < <(web_search_params)
       ensure_image commerce-service commerce
@@ -330,13 +337,32 @@ run_stack() {
       local running=""
       ! stack_ready commerce-service || running="$(stack_param commerce-service ImageTag)"
       stack_ready commerce-service || deploy commerce-service "ImageTag=$(service_tag commerce)" "$domain" \
-        ServerDesiredCount=0 WorkerDesiredCount=0 ${ses[@]+"${ses[@]}"} ${stripe[@]+"${stripe[@]}"} ${search[@]+"${search[@]}"}
+        ServerDesiredCount=0 WorkerDesiredCount=0 ${stripe[@]+"${stripe[@]}"} ${search[@]+"${search[@]}"}
       migrate_if_changed commerce "$running" apps/commerce/src/migrations
       deploy commerce-service "ImageTag=$(service_tag commerce)" "$domain" \
         "ServerDesiredCount=${COMMERCE_SERVER_DESIRED_COUNT:-$SERVICE_COUNT}" \
         "WorkerDesiredCount=${COMMERCE_WORKER_DESIRED_COUNT:-1}" \
-        ${ses[@]+"${ses[@]}"} ${stripe[@]+"${stripe[@]}"} ${search[@]+"${search[@]}"}
+        ${stripe[@]+"${stripe[@]}"} ${search[@]+"${search[@]}"}
       sync_gateway_tools ShopperTargetId shopper
+      ;;
+    messaging-service)
+      domain="$(platform_domain)"
+      local mailgun deliver running=""
+      mailgun="$(mailgun_params)" || exit 1
+      # Outside production: who real email may reach (the test mailboxes); everyone else gets Mailgun test mode.
+      deliver="${MESSAGING_DELIVER_TO:-$(stack_param messaging-service DeliverTo)}"
+      [ "$deliver" != None ] || deliver=
+      ensure_image messaging-service messaging
+      ensure_image messaging-service auth-email
+      ! stack_ready messaging-service || running="$(stack_param messaging-service ImageTag)"
+      stack_ready messaging-service || deploy messaging-service "ImageTag=$(service_tag messaging)" "AuthEmailImageTag=$(service_tag auth-email)" \
+        "$domain" "$mailgun" "DeliverTo=$deliver" DesiredCount=0
+      migrate_if_changed messaging "$running" apps/messaging/prisma/migrations
+      deploy messaging-service "ImageTag=$(service_tag messaging)" "AuthEmailImageTag=$(service_tag auth-email)" \
+        "$domain" "$mailgun" "DeliverTo=$deliver" "DesiredCount=${MESSAGING_DESIRED_COUNT:-1}"
+      if [ "$(stack_param identity AuthEmailFunctionArn)" != "$(out messaging-service AuthEmailFunctionArn)" ]; then
+        echo "    Cognito isn't using the messaging service's sender yet: deploy identity next (scripts/infra/deploy.sh $ENV identity)" >&2
+      fi
       ;;
     skills-service)
       ensure_image skills-service skills
@@ -389,6 +415,7 @@ needs() {
     packages | database) echo network ;;
     edge) echo network storage ;;
     commerce-service) echo identity network database storage edge ;;
+    messaging-service) echo identity network database edge ;;
     skills-service) echo commerce-service edge network ;;
     workspace-service) echo commerce-service database edge network packages storage ;;
     agent-gateway) echo edge commerce-service ;;

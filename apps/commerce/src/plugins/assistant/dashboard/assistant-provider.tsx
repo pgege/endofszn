@@ -58,6 +58,9 @@ import { threadLabel, useAssistantThreads, type AssistantThread } from './thread
 
 const AssistantChat = lazy(() => import('./assistant-chat'));
 
+/** Dispatch on window with `{ id }` to open that chat in the assistant panel. */
+export const OPEN_CHAT_EVENT = 'endofszn:open-chat';
+
 export const ASSISTANT_BUTTON_ID = 'endofszn-assistant-button';
 const DEFAULT_CHANNEL_CODE = '__default_channel__';
 const MANAGE_STORE = 'ManageStore';
@@ -235,6 +238,29 @@ function AssistantSurface({ studio, outbox, onOutboxTaken, layout, setLayout, ro
         (change: Partial<AssistantLayout>) => setLayout(current => (current ? { ...current, ...change } : current)),
         [setLayout],
     );
+    // A link to a chat (a notification, in the bell or an email: `?chat=<id>`) opens it in the panel.
+    const { ready: threadsReady, select: selectThread } = threads;
+    useEffect(() => {
+        if (!threadsReady) return;
+        const openChat = (id: string) => {
+            selectThread(id);
+            update({ open: true });
+        };
+        const params = new URLSearchParams(window.location.search);
+        const linked = params.get('chat');
+        if (linked) {
+            openChat(linked);
+            params.delete('chat');
+            window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
+        }
+        const onOpen = (event: Event) => {
+            const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+            if (id) openChat(id);
+        };
+        window.addEventListener(OPEN_CHAT_EVENT, onOpen);
+        return () => window.removeEventListener(OPEN_CHAT_EVENT, onOpen);
+    }, [threadsReady, selectThread, update]);
+
     const changeMode = useCallback(
         (mode: AssistantMode) =>
             setLayout(current =>

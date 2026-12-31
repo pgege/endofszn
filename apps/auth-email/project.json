@@ -1,0 +1,32 @@
+{
+  "name": "auth-email",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/auth-email/src",
+  "targets": {
+    "build": {
+      "command": "yarn build",
+      "options": {
+        "cwd": "apps/auth-email"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ]
+    },
+    "typecheck": {
+      "command": "yarn typecheck",
+      "options": {
+        "cwd": "apps/auth-email"
+      }
+    },
+    "test": {
+      "command": "yarn test",
+      "options": {
+        "cwd": "apps/auth-email"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    }
+  }
+}

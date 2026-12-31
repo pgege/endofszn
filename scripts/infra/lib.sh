@@ -1,7 +1,7 @@
-STACKS=(bedrock dns registry ci-identity identity network packages database storage edge commerce-service skills-service workspace-service agent-gateway agentcore api-service sandboxes)
+STACKS=(bedrock dns registry ci-identity identity network packages database storage edge commerce-service messaging-service skills-service workspace-service agent-gateway agentcore api-service sandboxes)
 # The environment's stacks in two groups, for the deploy workflow: infra needs no images, so it deploys while they build.
 INFRA_STACKS=(identity network packages database storage edge)
-SERVICE_STACKS=(commerce-service skills-service workspace-service agent-gateway agentcore api-service)
+SERVICE_STACKS=(commerce-service messaging-service skills-service workspace-service agent-gateway agentcore api-service)
 REGION="${AWS_REGION:-us-east-1}"
 INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # An IMAGE_TAG set by the caller pins every service's image (see service_tag).
@@ -109,8 +109,10 @@ out() {
 service_inputs() {
   local node=(package.json yarn.lock .yarnrc.yml .yarn tsconfig.base.json)
   case "$1" in
-    api) echo "${node[*]} apps/api libs/service-kit" ;;
-    commerce) echo "${node[*]} apps/commerce libs/service-kit libs/store-brand" ;;
+    api) echo "${node[*]} apps/api libs/service-kit libs/messaging-contract" ;;
+    commerce) echo "${node[*]} apps/commerce libs/service-kit libs/store-brand libs/messaging-contract" ;;
+    messaging) echo "${node[*]} apps/messaging libs/service-kit libs/store-brand libs/messaging-contract libs/email" ;;
+    auth-email) echo "${node[*]} apps/auth-email" ;;
     skills) echo "${node[*]} apps/skills libs/service-kit" ;;
     workspace) echo "${node[*]} apps/workspace libs/service-kit apps/commerce/graphql-overlay.yaml templates/storefront" ;;
     agent) echo "apps/agent" ;;

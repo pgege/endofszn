@@ -13,6 +13,7 @@ interface Actor {
 
 interface LiveEvent {
     actor?: Actor;
+    title?: string;
     change?: string;
     changes?: string[];
     order_code?: string;
@@ -27,6 +28,9 @@ const AFFECTS: Record<string, RegExp> = {
     'team.updated': /storeTeam|administrator/i,
     // The designs pages refresh their own queries on it (designs/dashboard/common.ts); this only shows the toast.
     'design.updated': /^$/,
+    // The signed-in person's own notifications (the bell), published by the messaging service.
+    'notification.created': /notifications/i,
+    'notification.read': /notifications/i,
 };
 
 const DESIGN_CHANGES: Record<string, string> = {
@@ -109,6 +113,11 @@ export function LiveUpdates({ children }: { children: ReactNode }) {
                         return;
                     }
                     window.dispatchEvent(new CustomEvent('endofszn:live', { detail: { type, data: event } }));
+                    if (type === 'notification.created') {
+                        if (event.title) toast(event.title);
+                        return;
+                    }
+                    if (type === 'notification.read') return;
                     const actor = event.actor;
                     if (actor?.kind === 'assistant') {
                         toast(`${describe(type, event)} by the assistant${actor.name ? ` for ${actor.name}` : ''}`);

@@ -5,6 +5,11 @@ export const manageStorePermission = new PermissionDefinition({
     description: "Allows changing the store's details and its team",
 });
 
+export const manageMarketingPermission = new PermissionDefinition({
+    name: 'ManageMarketing',
+    description: "Allows using the store's notifications, alerts, forms, contacts, email designs and campaigns",
+});
+
 const crud = (resource: string): Permission[] =>
     ['Create', 'Read', 'Update', 'Delete'].map(verb => (Permission as Record<string, Permission>)[`${verb}${resource}`]);
 
@@ -18,6 +23,7 @@ const SHARED_REFERENCE_DATA: Permission[] = [
 
 const STORE_OPERATIONS: Permission[] = [
     Permission.Authenticated,
+    manageMarketingPermission.Permission,
     ...crud('Catalog'),
     ...crud('Product'),
     ...crud('Order'),

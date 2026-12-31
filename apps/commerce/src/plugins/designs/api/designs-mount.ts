@@ -3,18 +3,8 @@ import { Args, Info, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { ARTIFACTS_SDL } from '@pgege/kaboo-workspace/artifacts';
 import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
 import { Administrator, Allow, Ctx, EventBus, ForbiddenError, Permission, RequestContext, TransactionalConnection, UserInputError } from '@vendure/core';
-import {
-    buildASTSchema,
-    type GraphQLField,
-    type GraphQLResolveInfo,
-    Kind,
-    parse,
-    print,
-    type SelectionNode,
-    type SelectionSetNode,
-    type ValueNode,
-    visit,
-} from 'graphql';
+import { buildASTSchema, type GraphQLField, type GraphQLResolveInfo, parse, visit } from 'graphql';
+import { encodeHeader as encode, forwardedOperation } from '../../../graphql-forwarding';
 import { StoreBrandService } from '../../brand/services/store-brand.service';
 import { manageStorePermission } from '../../tenancy/tenant-permissions';
 import { type DesignAction, DesignEvent } from '../designs.events';
@@ -46,69 +36,6 @@ const MOUNTED: Mounted[] = (['query', 'mutation'] as const).flatMap(operation =>
 export const designsSchema = visit(parse(ARTIFACTS_SDL), {
     NamedType: node => (node.name.value === 'ID' ? { ...node, name: { ...node.name, value: 'String' } } : undefined),
 });
-
-function included(selection: SelectionNode, variables: Record<string, unknown>): boolean {
-    for (const directive of selection.directives ?? []) {
-        const condition = directive.arguments?.find(argument => argument.name.value === 'if')?.value;
-        const value = condition?.kind === Kind.VARIABLE ? Boolean(variables[condition.name.value]) : condition?.kind === Kind.BOOLEAN ? condition.value : true;
-        if ((directive.name.value === 'skip' && value) || (directive.name.value === 'include' && !value)) return false;
-    }
-    return true;
-}
-
-/** A variable's value written in place, so nested arguments (`files(revision: $revision)`) need no variables of their own. */
-function literal(value: unknown): ValueNode {
-    if (value === null || value === undefined) return { kind: Kind.NULL };
-    if (typeof value === 'boolean') return { kind: Kind.BOOLEAN, value };
-    if (typeof value === 'number') return Number.isInteger(value) ? { kind: Kind.INT, value: String(value) } : { kind: Kind.FLOAT, value: String(value) };
-    if (Array.isArray(value)) return { kind: Kind.LIST, values: value.map(literal) };
-    if (typeof value === 'object')
-        return { kind: Kind.OBJECT, fields: Object.entries(value).map(([name, item]) => ({ kind: Kind.OBJECT_FIELD, name: { kind: Kind.NAME, value: name }, value: literal(item) })) };
-    return { kind: Kind.STRING, value: String(value) };
-}
-
-function inlined(value: ValueNode, variables: Record<string, unknown>): ValueNode {
-    if (value.kind === Kind.VARIABLE) return literal(variables[value.name.value]);
-    if (value.kind === Kind.LIST) return { ...value, values: value.values.map(item => inlined(item, variables)) };
-    if (value.kind === Kind.OBJECT) return { ...value, fields: value.fields.map(field => ({ ...field, value: inlined(field.value, variables) })) };
-    return value;
-}
-
-/** The caller's selection with fragments inlined, directives applied, variables written in place and aliases dropped (results are read back by field name). */
-function forwardedSelection(selectionSet: SelectionSetNode, info: GraphQLResolveInfo): SelectionSetNode {
-    const selections: SelectionNode[] = [];
-    for (const selection of selectionSet.selections) {
-        if (!included(selection, info.variableValues)) continue;
-        if (selection.kind === Kind.FIELD) {
-            selections.push({
-                ...selection,
-                alias: undefined,
-                directives: [],
-                arguments: selection.arguments?.map(argument => ({ ...argument, value: inlined(argument.value, info.variableValues) })),
-                selectionSet: selection.selectionSet && forwardedSelection(selection.selectionSet, info),
-            });
-        } else if (selection.kind === Kind.INLINE_FRAGMENT) {
-            selections.push({ ...selection, directives: [], selectionSet: forwardedSelection(selection.selectionSet, info) });
-        } else {
-            const fragment = info.fragments[selection.name.value];
-            if (fragment) selections.push({ kind: Kind.INLINE_FRAGMENT, typeCondition: fragment.typeCondition, directives: [], selectionSet: forwardedSelection(fragment.selectionSet, info) });
-        }
-    }
-    return { kind: Kind.SELECTION_SET, selections };
-}
-
-function forwardedOperation(mounted: Mounted, args: Record<string, unknown>, info: GraphQLResolveInfo) {
-    const parameters = mounted.field.args.map(argument => `$${argument.name}: ${argument.type.toString()}`).join(', ');
-    const passed = mounted.field.args.map(argument => `${argument.name}: $${argument.name}`).join(', ');
-    const selectionSet = info.fieldNodes[0]?.selectionSet;
-    const selection = selectionSet ? ` ${print(forwardedSelection(selectionSet, info))}` : '';
-    return {
-        query: `${mounted.operation}${parameters ? `(${parameters})` : ''} { ${mounted.name}${passed ? `(${passed})` : ''}${selection} }`,
-        variables: Object.fromEntries(mounted.field.args.map(argument => [argument.name, args[argument.name] ?? null])),
-    };
-}
-
-const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** What each design mutation tells the activity log. */
 const ACTIONS: Record<string, DesignAction> = {
@@ -143,7 +70,7 @@ export class DesignsForwarder {
         const assistant = ctx.session?.authenticationStrategy === ASSISTANT_STRATEGY;
         const name = await this.personName(ctx);
         const person = { name: assistant ? `Assistant for ${name}` : name, canEdit: owner, canPublish: owner, canOverride: owner && !assistant };
-        const { query, variables } = forwardedOperation(mounted, args, info);
+        const { query, variables } = forwardedOperation(mounted.operation, mounted.field, args, info);
         const headers: Record<string, string> = {
             'content-type': 'application/json',
             'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '',
