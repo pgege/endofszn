@@ -54,7 +54,7 @@ Developers > API keys > **Create restricted key**, named `commerce <env>`. Set *
 
 | Permission | Why |
 |---|---|
-| PaymentIntents | Card payments: create, update, confirm-time capture, cancel |
+| PaymentIntents | Card payments: create, update, capture when the order is placed, cancel a hold |
 | Refunds | Refunds from the order, and looking one up before sending it again |
 | Accounts (v2, with persons) | Creating and updating each store's connected account |
 | Account Sessions | Stripe's embedded components in Settings > Payments |
