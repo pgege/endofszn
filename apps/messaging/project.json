@@ -1,0 +1,91 @@
+{
+  "name": "messaging",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/messaging/src",
+  "targets": {
+    "serve": {
+      "command": "yarn nest start --watch",
+      "options": {
+        "cwd": "apps/messaging"
+      },
+      "dependsOn": [
+        "^build",
+        "db:generate"
+      ]
+    },
+    "build": {
+      "command": "yarn nest build",
+      "options": {
+        "cwd": "apps/messaging"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ],
+      "dependsOn": [
+        "^build",
+        "db:generate"
+      ]
+    },
+    "start": {
+      "command": "node dist/main",
+      "options": {
+        "cwd": "apps/messaging"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "typecheck": {
+      "command": "yarn tsc --noEmit",
+      "options": {
+        "cwd": "apps/messaging"
+      },
+      "dependsOn": [
+        "^build",
+        "db:generate"
+      ]
+    },
+    "test": {
+      "command": "node --test \"dist/**/*.test.js\"",
+      "options": {
+        "cwd": "apps/messaging"
+      },
+      "dependsOn": [
+        "build",
+        "db:migrate:prod"
+      ]
+    },
+    "db:generate": {
+      "command": "yarn prisma generate --config=prisma.config.ts",
+      "options": {
+        "cwd": "apps/messaging"
+      },
+      "outputs": [
+        "{projectRoot}/src/generated/prisma"
+      ],
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/prisma/schema.prisma"
+      ]
+    },
+    "db:migrate": {
+      "command": "yarn prisma migrate dev --config=prisma.config.ts",
+      "options": {
+        "cwd": "apps/messaging"
+      }
+    },
+    "db:migrate:prod": {
+      "command": "yarn prisma migrate deploy --config=prisma.config.ts",
+      "options": {
+        "cwd": "apps/messaging"
+      }
+    },
+    "verify": {
+      "command": "node --env-file-if-exists=../../.env scripts/verify-messaging.mjs",
+      "options": {
+        "cwd": "apps/messaging"
+      }
+    }
+  }
+}

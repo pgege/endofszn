@@ -40,6 +40,7 @@ import { FeeTerms, PlatformFeeEvent, StorePaymentsEvent } from '../../payments/p
 import { STOREFRONT_SETTING_LABELS, StorefrontSettingsEvent } from '../../checkout/checkout.events';
 import { StoreEvent, StoreTaxEvent } from '../../stores/store.events';
 import { DesignEvent, type DesignOrigin } from '../../designs/designs.events';
+import { MessagingEvent } from '../../messaging/messaging.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../../team/team.events';
 import { WebResearchEvent } from '../../web/web.events';
 import { ActivitySource, StoreAuditEvent } from '../entities/store-audit-event.entity';
@@ -77,6 +78,7 @@ export const RECORDED_EVENTS = [
     StoreTaxEvent,
     StorefrontSettingsEvent,
     DesignEvent,
+    MessagingEvent,
 ];
 
 const PICTURE_EDITS: Record<string, string> = {
@@ -389,6 +391,25 @@ export class StoreActivityService {
                     entityId: event.store.id,
                     summary: event.area === 'brand' ? `Changed the store's brand: ${fields.join(', ')}` : `Changed the ${event.area} settings: ${fields.join(', ')}`,
                     changes: event.changes,
+                },
+            ];
+        }
+        if (event instanceof MessagingEvent) {
+            const { id, name, details } = event.subject;
+            const summaries: Record<MessagingEvent['action'], string> = {
+                'alert-created': `Added the alert ${name}`,
+                'alert-changed': `Changed the alert ${name}${details.enabled === false ? ' (switched off)' : ''}`,
+                'alert-deleted': `Deleted the alert ${name}`,
+                'sender-changed': `Changed the email sender to ${name}`,
+            };
+            return [
+                {
+                    channelId: event.store.id,
+                    action: event.action,
+                    entity: event.action === 'sender-changed' ? 'EmailSender' : 'AlertRule',
+                    entityId: id ?? undefined,
+                    summary: summaries[event.action],
+                    changes: Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined).map(([key, value]) => [key, { before: null, after: value }])),
                 },
             ];
         }

@@ -98,6 +98,22 @@ export const APPROVAL_POLICY: ChangeKind[] = [
         scopes: 'never',
     },
     {
+        kind: 'alerts',
+        label: 'store alerts and the email sender',
+        api: 'admin',
+        mutations: ['createAlertRule', 'updateAlertRule', 'deleteAlertRule', 'updateEmailSender'],
+        per: 'store',
+        scopes: ['once'],
+    },
+    {
+        kind: 'notifications',
+        label: 'your notifications and notification settings',
+        api: 'admin',
+        mutations: ['markNotificationsRead', 'archiveNotifications', 'setNotificationPreference', 'setQuietHours'],
+        per: 'store',
+        scopes: ['once', 'thread'],
+    },
+    {
         kind: 'cart',
         label: 'cart changes',
         api: 'shop',

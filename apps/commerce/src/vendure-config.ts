@@ -1,4 +1,3 @@
-import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 import { AssetServerPlugin, configureS3AssetStorage } from '@vendure/asset-server-plugin';
 import {
@@ -9,12 +8,10 @@ import {
     VendureConfig,
 } from '@vendure/core';
 import { DashboardPlugin } from '@vendure/dashboard/plugin';
-import { EmailPlugin } from '@vendure/email-plugin';
 import { GraphiqlPlugin } from '@vendure/graphiql-plugin';
 import { BullMQJobQueuePlugin } from '@vendure/job-queue-plugin/package/bullmq';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { EmailTemplateLoader } from './email';
 import { JsonLogger, requestLog } from './logging';
 import { ActivityPlugin } from './plugins/activity/activity.plugin';
 import { AnalyticsPlugin } from './plugins/analytics/analytics.plugin';
@@ -22,14 +19,13 @@ import { AssistantPlugin } from './plugins/assistant/assistant.plugin';
 import { BrandPlugin } from './plugins/brand/brand.plugin';
 import { LiveEventsPlugin } from './plugins/live-events/live-events.plugin';
 import { CheckoutPlugin } from './plugins/checkout/checkout.plugin';
-import { orderConfirmationEmailHandler } from './plugins/checkout/email/order-confirmation.handler';
 import { PaymentsPlugin } from './plugins/payments/payments.plugin';
 import { PicturesPlugin } from './plugins/pictures/pictures.plugin';
 import { SkillsPlugin } from './plugins/skills/skills.plugin';
 import { DesignsPlugin } from './plugins/designs/designs.plugin';
+import { MessagingPlugin } from './plugins/messaging/messaging.plugin';
 import { WebPlugin } from './plugins/web/web.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
-import { storeInvitationEmailHandler } from './plugins/team/email/store-invitation.handler';
 import { TeamPlugin } from './plugins/team/team.plugin';
 import { TenancyPlugin } from './plugins/tenancy/tenancy.plugin';
 import { redisConnection } from './redis';
@@ -39,7 +35,6 @@ const IS_COMPILED = __filename.endsWith('.js');
 const port = Number(process.env.COMMERCE_PORT ?? 3101);
 const publicUrl = process.env.COMMERCE_PUBLIC_URL?.replace(/\/$/, '');
 const assetBucket = process.env.COMMERCE_ASSET_BUCKET;
-const emailFrom = process.env.EMAIL_FROM;
 
 export const config: VendureConfig = {
     apiOptions: {
@@ -104,7 +99,8 @@ export const config: VendureConfig = {
         DefaultSchedulerPlugin.init(),
         BullMQJobQueuePlugin.init({
             connection: { ...redisConnection, maxRetriesPerRequest: null },
-            setRetries: queueName => ({ 'apply-collection-filters': 4 })[queueName] ?? 0,
+            // Messaging's outbox retries for about 2.5 hours (5s doubling); the sweep tries a row again hourly after that.
+            setRetries: queueName => ({ 'apply-collection-filters': 4, 'messaging-outbox': 11 })[queueName] ?? 0,
             setBackoff: () => ({ type: 'exponential', delay: 5000 }),
         }),
         RedisCachePlugin.init({
@@ -112,23 +108,6 @@ export const config: VendureConfig = {
             namespace: 'endofszn-commerce',
         }),
         DefaultSearchPlugin.init({ bufferUpdates: false, indexStockStatus: true }),
-        EmailPlugin.init({
-            ...(IS_DEV
-                ? { devMode: true as const, outputPath: path.join(__dirname, '../static/email/test-emails'), route: 'mailbox' }
-                : emailFrom
-                  ? {
-                        transport: {
-                            type: 'ses' as const,
-                            SES: { sesClient: new SESv2Client({ region: process.env.AWS_REGION ?? 'us-east-1' }), SendEmailCommand },
-                        },
-                    }
-                  : { transport: { type: 'none' as const } }),
-            handlers: [orderConfirmationEmailHandler, storeInvitationEmailHandler],
-            templateLoader: new EmailTemplateLoader(),
-            globalTemplateVars: {
-                fromAddress: emailFrom ?? '"EndofSzn" <noreply@geeg.dev>',
-            },
-        }),
         DashboardPlugin.init({
             route: 'dashboard',
             viteDevServerPort: Number(process.env.DASHBOARD_DEV_PORT ?? 3102),
@@ -146,6 +125,7 @@ export const config: VendureConfig = {
         WebPlugin,
         SkillsPlugin,
         DesignsPlugin,
+        MessagingPlugin,
         ActivityPlugin,
         LiveEventsPlugin,
     ],

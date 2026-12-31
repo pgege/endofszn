@@ -18,11 +18,23 @@ Parameters:
   SesSourceArn:
     Type: String
     Default: ''
-    Description: ARN of a verified SES identity. Required for one-time email codes; empty uses Cognito's sender without codes.
+    Description: >-
+      ARN of a verified SES identity. AWS requires it for one-time email codes even with the custom email sender
+      below; with the sender set, Cognito sends nothing through it.
   SesFromAddress:
     Type: String
     Default: ''
     Description: From address for Cognito emails, for example "EndofSzn <noreply@example.com>"
+  AuthEmailFunctionArn:
+    Type: String
+    Default: ''
+    Description: >-
+      The messaging stack's auth-email Lambda (its AuthEmailFunctionArn output, passed by deploy.sh). Set, every code
+      Cognito would email goes through the messaging service instead.
+  AuthEmailKeyArn:
+    Type: String
+    Default: ''
+    Description: The KMS key Cognito encrypts codes with for the auth-email Lambda (the messaging stack's AuthEmailKeyArn)
   EnableGoogle:
     Type: String
     AllowedValues: ['true', 'false']
@@ -45,6 +57,9 @@ Conditions:
     - !Condition HasSes
     - !Not [!Equals [!Ref SesFromAddress, '']]
   HasGoogle: !Equals [!Ref EnableGoogle, 'true']
+  HasAuthEmail: !And
+    - !Not [!Equals [!Ref AuthEmailFunctionArn, '']]
+    - !Not [!Equals [!Ref AuthEmailKeyArn, '']]
   HasMerchantMfa: !Equals [!Ref MerchantMfa, 'OPTIONAL']
   # staging is production-grade (it runs real stores); dev stays small.
   IsProd: !Or [!Equals [!Ref Environment, prod], !Equals [!Ref Environment, staging]]
@@ -103,6 +118,14 @@ Resources:
         DefaultEmailOption: CONFIRM_WITH_CODE
         EmailSubject: Your EndofSzn verification code
         EmailMessage: 'Your EndofSzn verification code is {####}'
+      # Codes go to the messaging service (EndofSzn's templates, Mailgun), not Cognito's own email.
+      LambdaConfig: !If
+        - HasAuthEmail
+        - KMSKeyID: !Ref AuthEmailKeyArn
+          CustomEmailSender:
+            LambdaArn: !Ref AuthEmailFunctionArn
+            LambdaVersion: V1_0
+        - !Ref AWS::NoValue
       DeletionProtection: !If [IsProd, ACTIVE, INACTIVE]
       UserPoolTags:
         Project: endofszn
@@ -230,6 +253,14 @@ Resources:
         DefaultEmailOption: CONFIRM_WITH_CODE
         EmailSubject: Your EndofSzn verification code
         EmailMessage: 'Your EndofSzn verification code is {####}'
+      # Codes go to the messaging service (EndofSzn's templates, Mailgun), not Cognito's own email.
+      LambdaConfig: !If
+        - HasAuthEmail
+        - KMSKeyID: !Ref AuthEmailKeyArn
+          CustomEmailSender:
+            LambdaArn: !Ref AuthEmailFunctionArn
+            LambdaVersion: V1_0
+        - !Ref AWS::NoValue
       DeletionProtection: !If [IsProd, ACTIVE, INACTIVE]
       UserPoolTags:
         Project: endofszn

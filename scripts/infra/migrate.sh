@@ -3,19 +3,21 @@
 # definition (same image, secrets and network as the service), and waits for it.
 #   scripts/infra/migrate.sh <env> api        prisma migrate deploy (schema app)
 #   scripts/infra/migrate.sh <env> commerce   Vendure's migrations (dist/migrate.js), before the server and worker roll out
+#   scripts/infra/migrate.sh <env> messaging  prisma migrate deploy (schema messaging)
 # Outside dev, the database is snapshotted first (pre-<commit>), so a bad migration can be undone.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-init_env "${1:?usage: migrate.sh <env> <api|commerce>}"
-SERVICE="${2:?usage: migrate.sh <env> <api|commerce>}"
+init_env "${1:?usage: migrate.sh <env> <api|commerce|messaging>}"
+SERVICE="${2:?usage: migrate.sh <env> <api|commerce|messaging>}"
 
 case "$SERVICE" in
   api) COMMAND='["npx","--no-install","prisma","migrate","deploy"]' FAMILY="endofszn-api-$ENV" CONTAINER=api ;;
   # The server's task definition: its create-database container runs first, as when the server starts.
   commerce) COMMAND='["node","dist/migrate.js"]' FAMILY="endofszn-commerce-server-$ENV" CONTAINER=commerce ;;
+  messaging) COMMAND='["npx","--no-install","prisma","migrate","deploy","--config=prisma.config.ts"]' FAMILY="endofszn-messaging-$ENV" CONTAINER=messaging ;;
   *)
-    echo "migrate.sh: service must be api or commerce (got '$SERVICE')" >&2
+    echo "migrate.sh: service must be api, commerce or messaging (got '$SERVICE')" >&2
     exit 1
     ;;
 esac

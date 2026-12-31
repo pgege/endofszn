@@ -1,12 +1,9 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { findEmail } from '../../../scripts/mailpit.mjs';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
-const mailbox = join(dirname(fileURLToPath(import.meta.url)), '../static/email/test-emails');
 const stamp = Date.now();
 let failures = 0;
 
@@ -28,7 +25,6 @@ async function gql(query, { token, bearer, variables } = {}) {
     return res.json();
 }
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const errorOf = body => body.errors?.[0]?.message ?? '';
 const forbidden = body => body.errors?.some(e => e.extensions?.code === 'FORBIDDEN') ?? false;
 const emailFor = label => `${label}-${stamp}@example.com`;
@@ -69,13 +65,9 @@ const again = await invite(asOlga, emailFor('sam'), 'STAFF');
 check('inviting the same email again keeps one invitation', again.data?.inviteStoreMember?.id === invited.data?.inviteStoreMember?.id);
 check('inviting a member is refused', /already on the team/.test(errorOf(await invite(asOlga, olga.email, 'STAFF'))));
 
-let mail;
-for (let attempt = 0; attempt < 30 && !mail; attempt++) {
-    await sleep(500);
-    const file = readdirSync(mailbox).find(name => name.includes(`sam-${stamp}`));
-    mail = file && JSON.parse(readFileSync(join(mailbox, file), 'utf8'));
-}
-check('the invitation is emailed', mail?.subject?.includes('Olga Outfitters') && mail?.body?.includes('/dashboard/'), mail?.subject);
+// Sent by the messaging service (through commerce's outbox) and delivered locally to Mailpit.
+const mail = await findEmail({ to: emailFor('sam'), subject: 'invited you' });
+check('the invitation is emailed', mail?.subject?.includes('Olga Outfitters') && mail?.html?.includes('/dashboard/'), mail?.subject);
 
 const sam = await person('sam');
 check('the invitee joins as staff by signing in', sam.result?.channels?.some(c => c.code === store?.code));

@@ -278,5 +278,24 @@ check("the assistant of a chat in one store is refused the person's other store"
 const assistantHere = await gql('admin-api', '{ artifacts { id } }', { token: newStore?.token, bearer: assistantSession.token });
 check("and works in its own store", Array.isArray(assistantHere.body.data?.artifacts), JSON.stringify(assistantHere.body).slice(0, 160));
 
+// Messaging (the messaging service, through commerce's mount): each store's notifications, alerts and sent emails are
+// its own, and a store admin never reaches another store's.
+const MESSAGING = '{ notifications { totalItems } alertRules { id } emailDeliveries { totalItems } emailSending { sender { fromAddress } } }';
+check('the Northside admin reads Northside messaging', Array.isArray((await adminQuery(north, MESSAGING)).body.data?.alertRules));
+check("but not Summit's", forbidden((await adminQuery(summit, MESSAGING)).body));
+const summitAdmin = await signInWithTestIssuer({ api: 'admin-api', email: 'admin@summit.test' });
+// Stores made before messaging get their sending set up the first time they need it (seeded stores included).
+let northSender;
+let summitSender;
+for (let attempt = 0; attempt < 40 && (!northSender || northSender === summitSender); attempt++) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 500));
+    northSender = (await adminQuery(north, MESSAGING)).body.data?.emailSending?.sender?.fromAddress;
+    summitSender = (await gql('admin-api', MESSAGING, { token: summit.token, bearer: summitAdmin.token })).body.data?.emailSending?.sender?.fromAddress;
+}
+check('each store sends from its own address', !!northSender && !!summitSender && northSender !== summitSender, `${northSender} vs ${summitSender}`);
+const northAlert = (await adminQuery(north, MESSAGING)).body.data?.alertRules?.[0]?.id;
+const crossDelete = await gql('admin-api', `mutation { deleteAlertRule(id: "${northAlert}") }`, { token: summit.token, bearer: summitAdmin.token });
+check("a Northside alert id can't be changed from Summit", /No such alert/.test(crossDelete.body.errors?.[0]?.message ?? ''), crossDelete.body.errors?.[0]?.message);
+
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll tenancy checks passed');
 process.exit(failures ? 1 : 0);

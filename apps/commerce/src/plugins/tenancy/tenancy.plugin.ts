@@ -11,7 +11,7 @@ import { PlatformContextService } from './services/platform-context.service';
 import { TenantRolesService } from './services/tenant-roles.service';
 import { TenantSessionsService } from './services/tenant-sessions.service';
 import { ShopperSessionController } from './shopper-session.controller';
-import { manageStorePermission } from './tenant-permissions';
+import { manageMarketingPermission, manageStorePermission } from './tenant-permissions';
 import { TenantScopeInterceptor } from './tenant-scope.interceptor';
 import { NoCrossTenantAssignmentStrategy, StoreGuestCheckoutStrategy } from './tenant-strategies';
 
@@ -40,7 +40,7 @@ Index('IDX_role_code', ['code'], { unique: true })(Role);
         config.authOptions.adminAuthenticationStrategy = [new OidcAdminAuthenticationStrategy()];
         config.authOptions.customerChannelAssignmentStrategy = new NoCrossTenantAssignmentStrategy();
         config.orderOptions.guestCheckoutStrategy = new StoreGuestCheckoutStrategy();
-        config.authOptions.customPermissions.push(manageStorePermission);
+        config.authOptions.customPermissions.push(manageStorePermission, manageMarketingPermission);
         config.customFields.Customer.push({
             name: 'guestCheckout',
             type: 'boolean',

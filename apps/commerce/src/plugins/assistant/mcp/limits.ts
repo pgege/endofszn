@@ -72,6 +72,7 @@ export const DENIED_MUTATIONS = new Set([
     'createStripeAccountSession',
     'createStripePaymentIntent',
     'recordStorefrontEvents',
+    'updatePlatformMessagingSettings',
 ]);
 
 export function rootFields(operation: OperationDefinitionNode, fragments: Map<string, FragmentDefinitionNode>): string[] {
