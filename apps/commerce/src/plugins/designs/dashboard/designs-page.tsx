@@ -24,6 +24,7 @@ import {
 import { GitPullRequestIcon, MoreHorizontalIcon, PlusIcon, RocketIcon, TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 import { formatDate, plural, timeAgo, useCanEdit, useDesignsLive, useInStore } from './common';
+import { StoreAddress } from './links';
 import { type NameAction, NameDialog } from './name-dialog';
 import { type DesignSummary, designsDocument, designsKey } from './operations';
 
@@ -153,7 +154,9 @@ function LiveCard({ live, design, canEdit, onName }: { live: Live | null; design
                     <CardTitle>Nothing published yet</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <p className="text-sm text-muted-foreground">Shoppers see the standard storefront in your brand until you publish a version of a design.</p>
+                    <p className="text-sm text-muted-foreground">
+                        Shoppers see the standard storefront in your brand at <StoreAddress className="text-foreground" /> until you publish a version of a design. Once one is live, that's all they see.
+                    </p>
                 </CardContent>
             </Card>
         );
@@ -177,6 +180,7 @@ function LiveCard({ live, design, canEdit, onName }: { live: Live | null; design
                         <p className="text-sm text-muted-foreground">
                             Published {formatDate(live.setAt)} by {live.setBy}
                         </p>
+                        <StoreAddress className="text-sm" />
                     </div>
                     <div className="flex gap-2">
                         <Button variant="outline" onClick={() => void navigate({ to: `/designs/${live.artifact.id}`, search: { at: `v${live.version}` } } as never)}>

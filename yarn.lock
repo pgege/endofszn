@@ -4751,6 +4751,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@endofszn/storefront-kit@workspace:libs/storefront-kit"
   dependencies:
+    "@copilotkit/react-core": "npm:1.79.1"
+    "@pgege/kaboo-react": "npm:0.14.4"
     "@types/node": "npm:24.19.2"
     "@types/react": "npm:19.3.0"
     "@types/react-dom": "npm:19.3.0"
@@ -4759,6 +4761,7 @@ __metadata:
     react-router: "npm:7.18.4"
     typescript: "npm:6.0.3"
     web-vitals: "npm:6.2.3"
+    zod: "npm:4.6.7"
   peerDependencies:
     react: ^19.0.0
     react-dom: ^19.0.0

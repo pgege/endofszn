@@ -1,5 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { paths } from '@/config/paths'
 import { Order, ORDER_FIELDS } from '@/features/cart/api'
+import { useAuthConfig } from '@/lib/accounts'
+import { useAuth } from '@/lib/auth'
 import { useStore } from '@/lib/store'
 
 export type OrderStatusLink = { code: string; token: string; expiresAt: string }
@@ -62,6 +65,27 @@ export function useOrder(code: string, options: { enabled?: boolean; token?: str
     retry: false,
     refetchInterval: query => (query.state.data?.state === 'PaymentAuthorized' ? 5000 : false),
   })
+}
+
+const CREATE_ORDERS_LINK = 'mutation CreateOrdersLink($returnUrl: String) { createOrdersLink(returnUrl: $returnUrl) { url } }'
+
+/**
+ * Opens the shopper's order pages, which live on EndofSzn's checkout host: their orders through a one-time link when
+ * they're signed in, Find my order otherwise.
+ */
+export function useOpenOrders() {
+  const { shop, store } = useStore()
+  const { checkoutOrigin } = useAuthConfig()
+  const { isAuthenticated } = useAuth()
+  const findOrderUrl = `${checkoutOrigin}/${encodeURIComponent(store.code)}${paths.app.findOrder.getHref()}`
+  const open = useMutation({
+    mutationFn: async () =>
+      isAuthenticated
+        ? (await shop<{ createOrdersLink: { url: string } }>(CREATE_ORDERS_LINK, { returnUrl: window.location.href })).createOrdersLink.url
+        : findOrderUrl,
+    onSuccess: url => window.location.assign(url),
+  })
+  return { open: () => open.mutate(), pending: open.isPending, label: isAuthenticated ? 'Orders' : 'Find my order' }
 }
 
 export function useFindOrder() {

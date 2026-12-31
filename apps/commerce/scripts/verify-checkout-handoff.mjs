@@ -47,10 +47,15 @@ const variant = (
 check('a store with something to sell', !!variant);
 
 const LINK = 'mutation($returnUrl: String) { createCheckoutLink(returnUrl: $returnUrl) { url expiresAt } }';
-const REDEEM = 'mutation($code: String!) { redeemCheckoutLink(code: $code) { returnUrl preview } }';
+const REDEEM = 'mutation($code: String!) { redeemCheckoutLink(code: $code) { page returnUrl preview } }';
+const ORDERS_LINK = 'mutation($returnUrl: String) { createOrdersLink(returnUrl: $returnUrl) { url } }';
 const ACTIVE = '{ activeOrder { code totalQuantity customer { emailAddress } } activeCustomer { emailAddress } }';
 const codeOf = url => url?.split('/c/')[1];
-const storeUrl = `http://${store.code}.localhost:4210`;
+const storeUrl = (await admin(store, '{ storefrontAddress }')).data?.storefrontAddress;
+check("anyone in the store can read its address", typeof storeUrl === 'string' && storeUrl.includes(store.code), storeUrl);
+const outsider = await signInWithTestIssuer({ api: 'admin-api', email: `handoff-outsider-${stamp}@example.com`, givenName: 'Otto' });
+const peek = (await gql('admin-api', '{ storefrontAddress }', { token: store.token, bearer: outsider.token })).body;
+check("someone outside the store can't read it", !peek.data?.storefrontAddress && /authori[sz]ed|forbidden|permission/i.test(errorOf(peek)), errorOf(peek));
 
 const guest = session(store);
 check("an empty cart can't be handed off", /empty/i.test(errorOf(await guest(LINK))));
@@ -61,7 +66,7 @@ check('the store gets a one-time link to the checkout host', link?.url.startsWit
 
 const checkout = session(store);
 const redeemed = await checkout(REDEEM, { code: codeOf(link?.url) });
-check('the checkout host redeems it', redeemed.data?.redeemCheckoutLink?.preview === false, errorOf(redeemed));
+check('the checkout host redeems it, for checkout', redeemed.data?.redeemCheckoutLink?.preview === false && redeemed.data?.redeemCheckoutLink?.page === 'CHECKOUT', errorOf(redeemed));
 check('it keeps a return address on the store', redeemed.data?.redeemCheckoutLink?.returnUrl === `${storeUrl}/products/mug-${stamp}`);
 const handed = (await checkout(ACTIVE)).data?.activeOrder;
 check('the checkout session has the same cart', handed?.code === guestCart?.code && handed?.totalQuantity === 2, `${handed?.code} vs ${guestCart?.code}`);
@@ -85,6 +90,16 @@ const shopperCheckout = session(store);
 await shopperCheckout(REDEEM, { code: codeOf(shopperLink?.url) });
 const shopperState = (await shopperCheckout(ACTIVE)).data;
 check('a signed-in shopper arrives signed in, with their cart', shopperState?.activeCustomer?.emailAddress === email && shopperState?.activeOrder?.totalQuantity === 1, JSON.stringify(shopperState));
+
+check("a guest can't get a link to orders (they find an order instead)", /sign in/i.test(errorOf(await session(store)(ORDERS_LINK))));
+const ordersLink = (await signedIn(ORDERS_LINK, { returnUrl: `${storeUrl}/` })).data?.createOrdersLink;
+check('a signed-in shopper gets a one-time link to their orders', ordersLink?.url.startsWith(`${checkoutOrigin}/${store.code}/c/`), ordersLink?.url?.replace(/\/c\/.+$/, '/c/<code>'));
+const ordersHost = session(store);
+const ordersRedeemed = (await ordersHost(REDEEM, { code: codeOf(ordersLink?.url) })).data?.redeemCheckoutLink;
+check('it lands on their orders, with the way back to the store', ordersRedeemed?.page === 'ORDERS' && ordersRedeemed?.returnUrl === `${storeUrl}/`, JSON.stringify(ordersRedeemed));
+const ordersState = (await ordersHost('{ activeCustomer { emailAddress orders { totalItems } } }')).data?.activeCustomer;
+check('the checkout host is signed in as the shopper for their orders', ordersState?.emailAddress === email && typeof ordersState?.orders?.totalItems === 'number', JSON.stringify(ordersState));
+check('an orders link works only once', /expired|already/i.test(errorOf(await session(store)(REDEEM, { code: codeOf(ordersLink?.url) }))));
 
 // A design's preview calls the Shop API on the preview's own origin, so the browser's Referer names the preview.
 const previewPage = `http://localhost:3106/api/agent/workspace/previews/${store.code}/${'a'.repeat(40)}/${'k'.repeat(32)}/products`;

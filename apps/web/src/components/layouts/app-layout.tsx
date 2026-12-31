@@ -17,7 +17,7 @@ import { PrivacyChoicesButton, usePageViews } from '@/features/analytics/analyti
 import { CartButton, CartDrawerProvider } from '@/features/cart/components/cart-drawer'
 import { assetUrl, catalogKeys } from '@/features/catalog/api'
 import { useBrand } from '@/features/brand/api'
-import { orderKeys } from '@/features/orders/api'
+import { orderKeys, useOpenOrders } from '@/features/orders/api'
 import { useLiveEvents } from '@/hooks/use-live-events'
 import { useSignOut } from '@/lib/api/auth'
 import { useAuth, useSignIn } from '@/lib/auth'
@@ -69,6 +69,7 @@ function AccountMenu() {
   const { user } = useAuth()
   const signIn = useSignIn()
   const signOut = useSignOut()
+  const orders = useOpenOrders()
 
   if (!user) {
     return (
@@ -91,8 +92,8 @@ function AccountMenu() {
           <p className="text-muted-foreground truncate text-xs">{user.emailAddress}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link to={paths.app.orders.getHref()}>Orders</Link>
+        <DropdownMenuItem disabled={orders.pending} onSelect={orders.open}>
+          Orders
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={signOut.isPending}
@@ -120,7 +121,7 @@ function StoreMark() {
 }
 
 function AppHeader() {
-  const { isAuthenticated } = useAuth()
+  const orders = useOpenOrders()
   const navClass = ({ isActive }: { isActive: boolean }) =>
     cn('py-1 text-sm transition-colors hover:text-foreground', isActive ? 'text-foreground font-medium' : 'text-muted-foreground')
   const links = (
@@ -128,9 +129,9 @@ function AppHeader() {
       <NavLink to={paths.app.shop.getHref()} className={navClass}>
         Shop
       </NavLink>
-      <NavLink to={isAuthenticated ? paths.app.orders.getHref() : paths.app.findOrder.getHref()} className={navClass}>
-        {isAuthenticated ? 'Orders' : 'Find my order'}
-      </NavLink>
+      <button type="button" onClick={orders.open} disabled={orders.pending} className={navClass({ isActive: false })}>
+        {orders.label}
+      </button>
     </>
   )
 

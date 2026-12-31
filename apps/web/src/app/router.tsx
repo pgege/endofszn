@@ -1,9 +1,8 @@
 import { QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { createBrowserRouter, Outlet, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 
 import { paths } from '@/config/paths'
-import { AuthGuard } from '@/lib/auth'
 import { AppLayout } from '@/components/layouts/app-layout'
 import { CheckoutLayout } from '@/features/checkout/components/checkout-layout'
 
@@ -37,27 +36,6 @@ export const createAppRouter = (queryClient: QueryClient) =>
         {
           path: paths.app.cart.path,
           lazy: () => import('./routes/app/cart').then(convert(queryClient)),
-        },
-        {
-          path: paths.app.findOrder.path,
-          lazy: () => import('./routes/app/find-order').then(convert(queryClient)),
-        },
-        {
-          path: paths.app.order.path,
-          lazy: () => import('./routes/app/order').then(convert(queryClient)),
-        },
-        {
-          element: (
-            <AuthGuard>
-              <Outlet />
-            </AuthGuard>
-          ),
-          children: [
-            {
-              path: paths.app.orders.path,
-              lazy: () => import('./routes/app/orders').then(convert(queryClient)),
-            },
-          ],
         },
       ],
     },

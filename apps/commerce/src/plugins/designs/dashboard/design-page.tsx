@@ -6,6 +6,7 @@ import { useAssistant } from '../../assistant/dashboard/assistant-provider';
 import { ChangeRequestPanel } from './change-request-panel';
 import { CompareView } from './compare-view';
 import { type DesignLiveEvent, parseRevision, type Revision, revisionRef, useCanEdit, useDesignsLive, useInStore, useMyName } from './common';
+import { CopyLinkButton, StoreAddress } from './links';
 import { type NameAction, NameDialog } from './name-dialog';
 import { type ChangeRequest, type Design, designDocument, designKey, type LiveVersion } from './operations';
 import { type Device, DeviceToggle, OpenPreviewButton, PreviewPane } from './preview-pane';
@@ -148,6 +149,7 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
                 </div>
                 {view === 'preview' && <DeviceToggle device={device} onChange={setDevice} />}
                 {view === 'preview' && <OpenPreviewButton url={previewOf(selected)} />}
+                {view === 'preview' && <CopyLinkButton url={previewOf(selected)} what="Preview link" />}
                 <div className="ml-auto flex items-center gap-1">
                     {assistant.available && (
                         <Button size="sm" variant="outline" onClick={assistant.toggle} aria-expanded={assistant.open}>
@@ -256,9 +258,10 @@ function Banner({ design, selected, cr, liveHere, myName }: { design: Design; se
             <span className="font-medium">{isLive ? `Live · Version ${selected.number}` : `Version ${selected.number} (not live)`}</span>
             {version ? `: ${version.title}` : ''}
             <span className="text-muted-foreground">
-                {isLive ? ' · This is what shoppers see.' : isLatest ? ' · The latest version.' : ''}
-                {version ? ` By ${version.author}.` : ''}
+                {isLive ? ' · This is what shoppers see at ' : isLatest ? ' · The latest version.' : ''}
             </span>
+            {isLive && <StoreAddress />}
+            <span className="text-muted-foreground">{version ? ` By ${version.author}.` : ''}</span>
         </div>
     );
 }

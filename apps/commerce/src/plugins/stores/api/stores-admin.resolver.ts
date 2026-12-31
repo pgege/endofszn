@@ -23,6 +23,12 @@ export class StoresAdminResolver {
         return this.profiles.profile(ctx);
     }
 
+    @Query()
+    @Allow(Permission.Authenticated)
+    storefrontAddress(@Ctx() ctx: RequestContext): Promise<string> {
+        return this.profiles.address(ctx);
+    }
+
     @Mutation()
     @Allow(manageStorePermission.Permission)
     updateStoreProfile(@Ctx() ctx: RequestContext, @Args() args: { input: UpdateStoreProfileInput }): Promise<StoreProfile> {

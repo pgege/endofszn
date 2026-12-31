@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Footer } from './blocks/Footer';
 import { Header } from './blocks/Header';
+import { AssistantPanel } from './components/assistant-panel';
 import { CartSheet } from './components/cart-sheet';
 
 export function SiteLayout({ children }: { children: ReactNode }) {
@@ -15,6 +16,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       </main>
       <Footer />
       <CartSheet />
+      <AssistantPanel />
     </div>
   );
 }

@@ -15,6 +15,7 @@ export const SHOP_LIMITS: Record<string, number> = {
     orderStatusLink: 10,
     recordStorefrontEvents: 200,
     createCheckoutLink: 60,
+    createOrdersLink: 60,
     redeemCheckoutLink: 20,
 };
 
