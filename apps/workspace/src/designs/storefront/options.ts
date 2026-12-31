@@ -28,8 +28,6 @@ export interface StorefrontOptions {
   buildMemoryMb: number;
   /** Where the Shop API is from inside a sandbox, for rendering pages at build time. STOREFRONT_SANDBOX_COMMERCE_URL. */
   sandboxCommerceUrl: string;
-  /** Where store pictures come from, when not the site itself. STOREFRONT_ASSET_ORIGIN. */
-  assetOrigin: string;
   /** EndofSzn's checkout page, which store designs link to. CHECKOUT_ORIGIN. */
   checkoutOrigin: string;
   /**
@@ -77,7 +75,6 @@ export function storefrontOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): 
     },
     buildMemoryMb: Number(env.STOREFRONT_BUILD_MEMORY_MB ?? 3072),
     sandboxCommerceUrl: (env.STOREFRONT_SANDBOX_COMMERCE_URL ?? 'http://host.docker.internal:3101').replace(/\/+$/, ''),
-    assetOrigin: env.STOREFRONT_ASSET_ORIGIN ?? '',
     checkoutOrigin: (env.CHECKOUT_ORIGIN ?? 'http://checkout.localhost:4210').replace(/\/+$/, ''),
     deployStorage:
       env.STOREFRONT_DEPLOY_STORAGE === 's3'

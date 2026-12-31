@@ -8,11 +8,15 @@ import { StorefrontAnalyticsService, StorefrontEventInput } from '../services/st
 export class AnalyticsShopResolver {
     constructor(private analytics: StorefrontAnalyticsService) {}
 
+    /**
+     * Whether the visitor is asked for consent: by country on live sites; always in a design's preview, so the
+     * merchant sees the banner wherever they are and the page checks (run from a US browser) can test it.
+     */
     @Query()
-    storefrontAnalytics(@Context('req') req: Request) {
+    storefrontAnalytics(@Ctx() ctx: RequestContext, @Context('req') req: Request) {
         const country = req.headers['cloudfront-viewer-country'];
         return {
-            consentRequired: this.analytics.consentRequired(Array.isArray(country) ? country[0] : country),
+            consentRequired: isPreviewRequest(ctx) || this.analytics.consentRequired(Array.isArray(country) ? country[0] : country),
         };
     }
 
