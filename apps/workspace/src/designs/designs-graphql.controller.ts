@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Headers, HttpCode, NotFoundException, Post, UnauthorizedException } from '@nestjs/common';
 import { ARTIFACTS_SDL, ArtifactError, artifactsResolvers, type ArtifactAction } from '@pgege/kaboo-workspace/artifacts';
 import { buildSchema, graphql, GraphQLError, type GraphQLSchema } from 'graphql';
 import { timingSafeEqual } from 'node:crypto';
@@ -70,6 +70,17 @@ export class DesignsGraphqlController {
     this.authorize(key);
     if (body.store) this.designs.rerender(body.store);
     return { queued: Boolean(body.store) };
+  }
+
+  /** Commerce: the preview of a design's revision as the design page shows it (building, ready or failed); starts it if needed. */
+  @Post('preview')
+  @HttpCode(200)
+  preview(@Headers('x-internal-key') key: string | undefined, @Body() body: { store?: string; design?: string; revision?: string; again?: boolean }) {
+    this.authorize(key);
+    if (!body.store || !body.design || !body.revision) throw new BadRequestException('store, design and revision are required');
+    return (body.again ? this.designs.previewAgain(body.store, body.design, body.revision) : this.designs.previewOf(body.store, body.design, body.revision)).catch(error => {
+      throw new NotFoundException(String((error as Error).message ?? error));
+    });
   }
 
   /** Commerce: the store's address changed, so the edge points the new address at its live deployment. */

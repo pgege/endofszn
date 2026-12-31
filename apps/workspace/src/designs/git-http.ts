@@ -31,8 +31,8 @@ export function designsGit(designs: DesignsService, computers: ComputersService,
     // git push prints this when the push's checks and preview are done.
     describePush: async result => {
       const artifact = await designs.store.getArtifact(result.changeRequest.artifactId);
-      const preview = artifact ? await designs.storefronts.previewBuilt(artifact.owner, result.commit) : false;
-      return [...describeChecks(result), preview && artifact ? `preview  ${designs.storefronts.previewUrl(artifact.owner, result.commit)}` : 'preview  not built (see the failed checks)'];
+      const preview = artifact ? await designs.previewUrl(artifact.owner, artifact.id, result.commit) : null;
+      return [...describeChecks(result), preview ? `preview  ${preview}` : 'preview  not built (see the failed checks)'];
     },
     onPushed: (result, pusher) => {
       // The activity log and the dashboard's live updates (an open design page shows the new push).

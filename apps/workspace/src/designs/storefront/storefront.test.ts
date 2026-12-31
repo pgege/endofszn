@@ -6,10 +6,10 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { NextFunction, Request, Response } from 'express';
 import type { SandboxProvider } from '@pgege/kaboo-workspace/server';
-import { withBase } from './build';
+import { buildProblem, withBase } from './build';
 import { addressOf, deploymentFile, liveKey, liveValue, loadRouter, LocalRoutingStore, routerSource, storeKey, type EdgeRequest } from './edge';
 import { parsePreviewPath, PREVIEW_PATH } from './handler';
-import { Storefronts, type StorefrontOptions } from './index';
+import { contentKey, Storefronts, type StorefrontOptions } from './index';
 import { storefrontOptionsFromEnv } from './options';
 import { checkedRoutes, linkTargets } from './page-checks';
 import { securityScan } from './security-scan';
@@ -215,5 +215,31 @@ describe('page checks', () => {
       'http://localhost:3106/api/agent/workspace/previews/s/c/k/products/a',
       'http://localhost:3106/api/agent/workspace/previews/s/c/k/about',
     ]);
+  });
+});
+
+describe('previews', () => {
+  it('key identical files alike, whatever their order, and different files apart', () => {
+    const a = new Map([['app/root.tsx', Buffer.from('root')], ['package.json', Buffer.from('{}')]]);
+    const b = new Map([['package.json', Buffer.from('{}')], ['app/root.tsx', Buffer.from('root')]]);
+    assert.equal(contentKey(a), contentKey(b));
+    assert.match(contentKey(a), /^[0-9a-f]{64}$/);
+    assert.notEqual(contentKey(a), contentKey(new Map([...a, ['app/root.tsx', Buffer.from('changed')]])));
+    assert.notEqual(contentKey(a), contentKey(new Map([['app/other.tsx', Buffer.from('root')], ['package.json', Buffer.from('{}')]])));
+  });
+
+  it('show why a build failed: the error lines, not the stack or npm notices', () => {
+    const output = [
+      'vite v8 building for production...',
+      '\u001b[31m✗\u001b[39m Build failed in 34ms',
+      'ShopApiError: No Channel with the token "x" could be found',
+      '    at aggregateBindingErrorsIntoJsError (file:///workspace/design/node_modules/rolldown/dist/x.mjs:49:18)',
+      'npm notice New major version of npm available!',
+    ].join('\n');
+    assert.equal(buildProblem(output), '✗ Build failed in 34ms\nShopApiError: No Channel with the token "x" could be found');
+    const syntax = ['✓ 10675 modules transformed.', '✗ Build failed in 2.79s', 'Build failed with 1 error:', '\u001b[31m[builtin:vite-transform] \u001b[0mExpected `:` but found `<`', '   ╭─[ app/routes/home.tsx:1:40 ]', '  errors: [Getter/Setter]', '}'].join('\n');
+    assert.equal(buildProblem(syntax), '✗ Build failed in 2.79s\nBuild failed with 1 error:\n[builtin:vite-transform] Expected `:` but found `<`\n   ╭─[ app/routes/home.tsx:1:40 ]');
+    assert.equal(buildProblem('plain output\nwithout problems'), 'plain output\nwithout problems');
+    assert.equal(buildProblem('Error: '.concat('x'.repeat(2000))).length, 1501);
   });
 });

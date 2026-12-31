@@ -1,14 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, useNavigate, useRouterState } from '@vendure/dashboard';
 import { ArrowLeftIcon, CodeIcon, EyeIcon, GitCompareIcon, MoreHorizontalIcon, RocketIcon, SparklesIcon } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useAssistant } from '../../assistant/dashboard/assistant-provider';
 import { ChangeRequestPanel } from './change-request-panel';
 import { CompareView } from './compare-view';
-import { type DesignLiveEvent, parseRevision, type Revision, revisionRef, useCanEdit, useDesignsLive, useInStore, useMyName } from './common';
+import { type DesignLiveEvent, parseRevision, type Revision, revisionRef, useCanEdit, useDesignPreview, useDesignsLive, useInStore, useMyName } from './common';
 import { CopyLinkButton, StoreAddress } from './links';
 import { type NameAction, NameDialog } from './name-dialog';
-import { type ChangeRequest, type Design, designDocument, designKey, type LiveVersion } from './operations';
+import { buildDesignPreviewAgainDocument, type ChangeRequest, type Design, designDocument, designKey, designsKey, type LiveVersion } from './operations';
 import { type Device, DeviceToggle, OpenPreviewButton, PreviewPane } from './preview-pane';
 import { PublishDialog } from './publish-dialog';
 import { RevisionSwitcher } from './revision-switcher';
@@ -68,7 +68,6 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
     const [publishing, setPublishing] = useState<number | null>(null);
     const [naming, setNaming] = useState<NameAction | null>(null);
     const [reveal, setReveal] = useState<{ path: string; at: number } | null>(null);
-    const previews: Record<number, string | null> = Object.fromEntries(design.versions.map(version => [version.number, version.previewUrl ?? null]));
 
     const latest = design.versions[0];
     const liveHere = live?.artifact.id === design.id ? live.version : null;
@@ -105,7 +104,10 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
         ),
     );
     const select = (revision: Revision, nextView: View = view === 'compare' ? 'preview' : view) => go({ at: revisionRef(revision), view: nextView === 'preview' ? undefined : nextView });
-    const previewOf = (revision: Revision) => (revision.kind === 'cr' ? (crOf(revision.number)?.previewUrl ?? null) : (previews[revision.number] ?? null));
+    const queryClient = useQueryClient();
+    const shown = useDesignPreview(design.id, selected, view === 'preview');
+    const buildAgain = (revision: Revision) => () =>
+        void api.mutate(buildDesignPreviewAgainDocument, { design: design.id, revision: revisionRef(revision) }).then(() => queryClient.invalidateQueries({ queryKey: designsKey }));
 
     if (!selected) return <Notice back>This design has no versions yet.</Notice>;
     // Compare starts from what's live; when that's what's selected, from the version before it.
@@ -148,8 +150,8 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
                     </Button>
                 </div>
                 {view === 'preview' && <DeviceToggle device={device} onChange={setDevice} />}
-                {view === 'preview' && <OpenPreviewButton url={previewOf(selected)} />}
-                {view === 'preview' && <CopyLinkButton url={previewOf(selected)} what="Preview link" />}
+                {view === 'preview' && <OpenPreviewButton url={shown.preview?.url ?? null} />}
+                {view === 'preview' && <CopyLinkButton url={shown.preview?.url ?? null} what="Preview link" />}
                 <div className="ml-auto flex items-center gap-1">
                     {assistant.available && (
                         <Button size="sm" variant="outline" onClick={assistant.toggle} aria-expanded={assistant.open}>
@@ -190,7 +192,7 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
             <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
                 {view === 'compare' ? (
                     <div className="min-h-0 min-w-0 flex-1">
-                        <CompareView design={design} from={compareFrom} to={compareTo} previewOf={previewOf} onChange={(from, to) => go({ at: search.at, view: 'compare', from: revisionRef(from), to: revisionRef(to) })} />
+                        <CompareView design={design} from={compareFrom} to={compareTo} onChange={(from, to) => go({ at: search.at, view: 'compare', from: revisionRef(from), to: revisionRef(to) })} />
                     </div>
                 ) : (
                     <>
@@ -211,7 +213,7 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
                                     />
                                 </Suspense>
                             ) : (
-                                <PreviewPane url={previewOf(selected)} device={device} title={`Preview of ${design.name}`} />
+                                <PreviewPane preview={shown.preview} lastGood={shown.lastGood} device={device} title={`Preview of ${design.name}`} onBuildAgain={canEdit ? buildAgain(selected) : undefined} />
                             )}
                         </div>
                         {cr && view === 'preview' && (

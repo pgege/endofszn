@@ -227,6 +227,15 @@ Resources:
                 Condition:
                   StringEquals:
                     sts:AWSServiceName: codeartifact.amazonaws.com
+              # Installing a design's packages when the sandbox doesn't have them yet (a design on an older template, or a
+              # lockfile no cached toolchain matches); the sign-in token carries only what this role may do.
+              - Sid: PackagesRead
+                Effect: Allow
+                Action:
+                  - codeartifact:GetRepositoryEndpoint
+                  - codeartifact:ReadFromRepository
+                Resource:
+                  Fn::ImportValue: !Sub endofszn-${Environment}-codeartifact-repository-arn
 
   TargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup

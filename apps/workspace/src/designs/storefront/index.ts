@@ -1,7 +1,7 @@
 import type { CheckItem } from '@pgege/kaboo-workspace/artifacts';
 import { DockerProvider, E2BProvider, type SandboxProvider } from '@pgege/kaboo-workspace/server';
 import type { NextFunction, Request, Response } from 'express';
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { CodeArtifactTokens, KeyValueStoreRouting, S3FileStore } from './aws';
 import { DesignBuild, npmrcFor, readDesign, ROOT, withBase, type Registry } from './build';
 import { addressOf, cacheControlOf, contentType, deploymentPrefix, liveKey, liveValue, LocalRoutingStore, PAGE_CACHE, storeKey, type RoutingStore } from './edge';
@@ -121,7 +121,7 @@ export class Storefronts {
    * The live tier: the security scan (never overridable), the page checks on the version's preview (blocking, but
    * someone with the right may publish past them), and the SEO review (warnings that never block).
    */
-  async liveChecks(store: string, designId: string, commit: string, dir: string): Promise<CheckItem[]> {
+  async liveChecks(store: string, dir: string): Promise<CheckItem[]> {
     const files = await readDesign(dir);
     const scan = securityScan(files);
     const items: CheckItem[] = [
@@ -138,14 +138,15 @@ export class Storefronts {
         overridable: false,
       },
     ];
-    const preview = await this.preview(store, designId, commit, files);
+    const preview = await this.preview(store, files);
+    const ref = contentKey(files);
     if ('error' in preview) {
       return [...items, { name: 'pages', status: 'failed', message: `The production build failed, so no page could be checked.\n${preview.error}`, blocks: true, overridable: false }];
     }
-    items.push(...(preview.pages.length ? await this.timed('page checks', { store, commit }, () => pageChecks(preview.url, checkedRoutes(preview.pages), { browserEndpoint: this.options.browserEndpoint })) : pageChecksCouldnt('The build rendered no pages')));
+    items.push(...(preview.pages.length ? await this.timed('page checks', { store, commit: ref }, () => pageChecks(preview.url, checkedRoutes(preview.pages), { browserEndpoint: this.options.browserEndpoint })) : pageChecksCouldnt('The build rendered no pages')));
     const built = new Map<string, Buffer>();
     for (const name of [...preview.pages, '__spa-fallback.html']) {
-      const bytes = await this.deployStorage.get(`${previewPrefix(store, commit)}/${name}`);
+      const bytes = await this.deployStorage.get(`${previewPrefix(store, ref)}/${name}`);
       if (bytes) built.set(name, bytes);
     }
     const seo = seoReview(built, { canonical: kitAddsCanonical(files.get('package.json'), this.options.kitPackage) });
@@ -159,10 +160,15 @@ export class Storefronts {
     return items;
   }
 
-  /** A shareable preview of a commit: a production build served under its own signed path. Built once per commit. */
-  async buildPreview(store: string, designId: string, commit: string, dir: string): Promise<{ url: string } | { error: string }> {
-    const result = await this.preview(store, designId, commit, await readDesign(dir));
-    return 'error' in result ? result : { url: result.url };
+  /**
+   * A shareable preview of a set of design files: a production build served under its own signed path, keyed by the
+   * files' contents (`contentKey`), so identical files (a new design and the store's starter preview, a merge and its
+   * change request's last push) share one build.
+   */
+  async buildPreview(store: string, files: Map<string, Buffer>): Promise<{ ref: string; url: string } | { ref: string; error: string }> {
+    const ref = contentKey(files);
+    const result = await this.preview(store, files);
+    return 'error' in result ? { ref, error: result.error } : { ref, url: result.url };
   }
 
   /**
@@ -218,22 +224,22 @@ export class Storefronts {
     return this.options.liveUrlTemplate.replace('{address}', addressOf(site.url)).replace(/\/+$/, '');
   }
 
-  /** A picture of a page of a commit's preview (which must be built), as a data: URL. */
-  async screenshot(store: string, commit: string, path: string, device: 'phone' | 'desktop', frame: ScreenshotFrame = {}): Promise<string> {
-    const picture = await this.timed('screenshot', { store, commit }, () =>
-      screenshotPage(new URL(path.replace(/^\//, ''), this.previewUrl(store, commit)).toString(), device, { browserEndpoint: this.options.browserEndpoint, frame }),
+  /** A picture of a page of a preview (which must be built), as a data: URL. */
+  async screenshot(store: string, ref: string, path: string, device: 'phone' | 'desktop', frame: ScreenshotFrame = {}): Promise<string> {
+    const picture = await this.timed('screenshot', { store, commit: ref }, () =>
+      screenshotPage(new URL(path.replace(/^\//, ''), this.previewUrl(store, ref)).toString(), device, { browserEndpoint: this.options.browserEndpoint, frame }),
     );
     return `data:image/jpeg;base64,${picture.toString('base64')}`;
   }
 
-  /** Whether a commit's preview has been built. */
-  async previewBuilt(store: string, commit: string): Promise<boolean> {
-    return (await this.deployStorage.get(`${previewPrefix(store, commit)}/${PREVIEW_MARKER}`).catch(() => null)) !== null;
+  /** Whether the preview of these contents (`contentKey`) has been built. */
+  async previewBuilt(store: string, ref: string): Promise<boolean> {
+    return (await this.deployStorage.get(`${previewPrefix(store, ref)}/${PREVIEW_MARKER}`).catch(() => null)) !== null;
   }
 
-  /** The preview link of a commit (whether or not it's built yet). */
-  previewUrl(store: string, commit: string): string {
-    return `${this.options.previewOrigin}${PREVIEW_PATH}/${store}/${commit}/${this.previewKey(store, commit)}/`;
+  /** The link of a preview (whether or not it's built yet). */
+  previewUrl(store: string, ref: string): string {
+    return `${this.options.previewOrigin}${PREVIEW_PATH}/${store}/${ref}/${this.previewKey(store, ref)}/`;
   }
 
   /**
@@ -255,35 +261,36 @@ export class Storefronts {
     };
   }
 
-  /** The preview of a commit, built if it isn't yet; one build per commit at a time. */
-  private preview(store: string, designId: string, commit: string, files: Map<string, Buffer>): Promise<PreviewResult | { error: string }> {
-    const prefix = previewPrefix(store, commit);
+  /** The preview of these files, built if it isn't yet; one build per contents at a time. */
+  private preview(store: string, files: Map<string, Buffer>): Promise<PreviewResult | { error: string }> {
+    const ref = contentKey(files);
+    const prefix = previewPrefix(store, ref);
     let pending = this.previews.get(prefix);
     if (!pending) {
-      pending = this.buildPreviewOnce(store, designId, commit, files).finally(() => this.previews.delete(prefix));
+      pending = this.buildPreviewOnce(store, ref, files).finally(() => this.previews.delete(prefix));
       this.previews.set(prefix, pending);
     }
     return pending;
   }
 
-  private async buildPreviewOnce(store: string, designId: string, commit: string, files: Map<string, Buffer>): Promise<PreviewResult | { error: string }> {
-    const prefix = previewPrefix(store, commit);
-    const url = this.previewUrl(store, commit);
+  private async buildPreviewOnce(store: string, ref: string, files: Map<string, Buffer>): Promise<PreviewResult | { error: string }> {
+    const prefix = previewPrefix(store, ref);
+    const url = this.previewUrl(store, ref);
     const marker = await this.deployStorage.get(`${prefix}/${PREVIEW_MARKER}`);
     if (marker) return { url, pages: (JSON.parse(marker.toString('utf8')) as { pages: string[] }).pages };
     const site = await this.deps.siteSettings(store);
     const base = new URL(url).pathname;
     const built = await this.inSandbox(`storefront-${store}-preview`, async build => {
-      const prepared = await this.timed('install', { store }, async () => build.prepare(withBase(files), { ...this.buildEnv(site, designId, null), STUDIO_BASE: base }, await this.registry(), this.cache, this.options.buildMemoryMb), result => result.ok);
+      const prepared = await this.timed('install', { store }, async () => build.prepare(withBase(files), { ...this.buildEnv(site, null, null), STUDIO_BASE: base }, await this.registry(), this.cache, this.options.buildMemoryMb), result => result.ok);
       if (!prepared.ok) return { ok: false, output: prepared.output, files: new Map<string, Buffer>() };
-      return this.timed('build', { store, commit }, () => build.build(base, 'sample'), result => result.ok);
+      return this.timed('build', { store, commit: ref }, () => build.build(base, 'sample'), result => result.ok);
     });
     if (!built.ok) return { error: built.output };
     withConfigInShell(built.files, this.options.brandId);
-    await this.timed('upload', { store, commit }, () => uploadFiles(this.deployStorage, prefix, built.files, contentType, cacheControlOf));
+    await this.timed('upload', { store, commit: ref }, () => uploadFiles(this.deployStorage, prefix, built.files, contentType, cacheControlOf));
     const pages = [...built.files.keys()].filter(name => name === 'index.html' || name.endsWith('/index.html')).sort();
     // Written last: its presence means the whole preview is uploaded.
-    await this.deployStorage.put(`${prefix}/${PREVIEW_MARKER}`, JSON.stringify({ design: designId, commit, pages, at: new Date().toISOString() }), 'application/json');
+    await this.deployStorage.put(`${prefix}/${PREVIEW_MARKER}`, JSON.stringify({ ref, pages, at: new Date().toISOString() }), 'application/json');
     return { url, pages };
   }
 
@@ -356,4 +363,14 @@ export class Storefronts {
     const given = Buffer.from(key);
     return expected.length === given.length && timingSafeEqual(expected, given);
   }
+}
+
+/**
+ * What a design's files are, as one key: the same files (whatever the design, branch or commit) give the same key, so
+ * their preview is built once. The paths and each file's own hash, in path order.
+ */
+export function contentKey(files: Map<string, Buffer>): string {
+  const hash = createHash('sha256');
+  for (const path of [...files.keys()].sort()) hash.update(`${path}\0${createHash('sha256').update(files.get(path) as Buffer).digest('hex')}\n`);
+  return hash.digest('hex');
 }

@@ -1,7 +1,10 @@
 import { LanguageCode, PluginCommonModule, ScheduledTask, VendurePlugin } from '@vendure/core';
+import { Kind } from 'graphql';
 import { AssistantPlugin } from '../assistant/assistant.plugin';
 import { BrandPlugin } from '../brand/brand.plugin';
+import { DesignPreviewResolver, designPreviewSchema } from './api/design-preview';
 import { DesignsForwarder, DesignsMountResolver, designsSchema } from './api/designs-mount';
+import { InternalDesignPreviewsController } from './api/internal-design-previews.controller';
 import { DesignRenderTriggers } from './services/design-render-triggers';
 import { InternalDesignActivityController } from './api/internal-design-activity.controller';
 import { PreviewCartService, previewCartProcess } from './services/preview-carts';
@@ -23,8 +26,8 @@ const removePreviewCarts = new ScheduledTask({
 @VendurePlugin({
     imports: [PluginCommonModule, BrandPlugin, AssistantPlugin],
     providers: [DesignsForwarder, DesignRenderTriggers, PreviewCartService],
-    controllers: [InternalDesignActivityController],
-    adminApiExtensions: { schema: designsSchema, resolvers: [DesignsMountResolver] },
+    controllers: [InternalDesignActivityController, InternalDesignPreviewsController],
+    adminApiExtensions: { schema: { kind: Kind.DOCUMENT, definitions: [...designsSchema.definitions, ...designPreviewSchema.definitions] }, resolvers: [DesignsMountResolver, DesignPreviewResolver] },
     dashboard: './dashboard/index.tsx',
     configuration: config => {
         config.schedulerOptions.tasks.push(removePreviewCarts);
