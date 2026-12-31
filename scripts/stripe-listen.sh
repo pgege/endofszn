@@ -21,8 +21,8 @@ export STRIPE_API_KEY="$STRIPE_SECRET_KEY"
 secret="$(stripe listen --print-secret)"
 if [ "$secret" != "${STRIPE_CONNECT_WEBHOOK_SECRET:-}" ] || [ "$secret" != "${STRIPE_EVENTS_WEBHOOK_SECRET:-}" ]; then
   echo "Error: commerce's webhook secrets aren't this Stripe CLI's, so commerce would refuse every forwarded event." >&2
-  echo "Put the CLI's secret in .env.local and restart commerce:" >&2
-  echo "  WH=\$(STRIPE_API_KEY=\$STRIPE_SECRET_KEY stripe listen --print-secret); printf 'STRIPE_CONNECT_WEBHOOK_SECRET=%s\nSTRIPE_EVENTS_WEBHOOK_SECRET=%s\n' \"\$WH\" \"\$WH\" >> .env.local" >&2
+  echo "Store the CLI's signing secret in the endofszn-local secret (docs/stripe-setup.md, \"The keys\"), run yarn setup:local and" >&2
+  echo "restart; or, with your own sandbox, put your STRIPE_* lines in .env.local." >&2
   exit 1
 fi
 
