@@ -3,8 +3,8 @@ import { Channel, dummyPaymentHandler, PaymentMethodService, RequestContext, Tra
 import { CheckoutPaymentView, StorePaymentsService } from '../../payments/services/store-payments.service';
 import { StripeCheckoutService } from '../../payments/services/stripe-checkout.service';
 import { CheckoutSettingsView, StoreCheckoutSettingsService } from './store-checkout-settings.service';
+import { IS_DEV } from '../../../environment';
 
-const IS_DEV = process.env.APP_ENV !== 'prod';
 
 export interface StorefrontCheckoutView {
     settings: CheckoutSettingsView;

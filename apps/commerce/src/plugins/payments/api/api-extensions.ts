@@ -226,7 +226,7 @@ export const paymentsShopApiExtensions = gql`
     """
     type StripePaymentIntent {
         """
-        The card payment's ID, passed to addPaymentToOrder as metadata.paymentIntentId once Stripe confirms the card.
+        The card payment's ID, passed to completeCardPayment once Stripe.js confirms the card.
         """
         paymentIntentId: String!
         """
@@ -242,18 +242,51 @@ export const paymentsShopApiExtensions = gql`
         """
         publishableKey: String!
         """
-        The payment method code to pass to addPaymentToOrder.
+        The store's card payment method's code.
         """
         paymentMethodCode: String!
     }
 
+    """
+    How checkout goes on: pay with this card payment, or show the order, which a payment the shopper already
+    authorised has just placed.
+    """
+    type CardPaymentStart {
+        "The card payment to confirm with Stripe.js. Null when the order is already paid."
+        intent: StripePaymentIntent
+        "The order's code, when a payment the shopper made earlier was recorded and the order is placed."
+        paidOrderCode: String
+    }
+
+    "What became of a card payment the shopper's browser reported."
+    type CardPaymentOutcome {
+        "Whether the order is placed (this payment, or one before it, paid for it)."
+        placed: Boolean!
+        "The order's code, for its page."
+        orderCode: String!
+        "Why the order wasn't placed, for the shopper. The card's hold is released then, so nothing is taken."
+        message: String
+    }
+
     extend type Mutation {
         """
-        Prepares a card payment for the active order, which must be in ArrangingPayment. It returns the same payment
-        while the order is unchanged and updates its amount when the total changes. Once Stripe confirms the card, call
-        addPaymentToOrder with paymentMethodCode and metadata { paymentIntentId }. Null when the store can't take card
-        payments yet; then only the other eligible payment methods, if any, can be used.
+        Prepares a card payment for the active order, which must be in ArrangingPayment. expectedTotal is the total the
+        shopper saw, in minor units; if the order's total is different the payment isn't made, so the shopper is never
+        asked for an amount they didn't see. The card is only authorised by Stripe.js and charged when the payment is
+        recorded. A payment the shopper already authorised for this order is recorded instead of making another
+        (paidOrderCode). Once Stripe.js confirms the card, call completeCardPayment. Null when the store can't take
+        card payments yet.
         """
-        createStripePaymentIntent: StripePaymentIntent
+        createStripePaymentIntent(expectedTotal: Money!): CardPaymentStart
+        """
+        Records a card payment Stripe.js confirmed and places the order, charging the card then. Safe to call again
+        (and Stripe's webhook records the same payment): a payment is recorded once.
+        """
+        completeCardPayment(paymentIntentId: String!): CardPaymentOutcome!
+        """
+        Opens the active order for changes again after it went to payment. A payment the shopper already authorised is
+        recorded first, which places the order (returned as it is); unfinished payments are cancelled.
+        """
+        reopenCheckout: Order!
     }
 `;

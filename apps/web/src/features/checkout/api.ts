@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { track } from '@/features/analytics/tracker'
 import { cartKeys, Order, ORDER_FIELDS, ORDER_RESULT } from '@/features/cart/api'
 import { orderKeys } from '@/features/orders/api'
-import { ShopApiError, unwrap } from '@/lib/shop-api'
+import { formatMoney, ShopApiError, unwrap } from '@/lib/shop-api'
 import { useStore } from '@/lib/store'
 
 export type ShippingMethod = { id: string; name: string; description: string; price: number }
@@ -20,6 +20,14 @@ export type AddressInput = {
   countryCode: string
   phoneNumber?: string
 }
+
+/** How checkout goes on: confirm this card payment, or show the order a payment made earlier already placed. */
+export type CardPaymentStart = { intent: StripePaymentIntent | null; paidOrderCode: string | null }
+
+export type CardPaymentOutcome = { placed: boolean; orderCode: string; message: string | null }
+
+/** An order sent to payment: the card payment to confirm, or the code of the order an earlier payment placed. */
+export type PlacedOrder = { order: Order; intent: StripePaymentIntent | null; paidOrderCode: string | null }
 
 export type StripePaymentIntent = {
   paymentIntentId: string
@@ -149,8 +157,23 @@ const TRANSITION = `
 `
 
 const PREPARE_PAYMENT = `
-  mutation PreparePayment {
-    createStripePaymentIntent { paymentIntentId clientSecret stripeAccountId publishableKey paymentMethodCode }
+  mutation PreparePayment($expectedTotal: Money!) {
+    createStripePaymentIntent(expectedTotal: $expectedTotal) {
+      intent { paymentIntentId clientSecret stripeAccountId publishableKey paymentMethodCode }
+      paidOrderCode
+    }
+  }
+`
+
+const COMPLETE_PAYMENT = `
+  mutation CompleteCardPayment($paymentIntentId: String!) {
+    completeCardPayment(paymentIntentId: $paymentIntentId) { placed orderCode message }
+  }
+`
+
+const REOPEN = `
+  mutation ReopenCheckout {
+    reopenCheckout { ${ORDER_FIELDS} }
   }
 `
 
@@ -160,7 +183,11 @@ const ADD_PAYMENT = `
   }
 `
 
-const ALREADY_PAID = new Set(['NO_ACTIVE_ORDER_ERROR', 'ORDER_PAYMENT_STATE_ERROR'])
+/** An order the shopper can still change; any other state means it's placed. */
+export const isOpenOrder = (order: Pick<Order, 'state'>) => order.state === 'AddingItems' || order.state === 'ArrangingPayment'
+
+/** Only a failure to reach the store is retried; an answer, even a refusal, is final. */
+const unreachable = (error: unknown) => error instanceof ShopApiError && (error.code === 'NETWORK' || /^HTTP_5/.test(error.code ?? ''))
 
 const checkoutKeys = {
   config: ['checkout', 'config'] as const,
@@ -217,9 +244,31 @@ export function useFetchShippingMethods() {
   }
 }
 
+/**
+ * Opens the order for changes again. The store records a card payment the shopper already authorised first, which
+ * places the order (returned as it is, so check `isOpenOrder`), and cancels unfinished ones.
+ */
 export function useReopenOrder() {
   const { shop } = useStore()
-  return useOrderMutation(async () => unwrap((await shop<{ transitionOrderToState: Order }>(TRANSITION, { state: 'AddingItems' })).transitionOrderToState))
+  return useOrderMutation(async () => (await shop<{ reopenCheckout: Order }>(REOPEN)).reopenCheckout)
+}
+
+/**
+ * Tells the store Stripe accepted the card: it records the payment, charges it and places the order. Safe to repeat,
+ * so it's retried while the store can't be reached: the shopper's money is held, and the store must hear about it.
+ */
+export function useCompleteCardPayment() {
+  const { shop } = useStore()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (paymentIntentId: string) => (await shop<{ completeCardPayment: CardPaymentOutcome }>(COMPLETE_PAYMENT, { paymentIntentId })).completeCardPayment,
+    retry: (failures, error) => failures < 6 && unreachable(error),
+    retryDelay: attempt => Math.min(1000 * 2 ** attempt, 15_000),
+    onSuccess: outcome => {
+      if (outcome.placed) queryClient.setQueryData(cartKeys.active(), null)
+      void queryClient.invalidateQueries({ queryKey: orderKeys.all })
+    },
+  })
 }
 
 export function useSavedAddresses(enabled: boolean) {
@@ -296,18 +345,22 @@ export type PlaceOrderInput = {
   guest?: GuestDetails
   extras?: CheckoutExtras
   card: boolean
+  /** The total the shopper saw; the payment is only made for that amount. */
+  expectedTotal: number
 }
 
 export function usePlaceOrder() {
   const { shop } = useStore()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ order, address, shippingMethodId, guest, extras, card }: PlaceOrderInput) => {
+    mutationFn: async ({ order, address, shippingMethodId, guest, extras, card, expectedTotal }: PlaceOrderInput): Promise<PlacedOrder> => {
       track('payment_submitted')
       const transition = async (state: string) =>
         unwrap((await shop<{ transitionOrderToState: Order }>(TRANSITION, { state })).transitionOrderToState)
       if (order.state === 'ArrangingPayment') {
-        await transition('AddingItems')
+        // The store decides: it records a payment already made (the order is then placed) or cancels unfinished ones.
+        const opened = (await shop<{ reopenCheckout: Order }>(REOPEN)).reopenCheckout
+        if (!isOpenOrder(opened)) return { order: opened, intent: null, paidOrderCode: opened.code }
       }
       unwrap((await shop<{ setOrderShippingAddress: Order }>(SET_ADDRESS, { input: address })).setOrderShippingAddress)
       unwrap((await shop<{ setOrderShippingMethod: Order }>(SET_SHIPPING, { ids: [shippingMethodId] })).setOrderShippingMethod)
@@ -318,28 +371,24 @@ export function usePlaceOrder() {
         unwrap((await shop<{ setCustomerForOrder: Order }>(SET_CUSTOMER, { input: guest })).setCustomerForOrder)
       }
       const placed = await transition('ArrangingPayment')
-      const intent = card ? (await shop<{ createStripePaymentIntent: StripePaymentIntent | null }>(PREPARE_PAYMENT)).createStripePaymentIntent : null
-      return { order: placed, intent }
+      if (placed.totalWithTax !== expectedTotal) {
+        queryClient.setQueryData(cartKeys.active(), placed)
+        throw new Error(`Your total is now ${formatMoney(placed.totalWithTax, placed.currencyCode)}. Check your order, then pay again.`)
+      }
+      if (!card) return { order: placed, intent: null, paidOrderCode: null }
+      const start = (await shop<{ createStripePaymentIntent: CardPaymentStart | null }>(PREPARE_PAYMENT, { expectedTotal })).createStripePaymentIntent
+      return { order: placed, intent: start?.intent ?? null, paidOrderCode: start?.paidOrderCode ?? null }
     },
     onSuccess: ({ order }) => queryClient.setQueryData(cartKeys.active(), order),
   })
 }
 
+/** Pays with the store's test method (local development only). Card payments go through useCompleteCardPayment. */
 export function useRecordPayment() {
   const { shop } = useStore()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { method: string; paymentIntentId?: string }) => {
-      const metadata = input.paymentIntentId ? { paymentIntentId: input.paymentIntentId } : {}
-      try {
-        return unwrap((await shop<{ addPaymentToOrder: Order }>(ADD_PAYMENT, { input: { method: input.method, metadata } })).addPaymentToOrder)
-      } catch (error) {
-        if (input.paymentIntentId && error instanceof ShopApiError && ALREADY_PAID.has(error.code ?? '')) {
-          return null
-        }
-        throw error
-      }
-    },
+    mutationFn: async (method: string) => unwrap((await shop<{ addPaymentToOrder: Order }>(ADD_PAYMENT, { input: { method, metadata: {} } })).addPaymentToOrder),
     onSuccess: () => {
       queryClient.setQueryData(cartKeys.active(), null)
       queryClient.invalidateQueries({ queryKey: orderKeys.all })

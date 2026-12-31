@@ -11,6 +11,8 @@ export const SHOP_LIMITS: Record<string, number> = {
     setCustomerForOrder: 10,
     applyCouponCode: 20,
     createStripePaymentIntent: 20,
+    completeCardPayment: 60,
+    reopenCheckout: 60,
     addPaymentToOrder: 20,
     orderStatusLink: 10,
     recordStorefrontEvents: 200,

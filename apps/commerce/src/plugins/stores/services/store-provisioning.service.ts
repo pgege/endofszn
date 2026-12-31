@@ -40,6 +40,7 @@ import { StoreEvent } from '../store.events';
 import { addressProblem, StoreDomainService, storefrontUrlFor } from './store-domain.service';
 import { validStoreName } from './store-profile.service';
 import { StoreTaxService } from './store-tax.service';
+import { IS_DEV } from '../../../environment';
 
 export interface CreateStoreInput {
     name: string;
@@ -82,7 +83,6 @@ const SHIPPING_METHODS = [
     { name: 'Standard Shipping', price: 800 },
     { name: 'Express Shipping', price: 1800 },
 ];
-const IS_DEV = process.env.APP_ENV !== 'prod';
 
 function paymentMethodsFor(code: string) {
     const testCard = {

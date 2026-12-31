@@ -28,6 +28,7 @@ import { cardPaymentMethod, STRIPE_CARD_HANDLER } from '../payment-codes';
 import { FeeTerms, StorePaymentsEvent } from '../payments.events';
 import { PlatformFeeService } from './platform-fee.service';
 import { StripeService, stripeMessage } from './stripe.service';
+import { IS_DEV } from '../../../environment';
 
 export type StorePaymentsStatus = 'NOT_STARTED' | 'IN_REVIEW' | 'ACTION_NEEDED' | 'LIVE' | 'REJECTED';
 
@@ -48,7 +49,6 @@ export interface StripeAccountSession {
 
 export type StoreBusinessType = 'INDIVIDUAL' | 'COMPANY';
 
-const IS_DEV = process.env.APP_ENV !== 'prod';
 const SYNC_AFTER_MS = 60_000;
 const COUNTRY_BY_CURRENCY: Record<string, string> = { USD: 'US', CAD: 'CA', GBP: 'GB', AUD: 'AU' };
 const DUE = new Set(['currently_due', 'past_due']);

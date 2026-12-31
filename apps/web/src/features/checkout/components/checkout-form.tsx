@@ -24,6 +24,7 @@ import {
   usePlaceOrder,
   useProvinces,
   useRecordPayment,
+  isOpenOrder,
   useReopenOrder,
   useSaveAddress,
   useSaveCheckoutFields,
@@ -57,22 +58,27 @@ function useDelivery(order: Order) {
   const saveAddress = useSaveAddress()
   const setShipping = useSetShippingMethod()
   const reopen = useReopenOrder()
+  const navigate = useNavigate()
   const methods = options.data?.eligibleShippingMethods ?? []
   const selected = order.shippingLines[0]?.shippingMethod.id
   const [ready, setReady] = useState(!!order.shippingAddress?.streetLine1)
   const saved = useRef(order.shippingAddress?.streetLine1 ? 'saved' : '')
   const timer = useRef<number>(undefined)
   const save = useLatest(saveAddress.mutate)
-  // A cart that arrives already waiting for payment (the shopper left a payment unfinished) opens for changes again.
-  // Decided once, on arrival: paying here moves the order to ArrangingPayment too, and reopening it then would undo a
-  // payment in progress (Stripe takes the money, the order is left unplaced and nothing is recorded).
+  // A cart that arrives already waiting for payment (the shopper left a payment unfinished) is opened again by the store,
+  // which first records a payment the shopper already made (the order is then placed: show it) or cancels it. Decided
+  // once, on arrival: paying here moves the order to ArrangingPayment too, and that must never reopen it.
   const reopenOnArrival = useRef(order.state === 'ArrangingPayment')
 
   useEffect(() => {
     if (!reopenOnArrival.current) return
     reopenOnArrival.current = false
-    reopen.mutate()
-  }, [reopen])
+    reopen.mutate(undefined, {
+      onSuccess: opened => {
+        if (!isOpenOrder(opened)) navigate(paths.app.order.getHref(opened.code, { placed: true }), { replace: true })
+      },
+    })
+  }, [reopen, navigate])
 
   useEffect(() => {
     if (!ready || order.state !== 'AddingItems' || options.isFetching || !methods.length || setShipping.isPending) return
@@ -317,6 +323,8 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
   const [billingSame, setBillingSame] = useState(true)
   const [problems, setProblems] = useState<Problem[]>([])
   const [paying, setPaying] = useState(false)
+  // Set before anything awaits, so a second click while the first is checking the form can't start a second payment.
+  const payingRef = useRef(false)
   const countries = delivery.countries.map(country => country.code)
 
   const prefill = order.shippingAddress?.streetLine1
@@ -360,6 +368,15 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
     ...(settings.marketingOptIn ? { marketingOptIn: extras.optIn } : {}),
   })
   const pay = async () => {
+    if (!stripe || !elements || payingRef.current) return
+    payingRef.current = true
+    try {
+      await payOnce()
+    } finally {
+      payingRef.current = false
+    }
+  }
+  const payOnce = async () => {
     if (!stripe || !elements) return
     const found: Problem[] = []
     const emailAddress = emailAddressOf(email)
@@ -386,9 +403,10 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
         guest: guestOf(user, emailAddress, address),
         extras: extrasOf(emailAddress),
         card: payment.canTakeCards,
+        expectedTotal: orderRef.current.totalWithTax,
       })
       const billing = billingValue ? { name: billingValue.name, email: emailAddress, phone: billingValue.phone, address: billingValue.address as StripeAddress } : null
-      await finish(placed.order.code, placed.intent, billing)
+      await finish(placed, billing)
     } catch (error) {
       setProblems([{ target: 'payment', message: (error as Error).message }])
     } finally {
@@ -405,6 +423,7 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
           config={config}
           user={user}
           divider
+          paused={paying}
           extras={() => ({
             ...(settings.orderNotes ? { shopperNote: extras.note.trim() || null } : {}),
             ...(settings.marketingOptIn ? { marketingOptIn: extras.optIn } : {}),
@@ -617,7 +636,9 @@ export function PlainCheckout({ order, config, user }: FormProps) {
     </div>
   )
 
+  const payingRef = useRef(false)
   const pay = async () => {
+    if (payingRef.current) return
     const found = (Object.keys(errors) as Array<keyof PlainValues>).map(name => ({ target: PROBLEM_TARGETS[name], message: errors[name] as string }))
     if (!delivery.selected) found.push({ target: 'shipping-method', message: 'Choose a shipping method' })
     setTouched(Object.fromEntries(Object.keys(values).map(name => [name, true])))
@@ -627,6 +648,7 @@ export function PlainCheckout({ order, config, user }: FormProps) {
       return
     }
     setProblems([])
+    payingRef.current = true
     setPaying(true)
     try {
       const emailAddress = guest ? values.emailAddress.trim().toLowerCase() : (user as User).emailAddress
@@ -642,13 +664,15 @@ export function PlainCheckout({ order, config, user }: FormProps) {
           ...(settings.marketingOptIn ? { marketingOptIn: extras.optIn } : {}),
         },
         card: false,
+        expectedTotal: order.totalWithTax,
       })
       if (!payment.testMethod) throw new Error('This store can’t take payments yet.')
-      await record.mutateAsync({ method: payment.testMethod.code })
+      await record.mutateAsync(payment.testMethod.code)
       navigate(paths.app.order.getHref(placed.order.code, { placed: true }), { replace: true })
     } catch (error) {
       setProblems([{ target: 'payment', message: (error as Error).message }])
     } finally {
+      payingRef.current = false
       setPaying(false)
     }
   }
