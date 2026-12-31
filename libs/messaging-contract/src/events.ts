@@ -50,6 +50,16 @@ export const EVENT_PAYLOADS = {
     }),
     customer: z.object({ email: z.email(), firstName: z.string().nullable() }),
   }),
+  /**
+   * A card payment was charged but couldn't be added to its order (the order was cancelled, already paid, or changed).
+   * Nothing is refunded automatically: the store's team fulfils the order or refunds the payment from the order page.
+   */
+  'payment.attention': z.object({
+    order: z.object({ id: z.string(), code: z.string() }),
+    paymentId: z.string(),
+    amount: money,
+    reason: z.string(),
+  }),
   'team.invitation': z.object({
     email: z.email(),
     storeName: z.string(),

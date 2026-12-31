@@ -185,7 +185,44 @@ export const paymentsAdminApiExtensions = gql`
         fixedMinor: Int
     }
 
+    "A refund Stripe couldn't be reached for, so it isn't known to have been sent."
+    type UnsentRefund {
+        "The refund's ID."
+        id: ID!
+        "The amount, in the store currency's smallest unit."
+        total: Money!
+        "When the refund was asked for."
+        createdAt: DateTime!
+        "What went wrong when it was sent."
+        error: String
+    }
+
+    "A card payment that was charged but couldn't be added to its order. Nothing was refunded: a person decides."
+    type ChargedCardPayment {
+        "The Stripe payment's ID."
+        paymentIntentId: String!
+        "The amount charged, in the currency's smallest unit."
+        amount: Money!
+        "The currency, lower case as Stripe gives it."
+        currency: String!
+        "When the payment was made."
+        createdAt: DateTime!
+    }
+
+    "What on an order's card payments needs a person."
+    type CardPaymentProblems {
+        "Refunds to send again (sendRefundAgain)."
+        unsentRefunds: [UnsentRefund!]!
+        "Charged payments that aren't on the order: fulfil the order, or refund them (refundChargedCardPayment)."
+        chargedPayments: [ChargedCardPayment!]!
+    }
+
     extend type Query {
+        """
+        What on an order's card payments needs a person: refunds Stripe couldn't be reached for, and payments that were
+        charged but couldn't be added to the order. Both lists are empty for almost every order. Needs ReadOrder.
+        """
+        cardPaymentProblems("The order's ID." orderId: ID!): CardPaymentProblems!
         """
         The selected store's card payments: whether it can take cards and receive payouts, and its platform fee.
         refresh asks Stripe for the latest status. Needs the ManageStore permission, which the store's owners hold.
@@ -198,6 +235,16 @@ export const paymentsAdminApiExtensions = gql`
     }
 
     extend type Mutation {
+        """
+        Sends a refund Stripe couldn't be reached for. If Stripe got it after all, that refund is recorded instead, so a
+        refund is never made twice. Needs UpdateOrder.
+        """
+        sendRefundAgain("The refund's ID, from cardPaymentProblems." refundId: ID!): Refund!
+        """
+        Refunds, in full, a card payment that was charged but couldn't be added to the order, for when the store decides
+        not to fulfil the order with it. Once only. Needs UpdateOrder.
+        """
+        refundChargedCardPayment("The order's ID." orderId: ID!, "The payment, from cardPaymentProblems." paymentIntentId: String!): CardPaymentProblems!
         """
         Creates the selected store's Stripe account, if it has none, with the owner's name and email filled in, so they
         can sign up in Settings > Payments. Needs the ManageStore permission. People do this themselves in the dashboard.
@@ -264,7 +311,7 @@ export const paymentsShopApiExtensions = gql`
         placed: Boolean!
         "The order's code, for its page."
         orderCode: String!
-        "Why the order wasn't placed, for the shopper. The card's hold is released then, so nothing is taken."
+        "Why the order wasn't placed, for the shopper. A hold is cancelled then, so nothing is taken; a payment that was already charged is left for the store's team to fulfil or refund."
         message: String
     }
 

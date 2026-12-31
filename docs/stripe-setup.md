@@ -94,9 +94,8 @@ The CLI's signing secret belongs to your machine and doesn't change between runs
 
 ### Run it
 
-1. Restart the stack so commerce reads the keys: stop `yarn dev`, then start it again.
-2. In a second terminal, run `yarn stripe:listen`. It runs two `stripe listen` processes, because Stripe can't send snapshot events (payments, refunds, disputes) and thin events (account status) to one destination. Keep it running while you test; stop both with Ctrl+C.
-3. Open the dashboard, select a store you own, and go to **Settings > Payments**. You should see **Set up payments**. If it still says card payments aren't available, commerce didn't get the keys: check `.env.local` and restart.
+1. Restart the stack so commerce reads the keys: stop `yarn dev`, then start it again. `yarn dev` also forwards Stripe's events to commerce (`nx run commerce:stripe-listen`, or `yarn stripe:listen` on its own), as Stripe does on AWS: card payments are placed by these events when the shopper's browser doesn't report back, so keep it running. It uses your sandbox key, so no `stripe login` is needed, and it stops with an explanation if commerce's webhook secrets aren't the CLI's. It runs two `stripe listen` processes, because Stripe can't send snapshot events (payments, refunds, disputes) and thin events (account status) to one destination.
+2. Open the dashboard, select a store you own, and go to **Settings > Payments**. You should see **Set up payments**. If it still says card payments aren't available, commerce didn't get the keys: check `.env.local` and restart.
 
 ## 5. Try it end to end
 
@@ -113,7 +112,7 @@ In **Settings > Payments**, choose how the store sells (**As myself** is the qui
 | Social Security number | `000-00-0000` (or last four `0000`) |
 | Website | Any address, such as the store's storefront |
 
-When you finish, the status moves to **In review**, then **Live**, usually within a minute: the store can take cards. Each change arrives as an event through `yarn stripe:listen`; reloading the page also asks Stripe for the latest status.
+When you finish, the status moves to **In review**, then **Live**, usually within a minute: the store can take cards. Each change arrives as an event through the forwarder in `yarn dev`; reloading the page also asks Stripe for the latest status.
 
 Then add the bank account under **Payouts** on the same page, so Stripe can pay the store out. Until then, sales wait in the store's Stripe balance.
 
@@ -161,7 +160,7 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
    | Events from | Connected accounts | Your account |
    | Payload style | Snapshot | Thin |
    | API version | `2026-09-30.endive` | (none; thin events have no version) |
-   | Events | `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.payment_failed`, `payment_intent.canceled`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`, `account.updated` | `v2.core.account.updated`, `v2.core.account.closed`, `v2.core.account[requirements].updated`, `v2.core.account[configuration.merchant].updated`, `v2.core.account[configuration.merchant].capability_status_updated` |
+   | Events | `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.payment_failed`, `payment_intent.canceled`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`, `account.updated` | `v2.core.account.updated`, `v2.core.account.closed`, `v2.core.account[requirements].updated`, `v2.core.account[configuration.merchant].updated`, `v2.core.account[configuration.merchant].capability_status_updated` |
    | Destination | Webhook endpoint | Webhook endpoint |
    | URL | `<site>/api/commerce/payments/stripe/connect-webhook` | `<site>/api/commerce/payments/stripe/events` |
    | Signing secret goes in | `STRIPE_CONNECT_WEBHOOK_SECRET` | `STRIPE_EVENTS_WEBHOOK_SECRET` |
@@ -205,9 +204,10 @@ Code storefronts send shoppers to checkout on its own host, `checkout.<platform 
 | Settings > Payments says card payments aren't available | Commerce has no keys: check `.env.local` (or the AWS secret), then restart or redeploy |
 | A menu item or setting in this guide seems missing | The left menu is collapsed (open **☰** next to the account name), the wrong account is selected, or the sandbox isn't a Connect platform: its Connect page shows **Get started** (step 2) |
 | "Set up payments" fails with a message about Connect, the platform or losses | The sandbox isn't a Connect platform or the platform profile isn't finished: redo step 1, then create a new sandbox that copies the account (step 2) |
-| The status stays In review or Action needed after onboarding | Account events aren't arriving: is `yarn stripe:listen` running, and is the CLI on the right sandbox (`stripe whoami`)? Reloading Settings > Payments also asks Stripe |
+| The status stays In review or Action needed after onboarding | Account events aren't arriving: is `yarn dev`'s `commerce:stripe-listen` task running without an error? Reloading Settings > Payments also asks Stripe |
 | Commerce logs "The signature does not match" | The webhook secret doesn't match: locally run `stripe listen --print-secret` and update `.env.local`; on AWS copy the destination's signing secret again |
-| A payment succeeded in Stripe but the order isn't paid | The shopper didn't return to the order page and the payment event didn't arrive. Check the stores destination's deliveries, or that `yarn stripe:listen` was running |
+| A payment succeeded in Stripe but the order isn't paid | The shopper didn't return to the order page and the payment event didn't arrive. Check the stores destination's deliveries on AWS, or `commerce:stripe-listen`'s output locally. Stripe retries for three days, so it places the order as soon as an event gets through |
+| An order page shows **Card payment problems** | A payment was charged but couldn't be added to the order (it was cancelled or already paid), or a refund wasn't confirmed by Stripe. Nothing was refunded automatically: refund the payment or send the refund again from that block, or fulfil the order |
 | Stripe's forms in Settings > Payments stay blank | Something blocks Stripe's scripts (`js.stripe.com`, `connect-js.stripe.com`), such as an ad blocker |
 
 Known limitation: Stripe's emails link stores to Settings > Payments, which opens on the store currently selected. Someone with several stores must pick the store the email names.
@@ -216,6 +216,6 @@ Known limitation: Stripe's emails link stores to Settings > Payments, which open
 
 - `apps/commerce/src/plugins/payments/`: the Stripe client, stores' accounts, platform fees, the card payment handler, the webhook routes and the dashboard pages.
 - `apps/web/src/features/checkout/`: the checkout's card form.
-- `scripts/stripe-listen.sh` (`yarn stripe:listen`): local event forwarding.
+- `scripts/stripe-listen.sh` (`commerce:stripe-listen`, part of `yarn dev`; `yarn stripe:listen` alone): local event forwarding.
 - `infrastructure/cloudformation/commerce-service.yaml` and `scripts/infra/deploy.sh`: the `endofszn-<env>-stripe` secret on AWS.
 - Decisions and rules: `.cursor/skills/endofszn-tenancy-stores/SKILL.md` (Payments).

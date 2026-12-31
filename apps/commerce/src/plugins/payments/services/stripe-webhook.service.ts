@@ -84,6 +84,7 @@ export class StripeWebhookService {
             case 'payment_intent.payment_failed':
             case 'payment_intent.canceled':
                 return this.cardPayments.failed(store, event.data.object);
+            case 'refund.created':
             case 'refund.updated':
             case 'refund.failed':
                 return this.refundUpdated(store, event.data.object);
@@ -116,17 +117,7 @@ export class StripeWebhookService {
 
     private async refundUpdated(store: RequestContext, refund: Stripe.Refund): Promise<void> {
         const state = refund.status === 'succeeded' ? 'Settled' : refund.status === 'failed' || refund.status === 'canceled' ? 'Failed' : null;
-        if (!state) {
-            return;
-        }
-        const row = await this.connection.rawConnection
-            .getRepository(Refund)
-            .createQueryBuilder('refund')
-            .innerJoin('refund.payment', 'payment')
-            .innerJoin('payment.order', 'order')
-            .innerJoin('order.channels', 'channel', 'channel.id = :channelId', { channelId: store.channelId })
-            .where('refund.transactionId = :id', { id: refund.id })
-            .getOne();
+        const row = (await this.refundRow(store, 'refund.transactionId = :id', { id: refund.id })) ?? (await this.unsentRefund(store, refund));
         if (row && row.state === 'Settled' && state === 'Failed') {
             // Stripe can fail a refund after reporting it done (the shopper's bank refused it): the money is with the store again.
             Logger.error(`Refund ${refund.id} failed after it was settled: ${refund.failure_reason ?? 'no reason given'}`, 'Payments');
@@ -142,11 +133,49 @@ export class StripeWebhookService {
             return;
         }
         await this.connection.withTransaction(store, async ctx => {
+            if (!row.transactionId) {
+                // A refund Stripe couldn't be reached for that arrived after all: linked, so it's not offered to send again.
+                row.transactionId = refund.id;
+                row.metadata = { ...(row.metadata ?? {}), unsent: false, stripeRefundId: refund.id };
+                await this.connection.getRepository(ctx, Refund).save(row, { reload: false });
+            }
+            if (!state) {
+                return;
+            }
             const result = await this.orderService.transitionRefundToState(ctx, row.id, state, refund.id);
             if (isGraphQlErrorResult(result)) {
                 Logger.error(`Refund ${refund.id} could not move to ${state}: ${result.message}`, 'Payments');
             }
         });
+    }
+
+    private refundRow(store: RequestContext, where: string, params: Record<string, unknown>): Promise<Refund | null> {
+        return this.connection.rawConnection
+            .getRepository(Refund)
+            .createQueryBuilder('refund')
+            .innerJoinAndSelect('refund.payment', 'payment')
+            .innerJoin('payment.order', 'order')
+            .innerJoin('order.channels', 'channel', 'channel.id = :channelId', { channelId: store.channelId })
+            .where(where, params)
+            .getOne();
+    }
+
+    /** A refund Stripe couldn't be reached for, found by the key it carries in Stripe. */
+    private async unsentRefund(store: RequestContext, refund: Stripe.Refund): Promise<Refund | null> {
+        const key = refund.metadata?.refund_key;
+        const intentId = intentIdOf(refund.payment_intent);
+        if (!key || !intentId) {
+            return null;
+        }
+        const rows = await this.connection.rawConnection
+            .getRepository(Refund)
+            .createQueryBuilder('refund')
+            .innerJoinAndSelect('refund.payment', 'payment')
+            .innerJoin('payment.order', 'order')
+            .innerJoin('order.channels', 'channel', 'channel.id = :channelId', { channelId: store.channelId })
+            .where('payment.transactionId = :intentId AND refund.transactionId IS NULL AND refund.state = :state', { intentId, state: 'Pending' })
+            .getMany();
+        return rows.find(row => (row.metadata as { refundKey?: string } | undefined)?.refundKey === key) ?? null;
     }
 
     private async dispute(store: RequestContext, dispute: Stripe.Dispute, opened: boolean): Promise<void> {

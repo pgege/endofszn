@@ -37,6 +37,8 @@ export const APPROVAL_POLICY: ChangeKind[] = [
             'addNoteToOrder',
             'settlePayment',
             'cancelPayment',
+            'sendRefundAgain',
+            'refundChargedCardPayment',
         ],
         per: 'item',
         scopes: ['once', 'thread'],

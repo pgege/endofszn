@@ -87,6 +87,32 @@ export const CATALOGUE: { [T in EventType]: EventDefinition<T> } = {
     ],
     mergeTags: ['order.code', 'order.total', 'order.statusUrl', 'customer.firstName'],
   },
+  'payment.attention': {
+    label: 'A card payment needs you',
+    description: "A card payment was charged but couldn't be added to its order. Nothing was refunded: fulfil the order or refund the payment from the order page.",
+    alertable: true,
+    summary: ({ order, amount, reason }) => ({
+      title: `A card payment for order ${order.code} needs you`,
+      body: `${format(amount)} was charged but couldn't be added to the order, because ${reason}. Fulfil the order or refund the payment from the order page.`,
+      link: `/dashboard/orders/${order.id}`,
+    }),
+    builtIn: [
+      {
+        key: 'payment-attention',
+        name: 'Card payments that need you, to owners',
+        scope: 'store',
+        recipients: { kind: 'team', roles: ['owner'], people: [], addresses: [] },
+        channels: ['in_app', 'email'],
+        frequency: 'instant',
+        template: 'alert',
+        sender: 'platform',
+        // Money the store holds for an order it hasn't placed: someone must always hear about it.
+        canDisable: false,
+        enabled: true,
+      },
+    ],
+    mergeTags: ['order.code'],
+  },
   'team.invitation': {
     label: 'Someone is invited to the team',
     description: 'A team member invited someone to help run the store.',
