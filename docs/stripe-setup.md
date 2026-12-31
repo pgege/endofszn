@@ -71,7 +71,7 @@ Do these once per environment; only keys and signing secrets are ever redone (se
 4. **Choose how you'll use this key:** **Building your own integration**, then Continue.
 5. **Start with a template:** tick nothing and click **Customize permissions** (the **Facilitate payments as a SaaS platform** template also works, with more permissions than commerce needs).
 6. **Select permissions:** find each permission below with **Search by resource or endpoint** and click **Write** in the column the table says. **In your account** is what EndofSzn does as the platform; **In connected accounts** is what it does inside a store's own Stripe account (payments are direct charges there). Leave everything else at None, including Connect's **Accounts** (the older v1 API, which commerce doesn't use) and the Customer and Recipient configurations. Account Sessions shows "Elevated risk": expected, since it opens a store's Stripe pages.
-7. **Name and review your key:** name it `commerce <env>` and click **Create key** (Stripe may ask for a code from your email or authenticator).
+7. **Name and review your key:** check the summary is exactly the six rows of the table below (Stripe flags Account Sessions and Merchant Configuration as elevated risk; expected). Name it `commerce-<env>` and give it the note "Used by EndofSzn commerce on AWS <env>. Stored in Secrets Manager endofszn-<env>-stripe as STRIPE_SECRET_KEY. Permissions are listed in docs/stripe-setup.md.", then click **Create key** (Stripe may ask for a code from your email or authenticator).
 8. Click the key to copy it (`rk_…`). In live mode Stripe shows it only once.
 
 The permissions are every Stripe call commerce makes:
@@ -79,10 +79,10 @@ The permissions are every Stripe call commerce makes:
 | Permission (search for) | Write in | Why |
 |---|---|---|
 | PaymentIntents | In connected accounts | Card payments: create, update, capture when the order is placed, cancel a hold |
-| Refunds | In connected accounts | Refunds from the order, and looking one up before sending it again |
+| Charges and Refunds | In connected accounts | Refunds from the order, and looking one up before sending it again |
 | Payment Method Domains | In connected accounts | Registering storefront and checkout domains for Apple Pay and Google Pay on each store's account |
 | Accounts v2 (the row named Accounts v2; it offers only Read) | **Read** in your account | Reading each store's account and its requirements |
-| Merchant Configuration (Accounts v2 section) | In your account | Creating and updating a store's account, its owner (representative) included: card payments and Link are its merchant configuration. Stripe doesn't list persons separately |
+| Merchant Configuration (Accounts v2 section) | In your account only (None in connected accounts) | Creating and updating a store's account, its owner (representative) included: card payments and Link are its merchant configuration. Stripe doesn't list persons separately |
 | Account Sessions | In your account | Stripe's embedded components in Settings > Payments |
 
 If commerce makes a call its key doesn't allow, Stripe's error names the missing permission: add it to the same key in Developers > API keys (no redeploy needed).
