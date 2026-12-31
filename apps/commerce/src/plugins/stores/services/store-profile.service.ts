@@ -150,6 +150,12 @@ export class StoreProfileService {
         return channel;
     }
 
+    /** The selected store's web address. */
+    async address(ctx: RequestContext): Promise<string> {
+        const channel = await this.storeChannel(ctx);
+        return storefrontUrlFor(await this.domains.addressOf(ctx, channel.id));
+    }
+
     private async describe(ctx: RequestContext, channel: Channel): Promise<StoreProfile> {
         const address = await this.domains.addressOf(ctx, channel.id);
         return {

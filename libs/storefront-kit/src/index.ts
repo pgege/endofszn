@@ -10,6 +10,8 @@ export { closeCart, openCart, refreshCart } from './cart/store.js';
 export { CartDrawer, type CartDrawerClassNames } from './cart/cart-drawer.js';
 export { checkoutUrl, useCheckout } from './checkout/use-checkout.js';
 export { signInUrl, useSignIn } from './sign-in/use-sign-in.js';
+export { loadShopper, useShopper, type Shopper } from './account/shopper.js';
+export { findOrderUrl, ordersUrl, useOrders } from './account/order-pages.js';
 export { assetPath, assetSrcSet, assetUrl, DEFAULT_WIDTHS, Image, Picture, type ImageProps, type PictureProps } from './image/image.js';
 export { canonicalUrl, ProductJsonLd, productJsonLd, Seo, type SeoProps } from './seo/seo.js';
 export { prerenderPaths, type PrerenderOptions } from './seo/prerender.js';

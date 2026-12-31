@@ -194,6 +194,11 @@ export const storesAdminApiExtensions = gql`
         """
         storeProfile: StoreProfile!
         """
+        The selected store's web address, where shoppers see its live design (the standard storefront until a design is
+        published). Anyone in the store can read it, to visit or share the store.
+        """
+        storefrontAddress: String!
+        """
         The selected store's tax: its selling region and its rates. Needs the ManageStore permission.
         """
         storeTax: StoreTax!

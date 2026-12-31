@@ -22,6 +22,12 @@ export class CheckoutShopResolver {
     }
 
     @Mutation()
+    @Allow(Permission.Public)
+    createOrdersLink(@Ctx() ctx: RequestContext, @Args() args: { returnUrl?: string | null }) {
+        return this.handoff.createOrders(ctx, args.returnUrl);
+    }
+
+    @Mutation()
     @Transaction()
     @Allow(Permission.Public)
     redeemCheckoutLink(@Ctx() ctx: RequestContext, @Args() args: { code: string }, @Context('req') req: Request, @Context('res') res: Response) {

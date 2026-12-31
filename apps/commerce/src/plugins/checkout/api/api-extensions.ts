@@ -265,8 +265,18 @@ export const checkoutShopApiExtensions = gql`
         expiresAt: DateTime!
     }
 
-    "A cart handed to the checkout host."
+    "Where a link to the checkout host lands."
+    enum CheckoutHandoffPage {
+        "The cart's checkout."
+        CHECKOUT
+        "The signed-in shopper's orders in this store."
+        ORDERS
+    }
+
+    "A cart, or a signed-in shopper, handed to the checkout host."
     type CheckoutHandoff {
+        "Where the link lands."
+        page: CheckoutHandoffPage!
         "Where Back to the store goes: the page the shopper came from, when it's on this store's address."
         returnUrl: String
         "Whether the cart was made in a design's preview, so checkout stops before payment."
@@ -386,7 +396,16 @@ export const checkoutShopApiExtensions = gql`
         store goes, and must be on this store's address.
         """
         createCheckoutLink(returnUrl: String): CheckoutLink!
-        "Redeems a checkout link on the checkout host: this session gets the cart (signed in, for shoppers who were)."
+        """
+        A one-time link to the signed-in shopper's orders in this store, on EndofSzn's checkout host, valid ten minutes.
+        returnUrl is where Back to the store goes, and must be on this store's address. Shoppers who aren't signed in
+        find an order by its code and email instead (orderStatusLink).
+        """
+        createOrdersLink(returnUrl: String): CheckoutLink!
+        """
+        Redeems a link from createCheckoutLink or createOrdersLink on the checkout host: this session gets the cart
+        (signed in, for shoppers who were), or the signed-in shopper for their orders.
+        """
         redeemCheckoutLink(code: String!): CheckoutHandoff!
     }
 `;

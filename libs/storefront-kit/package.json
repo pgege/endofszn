@@ -1,6 +1,6 @@
 {
   "name": "@endofszn/storefront-kit",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Plumbing for EndofSzn storefront designs: the Shop API, cart, checkout hand-off, consent and analytics, SEO, images and content fields",
   "type": "module",
   "main": "./dist/index.js",
@@ -10,6 +10,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./assistant": {
+      "types": "./dist/assistant/index.d.ts",
+      "import": "./dist/assistant/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -17,7 +21,10 @@
     "KIT.md",
     "docs"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "*.css",
+    "./dist/assistant/assistant.js"
+  ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.lib.json",
     "typecheck": "tsc -p tsconfig.lib.json --noEmit",
@@ -29,7 +36,10 @@
     "react-router": "^7.18.0"
   },
   "dependencies": {
-    "web-vitals": "6.2.3"
+    "@copilotkit/react-core": "1.79.1",
+    "@pgege/kaboo-react": "0.14.4",
+    "web-vitals": "6.2.3",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

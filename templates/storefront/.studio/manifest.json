@@ -1,8 +1,8 @@
 {
   "template": "storefront",
-  "templateVersion": "2.2.0",
+  "templateVersion": "2.3.0",
   "kit": "@endofszn/storefront-kit",
   "cssEntry": "app/styles/app.css",
   "protected": ["app/root.tsx", "react-router.config.ts", "vite.config.ts", "tsconfig.json", "eslint.config.js", "STOREFRONT.md", ".studio/manifest.json"],
-  "requiredKitParts": ["KitRoot", "consent", "cart", "checkout", "privacyChoices"]
+  "requiredKitParts": ["KitRoot", "consent", "cart", "checkout", "privacyChoices", "orderPages", "assistant"]
 }

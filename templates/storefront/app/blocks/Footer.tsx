@@ -1,10 +1,12 @@
-import { getKitConfig, usePrivacyChoices } from '@endofszn/storefront-kit';
+import { getKitConfig, usePrivacyChoices, useOrders, useShopper } from '@endofszn/storefront-kit';
 import { Link } from 'react-router';
 
 const LINKS: Array<{ label: string; to: string }> = [];
 
 export function Footer() {
   const privacy = usePrivacyChoices();
+  const orders = useOrders();
+  const shopper = useShopper();
   const storeName = getKitConfig().storeName || 'Store';
   return (
     <footer className="mt-16 border-t">
@@ -21,6 +23,12 @@ export function Footer() {
                 </Link>
               </li>
             ))}
+            <li>
+              {/* EndofSzn's order pages: the shopper's orders when signed in, Find my order otherwise. */}
+              <button type="button" onClick={() => void orders.open()} disabled={orders.pending} className="text-muted-foreground hover:text-foreground">
+                {shopper ? 'Your orders' : 'Find my order'}
+              </button>
+            </li>
             {privacy.available ? (
               <li>
                 <button type="button" onClick={privacy.reopen} className="text-muted-foreground hover:text-foreground">

@@ -83,3 +83,22 @@ Words live in the code, as plain JSX text in the blocks and routes. There are no
 ## Sign-in
 
 `useSignIn()` sends shoppers to EndofSzn's sign-in and back to the page they were on.
+`useShopper()` is the signed-in shopper (`{ id, firstName }`), `null` for guests, and `undefined` while it's being asked. It's always `null` in a preview.
+
+## Orders
+
+Order pages are EndofSzn's, on the checkout host, like checkout; never build them. `useOrders().open()` takes a signed-in shopper to their orders, through a one-time link that carries their sign-in, and a guest to Find my order (an order's status from its code and email). `findOrderUrl()` is Find my order's address.
+
+```tsx
+const orders = useOrders();
+const shopper = useShopper();
+<button onClick={() => void orders.open()} disabled={orders.pending}>{shopper ? 'Your orders' : 'Find my order'}</button>
+```
+
+## Shopping assistant
+
+The store's assistant for signed-in shoppers comes from `@endofszn/storefront-kit/assistant`. It finds products, checks stock and changes the cart, with only the shopper's permissions, and the cart refreshes after. Load it lazily, only once `useShopper()` returns a shopper, so guests and prerendered pages never download it. The template's `app/components/assistant-panel.tsx` and `assistant-chat.tsx` do this.
+
+- `AssistantProvider({ shopper, renderProduct?, onError? })` holds the conversation. `renderProduct` shows a product the assistant found (`{ slug, href, name, price, image, inStock }`).
+- `AssistantChat({ className?, placeholder?, welcome?, disclaimer? })` is the conversation itself; it fills the element it's in, so put it in a panel of the design's own.
+- `useAssistant().newConversation()` starts a new conversation.
