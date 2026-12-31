@@ -61,7 +61,17 @@ Do these once per environment; only keys and signing secrets are ever redone (se
 
 ### The restricted key (AWS)
 
-Developers > API keys > **Create restricted key**, named `commerce <env>`. Set **Write** on these and leave everything else at None; they're every Stripe call commerce makes:
+**Why a second key.** Every account and sandbox comes with a secret key (`sk_…`) that can do everything: move money, refund, delete data, create webhooks, change settings. Commerce runs on servers all the time, so its key is the one most likely to leak someday; a restricted key (`rk_…`) can do only what you tick, so a leak is contained. The secret key stays with you in Stripe: the setup script uses it once to register the destinations and never stores it.
+
+**Creating it:**
+
+1. Open the environment's account: the account name at the top left, then **Switch to sandbox > EOS Dev** (or the main account, EOS Prod, for live). A sandbox shows a dark "Sandbox" banner across the top.
+2. Click **Developers** (bottom left), then the **API keys** tab (or search "API keys"). The **Standard keys** at the top are the publishable key (`pk_…`, shown in full) and the secret key (`sk_…`, behind **Reveal**).
+3. Under **Restricted keys**, click **+ Create restricted key**. If Stripe asks how the key will be used, choose your own integration (not giving it to another website or app).
+4. Name it `commerce <env>` and set **Write** on the permissions below; leave everything else at None.
+5. Click **Create key** (Stripe may ask for a code from your email or authenticator), then copy the `rk_…` key at once: Stripe may show it in full only then.
+
+The permissions are every Stripe call commerce makes:
 
 | Permission | Why |
 |---|---|
