@@ -38,7 +38,7 @@ One Stripe account with live mode for production and a sandbox per other environ
 
 ### The four values, by environment
 
-Every environment has the same four variables under the same names; only where each value comes from differs. On AWS you create commerce's key, copy the publishable key, and copy the two signing secrets Stripe shows when you create the event destinations; then you put all four in the environment's AWS secret.
+Every environment has the same four variables under the same names; only where each value comes from differs. On AWS you create the server key, copy the publishable key, and copy the two signing secrets Stripe shows when you create the event destinations; then you put all four in the environment's AWS secret.
 
 | Variable | Local (EOS Local) | Dev and prod |
 |---|---|---|
@@ -59,7 +59,9 @@ Do these once per environment; only keys and signing secrets are ever redone (se
 6. **Apply:** restart `yarn dev` locally; on AWS deploy `commerce-service` (with the platform owner's approval; a merge to `dev` deploys dev's stacks anyway).
 7. **Check:** Settings > Payments shows **Set up payments**; on AWS the destinations' pages (Developers > Webhooks) show deliveries answered with 200; locally `commerce:stripe-listen` runs without an error.
 
-### Commerce's key on AWS (a secret key with custom permissions)
+### The server key on AWS (`commerce-<env>`, a secret key with custom permissions)
+
+"Commerce" is EndofSzn's backend server, the program that calls Stripe (payments, refunds, stores' Stripe accounts). The server key is the key it calls Stripe with, and the value of `STRIPE_SECRET_KEY`. On AWS it's a key you create for it, named `commerce-<env>`, with only the permissions below.
 
 **Why a second key.** Every account and sandbox comes with a full-access secret key (`sk_…`, named "Secret key") that can do everything: move money, refund, delete data, create webhooks, change settings. Commerce runs on servers all the time, so its key is the one most likely to leak someday. Stripe's secret keys can be limited to chosen permissions (Stripe calls this custom permissions; such keys start with `rk_`, and were called restricted keys until Stripe merged the two types), so a leak is contained. The full-access key stays in Stripe and is never stored anywhere else.
 
@@ -221,11 +223,11 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
 ./scripts/infra/stripe-setup.sh dev     # or: yarn aws:stripe dev (prod: live keys)
 ```
 
-It reads the site address (step 1), asks for commerce's key and the publishable key without showing them, registers the two destinations from step 3's table (replacing this environment's earlier ones, since Stripe shows a signing secret only when a destination is created), and creates or updates `endofszn-<env>-stripe` with the four values from step 5. Registering destinations needs the Event destinations permission, which commerce's key doesn't have, so it also asks once for the account's full-access secret key, uses it only to register, and never stores it. It never prints a secret. You still do steps 2 (the key), 4 (site links), 6 (deploy) and 7 (check) yourself.
+It reads the site address (step 1), asks for the server key and the publishable key without showing them, registers the two destinations from step 3's table (replacing this environment's earlier ones, since Stripe shows a signing secret only when a destination is created), and creates or updates `endofszn-<env>-stripe` with the four values from step 5. Registering destinations needs the Event destinations permission, which the server key doesn't have, so it also asks once for the account's full-access secret key, uses it only to register, and never stores it. It never prints a secret. You still do steps 2 (the key), 4 (site links), 6 (deploy) and 7 (check) yourself.
 
-1. **Find the site address.** AWS console > **CloudFormation** > **Exports** (left menu), search `site-url`: the value of `endofszn-<env>-site-url`. For dev it's `https://accounts.dev.endofszn.com`.
+1. **Find the site address.** AWS console > **CloudFormation** > **Exports** (left menu), search `site-url`: the value of `endofszn-<env>-site-url`. For dev it's `https://accounts.dev.endofszn.com`. It isn't a page to open (it shows the sign-in page); it's only the start of the two webhook addresses Stripe calls in step 3.
 
-2. **Create commerce's key** in the environment's account: "Commerce's key on AWS" above. Also copy the publishable key (Developers > API keys, top right).
+2. **Create the server key** (`commerce-<env>`) in the environment's account: "The server key on AWS" above. Also copy the publishable key (Developers > API keys, top right).
 
 3. **Create the two event destinations** (the script does this) in the environment's account: Developers > **Webhooks** (or search "Webhooks") > **Create an event destination**. Go through Stripe's screens once per destination with these values:
 
@@ -247,7 +249,7 @@ It reads the site address (step 1), asks for commerce's key and the publishable 
 
    | Key | Value |
    |---|---|
-   | `STRIPE_SECRET_KEY` | commerce's key (`rk_…`) |
+   | `STRIPE_SECRET_KEY` | the server key (`rk_…`) |
    | `STRIPE_PUBLISHABLE_KEY` | the publishable key (`pk_…`) |
    | `STRIPE_CONNECT_WEBHOOK_SECRET` | the "stores" signing secret |
    | `STRIPE_EVENTS_WEBHOOK_SECRET` | the "store accounts" signing secret |
@@ -275,7 +277,7 @@ Code storefronts send shoppers to checkout on its own host, `checkout.<platform 
 | "Set up payments" fails with a message about Connect, the platform or losses | The sandbox isn't a Connect platform or the platform profile isn't finished: redo step 1, then create a new sandbox that copies the account (step 2) |
 | The status stays In review or Action needed after onboarding | Account events aren't arriving: is `yarn dev`'s `commerce:stripe-listen` task running without an error? Reloading Settings > Payments also asks Stripe |
 | Commerce logs "The signature does not match" | The webhook secret doesn't match: locally the forwarder stops with the fix (store the CLI's secret in `endofszn-local`); on AWS copy the destination's signing secret again (Developers > Webhooks > the destination > **Reveal**) into `endofszn-<env>-stripe`, then deploy |
-| Settings > Payments shows a Stripe permission error on AWS | Commerce's key lacks a permission: add it to the key in Developers > API keys (no redeploy needed) |
+| Settings > Payments shows a Stripe permission error on AWS | The server key lacks a permission: add it to the key in Developers > API keys (no redeploy needed) |
 | A payment succeeded in Stripe but the order isn't paid | The shopper didn't return to the order page and the payment event didn't arrive. Check the stores destination's deliveries on AWS, or `commerce:stripe-listen`'s output locally. Stripe retries for three days, so it places the order as soon as an event gets through |
 | An order page shows **Card payment problems** | A payment was charged but couldn't be added to the order (it was cancelled or already paid), or a refund wasn't confirmed by Stripe. Nothing was refunded automatically: refund the payment or send the refund again from that block, or fulfil the order |
 | Stripe's forms in Settings > Payments stay blank | Something blocks Stripe's scripts (`js.stripe.com`, `connect-js.stripe.com`), such as an ad blocker |
