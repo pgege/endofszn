@@ -32,6 +32,8 @@ Without the keys, everything still works locally with the test card, and Setting
 
 Do this in your main account, not in a sandbox. A sandbox copies your account's Connect settings once, when it's created, so a sandbox made from scratch, or made before this step, isn't a Connect platform.
 
+If the Connect page already shows **Connect overview** (with Connected accounts and Compliance in the menu) instead of **Get started with Connect**, the account is already a platform: skip to step 5 below (branding). Stripe's own setup guide (payments, products, invoices, Tax) isn't for EndofSzn: products live in EndofSzn and stores set their own tax rates.
+
 1. Select your main account in the account picker.
 2. Open [Connect](https://dashboard.stripe.com/connect) (in the left menu, or search for "Connect") and click **Get started with Connect**.
 3. Choose **Complete your platform profile** and click **Start**. Stripe asks about your business and how you'll use Connect, then shows a summary. The answers that match EndofSzn:
@@ -66,36 +68,31 @@ In the sandbox, open **Developers** (bottom left), then **API keys**. You need t
 
 ## 4. Local development
 
-### Install and connect the Stripe CLI
+### Install the Stripe CLI
 
-The CLI forwards the sandbox's events to your laptop, because Stripe can't reach `localhost`.
+The CLI forwards the sandbox's events to your laptop, because Stripe can't reach `localhost`: `brew install stripe/stripe-cli/stripe`. No `stripe login` is needed; the forwarder uses the sandbox key.
 
-```bash
-brew install stripe/stripe-cli/stripe
-stripe login      # approve in the browser, and authorize the EndofSzn local sandbox
-stripe switch     # pick the EndofSzn local sandbox
-stripe whoami     # check it shows the sandbox
-```
+### The keys (2026-12-31: kept in AWS, not on one laptop)
 
-### Give commerce the keys
-
-Commerce reads `.env.local` at the repo root before `.env`. It's gitignored, and `yarn setup:local` never overwrites it, so it's the place for values that are yours alone. Run this from the repo root: it asks for the two keys without showing them, adds the CLI's signing secret, and replaces any earlier Stripe lines.
+The local sandbox's four values live in the `endofszn-local` secret with every other local setting, so `yarn setup:local` writes them into `.env` and a new laptop needs nothing else. The webhook secrets are the CLI's signing secret for that sandbox (`STRIPE_API_KEY=<secret key> stripe listen --print-secret`, the same for both routes). To add or rotate them, merge into the secret without printing anything:
 
 ```bash
-touch .env.local && grep -v '^STRIPE_' .env.local > .env.local.new; mv .env.local.new .env.local
-printf 'Sandbox secret key (sk_test_...): '; read -rs SK; echo
-printf 'Sandbox publishable key (pk_test_...): '; read -r PK
-WH=$(stripe listen --print-secret)
-printf 'STRIPE_SECRET_KEY=%s\nSTRIPE_PUBLISHABLE_KEY=%s\nSTRIPE_CONNECT_WEBHOOK_SECRET=%s\nSTRIPE_EVENTS_WEBHOOK_SECRET=%s\n' "$SK" "$PK" "$WH" "$WH" >> .env.local
-chmod 600 .env.local; unset SK PK WH
+printf 'Local sandbox secret key (sk_test_...): '; read -rs SK; echo
+printf 'Local sandbox publishable key (pk_test_...): '; read -r PK
+WH=$(STRIPE_API_KEY="$SK" stripe listen --print-secret)
+tmp=$(mktemp); chmod 600 "$tmp"
+aws secretsmanager get-secret-value --region us-east-1 --secret-id endofszn-local --query SecretString --output text \
+  | jq --arg sk "$SK" --arg pk "$PK" --arg wh "$WH" '. + {STRIPE_SECRET_KEY: $sk, STRIPE_PUBLISHABLE_KEY: $pk, STRIPE_CONNECT_WEBHOOK_SECRET: $wh, STRIPE_EVENTS_WEBHOOK_SECRET: $wh}' > "$tmp"
+aws secretsmanager put-secret-value --region us-east-1 --secret-id endofszn-local --secret-string "file://$tmp" > /dev/null
+rm -f "$tmp"; unset SK PK WH; yarn setup:local
 ```
 
-The CLI's signing secret belongs to your machine and doesn't change between runs, so one value serves both webhook routes. Every developer has their own, which is why it's in `.env.local` and not in a shared secret.
+`.env.local` (gitignored, loaded before `.env`, never overwritten by `yarn setup:local`) is only for a developer who uses their own sandbox: their `STRIPE_*` lines there win.
 
 ### Run it
 
 1. Restart the stack so commerce reads the keys: stop `yarn dev`, then start it again. `yarn dev` also forwards Stripe's events to commerce (`nx run commerce:stripe-listen`, or `yarn stripe:listen` on its own), as Stripe does on AWS: card payments are placed by these events when the shopper's browser doesn't report back, so keep it running. It uses your sandbox key, so no `stripe login` is needed, and it stops with an explanation if commerce's webhook secrets aren't the CLI's. It runs two `stripe listen` processes, because Stripe can't send snapshot events (payments, refunds, disputes) and thin events (account status) to one destination.
-2. Open the dashboard, select a store you own, and go to **Settings > Payments**. You should see **Set up payments**. If it still says card payments aren't available, commerce didn't get the keys: check `.env.local` and restart.
+2. Open the dashboard, select a store you own, and go to **Settings > Payments**. You should see **Set up payments**. If it still says card payments aren't available, commerce didn't get the keys: run `yarn setup:local` and restart.
 
 ## 5. Try it end to end
 
@@ -153,7 +150,13 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
      --query "Exports[?Name=='endofszn-dev-site-url'].Value" --output text
    ```
 
-2. **Create two event destinations** in Stripe: open [Webhooks](https://dashboard.stripe.com/webhooks) (in Workbench, under **Developers**) and click **Create an event destination**.
+2. **Register the destinations and store the secret with one script**, which asks for the sandbox's keys without showing them and never prints a secret:
+
+   ```bash
+   ./scripts/infra/stripe-setup.sh dev     # or: yarn aws:stripe dev
+   ```
+
+   It registers the two destinations below against the site address, replacing this environment's earlier ones (a signing secret can only be read when a destination is created, so rotating means registering again), and writes `endofszn-<env>-stripe`. Give it a **restricted key** for commerce (Developers > API keys > Create restricted key) with write access to PaymentIntents, Refunds, Accounts (v2, with persons), Account Sessions and Payment Method Domains. Registering destinations needs the Event destinations permission too; if the restricted key lacks it, the script asks once for the sandbox's secret key, used only for registering and never stored. The table is what it registers, for reference or for doing it by hand: open [Webhooks](https://dashboard.stripe.com/webhooks) (in Workbench, under **Developers**) and click **Create an event destination**: open [Webhooks](https://dashboard.stripe.com/webhooks) (in Workbench, under **Developers**) and click **Create an event destination**.
 
    | | Stores | Store accounts |
    |---|---|---|
@@ -165,11 +168,11 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
    | URL | `<site>/api/commerce/payments/stripe/connect-webhook` | `<site>/api/commerce/payments/stripe/events` |
    | Signing secret goes in | `STRIPE_CONNECT_WEBHOOK_SECRET` | `STRIPE_EVENTS_WEBHOOK_SECRET` |
 
-   Copy each destination's **signing secret** (`whsec_…`) from its page. Stripe's v2 account events come from "Your account" even though they're about stores, which is why the two destinations differ.
+   By hand, copy each destination's **signing secret** (`whsec_…`) from its page. Stripe's v2 account events come from "Your account" even though they're about stores, which is why the two destinations differ.
 
 3. **Fill in the [site links](https://dashboard.stripe.com/settings/connect/site-links).** Every component is on one page, so use `https://admin.<platform domain>/dashboard/payments` for the notification banner, account management, payments, payouts, balances and documents. Click **Validate** next to each to check it opens.
 
-4. **Store the four values** in an `endofszn-<env>-stripe` secret. This asks for each value without showing it:
+4. **Only if you registered the destinations by hand**, store the four values in an `endofszn-<env>-stripe` secret. This asks for each value without showing it:
 
    ```bash
    ENV=dev
@@ -216,6 +219,7 @@ Known limitation: Stripe's emails link stores to Settings > Payments, which open
 
 - `apps/commerce/src/plugins/payments/`: the Stripe client, stores' accounts, platform fees, the card payment handler, the webhook routes and the dashboard pages.
 - `apps/web/src/features/checkout/`: the checkout's card form.
+- `scripts/infra/stripe-setup.sh` (`yarn aws:stripe <env>`): an AWS environment's destinations and secret.
 - `scripts/stripe-listen.sh` (`commerce:stripe-listen`, part of `yarn dev`; `yarn stripe:listen` alone): local event forwarding.
 - `infrastructure/cloudformation/commerce-service.yaml` and `scripts/infra/deploy.sh`: the `endofszn-<env>-stripe` secret on AWS.
 - Decisions and rules: `.cursor/skills/endofszn-tenancy-stores/SKILL.md` (Payments).
