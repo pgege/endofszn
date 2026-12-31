@@ -19,6 +19,7 @@ import {
   useSetShippingMethod,
 } from '@/features/checkout/api'
 import { stripeAppearance } from '@/features/checkout/stripe-appearance'
+import { walletCountries } from '@/features/checkout/wallet-countries'
 import { User } from '@/lib/auth'
 
 export type StripeAddress = { line1: string; line2?: string | null; city: string; state: string; postal_code: string; country: string }
@@ -137,9 +138,11 @@ export function ExpressCheckout({ order, config, user, extras, onProblem, divide
   const { settings, payment } = config
   const methods = options.data?.eligibleShippingMethods ?? []
   const selected = order.shippingLines[0]?.shippingMethod.id
-  const countries = (options.data?.availableCountries ?? []).map(country => country.code)
+  const storeCountries = (options.data?.availableCountries ?? []).map(country => country.code)
+  const countries = walletCountries(storeCountries)
 
-  if (!settings.wallets || !payment.canTakeCards || wallets === 'none') return null
+  // A store that only delivers where wallets can't ship shows no wallets, rather than letting them ship anywhere.
+  if (!settings.wallets || !payment.canTakeCards || wallets === 'none' || (storeCountries.length && !countries.length)) return null
 
   const rates = (list: ShippingMethod[], selectedId?: string) =>
     [...list]

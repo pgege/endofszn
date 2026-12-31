@@ -1,4 +1,4 @@
-STACKS=(bedrock dns registry ci-identity identity network packages database storage edge commerce-service skills-service workspace-service agent-gateway agentcore api-service sandboxes)
+STACKS=(bedrock dns registry ci-identity identity network packages database storage edge commerce-service messaging-service skills-service workspace-service agent-gateway agentcore api-service sandboxes)
 # The environment's stacks in two groups, for the deploy workflow: infra needs no images, so it deploys while they build.
 INFRA_STACKS=(identity network packages database storage edge)
 SERVICE_STACKS=(commerce-service messaging-service skills-service workspace-service agent-gateway agentcore api-service)
