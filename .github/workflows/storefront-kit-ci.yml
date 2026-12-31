@@ -107,8 +107,8 @@ jobs:
 
       - name: Start commerce with a seeded store
         run: |
-          yarn workspace @endofszn/service-kit build && yarn workspace @endofszn/store-brand build
-          yarn workspace @endofszn/commerce build
+          # Commerce's build builds every library it uses first (dependsOn ^build), so a new one needs no change here.
+          npx nx run commerce:build
           npx nx run commerce:migrate
           npx nx run commerce:seed
           (cd apps/commerce && nohup node ./dist/index.js > /tmp/commerce.log 2>&1 &)
