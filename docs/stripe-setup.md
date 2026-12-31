@@ -66,22 +66,23 @@ Do these once per environment; only keys and signing secrets are ever redone (se
 **Creating it:**
 
 1. Open the environment's account: the account name at the top left, then **Switch to sandbox > EOS Dev** (or the main account, EOS Prod, for live). A sandbox shows a dark "Sandbox" banner across the top.
-2. Click **Developers** (bottom left), then the **API keys** tab (or search "API keys"). The **Standard keys** at the top are the publishable key (`pk_…`, shown in full) and the secret key (`sk_…`, behind **Reveal**).
+2. Click **Developers** (bottom left), then the **API keys** tab (or search "API keys"). The publishable key (`pk_…`) is at the top right with a copy button; the list below holds the secret keys, starting with the full-access "Secret key" (`sk_…`).
 3. Click **+ Create secret key** (top right).
-4. **Choose how you'll use this key:** building your own integration.
-5. **Assign permissions to your key:** **Custom permissions**, then **Write** on each permission below; leave everything else at None. Not a template and not full access.
-6. **Name and review your key:** name it `commerce <env>` and click **Create key** (Stripe may ask for a code from your email or authenticator).
-7. Click the key to copy it (`rk_…`). In live mode Stripe shows it only once.
+4. **Choose how you'll use this key:** **Building your own integration**, then Continue.
+5. **Start with a template:** tick nothing and click **Customize permissions** (the **Facilitate payments as a SaaS platform** template also works, with more permissions than commerce needs).
+6. **Select permissions:** find each permission below with **Search by resource or endpoint** and click **Write** in the column the table says. **In your account** is what EndofSzn does as the platform; **In connected accounts** is what it does inside a store's own Stripe account (payments are direct charges there). Leave everything else at None.
+7. **Name and review your key:** name it `commerce <env>` and click **Create key** (Stripe may ask for a code from your email or authenticator).
+8. Click the key to copy it (`rk_…`). In live mode Stripe shows it only once.
 
 The permissions are every Stripe call commerce makes:
 
-| Permission | Why |
-|---|---|
-| PaymentIntents | Card payments: create, update, capture when the order is placed, cancel a hold |
-| Refunds | Refunds from the order, and looking one up before sending it again |
-| Accounts (v2, with persons) | Creating and updating each store's connected account |
-| Account Sessions | Stripe's embedded components in Settings > Payments |
-| Payment Method Domains | Registering storefront and checkout domains for Apple Pay and Google Pay |
+| Permission (search for) | Write in | Why |
+|---|---|---|
+| PaymentIntents | In connected accounts | Card payments: create, update, capture when the order is placed, cancel a hold |
+| Refunds | In connected accounts | Refunds from the order, and looking one up before sending it again |
+| Payment Method Domains | In connected accounts | Registering storefront and checkout domains for Apple Pay and Google Pay on each store's account |
+| Accounts (the Accounts v2 section), and Persons if listed separately | In your account | Creating and updating each store's connected account and its owner |
+| Account Sessions | In your account | Stripe's embedded components in Settings > Payments |
 
 Registering the event destinations needs the Event destinations permission, which commerce doesn't: the setup script asks once for the account's full-access secret key for that, uses it only to register, and never stores it. If Stripe adds a call commerce needs, the dashboard shows a permission error and commerce's key gets one more permission.
 
