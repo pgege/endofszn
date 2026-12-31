@@ -123,9 +123,12 @@ const methods = (await shop('{ eligiblePaymentMethods { code isEligible eligibil
 const card = methods.find(m => m.code === `${store?.code}-card`);
 check("the card method can't be chosen until the store is ready", card?.isEligible === false && /can't take card payments yet/.test(card.eligibilityMessage ?? ''));
 check('the test card is offered in local development', methods.some(m => m.code === `${store?.code}-card-test` && m.isEligible));
-const notReady = await shop('mutation { createStripePaymentIntent { clientSecret } }');
+const START = 'mutation($total: Money!) { createStripePaymentIntent(expectedTotal: $total) { intent { clientSecret } paidOrderCode } }';
+const notReady = await shop(START, { total: order?.totalWithTax });
 check("a card payment can't be prepared yet", notReady.data?.createStripePaymentIntent === null && !notReady.errors, JSON.stringify(notReady));
-const notOwned = await gql('shop-api', 'mutation { createStripePaymentIntent { clientSecret } }', { token: store?.token });
+const stale = await shop(START, { total: (order?.totalWithTax ?? 0) - 100 });
+check("a payment isn't made for a total the shopper didn't see", /Your total is now/.test(errorOf(stale)), errorOf(stale));
+const notOwned = await gql('shop-api', START, { token: store?.token, variables: { total: order?.totalWithTax } });
 check('a session without the order has nothing to pay for', /nothing in the cart/.test(errorOf(notOwned)), errorOf(notOwned));
 
 const connectSecret = process.env.STRIPE_CONNECT_WEBHOOK_SECRET || 'whsec_endofszn_local_only';
@@ -156,7 +159,10 @@ check("a thin event about an account EndofSzn doesn't know is accepted", (await 
 
 psql(
     `INSERT INTO store_payment_account ("channelId", "stripeAccountId", "cardPayments", "payouts", "requirementsDue", "syncedAt") VALUES (${Number(store?.id)}, '${accountId}', 'active', 'active', 0, now() + interval '1 day'); ` +
-        `UPDATE "order" SET "customFieldsStripepaymentintentid" = '${intentId}' WHERE code = '${order?.code}'`,
+        `UPDATE "order" SET "customFieldsStripepaymentintentid" = '${intentId}' WHERE code = '${order?.code}'; ` +
+        // What createStripePaymentIntent records for each card payment (it can't reach Stripe for this made-up account).
+        `INSERT INTO card_payment_intent ("intentId", "orderId", "orderCode", "channelId", "stripeAccountId", amount, currency, status) ` +
+        `SELECT '${intentId}', id, code, ${Number(store?.id)}, '${accountId}', ${Number(order?.totalWithTax)}, 'usd', 'requires_payment_method' FROM "order" WHERE code = '${order?.code}'`,
 );
 const ready = (await shop('{ eligiblePaymentMethods { code isEligible } }')).data?.eligiblePaymentMethods?.find(m => m.code === `${store?.code}-card`);
 check('the card method can be chosen once the store is ready', ready?.isEligible === true);
@@ -181,6 +187,29 @@ const late = await shop('mutation($m: JSON!) { addPaymentToOrder(input: { method
     m: { paymentIntentId: intentId },
 });
 check("the storefront's late payment is refused, not doubled", !!late.data?.addPaymentToOrder?.errorCode && (await paidOrder())?.payments?.length === 1, late.data?.addPaymentToOrder?.errorCode);
+const COMPLETE = 'mutation($id: String!) { completeCardPayment(paymentIntentId: $id) { placed orderCode message } }';
+const again = (await shop(COMPLETE, { id: intentId })).data?.completeCardPayment;
+check("the browser's report after the webhook finds the order placed, once", again?.placed === true && again.orderCode === order?.code && (await paidOrder())?.payments?.length === 1, JSON.stringify(again));
+check('the payment is on record as recorded', psql(`SELECT status FROM card_payment_intent WHERE "intentId" = '${intentId}'`) === 'recorded');
+const stranger = await signInWithTestIssuer({ channelToken: store?.token, email: `pay-stranger-${stamp}@example.com` });
+await gql('shop-api', `mutation { addItemToOrder(productVariantId: "${variant?.id}", quantity: 1) { __typename } }`, { token: store?.token, bearer: stranger.token });
+const theirs = await gql('shop-api', COMPLETE, { token: store?.token, bearer: stranger.token, variables: { id: intentId } });
+check("another shopper can't report someone else's payment", /different order/.test(errorOf(theirs)), errorOf(theirs));
+
+// A change to an order that's waiting for payment reopens it first, so no payment is made for an old total.
+await shop(`mutation { addItemToOrder(productVariantId: "${variant?.id}", quantity: 1) { __typename } }`);
+await shop('mutation($input: CreateAddressInput!) { setOrderShippingAddress(input: $input) { __typename } }', {
+    input: { fullName: 'Pat Shopper', streetLine1: '1 Main St', city: 'Springfield', postalCode: '12345', countryCode: 'US', province: 'NY' },
+});
+await shop(`mutation { setOrderShippingMethod(shippingMethodId: ["${shippingId}"]) { __typename } }`);
+const second = (await shop('mutation { transitionOrderToState(state: "ArrangingPayment") { ... on Order { code state } } }')).data?.transitionOrderToState;
+const changed = (await shop('mutation($input: CreateAddressInput!) { setOrderShippingAddress(input: $input) { ... on Order { state } } }', {
+    input: { fullName: 'Pat Shopper', streetLine1: '2 Main St', city: 'Springfield', postalCode: '12345', countryCode: 'US', province: 'NY' },
+})).data?.setOrderShippingAddress;
+check('changing the address of an order waiting for payment opens it again', second?.state === 'ArrangingPayment' && changed?.state === 'AddingItems', `${second?.state} -> ${changed?.state}`);
+await shop('mutation { transitionOrderToState(state: "ArrangingPayment") { __typename } }');
+const reopened = (await shop('mutation { reopenCheckout { code state } }')).data?.reopenCheckout;
+check('reopenCheckout opens an order waiting for payment', reopened?.state === 'AddingItems' && reopened.code === second?.code, JSON.stringify(reopened));
 
 const dispute = { id: `dp_verify${stamp}`, object: 'dispute', amount: order?.totalWithTax, currency: 'usd', reason: 'product_not_received', status: 'needs_response', payment_intent: intentId, evidence_details: { due_by: Math.floor(Date.now() / 1000) + 7 * 86_400 } };
 await post('connect-webhook', stripeEvent(`evt_d${stamp}`, 'charge.dispute.created', dispute), connectSecret);

@@ -1,4 +1,5 @@
 import { OnApplicationBootstrap } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { EventBus, Logger, PluginCommonModule, ProcessContext, ScheduledTask, TransactionalConnection, VendurePlugin } from '@vendure/core';
 import { filter } from 'rxjs';
 import { LessThan } from 'typeorm';
@@ -8,11 +9,15 @@ import { paymentsAdminApiExtensions, paymentsShopApiExtensions } from './api/api
 import { PaymentsAdminResolver } from './api/payments-admin.resolver';
 import { PaymentsShopResolver } from './api/payments-shop.resolver';
 import { StripeWebhookController } from './api/stripe-webhook.controller';
+import { cardPaymentProcess } from './card-payment-process';
+import { CardPaymentIntent } from './entities/card-payment-intent.entity';
 import { PlatformFee } from './entities/platform-fee.entity';
 import { StorePaymentAccount } from './entities/store-payment-account.entity';
 import { StripeEvent } from './entities/stripe-event.entity';
+import { OrderChangesInterceptor } from './order-changes.interceptor';
 import { STRIPE_WEBHOOK_ROUTE } from './payment-codes';
 import { rawBody } from './raw-body';
+import { CardPaymentService } from './services/card-payments.service';
 import { PlatformFeeService } from './services/platform-fee.service';
 import { StorePaymentsService } from './services/store-payments.service';
 import { StripeCheckoutService } from './services/stripe-checkout.service';
@@ -35,11 +40,28 @@ const removeOldStripeEvents = new ScheduledTask({
     },
 });
 
+const reconcileCardPayments = new ScheduledTask({
+    id: 'endofszn-reconcile-card-payments',
+    description: 'Records, releases or cancels card payments no Stripe webhook reported, and resends refunds Stripe could not be reached for',
+    schedule: '*/5 * * * *',
+    async execute({ injector }) {
+        return injector.get(CardPaymentService).reconcile();
+    },
+});
+
 @VendurePlugin({
     imports: [PluginCommonModule, TenancyPlugin],
-    entities: [StorePaymentAccount, PlatformFee, StripeEvent],
-    providers: [StripeService, PlatformFeeService, StorePaymentsService, StripeCheckoutService, StripeWebhookService],
-    exports: [StorePaymentsService, PlatformFeeService, StripeCheckoutService],
+    entities: [StorePaymentAccount, PlatformFee, StripeEvent, CardPaymentIntent],
+    providers: [
+        StripeService,
+        PlatformFeeService,
+        StorePaymentsService,
+        StripeCheckoutService,
+        CardPaymentService,
+        StripeWebhookService,
+        { provide: APP_INTERCEPTOR, useClass: OrderChangesInterceptor },
+    ],
+    exports: [StorePaymentsService, PlatformFeeService, StripeCheckoutService, CardPaymentService],
     controllers: [StripeWebhookController],
     adminApiExtensions: { schema: paymentsAdminApiExtensions, resolvers: [PaymentsAdminResolver] },
     shopApiExtensions: { schema: paymentsShopApiExtensions, resolvers: [PaymentsShopResolver] },
@@ -47,7 +69,8 @@ const removeOldStripeEvents = new ScheduledTask({
         config.paymentOptions.paymentMethodHandlers.push(stripeCardHandler);
         (config.paymentOptions.paymentMethodEligibilityCheckers ??= []).push(stripeAccountReadyChecker);
         (config.customFields.Order ??= []).push({ name: 'stripePaymentIntentId', type: 'string', internal: true, nullable: true });
-        config.schedulerOptions.tasks.push(removeOldStripeEvents);
+        config.orderOptions.process = [...(config.orderOptions.process ?? []), cardPaymentProcess];
+        config.schedulerOptions.tasks.push(removeOldStripeEvents, reconcileCardPayments);
         config.apiOptions.middleware.push({ route: STRIPE_WEBHOOK_ROUTE, handler: rawBody, beforeListen: true });
         return config;
     },

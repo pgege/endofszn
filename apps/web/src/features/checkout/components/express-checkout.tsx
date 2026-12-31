@@ -13,8 +13,11 @@ import {
   splitName,
   useCheckoutOptions,
   useFetchShippingMethods,
+  PlacedOrder,
+  useCompleteCardPayment,
   usePlaceOrder,
   useRecordPayment,
+  useReopenOrder,
   useSaveAddress,
   useSetShippingMethod,
 } from '@/features/checkout/api'
@@ -60,6 +63,8 @@ export function CheckoutElements({ order, config, children }: { order: Order; co
       stripe={stripe}
       options={{
         mode: 'payment',
+        // Cards are authorised here and charged only when the store records the payment for the order.
+        captureMethod: 'manual',
         amount: Math.max(order.totalWithTax, 1),
         currency: order.currencyCode.toLowerCase(),
         allowedPaymentMethodTypes: paymentMethodTypes,
@@ -71,19 +76,33 @@ export function CheckoutElements({ order, config, children }: { order: Order; co
   )
 }
 
+/**
+ * Pays for an order that's been sent to payment: confirms the card with Stripe (an authorisation; nothing is taken yet),
+ * then has the store record it, which charges the card and places the order. If anything fails the order is opened
+ * again, so the shopper can change it and try again; the store releases a hold it couldn't use.
+ */
 export function useFinishPayment(config: CheckoutConfig) {
   const stripe = useStripe()
   const elements = useElements()
   const record = useRecordPayment()
+  const complete = useCompleteCardPayment()
+  const reopen = useReopenOrder()
   const navigate = useNavigate()
   const base = useHref('/').replace(/\/$/, '')
   const { payment } = config
-  return async (code: string, intent: { clientSecret: string; paymentMethodCode: string } | null, billing: Billing | null) => {
+  const placedPage = (code: string) => navigate(paths.app.order.getHref(code, { placed: true }), { replace: true })
+  const failed = async (message: string): Promise<never> => {
+    await reopen.mutateAsync().catch(() => undefined)
+    throw new Error(message)
+  }
+  return async ({ order, intent, paidOrderCode }: PlacedOrder, billing: Billing | null) => {
+    if (paidOrderCode) return placedPage(paidOrderCode)
     if (payment.canTakeCards) {
       if (!stripe || !elements) throw new Error('The payment form is still loading. Please try again.')
       if (!intent) throw new Error('Card payments aren’t available for this store right now. Please try again shortly.')
-      const returnUrl = new URL(base + paths.app.order.getHref(code), window.location.origin)
-      returnUrl.searchParams.set('pay', intent.paymentMethodCode)
+      // The form shows the amount it was opened with; the card is authorised for the order's total as it is now.
+      elements.update({ amount: Math.max(order.totalWithTax, 1) })
+      const returnUrl = new URL(base + paths.app.order.getHref(order.code), window.location.origin)
       const result = await stripe.confirmPayment({
         elements,
         clientSecret: intent.clientSecret,
@@ -104,14 +123,17 @@ export function useFinishPayment(config: CheckoutConfig) {
         },
         redirect: 'if_required',
       })
-      if (result.error) throw new Error(result.error.message ?? 'The payment didn’t go through. Check your details or try another card.')
-      await record.mutateAsync({ method: intent.paymentMethodCode, paymentIntentId: result.paymentIntent.id })
-    } else if (payment.testMethod) {
-      await record.mutateAsync({ method: payment.testMethod.code })
-    } else {
-      throw new Error('This store can’t take payments yet.')
+      if (result.error) return failed(result.error.message ?? 'The payment didn’t go through. Check your details or try another card.')
+      const outcome = await complete.mutateAsync(result.paymentIntent.id).catch(() => null)
+      if (!outcome) {
+        throw new Error('Your card was accepted, but we couldn’t reach the store to finish your order. Don’t pay again: we’ll finish it, and email you.')
+      }
+      if (!outcome.placed) return failed(outcome.message ?? 'The order couldn’t be placed, so your card wasn’t charged.')
+      return placedPage(outcome.orderCode)
     }
-    navigate(paths.app.order.getHref(code, { placed: true }), { replace: true })
+    if (!payment.testMethod) throw new Error('This store can’t take payments yet.')
+    await record.mutateAsync(payment.testMethod.code)
+    return placedPage(order.code)
   }
 }
 
@@ -122,9 +144,11 @@ type ExpressProps = {
   extras?: (emailAddress: string) => CheckoutExtras
   onProblem: (message: string) => void
   divider?: boolean
+  /** Hidden while the card form is paying, so the order isn't paid for twice at once. */
+  paused?: boolean
 }
 
-export function ExpressCheckout({ order, config, user, extras, onProblem, divider }: ExpressProps) {
+export function ExpressCheckout({ order, config, user, extras, onProblem, divider, paused }: ExpressProps) {
   const elements = useElements()
   const options = useCheckoutOptions()
   const saveAddress = useSaveAddress()
@@ -142,7 +166,7 @@ export function ExpressCheckout({ order, config, user, extras, onProblem, divide
   const countries = walletCountries(storeCountries)
 
   // A store that only delivers where wallets can't ship shows no wallets, rather than letting them ship anywhere.
-  if (!settings.wallets || !payment.canTakeCards || wallets === 'none' || (storeCountries.length && !countries.length)) return null
+  if (paused || !settings.wallets || !payment.canTakeCards || wallets === 'none' || (storeCountries.length && !countries.length)) return null
 
   const rates = (list: ShippingMethod[], selectedId?: string) =>
     [...list]
@@ -168,8 +192,10 @@ export function ExpressCheckout({ order, config, user, extras, onProblem, divide
         guest: guestOf(user, emailAddress, address),
         extras: { ...(user ? {} : { checkoutEmail: emailAddress }), ...(extras?.(emailAddress) ?? {}) },
         card: true,
+        // The total the wallet sheet showed (it follows the order as the address and rate change).
+        expectedTotal: orderRef.current.totalWithTax,
       })
-      await finish(placed.order.code, placed.intent, null)
+      await finish(placed, null)
     } catch (error) {
       event.paymentFailed({ reason: 'fail' })
       onProblem((error as Error).message)

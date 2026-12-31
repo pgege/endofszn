@@ -3,8 +3,8 @@ import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
 import { Channel, ChannelService, idsAreEqual, RequestContextService } from '@vendure/core';
 import { StoreDomainService, storefrontUrlFor } from '../services/store-domain.service';
 import { storeNameOf } from '../services/store-profile.service';
+import { IS_DEV } from '../../../environment';
 
-const IS_DEV = process.env.APP_ENV !== 'prod';
 
 /**
  * Public lookup from a storefront's host (or a `store` code in local dev) to

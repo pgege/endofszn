@@ -71,6 +71,7 @@ export const DENIED_MUTATIONS = new Set([
     'startStorePayments',
     'createStripeAccountSession',
     'createStripePaymentIntent',
+    'completeCardPayment',
     'recordStorefrontEvents',
     'updatePlatformMessagingSettings',
 ]);

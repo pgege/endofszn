@@ -24,8 +24,10 @@ export function createShopClient(channelToken: string) {
     } catch (error) {
       if (error instanceof ClientError) {
         const first = error.response.errors?.[0]
-        throw new ShopApiError(first?.message ?? 'The store could not be reached', first?.extensions?.code as string)
+        throw new ShopApiError(first?.message ?? 'The store could not be reached', (first?.extensions?.code as string | undefined) ?? `HTTP_${error.response.status}`)
       }
+      // fetch rejects only when the request never got an answer (offline, connection dropped).
+      if (error instanceof TypeError) throw new ShopApiError('The store could not be reached', 'NETWORK')
       throw error
     }
   }

@@ -17,6 +17,7 @@ import {
 import type Stripe from 'stripe';
 import { StorePaymentAccount } from '../entities/store-payment-account.entity';
 import { StripeEvent } from '../entities/stripe-event.entity';
+import { CardPaymentService } from './card-payments.service';
 import { StorePaymentsService } from './store-payments.service';
 import { StripeCheckoutService } from './stripe-checkout.service';
 import { StripeService } from './stripe.service';
@@ -36,6 +37,7 @@ export class StripeWebhookService {
         private stripe: StripeService,
         private payments: StorePaymentsService,
         private checkout: StripeCheckoutService,
+        private cardPayments: CardPaymentService,
         private orderService: OrderService,
         private historyService: HistoryService,
         private channelService: ChannelService,
@@ -75,9 +77,13 @@ export class StripeWebhookService {
             return;
         }
         switch (event.type) {
+            case 'payment_intent.amount_capturable_updated':
             case 'payment_intent.succeeded':
             case 'payment_intent.processing':
-                return this.paid(store, event.data.object);
+                return this.paid(store, event.account as string, event.data.object);
+            case 'payment_intent.payment_failed':
+            case 'payment_intent.canceled':
+                return this.cardPayments.failed(store, event.data.object);
             case 'refund.updated':
             case 'refund.failed':
                 return this.refundUpdated(store, event.data.object);
@@ -92,39 +98,20 @@ export class StripeWebhookService {
         }
     }
 
-    private async paid(store: RequestContext, intent: Stripe.PaymentIntent): Promise<void> {
-        const orderId = await this.orderIdFor(store.channelId, intent.id);
+    /**
+     * The shopper authorised a card payment (or Stripe completed one): it's recorded on its order through the same path
+     * as the browser's report, under a lock on the order, so whichever arrives first records it and the other finds it.
+     */
+    private async paid(store: RequestContext, stripeAccountId: string, intent: Stripe.PaymentIntent): Promise<void> {
+        const orderId = await this.cardPayments.orderFor(store, intent, stripeAccountId);
         if (orderId == null) {
+            Logger.warn(`Stripe reported card payment ${intent.id}, which belongs to no order in this store`, 'Payments');
             return;
         }
-        await this.checkout.withTrustedIntent(intent, () =>
-            this.connection.withTransaction(store, async ctx => {
-                const order = await this.orderService.findOne(ctx, orderId, ['payments']);
-                if (!order) {
-                    return;
-                }
-                const existing = order.payments.find(
-                    payment => payment.transactionId === intent.id && (payment.state === 'Authorized' || payment.state === 'Settled'),
-                );
-                if (existing) {
-                    if (existing.state === 'Authorized' && intent.status === 'succeeded') {
-                        await this.orderService.settlePayment(ctx, existing.id);
-                    }
-                    return;
-                }
-                if (order.state === 'AddingItems') {
-                    await this.orderService.transitionToState(ctx, order.id, 'ArrangingPayment');
-                }
-                const added = await this.orderService.addPaymentToOrder(ctx, order.id, {
-                    method: await this.checkout.cardMethodCode(ctx),
-                    metadata: { paymentIntentId: intent.id },
-                });
-                if (isGraphQlErrorResult(added)) {
-                    Logger.error(`Card payment ${intent.id} could not be added to order ${order.code}: ${added.message}`, 'Payments');
-                    await this.note(ctx, order.id, `Stripe took a card payment of ${money(intent.amount, intent.currency)} (${intent.id}) that could not be added to this order: ${added.message}`);
-                }
-            }),
-        );
+        const outcome = await this.checkout.withTrustedIntent(intent, () => this.cardPayments.complete(store, orderId, intent.id));
+        if (!outcome.placed && outcome.message) {
+            Logger.warn(`Card payment ${intent.id} did not place order ${outcome.orderCode}: ${outcome.message}`, 'Payments');
+        }
     }
 
     private async refundUpdated(store: RequestContext, refund: Stripe.Refund): Promise<void> {
@@ -140,6 +127,17 @@ export class StripeWebhookService {
             .innerJoin('order.channels', 'channel', 'channel.id = :channelId', { channelId: store.channelId })
             .where('refund.transactionId = :id', { id: refund.id })
             .getOne();
+        if (row && row.state === 'Settled' && state === 'Failed') {
+            // Stripe can fail a refund after reporting it done (the shopper's bank refused it): the money is with the store again.
+            Logger.error(`Refund ${refund.id} failed after it was settled: ${refund.failure_reason ?? 'no reason given'}`, 'Payments');
+            const orderId = await this.cardPayments.orderOf(store, intentIdOf(refund.payment_intent));
+            if (orderId != null) {
+                await this.connection.withTransaction(store, ctx =>
+                    this.note(ctx, orderId, `Stripe could not complete the refund of ${money(refund.amount, refund.currency)} (${refund.id}): ${refund.failure_reason ?? 'the bank refused it'}. Refund the shopper another way, or try again.`),
+                );
+            }
+            return;
+        }
         if (!row || row.state !== 'Pending') {
             return;
         }
@@ -153,7 +151,7 @@ export class StripeWebhookService {
 
     private async dispute(store: RequestContext, dispute: Stripe.Dispute, opened: boolean): Promise<void> {
         const intentId = intentIdOf(dispute.payment_intent);
-        const orderId = intentId ? await this.orderIdFor(store.channelId, intentId) : null;
+        const orderId = await this.cardPayments.orderOf(store, intentId);
         if (orderId == null) {
             return;
         }
@@ -179,17 +177,6 @@ export class StripeWebhookService {
             return null;
         }
         return this.requestContextService.create({ apiType: 'admin', channelOrToken: await this.channelService.getChannelFromToken(channel.token) });
-    }
-
-    private async orderIdFor(channelId: ID, intentId: string): Promise<ID | null> {
-        const order = await this.connection.rawConnection
-            .getRepository(Order)
-            .createQueryBuilder('order')
-            .select('order.id')
-            .innerJoin('order.channels', 'channel', 'channel.id = :channelId', { channelId })
-            .where('order.customFieldsStripepaymentintentid = :intentId', { intentId })
-            .getOne();
-        return order?.id ?? null;
     }
 
     private async once(eventId: string, type: string, account: string | null, work: () => Promise<void>): Promise<void> {

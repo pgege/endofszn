@@ -11,23 +11,26 @@ import { useTrack } from '@/features/analytics/analytics-provider'
 import { variantLabel } from '@/features/cart/api'
 import { assetUrl } from '@/features/catalog/api'
 import { ProductImage } from '@/features/catalog/components/product-card'
-import { useRecordPayment, useStorefrontCheckout } from '@/features/checkout/api'
+import { useCompleteCardPayment, useStorefrontCheckout } from '@/features/checkout/api'
 import { orderStatusLabel, useOrder } from '@/features/orders/api'
 import { useAuth } from '@/lib/auth'
 import { formatMoney } from '@/lib/shop-api'
 import { formatDate } from '@/utils/format'
 
-const STRIPE_RETURN_PARAMS = ['payment_intent', 'payment_intent_client_secret', 'redirect_status', 'pay']
+const STRIPE_RETURN_PARAMS = ['payment_intent', 'payment_intent_client_secret', 'redirect_status']
 
+/**
+ * Back from a payment that left the page (a bank's check): the store records the payment, charges it and places the
+ * order. Stripe's webhook does the same, and recording is idempotent, so whichever arrives first wins.
+ */
 function useStripeReturn() {
   const [params, setParams] = useSearchParams()
-  const record = useRecordPayment()
+  const complete = useCompleteCardPayment()
   const handled = useRef(false)
   const paymentIntentId = params.get('payment_intent')
-  const method = params.get('pay')
 
   useEffect(() => {
-    if (!paymentIntentId || !method || handled.current) return
+    if (!paymentIntentId || handled.current) return
     handled.current = true
     const failed = params.get('redirect_status') === 'failed'
     const next = new URLSearchParams(params)
@@ -37,12 +40,20 @@ function useStripeReturn() {
       toast.error('The payment didn’t go through. Try again from checkout.')
       return
     }
-    next.set('placed', '1')
-    setParams(next, { replace: true })
-    record.mutate({ method, paymentIntentId }, { onError: error => toast.error(error.message) })
-  }, [paymentIntentId, method, params, setParams, record])
+    complete.mutate(paymentIntentId, {
+      onSuccess: outcome => {
+        if (outcome.placed) next.set('placed', '1')
+        else toast.error(outcome.message ?? 'The order couldn’t be placed, so your card wasn’t charged.')
+        setParams(next, { replace: true })
+      },
+      onError: () => {
+        setParams(next, { replace: true })
+        toast.error('We couldn’t reach the store to finish your order. Don’t pay again: we’ll finish it, and email you.')
+      },
+    })
+  }, [paymentIntentId, params, setParams, complete])
 
-  return record.isPending || (!!paymentIntentId && !!method)
+  return complete.isPending || !!paymentIntentId
 }
 
 export default function OrderPage() {

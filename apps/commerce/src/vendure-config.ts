@@ -29,8 +29,8 @@ import { StoresPlugin } from './plugins/stores/stores.plugin';
 import { TeamPlugin } from './plugins/team/team.plugin';
 import { TenancyPlugin } from './plugins/tenancy/tenancy.plugin';
 import { redisConnection } from './redis';
+import { IS_DEV } from './environment';
 
-const IS_DEV = process.env.APP_ENV !== 'prod';
 const IS_COMPILED = __filename.endsWith('.js');
 const port = Number(process.env.COMMERCE_PORT ?? 3101);
 const publicUrl = process.env.COMMERCE_PUBLIC_URL?.replace(/\/$/, '');
@@ -77,7 +77,8 @@ export const config: VendureConfig = {
         logging: false,
     },
     paymentOptions: {
-        paymentMethodHandlers: [dummyPaymentHandler],
+        // Vendure's test handler places orders without money: development only.
+        paymentMethodHandlers: IS_DEV ? [dummyPaymentHandler] : [],
     },
     customFields: {},
     plugins: [

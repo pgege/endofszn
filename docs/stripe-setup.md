@@ -161,7 +161,7 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
    | Events from | Connected accounts | Your account |
    | Payload style | Snapshot | Thin |
    | API version | `2026-09-30.endive` | (none; thin events have no version) |
-   | Events | `payment_intent.succeeded`, `payment_intent.processing`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`, `account.updated` | `v2.core.account.updated`, `v2.core.account.closed`, `v2.core.account[requirements].updated`, `v2.core.account[configuration.merchant].updated`, `v2.core.account[configuration.merchant].capability_status_updated` |
+   | Events | `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.payment_failed`, `payment_intent.canceled`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`, `account.updated` | `v2.core.account.updated`, `v2.core.account.closed`, `v2.core.account[requirements].updated`, `v2.core.account[configuration.merchant].updated`, `v2.core.account[configuration.merchant].capability_status_updated` |
    | Destination | Webhook endpoint | Webhook endpoint |
    | URL | `<site>/api/commerce/payments/stripe/connect-webhook` | `<site>/api/commerce/payments/stripe/events` |
    | Signing secret goes in | `STRIPE_CONNECT_WEBHOOK_SECRET` | `STRIPE_EVENTS_WEBHOOK_SECRET` |
