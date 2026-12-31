@@ -16,7 +16,10 @@ import {
 } from '@vendure/core';
 import type Stripe from 'stripe';
 import { In, Not } from 'typeorm';
+import { clientAddress } from '../../../client-address';
+import { logEvent } from '../../../logging';
 import { CardPaymentIntent, FINAL_INTENT_STATUSES } from '../entities/card-payment-intent.entity';
+import { CardAttemptsService } from './card-attempts.service';
 import { feeAmount, PlatformFeeService } from './platform-fee.service';
 import { paymentMethodTypesOf, StorePaymentsService } from './store-payments.service';
 import { CardPaymentAttentionEvent } from '../payments.events';
@@ -40,10 +43,14 @@ export interface StripePaymentIntentView {
     paymentMethodCode: string;
 }
 
-/** What checkout does next: pay with this card payment, or show the order, already paid by an earlier one. */
+/**
+ * What checkout does next: pay with this card payment, show the order (already paid by an earlier one), or, after
+ * repeated declined cards, show the human check and pay again with its token.
+ */
 export interface CardPaymentStart {
     intent: StripePaymentIntentView | null;
     paidOrderCode: string | null;
+    humanCheck: { provider: string; siteKey: string } | null;
 }
 
 /** What on an order needs a person: refunds Stripe couldn't be reached for, and charged payments that aren't on it. */
@@ -82,16 +89,26 @@ export class CardPaymentService {
         private checkout: StripeCheckoutService,
         private historyService: HistoryService,
         private eventBus: EventBus,
+        private attempts: CardAttemptsService,
     ) {}
 
     /**
      * A card payment for the active order, which must be waiting for payment at the total the shopper saw. A payment
      * the shopper already authorised for this order is recorded instead (the order is then placed), never offered again.
+     * After repeated declined cards a payment needs `humanCheckToken` (`CardAttemptsService`).
      */
-    async start(ctx: RequestContext, expectedTotal: number): Promise<CardPaymentStart | null> {
+    async start(ctx: RequestContext, expectedTotal: number, humanCheckToken?: string | null): Promise<CardPaymentStart | null> {
         const active = await this.activeOrders.getActiveOrder(ctx, undefined);
         if (!active) {
             throw new UserInputError('There is nothing in the cart to pay for');
+        }
+        const address = clientAddress(ctx.req);
+        const gate = await this.attempts.gate(Number(active.id), address, humanCheckToken);
+        if (!gate.open) {
+            if (!gate.humanCheck) {
+                throw new UserInputError('Too many cards were declined. Please wait an hour, then try again.');
+            }
+            return { intent: null, paidOrderCode: null, humanCheck: gate.humanCheck };
         }
         return this.connection.withTransaction(ctx, async tx => {
             const order = await this.locked(tx, active.id);
@@ -121,7 +138,7 @@ export class CardPaymentService {
                     if (HELD.has(intent.status)) {
                         const outcome = await this.complete(tx, order.id, intent.id);
                         if (outcome.placed) {
-                            return { intent: null, paidOrderCode: order.code };
+                            return { intent: null, paidOrderCode: order.code, humanCheck: null };
                         }
                     } else if (OPEN.has(intent.status) && !reusable && intent.currency === currency) {
                         reusable = intent;
@@ -165,6 +182,7 @@ export class CardPaymentService {
                     );
                 }
                 await this.remember(tx, intent);
+                await this.attempts.madeFrom(intent.id, address);
                 await this.orderService.updateCustomFields(tx, order.id, { stripePaymentIntentId: intent.id });
                 return {
                     intent: {
@@ -175,6 +193,7 @@ export class CardPaymentService {
                         paymentMethodCode,
                     },
                     paidOrderCode: null,
+                    humanCheck: null,
                 };
             } catch (error) {
                 if (error instanceof UserInputError) {
@@ -300,6 +319,24 @@ export class CardPaymentService {
             }
         }
         return true;
+    }
+
+    /**
+     * Stripe says a card was declined on a payment: counted against card testing, and the payment cancelled after its
+     * last try, so its client secret can't be tried with more cards. Nothing was held, so cancelling takes nothing.
+     */
+    async declined(ctx: RequestContext, intent: Stripe.PaymentIntent): Promise<void> {
+        const row = await this.connection.getRepository(ctx, CardPaymentIntent).findOne({ where: { intentId: intent.id, channelId: Number(ctx.channelId) } });
+        if (!row || intent.status !== 'requires_payment_method') {
+            return;
+        }
+        if (await this.attempts.declined(intent.id, row.orderId)) {
+            try {
+                await this.remember(ctx, await this.stripe.api().paymentIntents.cancel(intent.id, {}, { stripeAccount: row.stripeAccountId }));
+            } catch (error) {
+                Logger.warn(`Card payment ${intent.id} reached its declined-card limit but couldn't be cancelled: ${stripeMessage(error)}`, 'Payments');
+            }
+        }
     }
 
     /** Stripe says a payment failed or was cancelled: a recorded, still-completing payment is declined and its order cancelled. */
@@ -498,7 +535,11 @@ export class CardPaymentService {
         const amount = money(intent.amount, intent.currency);
         if (intent.status === 'succeeded') {
             await this.setStatus(ctx, intent.id, 'needs_attention');
-            Logger.error(`Card payment ${intent.id} of ${amount} was charged but can't be placed on order ${order.code} (${reason}); the store's owners were alerted`, 'Payments');
+            logEvent('card.payment.needs_attention', `Card payment ${intent.id} of ${amount} was charged but can't be placed on order ${order.code} (${reason}); the store's owners were alerted`, {
+                store: ctx.channel.code,
+                order: order.code,
+                paymentIntent: intent.id,
+            });
             await this.note(
                 ctx,
                 order.id,

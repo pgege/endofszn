@@ -9,8 +9,8 @@ export class PaymentsShopResolver {
     // Each runs in its own transaction under a lock on the order (CardPaymentService), not the request's.
     @Mutation()
     @Allow(Permission.Owner)
-    createStripePaymentIntent(@Ctx() ctx: RequestContext, @Args() args: { expectedTotal: number }): Promise<CardPaymentStart | null> {
-        return this.cardPayments.start(ctx, args.expectedTotal);
+    createStripePaymentIntent(@Ctx() ctx: RequestContext, @Args() args: { expectedTotal: number; humanCheckToken?: string | null }): Promise<CardPaymentStart | null> {
+        return this.cardPayments.start(ctx, args.expectedTotal, args.humanCheckToken);
     }
 
     @Mutation()

@@ -1,7 +1,8 @@
-import { internal_getRequestContext, LogLevel, VendureLogger } from '@vendure/core';
+import { internal_getRequestContext, Logger, LogLevel, VendureLogger } from '@vendure/core';
 import type { NextFunction, Request, Response } from 'express';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
+import { IS_DEV } from './environment';
 
 const ASSISTANT_STRATEGY = 'endofszn-assistant';
 const QUIET = /^\/(dashboard|media|health|api\/commerce\/health)(\/|$)/;
@@ -10,6 +11,19 @@ const requests = new AsyncLocalStorage<{ requestId: string }>();
 
 function write(level: string, fields: Record<string, unknown>): void {
     process.stdout.write(`${JSON.stringify({ time: new Date().toISOString(), level, service: 'commerce', ...requests.getStore(), ...fields })}\n`);
+}
+
+/**
+ * A named event that alarms and dashboards count: on AWS a JSON line with `event` set, which a CloudWatch metric filter
+ * matches (the alarms live only in infrastructure, so adding or removing one never touches this code); locally a
+ * plain warning.
+ */
+export function logEvent(event: string, message: string, fields: Record<string, unknown> = {}): void {
+    if (IS_DEV) {
+        Logger.warn(`${message} (${event})`, 'Events');
+        return;
+    }
+    write('warn', { context: 'Events', event, message, ...fields });
 }
 
 export class JsonLogger implements VendureLogger {

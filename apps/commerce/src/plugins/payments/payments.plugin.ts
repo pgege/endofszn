@@ -17,6 +17,8 @@ import { StripeEvent } from './entities/stripe-event.entity';
 import { OrderChangesInterceptor } from './order-changes.interceptor';
 import { STRIPE_WEBHOOK_ROUTE } from './payment-codes';
 import { rawBody } from './raw-body';
+import { HumanCheckRouter } from './human-check/router';
+import { CardAttemptsService } from './services/card-attempts.service';
 import { CardPaymentService } from './services/card-payments.service';
 import { PlatformFeeService } from './services/platform-fee.service';
 import { StorePaymentsService } from './services/store-payments.service';
@@ -48,6 +50,8 @@ const removeOldStripeEvents = new ScheduledTask({
         PlatformFeeService,
         StorePaymentsService,
         StripeCheckoutService,
+        HumanCheckRouter,
+        CardAttemptsService,
         CardPaymentService,
         StripeWebhookService,
         { provide: APP_INTERCEPTOR, useClass: OrderChangesInterceptor },

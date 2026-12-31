@@ -14,7 +14,6 @@ export const FINAL_INTENT_STATUSES = ['canceled', 'recorded', 'refunded', 'needs
  * but couldn't be placed, and `refunded` once a person refunded it from the order.
  */
 @Entity()
-@Index(['status', 'updatedAt'])
 export class CardPaymentIntent extends VendureEntity {
     constructor(input?: DeepPartial<CardPaymentIntent>) {
         super(input);
