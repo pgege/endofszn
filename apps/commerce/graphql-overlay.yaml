@@ -223,6 +223,7 @@ operations:
   renameArtifact: { command: designs rename, fields: id name }
   saveArtifactFiles: { command: designs save-files }
   checkArtifactVersion: { command: designs check-version }
+  checkDesignVersionAgain: { command: designs check-version-again }
   artifactSettings: { command: designs settings }
   updateArtifactSettings: { command: designs update-settings }
   previewScreenshot:
