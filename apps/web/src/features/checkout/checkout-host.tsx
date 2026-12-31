@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ReactNode, useEffect, useMemo } from 'react'
+import { ReactNode, useEffect, useMemo, useRef } from 'react'
 import { createBrowserRouter, Outlet, RouterProvider, useNavigate, useParams } from 'react-router-dom'
 import { convert } from '@/app/router'
 import { PageSpinner } from '@/components/page-status'
@@ -17,12 +17,16 @@ function Redeem() {
   const { store } = useStore()
   const redeem = useRedeemCheckoutLink()
   const { mutate } = redeem
+  // A link works once, so it's redeemed once per code: React runs effects twice in development, and the second
+  // redemption's "already used" would otherwise replace the first one's success.
+  const redeemed = useRef<string>(undefined)
 
   useEffect(() => {
-    if (code)
-      mutate(code, {
-        onSuccess: ({ page }) => navigate(page === 'ORDERS' ? paths.app.orders.getHref() : paths.app.checkout.getHref(), { replace: true }),
-      })
+    if (!code || redeemed.current === code) return
+    redeemed.current = code
+    mutate(code, {
+      onSuccess: ({ page }) => navigate(page === 'ORDERS' ? paths.app.orders.getHref() : paths.app.checkout.getHref(), { replace: true }),
+    })
   }, [code, mutate, navigate])
 
   if (redeem.isError) {
