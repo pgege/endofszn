@@ -56,7 +56,6 @@ export const designDocument = graphql(`
                 changeRequest
                 author
                 createdAt
-                previewUrl
                 checks(tier: "live") {
                     name
                     status
@@ -82,7 +81,6 @@ export const designDocument = graphql(`
                     blocks
                     overridable
                 }
-                previewUrl
             }
         }
         liveVersion {
@@ -234,6 +232,30 @@ export type LiveVersion = NonNullable<ResultOf<typeof designDocument>['liveVersi
 export type Check = ChangeRequest['checks'][number];
 export type MergeResult = ResultOf<typeof mergeDocument>['mergeChangeRequest'];
 
+/** A revision's preview (the workspace builds it when nothing has); asked again when a design.updated event arrives. */
+export const designPreviewDocument = graphql(`
+    query EndofsznDesignPreview($design: String!, $revision: String!) {
+        designPreview(design: $design, revision: $revision) {
+            status
+            url
+            problem
+        }
+    }
+`);
+
+export const buildDesignPreviewAgainDocument = graphql(`
+    mutation EndofsznBuildDesignPreviewAgain($design: String!, $revision: String!) {
+        buildDesignPreviewAgain(design: $design, revision: $revision) {
+            status
+            url
+            problem
+        }
+    }
+`);
+
+export type DesignPreview = ResultOf<typeof designPreviewDocument>['designPreview'];
+
 /** Query keys: everything under `designsKey` refreshes on a `design.updated` live event. */
 export const designsKey = ['endofszn', 'designs'] as const;
 export const designKey = (id: string) => [...designsKey, 'design', id] as const;
+export const designPreviewKey = (id: string, revision: string) => [...designsKey, 'preview', id, revision] as const;

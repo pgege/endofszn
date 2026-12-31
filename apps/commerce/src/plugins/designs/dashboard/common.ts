@@ -1,7 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useAuth, useChannel, usePermissions } from '@vendure/dashboard';
-import { useEffect } from 'react';
-import { type Check, designsKey } from './operations';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, useAuth, useChannel, usePermissions } from '@vendure/dashboard';
+import { useEffect, useState } from 'react';
+import { type Check, type DesignPreview, designPreviewDocument, designPreviewKey, designsKey } from './operations';
 
 const DEFAULT_CHANNEL_CODE = '__default_channel__';
 
@@ -68,6 +68,26 @@ export function useCanEdit(): boolean {
 export function useInStore(): boolean {
     const { activeChannel } = useChannel();
     return !!activeChannel && activeChannel.code !== DEFAULT_CHANNEL_CODE;
+}
+
+/**
+ * A revision's preview: asked once, and again whenever the store's live stream reports a design update (a change, or a
+ * finished build), since that refreshes every designs query. `lastGood` is the design's latest ready preview, shown
+ * under "Updating…" while a newer push or version builds.
+ */
+export function useDesignPreview(design: string, revision: Revision | null, enabled = true): { preview: DesignPreview | null; lastGood: string | null } {
+    const ref = revision ? revisionRef(revision) : '';
+    const { data } = useQuery({
+        queryKey: designPreviewKey(design, ref),
+        enabled: enabled && !!ref,
+        queryFn: () => api.query(designPreviewDocument, { design, revision: ref }),
+    });
+    const preview = (enabled && data?.designPreview) || null;
+    const [lastGood, setLastGood] = useState<{ design: string; url: string } | null>(null);
+    useEffect(() => {
+        if (preview?.status === 'ready' && preview.url) setLastGood({ design, url: preview.url });
+    }, [design, preview?.status, preview?.url]);
+    return { preview, lastGood: lastGood?.design === design ? lastGood.url : null };
 }
 
 /** Refreshes every designs query when commerce reports a design change on the live stream (`design.updated`). */

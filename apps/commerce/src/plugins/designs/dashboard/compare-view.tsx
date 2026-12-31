@@ -2,7 +2,7 @@ import { Button, Select, SelectContent, SelectItem, SelectTrigger } from '@vendu
 import { ArrowLeftRightIcon, ChevronsLeftIcon, ChevronsRightIcon, ColumnsIcon, HourglassIcon, MonitorIcon, SmartphoneIcon, SquareIcon } from 'lucide-react';
 import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react';
 import { ChangedFiles } from './changed-files';
-import { parseRevision, type Revision, revisionLabel, revisionRef, sameRevision } from './common';
+import { parseRevision, type Revision, revisionLabel, revisionRef, sameRevision, useDesignPreview } from './common';
 import type { Design } from './operations';
 import { OpenPreviewButton } from './preview-pane';
 import { ScaledFrame, type Viewport } from './scaled-frame';
@@ -11,7 +11,6 @@ interface CompareProps {
     design: Design;
     from: Revision;
     to: Revision;
-    previewOf: (revision: Revision) => string | null;
     onChange: (from: Revision, to: Revision) => void;
 }
 
@@ -128,14 +127,15 @@ function SliderStage({ viewport, before, after, split, onSplit }: { viewport: Vi
  * Two revisions compared on a phone, a desktop or both: one at a time at full size, or one over the other with a
  * divider to drag. Desktop is shown at its real width, scaled to fit. The files that differ are a click away.
  */
-export function CompareView({ design, from, to, previewOf, onChange }: CompareProps) {
+export function CompareView({ design, from, to, onChange }: CompareProps) {
     const [mode, setMode] = useState<Mode>('slider');
     const [devices, setDevices] = useState<Devices>('both');
     const [showing, setShowing] = useState<'before' | 'after'>('after');
     const [split, setSplit] = useState(50);
     const same = sameRevision(from, to);
-    const before = { url: previewOf(from), title: `Before: ${revisionLabel(from)}` };
-    const after = { url: previewOf(to), title: `After: ${revisionLabel(to)}` };
+    // Each side's preview, asked like the preview pane's (built if needed; refreshed when a build finishes).
+    const before = { url: useDesignPreview(design.id, from).preview?.url ?? null, title: `Before: ${revisionLabel(from)}` };
+    const after = { url: useDesignPreview(design.id, to).preview?.url ?? null, title: `After: ${revisionLabel(to)}` };
     const viewports: Viewport[] = devices === 'both' ? ['desktop', 'phone'] : [devices];
 
     return (

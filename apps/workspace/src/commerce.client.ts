@@ -40,6 +40,20 @@ export class CommerceClient {
     if (!response.ok) throw new Error(`commerce answered ${response.status}`);
   }
 
+  /**
+   * A preview build finished for a store (ready or failed): commerce tells the store's open dashboards, whose design
+   * pages ask again for the preview they show.
+   */
+  async designPreviewBuilt(store: string): Promise<void> {
+    const response = await fetch(`${config.commerceUrl}/internal/designs/previews`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-internal-key': config.internalKey },
+      body: JSON.stringify({ store }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`commerce answered ${response.status}`);
+  }
+
   /** Records that the assistant read a skill in a run (commerce links the run's changes to it). */
   async skillUsed(use: { session: string; skill: string; title: string; audiences: string[]; runId: string }): Promise<void> {
     const response = await fetch(`${config.commerceUrl}/internal/assistant-skill-uses`, {

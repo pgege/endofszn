@@ -21,7 +21,7 @@ import {
     TransactionalConnection,
 } from '@vendure/core';
 import { In } from 'typeorm';
-import { DesignEvent } from '../designs/designs.events';
+import { DesignEvent, DesignPreviewBuiltEvent } from '../designs/designs.events';
 import { StoreEvent } from '../stores/store.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../team/team.events';
 
@@ -100,6 +100,8 @@ export class CommerceEventPublisher implements OnApplicationBootstrap {
                     byAssistant: event.details.origin ? event.details.origin.source === 'assistant' : event.ctx.session?.authenticationStrategy === ASSISTANT_STRATEGY,
                 }),
             );
+        // A finished preview build: open design pages ask again for their preview (no toast: nobody changed anything).
+        this.eventBus.ofType(DesignPreviewBuiltEvent).subscribe(event => this.toTeam(event.ctx, event.store.code, 'design.updated', { design: null, change: 'preview' }));
         this.eventBus
             .ofType(StoreInvitationEvent)
             .subscribe(event => this.toTeam(event.ctx, event.store.code, 'team.updated', { change: `invitation-${event.type}` }));

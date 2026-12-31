@@ -3,12 +3,14 @@ import { Artifacts, type ArtifactHooks, type CheckItem, SqlArtifactStore } from 
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
+import { CommerceClient } from '../commerce.client';
 import { config } from '../config';
 import { Database } from '../database';
 import { Timings } from '../timings';
 import { logLine } from '../logging';
 import { type Brand, seedBrand } from './brand';
-import { commerceSiteSettings, storefrontOptionsFromEnv, storefrontSandboxes, Storefronts } from './storefront';
+import { commerceSiteSettings, contentKey, storefrontOptionsFromEnv, storefrontSandboxes, Storefronts } from './storefront';
+import { buildProblem, readDesign } from './storefront/build';
 import type { ScreenshotFrame } from './storefront/page-checks';
 
 /**
@@ -22,6 +24,16 @@ async function protectedPaths(): Promise<string[]> {
   const manifest = JSON.parse(await readFile(join(config.templateDir, '.studio', 'manifest.json'), 'utf8').catch(() => '{}')) as { protected?: string[] };
   return manifest.protected ?? [];
 }
+
+/** A revision's preview: being built, ready at its address, or failed with the end of the build's output. */
+export interface PreviewState {
+  status: 'building' | 'ready' | 'failed';
+  url: string | null;
+  problem: string | null;
+}
+
+
+const asFiles = (record: Record<string, string | Buffer>) => new Map(Object.entries(record).map(([path, data]) => [path, Buffer.isBuffer(data) ? data : Buffer.from(data)]));
 
 /** Template folders that are build output or installed packages, never part of a design. */
 const SKIPPED = new Set(['node_modules', 'build', 'dist', '.react-router', '.cache', '.turbo', 'project.json']);
@@ -38,14 +50,19 @@ export class DesignsService implements OnModuleInit {
   private instance?: Artifacts;
 
   readonly storefronts: Storefronts;
-  /** Previews being built, by commit: one build per commit, and callers wait on the same one. */
+  /** Previews being built, by store and contents: one build per set of files, and callers wait on the same one. */
   private readonly building = new Map<string, Promise<void>>();
+  /** Previews that failed to build, by store and contents, with why: shown instead of building again on every visit. */
+  private readonly failures = new Map<string, string>();
+  /** The contents key of a design's commit (commits never change). */
+  private readonly refs = new Map<string, string>();
   /** Live renders by store; `again` means changes arrived while one ran. */
   private readonly renders = new Map<string, { again: boolean }>();
 
   constructor(
     private database: Database,
     private timings: Timings,
+    private commerce: CommerceClient,
   ) {
     this.store = new SqlArtifactStore(this.database.query);
     const options = storefrontOptionsFromEnv();
@@ -59,12 +76,9 @@ export class DesignsService implements OnModuleInit {
     this.hooks = {
       checks: (tier, { artifact, commit, dir, tree }) =>
         this.timings.time(`checks:${tier}`, { ref: commit, detail: { store: artifact.owner, design: artifact.id } }, () =>
-          tier === 'live' ? this.storefronts.liveChecks(artifact.owner, artifact.id, commit, dir) : this.buildChecks(artifact.owner, dir, tree, tier === 'merge'),
+          tier === 'live' ? this.storefronts.liveChecks(artifact.owner, dir) : this.buildChecks(artifact.owner, dir, tree, tier === 'merge'),
         ),
-      buildPreview: async ({ artifact, commit, dir }) => {
-        const built = await this.timings.time('preview', { ref: commit, detail: { store: artifact.owner, design: artifact.id, on: 'push' } }, () => this.storefronts.buildPreview(artifact.owner, artifact.id, commit, dir));
-        if ('error' in built) logLine('warn', { context: 'designs', message: `Preview of ${artifact.id}@${commit.slice(0, 7)} failed: ${built.error}` });
-      },
+      buildPreview: async ({ artifact, dir }) => this.build(artifact.owner, await readDesign(dir), 'push'),
       deploy: async ({ artifact, version, dir }) => {
         const published = await this.timings.time('publish', { ref: version.commit, detail: { store: artifact.owner, design: artifact.id, version: version.number } }, () =>
           this.storefronts.publish(artifact.owner, artifact.id, version.number, version.commit, dir),
@@ -72,7 +86,8 @@ export class DesignsService implements OnModuleInit {
         await this.recordDeployment(artifact.owner, artifact.id, version.number, version.commit, published.deploymentId);
         logLine('info', { context: 'designs', event: 'design.published', message: `${artifact.owner}: v${version.number} of ${artifact.id} live at ${published.url} (${published.deploymentId})` });
       },
-      onMainMoved: async ({ artifact, version }) => this.preview(artifact.owner, artifact.id, version.commit),
+      // Usually the change request's last push, already built; otherwise built without holding up the merge.
+      onMainMoved: async ({ artifact, version }) => void this.filesAt(artifact.id, version.commit).then(files => this.build(artifact.owner, files, 'version')),
     };
   }
 
@@ -90,50 +105,90 @@ export class DesignsService implements OnModuleInit {
     return items;
   }
 
-  /**
-   * A commit's preview link once it's built; otherwise null, and it starts building (versions made before previews
-   * existed, or imported, get theirs the first time someone asks).
-   */
+  /** A commit's preview link once it's built, else null; never starts a build (opening a design shouldn't build every version). */
   async previewUrl(owner: string, artifactId: string, commit: string): Promise<string | null> {
-    if (await this.storefronts.previewBuilt(owner, commit)) return this.storefronts.previewUrl(owner, commit);
-    void this.preview(owner, artifactId, commit);
-    return null;
+    const ref = await this.refOf(artifactId, commit);
+    return (await this.storefronts.previewBuilt(owner, ref)) ? this.storefronts.previewUrl(owner, ref) : null;
+  }
+
+  /** A revision's preview as the design page shows it; starts building it when nothing has. */
+  async previewOf(owner: string, artifactId: string, revision: string): Promise<PreviewState> {
+    const files = await this.filesAt(artifactId, await this.commitOf(owner, artifactId, revision));
+    return this.stateOf(owner, files);
+  }
+
+  /** Forgets a failed preview and builds it again (it failed for a reason outside the code, such as a service briefly down). */
+  async previewAgain(owner: string, artifactId: string, revision: string): Promise<PreviewState> {
+    const files = await this.filesAt(artifactId, await this.commitOf(owner, artifactId, revision));
+    this.failures.delete(`${owner}:${contentKey(files)}`);
+    return this.stateOf(owner, files);
   }
 
   /** A picture of a page of a commit's preview, building the preview first when it isn't yet. */
   async screenshot(owner: string, artifactId: string, commit: string, path: string, device: 'phone' | 'desktop', frame: ScreenshotFrame = {}): Promise<string | null> {
     const started = performance.now();
-    const ready = await this.storefronts.previewBuilt(owner, commit);
-    if (!ready) await this.preview(owner, artifactId, commit);
+    const files = await this.filesAt(artifactId, commit);
+    const ref = contentKey(files);
+    const ready = await this.storefronts.previewBuilt(owner, ref);
+    if (!ready) await this.build(owner, files, 'screenshot');
     const waited = Math.round(performance.now() - started);
-    if (!(await this.storefronts.previewBuilt(owner, commit))) return null;
-    const picture = await this.storefronts.screenshot(owner, commit, path, device, frame);
+    if (!(await this.storefronts.previewBuilt(owner, ref))) return null;
+    const picture = await this.storefronts.screenshot(owner, ref, path, device, frame);
     this.timings.record('screenshot', performance.now() - started, { ref: commit, detail: { store: owner, design: artifactId, previewWasReady: ready, waitedForPreview: waited, device, path, ...frame } });
     return picture;
   }
 
-  private preview(owner: string, artifactId: string, commit: string): Promise<void> {
-    const running = this.building.get(commit);
+  private async stateOf(owner: string, files: Map<string, Buffer>): Promise<PreviewState> {
+    const ref = contentKey(files);
+    if (await this.storefronts.previewBuilt(owner, ref)) return { status: 'ready', url: this.storefronts.previewUrl(owner, ref), problem: null };
+    const problem = this.failures.get(`${owner}:${ref}`);
+    if (problem) return { status: 'failed', url: null, problem };
+    void this.build(owner, files, 'asked');
+    return { status: 'building', url: null, problem: null };
+  }
+
+  /**
+   * Builds a preview once per store and contents (callers wait on the same build), remembers a failure, and tells
+   * commerce either way, so an open design page shows the result at once.
+   */
+  private build(owner: string, files: Map<string, Buffer>, on: string): Promise<void> {
+    const ref = contentKey(files);
+    const key = `${owner}:${ref}`;
+    const running = this.building.get(key);
     if (running) return running;
-    const work = this.buildPreviewOf(owner, artifactId, commit).finally(() => this.building.delete(commit));
-    this.building.set(commit, work);
+    const work = (async () => {
+      try {
+        const built = await this.timings.time('preview', { ref, detail: { store: owner, on } }, () => this.storefronts.buildPreview(owner, files));
+        if ('error' in built) this.failed(owner, ref, built.error);
+        else this.failures.delete(key);
+      } catch (error) {
+        this.failed(owner, ref, `The preview couldn't run: ${String(error)}`);
+      }
+      await this.commerce.designPreviewBuilt(owner).catch(reason => logLine('warn', { context: 'designs', message: `Telling commerce about ${owner}'s preview ${ref.slice(0, 7)} failed: ${String(reason)}` }));
+    })().finally(() => this.building.delete(key));
+    this.building.set(key, work);
     return work;
   }
 
-  private async buildPreviewOf(owner: string, artifactId: string, commit: string): Promise<void> {
-    const dir = await mkdtemp(join(tmpdir(), 'design-preview-'));
-    try {
-      for (const [path, data] of Object.entries(await this.artifacts.files(artifactId, commit))) {
-        await mkdir(dirname(join(dir, path)), { recursive: true });
-        await writeFile(join(dir, path), data);
-      }
-      const built = await this.timings.time('preview', { ref: commit, detail: { store: owner, design: artifactId, on: 'version or demand' } }, () => this.storefronts.buildPreview(owner, artifactId, commit, dir));
-      if ('error' in built) logLine('warn', { context: 'designs', message: `Preview of ${artifactId}@${commit.slice(0, 7)} failed: ${built.error}` });
-    } catch (error) {
-      logLine('warn', { context: 'designs', message: `Preview of ${artifactId}@${commit.slice(0, 7)} couldn't run: ${String(error)}` });
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+  private failed(owner: string, ref: string, error: string): void {
+    this.failures.set(`${owner}:${ref}`, buildProblem(error));
+    logLine('warn', { context: 'designs', message: `Preview ${ref.slice(0, 7)} for ${owner} failed: ${error}` });
+  }
+
+  private async commitOf(owner: string, artifactId: string, revision: string): Promise<string> {
+    const artifact = await this.store.getArtifact(artifactId);
+    if (!artifact || artifact.owner !== owner) throw new Error(`No design ${artifactId}`);
+    return this.artifacts.resolve(artifactId, revision);
+  }
+
+  private async filesAt(artifactId: string, commit: string): Promise<Map<string, Buffer>> {
+    const files = asFiles(await this.artifacts.files(artifactId, commit));
+    this.refs.set(`${artifactId}@${commit}`, contentKey(files));
+    return files;
+  }
+
+  private async refOf(artifactId: string, commit: string): Promise<string> {
+    return this.refs.get(`${artifactId}@${commit}`) ?? contentKey(await this.filesAt(artifactId, commit));
   }
 
   async onModuleInit(): Promise<void> {

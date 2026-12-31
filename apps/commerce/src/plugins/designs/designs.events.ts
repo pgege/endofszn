@@ -41,3 +41,16 @@ export class DesignEvent extends VendureEvent {
         super();
     }
 }
+
+/**
+ * A preview build finished for a store (ready or failed). Only a live update (design.updated, so open design pages ask
+ * again for their preview); never in the activity log, since nobody changed anything.
+ */
+export class DesignPreviewBuiltEvent extends VendureEvent {
+    constructor(
+        public ctx: RequestContext,
+        public store: Channel,
+    ) {
+        super();
+    }
+}

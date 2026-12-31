@@ -173,3 +173,18 @@ export class DesignBuild {
     if (result.exitCode !== 0) throw new Error(`Unpacking in the sandbox failed: ${tail(result.stderr)}`);
   }
 }
+
+/**
+ * The part of a failed build worth showing a person, at most 1,500 characters without colour codes: from the first
+ * line that says what failed (the message and where), without stack frames and npm's notices; the output's last
+ * lines when nothing says so.
+ */
+export function buildProblem(error: string): string {
+  // eslint-disable-next-line no-control-regex
+  const lines = error.replace(/\u001b\[[0-9;]*m/g, '').split('\n');
+  const noise = (line: string) => /^\s+at\s/.test(line) || /^npm notice/.test(line.trim()) || /^\s*errors: \[Getter\/Setter\]\s*$/.test(line) || /^\s*}\s*$/.test(line);
+  const first = lines.findIndex(line => /✗|\bfailed\b|\berror\b|cannot|could not|not found/i.test(line) && !noise(line));
+  const kept = (first >= 0 ? lines.slice(first) : lines.slice(-30)).filter(line => !noise(line));
+  const text = kept.join('\n').trim();
+  return text.length > 1500 ? `${text.slice(0, 1500)}…` : text;
+}
