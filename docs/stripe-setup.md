@@ -82,7 +82,7 @@ The permissions are every Stripe call commerce makes:
 | Charges and Refunds | In connected accounts | Refunds from the order, and looking one up before sending it again |
 | Payment Method Domains | In connected accounts | Registering storefront and checkout domains for Apple Pay and Google Pay on each store's account |
 | Accounts v2 (the row named Accounts v2; it offers only Read) | **Read** in your account | Reading each store's account and its requirements |
-| Merchant Configuration (Accounts v2 section) | In your account only (None in connected accounts) | Creating and updating a store's account, its owner (representative) included: card payments and Link are its merchant configuration. Stripe doesn't list persons separately |
+| Merchant Configuration (Accounts v2 section) | In your account (Stripe sets "In connected accounts" to match; leave it) | Creating and updating a store's account, its owner (representative) included: card payments and Link are its merchant configuration. Stripe doesn't list persons separately |
 | Account Sessions | In your account | Stripe's embedded components in Settings > Payments |
 
 If commerce makes a call its key doesn't allow, Stripe's error names the missing permission: add it to the same key in Developers > API keys (no redeploy needed).
