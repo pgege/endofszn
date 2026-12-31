@@ -55,7 +55,7 @@ Do these once per environment; only keys and signing secrets are ever redone (se
 2. **Connect branding** (Settings > Connect > Branding, not Settings > Business > Branding): business name **EndofSzn**, icon, logo, brand color `#EA580C`, accent `#C2410C`. Without the name Stripe shows the account's own ("EOS Dev uses Stripe…").
 3. **Site links** (Settings > Connect > Site links; AWS environments only): the environment's address from the table in every row, Save each, then Validate. Answer "Does this page have the … embedded component?" with **Yes** for Notification banner, Account management, Payouts, Payments and Documents, and **No** for Balances (our page uses the Payouts component, which shows the balance).
 4. **Keys** (Developers > API keys): locally the full-access secret key; on AWS a secret key with custom permissions (below) plus the publishable key.
-5. **Connect events and store the values.** Local: add them to `endofszn-local` ("The keys" in step 4) and run `yarn setup:local`. AWS: create the two event destinations, then the `endofszn-<env>-stripe` secret (step 6).
+5. **Connect events and store the values.** Local: add them to `endofszn-local` ("The keys" in step 4) and run `yarn setup:local`. AWS: create the two event destinations, then the `endofszn-<env>-stripe` secret (step 6), by hand or with `./scripts/infra/stripe-setup.sh <env>`, which does both.
 6. **Apply:** restart `yarn dev` locally; on AWS deploy `commerce-service` (with the platform owner's approval; a merge to `dev` deploys dev's stacks anyway).
 7. **Check:** Settings > Payments shows **Set up payments**; on AWS the destinations' pages (Developers > Webhooks) show deliveries answered with 200; locally `commerce:stripe-listen` runs without an error.
 
@@ -90,7 +90,8 @@ If commerce makes a call its key doesn't allow, Stripe's error names the missing
 ### Rotating
 
 - **A key:** create a new one, replace `STRIPE_SECRET_KEY` in the environment's secret (Secrets Manager > the secret > **Retrieve secret value** > **Edit**), apply (step 6), then delete the old key in Stripe (its **⋯** menu on the API keys page).
-- **A signing secret:** on the destination's page in Developers > Webhooks, **Roll secret** (or create the destination again), then replace the value in the secret and apply.
+- **A signing secret:** on the destination's page in Developers > Webhooks, **Roll secret** (or create the destination again), then replace the value in the secret and apply. Or run `./scripts/infra/stripe-setup.sh <env>` again, which replaces both destinations and the secret's values.
+- **A key, with the script:** create the new key, run the script with it, apply, then delete the old key.
 - **Locally:** the CLI's signing secret for a sandbox doesn't change; after a new sandbox or key, follow "The keys" in step 4.
 
 ## Finding things in Stripe's Dashboard
@@ -214,11 +215,19 @@ After paying, the order page says **Paid**.
 
 Do this when the environment's stacks exist; deploying any stack needs the platform owner's approval. Use its own sandbox for dev and staging (steps 2 and 3) and live mode for prod.
 
+**Two ways, same result.** Steps 3 and 5 (the event destinations and the AWS secret) can be done by hand in Stripe and the AWS console, as written below, or with the script, which does exactly those steps:
+
+```bash
+./scripts/infra/stripe-setup.sh dev     # or: yarn aws:stripe dev (prod: live keys)
+```
+
+It reads the site address (step 1), asks for commerce's key and the publishable key without showing them, registers the two destinations from step 3's table (replacing this environment's earlier ones, since Stripe shows a signing secret only when a destination is created), and creates or updates `endofszn-<env>-stripe` with the four values from step 5. Registering destinations needs the Event destinations permission, which commerce's key doesn't have, so it also asks once for the account's full-access secret key, uses it only to register, and never stores it. It never prints a secret. You still do steps 2 (the key), 4 (site links), 6 (deploy) and 7 (check) yourself.
+
 1. **Find the site address.** AWS console > **CloudFormation** > **Exports** (left menu), search `site-url`: the value of `endofszn-<env>-site-url`. For dev it's `https://accounts.dev.endofszn.com`.
 
 2. **Create commerce's key** in the environment's account: "Commerce's key on AWS" above. Also copy the publishable key (Developers > API keys, top right).
 
-3. **Create the two event destinations** in the environment's account: Developers > **Webhooks** (or search "Webhooks") > **Create an event destination**. Go through Stripe's screens once per destination with these values:
+3. **Create the two event destinations** (the script does this) in the environment's account: Developers > **Webhooks** (or search "Webhooks") > **Create an event destination**. Go through Stripe's screens once per destination with these values:
 
    | Screen | "stores" | "store accounts" |
    |---|---|---|
@@ -234,7 +243,7 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
 
 4. **Fill in the site links:** the checklist above (item 3).
 
-5. **Create the AWS secret.** AWS console, region **us-east-1** > **Secrets Manager** > **Store a new secret** > **Other type of secret**, with these four key/value rows (names exactly as written):
+5. **Create the AWS secret** (the script does this). AWS console, region **us-east-1** > **Secrets Manager** > **Store a new secret** > **Other type of secret**, with these four key/value rows (names exactly as written):
 
    | Key | Value |
    |---|---|
@@ -277,6 +286,7 @@ Known limitation: Stripe's emails link stores to Settings > Payments, which open
 
 - `apps/commerce/src/plugins/payments/`: the Stripe client, stores' accounts, platform fees, the card payment handler, the webhook routes and the dashboard pages.
 - `apps/web/src/features/checkout/`: the checkout's card form.
+- `scripts/infra/stripe-setup.sh` (`yarn aws:stripe <env>`): step 6's destinations and secret, the same as doing them by hand.
 - `scripts/stripe-listen.sh` (`commerce:stripe-listen`, part of `yarn dev`; `yarn stripe:listen` alone): local event forwarding.
 - `infrastructure/cloudformation/commerce-service.yaml` and `scripts/infra/deploy.sh`: the `endofszn-<env>-stripe` secret on AWS.
 - Decisions and rules: `.cursor/skills/endofszn-tenancy-stores/SKILL.md` (Payments).
