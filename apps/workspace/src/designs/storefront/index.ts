@@ -138,8 +138,9 @@ export class Storefronts {
         overridable: false,
       },
     ];
-    const preview = await this.preview(store, files);
-    const ref = contentKey(files);
+    const site = await this.deps.siteSettings(store);
+    const ref = this.previewRefFor(site, contentKey(files));
+    const preview = await this.preview(store, ref, site, files);
     if ('error' in preview) {
       return [...items, { name: 'pages', status: 'failed', message: `The production build failed, so no page could be checked.\n${preview.error}`, blocks: true, overridable: false }];
     }
@@ -161,14 +162,32 @@ export class Storefronts {
   }
 
   /**
-   * A shareable preview of a set of design files: a production build served under its own signed path, keyed by the
-   * files' contents (`contentKey`), so identical files (a new design and the store's starter preview, a merge and its
-   * change request's last push) share one build.
+   * A shareable preview of a set of design files: a production build served under its own signed path, keyed by
+   * `previewRef`, so identical files (a copied design, a merge and its change request's last push) share one build.
    */
   async buildPreview(store: string, files: Map<string, Buffer>): Promise<{ ref: string; url: string } | { ref: string; error: string }> {
-    const ref = contentKey(files);
-    const result = await this.preview(store, files);
+    const site = await this.deps.siteSettings(store);
+    const ref = this.previewRefFor(site, contentKey(files));
+    const result = await this.preview(store, ref, site, files);
     return 'error' in result ? { ref, error: result.error } : { ref, url: result.url };
+  }
+
+  /**
+   * The key of a preview: the files (`contentKey`) and the settings the build gets (the store's name, currency and
+   * address, the Shop API, checkout), so a changed setting builds a new preview instead of serving one built with
+   * the old settings.
+   */
+  async previewRef(store: string, filesKey: string): Promise<string> {
+    return this.previewRefFor(await this.deps.siteSettings(store), filesKey);
+  }
+
+  private previewRefFor(site: SiteSettings, filesKey: string): string {
+    const env = this.buildEnv(site, null, null);
+    const settings = Object.keys(env)
+      .sort()
+      .map(name => `${name}=${env[name]}`)
+      .join('\n');
+    return createHash('sha256').update(`${filesKey}\n${settings}`).digest('hex');
   }
 
   /**
@@ -232,7 +251,7 @@ export class Storefronts {
     return `data:image/jpeg;base64,${picture.toString('base64')}`;
   }
 
-  /** Whether the preview of these contents (`contentKey`) has been built. */
+  /** Whether the preview with this key (`previewRef`) has been built. */
   async previewBuilt(store: string, ref: string): Promise<boolean> {
     return (await this.deployStorage.get(`${previewPrefix(store, ref)}/${PREVIEW_MARKER}`).catch(() => null)) !== null;
   }
@@ -256,29 +275,26 @@ export class Storefronts {
       ENDOFSZN_SITE_URL: deployment?.siteUrl ?? this.siteUrl(site),
       ENDOFSZN_CHECKOUT_ORIGIN: this.options.checkoutOrigin,
       ...(design ? { ENDOFSZN_DESIGN: design } : {}),
-      ...(this.options.assetOrigin ? { ENDOFSZN_ASSET_ORIGIN: this.options.assetOrigin } : {}),
       ...(deployment ? { ENDOFSZN_DEPLOYMENT: deployment.id } : {}),
     };
   }
 
-  /** The preview of these files, built if it isn't yet; one build per contents at a time. */
-  private preview(store: string, files: Map<string, Buffer>): Promise<PreviewResult | { error: string }> {
-    const ref = contentKey(files);
+  /** The preview of these files with these settings (`ref`), built if it isn't yet; one build per key at a time. */
+  private preview(store: string, ref: string, site: SiteSettings, files: Map<string, Buffer>): Promise<PreviewResult | { error: string }> {
     const prefix = previewPrefix(store, ref);
     let pending = this.previews.get(prefix);
     if (!pending) {
-      pending = this.buildPreviewOnce(store, ref, files).finally(() => this.previews.delete(prefix));
+      pending = this.buildPreviewOnce(store, ref, site, files).finally(() => this.previews.delete(prefix));
       this.previews.set(prefix, pending);
     }
     return pending;
   }
 
-  private async buildPreviewOnce(store: string, ref: string, files: Map<string, Buffer>): Promise<PreviewResult | { error: string }> {
+  private async buildPreviewOnce(store: string, ref: string, site: SiteSettings, files: Map<string, Buffer>): Promise<PreviewResult | { error: string }> {
     const prefix = previewPrefix(store, ref);
     const url = this.previewUrl(store, ref);
     const marker = await this.deployStorage.get(`${prefix}/${PREVIEW_MARKER}`);
     if (marker) return { url, pages: (JSON.parse(marker.toString('utf8')) as { pages: string[] }).pages };
-    const site = await this.deps.siteSettings(store);
     const base = new URL(url).pathname;
     const built = await this.inSandbox(`storefront-${store}-preview`, async build => {
       const prepared = await this.timed('install', { store }, async () => build.prepare(withBase(files), { ...this.buildEnv(site, null, null), STUDIO_BASE: base }, await this.registry(), this.cache, this.options.buildMemoryMb), result => result.ok);

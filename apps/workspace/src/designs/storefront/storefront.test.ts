@@ -228,6 +228,18 @@ describe('previews', () => {
     assert.notEqual(contentKey(a), contentKey(new Map([['app/other.tsx', Buffer.from('root')], ['package.json', Buffer.from('{}')]])));
   });
 
+  it('key a preview by its files and the settings its build gets, so a changed setting builds again', async () => {
+    let site = { code: 'tester', token: 't', name: 'Tester', currencyCode: 'CAD', url: 'https://tester.example.com' };
+    const storefronts = new Storefronts(storefrontOptionsFromEnv({}), { provider: {} as SandboxProvider, siteSettings: async () => site });
+    const files = contentKey(new Map([['package.json', Buffer.from('{}')]]));
+    const first = await storefronts.previewRef('tester', files);
+    assert.match(first, /^[0-9a-f]{64}$/);
+    assert.equal(await storefronts.previewRef('tester', files), first);
+    assert.notEqual(await storefronts.previewRef('tester', contentKey(new Map([['package.json', Buffer.from('{ }')]]))), first);
+    site = { ...site, name: 'Tester Bakery' };
+    assert.notEqual(await storefronts.previewRef('tester', files), first);
+  });
+
   it('show why a build failed: the error lines, not the stack or npm notices', () => {
     const output = [
       'vite v8 building for production...',

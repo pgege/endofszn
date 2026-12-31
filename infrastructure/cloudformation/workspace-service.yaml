@@ -385,9 +385,6 @@ Resources:
               Value: !Ref AWS::AccountId
             - Name: STOREFRONT_SANDBOX_COMMERCE_URL
               Value: !Sub https://admin.${PlatformDomain}
-            - Name: STOREFRONT_ASSET_ORIGIN
-              Value:
-                Fn::ImportValue: !Sub endofszn-${Environment}-site-url
             - Name: STOREFRONT_STORAGE
               Value: s3
             - Name: STOREFRONT_BUCKET
