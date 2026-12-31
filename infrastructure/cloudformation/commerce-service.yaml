@@ -274,6 +274,89 @@ Resources:
       AlarmActions:
         - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
 
+  # Payments: named events commerce logs (logEvent), counted by metric filters. The code only names events; adding
+  # or removing an alarm here never changes it.
+  StripeWebhookProblemsMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '{ $.event = "stripe.webhook.rejected" || $.event = "stripe.webhook.failed" }'
+      MetricTransformations:
+        - MetricNamespace: !Sub EndofSzn/${Environment}
+          MetricName: StripeWebhookProblems
+          MetricValue: '1'
+          DefaultValue: 0
+
+  StripeWebhookProblemsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-commerce-${Environment}-stripe-webhooks
+      AlarmDescription: Three or more Stripe webhooks were refused (wrong signing secret) or failed in 15 minutes; card payments and refunds may not be arriving. Stripe retries for three days, then turns the destination off
+      Namespace: !Sub EndofSzn/${Environment}
+      MetricName: StripeWebhookProblems
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  CardPaymentsNeedingAttentionMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '{ $.event = "card.payment.needs_attention" }'
+      MetricTransformations:
+        - MetricNamespace: !Sub EndofSzn/${Environment}
+          MetricName: CardPaymentsNeedingAttention
+          MetricValue: '1'
+          DefaultValue: 0
+
+  CardPaymentsNeedingAttentionAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-commerce-${Environment}-card-payments-need-attention
+      AlarmDescription: A card payment was charged but couldn't be placed on its order; the store's owners were alerted to fulfil or refund it from the order page
+      Namespace: !Sub EndofSzn/${Environment}
+      MetricName: CardPaymentsNeedingAttention
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
+  CardDeclineLimitsMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '{ $.event = "card.declines.limit" }'
+      MetricTransformations:
+        - MetricNamespace: !Sub EndofSzn/${Environment}
+          MetricName: CardDeclineLimits
+          MetricValue: '1'
+          DefaultValue: 0
+
+  CardDeclineLimitsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub endofszn-commerce-${Environment}-card-testing
+      AlarmDescription: Checkouts hit the declined-card limit five or more times in 15 minutes; someone may be testing stolen cards
+      Namespace: !Sub EndofSzn/${Environment}
+      MetricName: CardDeclineLimits
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub endofszn-${Environment}-alarm-topic-arn
+
   DatabaseCpuAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:

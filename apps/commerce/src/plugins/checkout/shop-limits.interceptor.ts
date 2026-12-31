@@ -2,6 +2,7 @@ import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nes
 import { internal_getRequestContext } from '@vendure/core';
 import { GraphQLError, GraphQLResolveInfo } from 'graphql';
 import { from, Observable, switchMap } from 'rxjs';
+import { clientAddress } from '../../client-address';
 import { SHOP_LIMITS, ShopLimitsService } from './services/shop-limits.service';
 
 @Injectable()
@@ -22,7 +23,7 @@ export class ShopLimitsInterceptor implements NestInterceptor {
         if (ctx?.apiType !== 'shop') {
             return next.handle();
         }
-        const key = ctx.session?.id != null ? `session:${String(ctx.session.id)}` : `address:${String(req.ip)}`;
+        const key = ctx.session?.id != null ? `session:${String(ctx.session.id)}` : `address:${String(clientAddress(req))}`;
         return from(this.limits.allow(info.fieldName, key)).pipe(
             switchMap(allowed => {
                 if (!allowed) {

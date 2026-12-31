@@ -39,6 +39,14 @@ Parameters:
     Default: ''
     Description: Optional address subscribed to the platform's alarm topic (it must confirm the subscription)
 
+  HumanCheckOrigins:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(https://[a-z0-9.-]+( https://[a-z0-9.-]+)*)?$'
+    Description: >-
+      Origins the checkout host's human check loads its script and frame from, space separated, for the provider
+      commerce's HUMAN_CHECK_PROVIDER names (Turnstile: https://challenges.cloudflare.com). Empty with no provider.
+
   HostedZoneId:
     Type: String
     Default: ''
@@ -55,6 +63,7 @@ Parameters:
       previews in a frame; without it, pages can only be framed by their own origin
 
 Conditions:
+  HasHumanCheck: !Not [!Equals [!Ref HumanCheckOrigins, '']]
   HasZoneRecord: !And
     - !Not [!Equals [!Ref HostedZoneId, '']]
     - !Not [!Equals [!Ref DomainName, '']]
@@ -222,7 +231,7 @@ Resources:
         Runtime: cloudfront-js-2.0
       FunctionCode: !Sub
         - |
-          var CHECKOUT = "default-src 'self'; script-src 'self' https://js.stripe.com https://*.js.stripe.com https://maps.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://${Domain} https://*.${Domain} https://*.stripe.com; font-src 'self' data:; connect-src 'self' https://api.stripe.com https://*.stripe.com https://maps.googleapis.com; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests";
+          var CHECKOUT = "default-src 'self'; script-src 'self' https://js.stripe.com https://*.js.stripe.com https://maps.googleapis.com${HumanCheck}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://${Domain} https://*.${Domain} https://*.stripe.com; font-src 'self' data:; connect-src 'self' https://api.stripe.com https://*.stripe.com https://maps.googleapis.com; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com${HumanCheck}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests";
           var FRAMES = "${Frames}";
           function handler(event) {
             var host = event.request.headers.host ? event.request.headers.host.value : '';
@@ -230,6 +239,7 @@ Resources:
             return event.response;
           }
         - Domain: !If [HasPlatformDomain, !Ref PlatformDomain, 'checkout.invalid']
+          HumanCheck: !If [HasHumanCheck, !Sub ' ${HumanCheckOrigins}', '']
           Frames: !If
             - HasPlatformDomain
             - !Sub "frame-ancestors 'self' https://admin.${PlatformDomain}"

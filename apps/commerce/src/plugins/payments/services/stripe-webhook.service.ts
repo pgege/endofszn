@@ -82,6 +82,8 @@ export class StripeWebhookService {
             case 'payment_intent.processing':
                 return this.paid(store, event.account as string, event.data.object);
             case 'payment_intent.payment_failed':
+                await this.cardPayments.declined(store, event.data.object);
+                return this.cardPayments.failed(store, event.data.object);
             case 'payment_intent.canceled':
                 return this.cardPayments.failed(store, event.data.object);
             case 'refund.created':

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { track } from '@/features/analytics/tracker'
 import { cartKeys, Order, ORDER_FIELDS, ORDER_RESULT } from '@/features/cart/api'
+import type { HumanCheckRequest } from '@/features/checkout/human-check'
 import { orderKeys } from '@/features/orders/api'
 import { formatMoney, ShopApiError, unwrap } from '@/lib/shop-api'
 import { useStore } from '@/lib/store'
@@ -21,13 +22,16 @@ export type AddressInput = {
   phoneNumber?: string
 }
 
-/** How checkout goes on: confirm this card payment, or show the order a payment made earlier already placed. */
-export type CardPaymentStart = { intent: StripePaymentIntent | null; paidOrderCode: string | null }
+/**
+ * How checkout goes on: confirm this card payment, show the order a payment made earlier already placed, or (after
+ * repeated declined cards) show the human check and pay again with its token.
+ */
+export type CardPaymentStart = { intent: StripePaymentIntent | null; paidOrderCode: string | null; humanCheck: HumanCheckRequest | null }
 
 export type CardPaymentOutcome = { placed: boolean; orderCode: string; message: string | null }
 
-/** An order sent to payment: the card payment to confirm, or the code of the order an earlier payment placed. */
-export type PlacedOrder = { order: Order; intent: StripePaymentIntent | null; paidOrderCode: string | null }
+/** An order sent to payment: the card payment to confirm, the code of the order an earlier payment placed, or a check to show first. */
+export type PlacedOrder = { order: Order; intent: StripePaymentIntent | null; paidOrderCode: string | null; humanCheck: HumanCheckRequest | null }
 
 export type StripePaymentIntent = {
   paymentIntentId: string
@@ -157,10 +161,11 @@ const TRANSITION = `
 `
 
 const PREPARE_PAYMENT = `
-  mutation PreparePayment($expectedTotal: Money!) {
-    createStripePaymentIntent(expectedTotal: $expectedTotal) {
+  mutation PreparePayment($expectedTotal: Money!, $humanCheckToken: String) {
+    createStripePaymentIntent(expectedTotal: $expectedTotal, humanCheckToken: $humanCheckToken) {
       intent { paymentIntentId clientSecret stripeAccountId publishableKey paymentMethodCode }
       paidOrderCode
+      humanCheck { provider siteKey }
     }
   }
 `
@@ -347,20 +352,22 @@ export type PlaceOrderInput = {
   card: boolean
   /** The total the shopper saw; the payment is only made for that amount. */
   expectedTotal: number
+  /** The human check's token, when the store asked for one. */
+  humanCheckToken?: string | null
 }
 
 export function usePlaceOrder() {
   const { shop } = useStore()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ order, address, shippingMethodId, guest, extras, card, expectedTotal }: PlaceOrderInput): Promise<PlacedOrder> => {
+    mutationFn: async ({ order, address, shippingMethodId, guest, extras, card, expectedTotal, humanCheckToken }: PlaceOrderInput): Promise<PlacedOrder> => {
       track('payment_submitted')
       const transition = async (state: string) =>
         unwrap((await shop<{ transitionOrderToState: Order }>(TRANSITION, { state })).transitionOrderToState)
       if (order.state === 'ArrangingPayment') {
         // The store decides: it records a payment already made (the order is then placed) or cancels unfinished ones.
         const opened = (await shop<{ reopenCheckout: Order }>(REOPEN)).reopenCheckout
-        if (!isOpenOrder(opened)) return { order: opened, intent: null, paidOrderCode: opened.code }
+        if (!isOpenOrder(opened)) return { order: opened, intent: null, paidOrderCode: opened.code, humanCheck: null }
       }
       unwrap((await shop<{ setOrderShippingAddress: Order }>(SET_ADDRESS, { input: address })).setOrderShippingAddress)
       unwrap((await shop<{ setOrderShippingMethod: Order }>(SET_SHIPPING, { ids: [shippingMethodId] })).setOrderShippingMethod)
@@ -375,9 +382,9 @@ export function usePlaceOrder() {
         queryClient.setQueryData(cartKeys.active(), placed)
         throw new Error(`Your total is now ${formatMoney(placed.totalWithTax, placed.currencyCode)}. Check your order, then pay again.`)
       }
-      if (!card) return { order: placed, intent: null, paidOrderCode: null }
-      const start = (await shop<{ createStripePaymentIntent: CardPaymentStart | null }>(PREPARE_PAYMENT, { expectedTotal })).createStripePaymentIntent
-      return { order: placed, intent: start?.intent ?? null, paidOrderCode: start?.paidOrderCode ?? null }
+      if (!card) return { order: placed, intent: null, paidOrderCode: null, humanCheck: null }
+      const start = (await shop<{ createStripePaymentIntent: CardPaymentStart | null }>(PREPARE_PAYMENT, { expectedTotal, humanCheckToken })).createStripePaymentIntent
+      return { order: placed, intent: start?.intent ?? null, paidOrderCode: start?.paidOrderCode ?? null, humanCheck: start?.humanCheck ?? null }
     },
     onSuccess: ({ order }) => queryClient.setQueryData(cartKeys.active(), order),
   })

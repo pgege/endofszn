@@ -282,5 +282,32 @@ check(
     errorOf(refused),
 );
 
+// Card testing: declined cards (Stripe's payment_failed) are counted; past the limit a new payment needs the human check,
+// or, with no check set up, waits. A fresh cart, since the second order was cancelled above.
+const fresh = (await shop(`mutation { addItemToOrder(productVariantId: "${variant?.id}", quantity: 1) { ... on Order { code } } }`)).data?.addItemToOrder;
+const openId = await orderIdOf(fresh?.code);
+const testedId = `pi_tested${stamp}`;
+psql(
+    `INSERT INTO card_payment_intent ("intentId", "orderId", "orderCode", "channelId", "stripeAccountId", amount, currency, status) ` +
+        `VALUES ('${testedId}', ${Number(openId)}, '${fresh?.code}', ${Number(store?.id)}, '${accountId}', 4200, 'usd', 'requires_payment_method')`,
+);
+const PREPARE = 'mutation($t: Money!, $h: String) { createStripePaymentIntent(expectedTotal: $t, humanCheckToken: $h) { paidOrderCode humanCheck { provider siteKey } intent { paymentIntentId } } }';
+const beforeLimit = await shop(PREPARE, { t: 1 });
+check('a few declines ask for nothing extra', !/Too many cards/.test(errorOf(beforeLimit)) && !beforeLimit.data?.createStripePaymentIntent?.humanCheck, errorOf(beforeLimit));
+for (let n = 0; n < 5; n++) {
+    const declined = { id: testedId, object: 'payment_intent', amount: 4200, currency: 'usd', status: 'requires_payment_method', metadata: { order_code: fresh?.code }, last_payment_error: { message: 'Your card was declined.' } };
+    await post('connect-webhook', stripeEvent(`evt_dec${n}${stamp}`, 'payment_intent.payment_failed', declined), connectSecret);
+}
+const atLimit = await shop(PREPARE, { t: 1 });
+if (process.env.HUMAN_CHECK_PROVIDER === 'turnstile') {
+    const asked = atLimit.data?.createStripePaymentIntent?.humanCheck;
+    check('after five declined cards a new payment asks for the human check', asked?.provider === 'turnstile' && !!asked.siteKey && !atLimit.data.createStripePaymentIntent.intent, JSON.stringify(atLimit.data ?? atLimit.errors));
+    // Run with Turnstile's always-passing test keys (docs/stripe-setup.md), which accept any token.
+    const passed = await shop(PREPARE, { t: 1, h: 'XXXX.DUMMY.TOKEN.XXXX' });
+    check('a passed check lets the payment go on (to the next check: the order must be waiting for payment)', !passed.data?.createStripePaymentIntent?.humanCheck && /Add the address and shipping/.test(errorOf(passed)), JSON.stringify(passed.data ?? passed.errors));
+} else {
+    check('after five declined cards, with no human check set up, a new payment waits', /Too many cards were declined/.test(errorOf(atLimit)), errorOf(atLimit));
+}
+
 console.log(failures ? `${failures} payment check(s) failed` : 'All payment checks passed');
 process.exit(failures ? 1 : 0);

@@ -324,7 +324,8 @@ run_stack() {
       edge_certificate="${CERTIFICATE_ARN:-$(env_certificate)}"
       deploy edge ${edge_domain:+"DomainName=${DOMAIN_NAME:-*.$edge_domain}"} ${edge_certificate:+"CertificateArn=$edge_certificate"} \
         ${ALARM_EMAIL:+"AlarmEmail=$ALARM_EMAIL"} ${edge_domain:+"PlatformDomain=$edge_domain"} \
-        ${edge_domain:+"HostedZoneId=$(export_value endofszn-dns-HostedZoneId)"}
+        ${edge_domain:+"HostedZoneId=$(export_value endofszn-dns-HostedZoneId)"} \
+        ${HUMAN_CHECK_ORIGINS:+"HumanCheckOrigins=$HUMAN_CHECK_ORIGINS"}
       ;;
     commerce-service)
       domain="$(platform_domain)"

@@ -294,15 +294,25 @@ export const paymentsShopApiExtensions = gql`
         paymentMethodCode: String!
     }
 
+    "A check that the shopper is a person, from the provider EndofSzn is set up with."
+    type HumanCheck {
+        "Which provider's widget to show, such as turnstile."
+        provider: String!
+        "The public key the widget is shown with."
+        siteKey: String!
+    }
+
     """
-    How checkout goes on: pay with this card payment, or show the order, which a payment the shopper already
-    authorised has just placed.
+    How checkout goes on: pay with this card payment, show the order (which a payment the shopper already authorised
+    has just placed), or show the human check and ask again with its token.
     """
     type CardPaymentStart {
-        "The card payment to confirm with Stripe.js. Null when the order is already paid."
+        "The card payment to confirm with Stripe.js. Null when the order is already paid or a human check is needed."
         intent: StripePaymentIntent
         "The order's code, when a payment the shopper made earlier was recorded and the order is placed."
         paidOrderCode: String
+        "Set after repeated declined cards: show this check, then call createStripePaymentIntent again with its token."
+        humanCheck: HumanCheck
     }
 
     "What became of a card payment the shopper's browser reported."
@@ -322,9 +332,11 @@ export const paymentsShopApiExtensions = gql`
         asked for an amount they didn't see. The card is only authorised by Stripe.js and charged when the payment is
         recorded. A payment the shopper already authorised for this order is recorded instead of making another
         (paidOrderCode). Once Stripe.js confirms the card, call completeCardPayment. Null when the store can't take
-        card payments yet.
+        card payments yet. After repeated declined cards on the order or from the shopper's address, it returns humanCheck
+        instead of a payment; pass the check's token as humanCheckToken. With no check set up it refuses until the
+        hour is over.
         """
-        createStripePaymentIntent(expectedTotal: Money!): CardPaymentStart
+        createStripePaymentIntent(expectedTotal: Money!, "The token from the human check, when humanCheck asked for one." humanCheckToken: String): CardPaymentStart
         """
         Records a card payment Stripe.js confirmed and places the order, charging the card then. Safe to call again
         (and Stripe's webhook records the same payment): a payment is recorded once.

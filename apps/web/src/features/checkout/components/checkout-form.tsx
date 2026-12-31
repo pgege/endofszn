@@ -35,6 +35,7 @@ import { suggestEmail } from '@/features/checkout/email-suggestion'
 import { User, useSignIn } from '@/lib/auth'
 import { formatMoney } from '@/lib/shop-api'
 import { cn } from '@/lib/utils'
+import { HumanCheck, HumanCheckRequest } from '@/features/checkout/human-check'
 import { addressFromStripe, CheckoutElements, ExpressCheckout, guestOf, StripeAddress, useFinishPayment } from './express-checkout'
 import { MobileSummary, OrderSummary, Totals } from './order-summary'
 
@@ -236,6 +237,43 @@ function ErrorSummary({ problems }: { problems: Problem[] }) {
   )
 }
 
+/**
+ * The human check the store asks for after repeated declined cards, shown above Pay. A card payment waiting for it
+ * goes on by itself with the token (`resume`); a wallet payment takes the token on the shopper's next try. Tokens are
+ * single-use.
+ */
+function useHumanCheck(setProblems: (problems: Problem[]) => void) {
+  const [request, setRequest] = useState<HumanCheckRequest | null>(null)
+  const token = useRef<string | null>(null)
+  const resume = useRef<((token: string) => Promise<void>) | null>(null)
+  return {
+    request,
+    ask: (asked: HumanCheckRequest, then?: (token: string) => Promise<void>) => {
+      token.current = null
+      resume.current = then ?? null
+      setRequest(asked)
+      setProblems([{ target: 'payment', message: 'Several cards were declined. Confirm you’re a person below to go on.' }])
+    },
+    give: (given: string | null) => {
+      const next = resume.current
+      if (given && next) {
+        resume.current = null
+        setRequest(null)
+        setProblems([])
+        void next(given)
+        return
+      }
+      token.current = given
+    },
+    take: () => {
+      const taken = token.current
+      token.current = null
+      if (taken) setRequest(null)
+      return taken
+    },
+  }
+}
+
 function PayButton({ order, paying, disabled, onPay }: { order: Order; paying: boolean; disabled?: boolean; onPay: () => void }) {
   return (
     <Button type="button" size="lg" className="h-12 w-full text-base" disabled={paying || disabled} onClick={onPay}>
@@ -325,6 +363,7 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
   const [paying, setPaying] = useState(false)
   // Set before anything awaits, so a second click while the first is checking the form can't start a second payment.
   const payingRef = useRef(false)
+  const human = useHumanCheck(setProblems)
   const countries = delivery.countries.map(country => country.code)
 
   const prefill = order.shippingAddress?.streetLine1
@@ -369,6 +408,11 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
   })
   const pay = async () => {
     if (!stripe || !elements || payingRef.current) return
+    if (human.request) {
+      // The payment is waiting for the check; it goes on by itself once the check is passed.
+      setProblems([{ target: 'payment', message: 'Complete the check above; your payment continues once it’s done.' }])
+      return
+    }
     payingRef.current = true
     try {
       await payOnce()
@@ -392,26 +436,35 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
       return
     }
     setProblems([])
-    setPaying(true)
-    try {
-      const address = addressFromStripe(shipping.value as never, company)
-      const billingValue = billingSame ? shipping.value : (await elements.getElement('address', { mode: 'billing' })?.getValue())?.value
-      const placed = await place.mutateAsync({
-        order: orderRef.current,
-        address,
-        shippingMethodId: delivery.selected as string,
-        guest: guestOf(user, emailAddress, address),
-        extras: extrasOf(emailAddress),
-        card: payment.canTakeCards,
-        expectedTotal: orderRef.current.totalWithTax,
-      })
-      const billing = billingValue ? { name: billingValue.name, email: emailAddress, phone: billingValue.phone, address: billingValue.address as StripeAddress } : null
-      await finish(placed, billing)
-    } catch (error) {
-      setProblems([{ target: 'payment', message: (error as Error).message }])
-    } finally {
-      setPaying(false)
+    const address = addressFromStripe(shipping.value as never, company)
+    const billingValue = billingSame ? shipping.value : (await elements.getElement('address', { mode: 'billing' })?.getValue())?.value
+    const billing = billingValue ? { name: billingValue.name, email: emailAddress, phone: billingValue.phone, address: billingValue.address as StripeAddress } : null
+    // Everything after the form is checked; run again with the token when the store asks for a human check, so the
+    // payment goes on from where it stopped (Stripe's form is submitted once per payment).
+    const attempt = async (humanCheckToken: string | null) => {
+      payingRef.current = true
+      setPaying(true)
+      try {
+        const placed = await place.mutateAsync({
+          order: orderRef.current,
+          address,
+          shippingMethodId: delivery.selected as string,
+          guest: guestOf(user, emailAddress, address),
+          extras: extrasOf(emailAddress),
+          card: payment.canTakeCards,
+          expectedTotal: orderRef.current.totalWithTax,
+          humanCheckToken,
+        })
+        if (placed.humanCheck) return human.ask(placed.humanCheck, attempt)
+        await finish(placed, billing)
+      } catch (error) {
+        setProblems([{ target: 'payment', message: (error as Error).message }])
+      } finally {
+        setPaying(false)
+        payingRef.current = false
+      }
     }
+    await attempt(null)
   }
 
   return (
@@ -424,6 +477,8 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
           user={user}
           divider
           paused={paying}
+          humanCheckToken={human.take}
+          onHumanCheck={human.ask}
           extras={() => ({
             ...(settings.orderNotes ? { shopperNote: extras.note.trim() || null } : {}),
             ...(settings.marketingOptIn ? { marketingOptIn: extras.optIn } : {}),
@@ -518,6 +573,7 @@ function StripeCheckoutForm({ order, config, user }: FormProps) {
       <Extras config={config} extras={extras} />
 
       <PaySection order={order}>
+        {human.request && <HumanCheck request={human.request} onToken={human.give} />}
         <PayButton order={order} paying={paying} disabled={!stripe || (!payment.canTakeCards && !payment.testMethod)} onPay={pay} />
       </PaySection>
     </CheckoutShell>

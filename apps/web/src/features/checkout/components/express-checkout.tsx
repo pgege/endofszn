@@ -21,6 +21,7 @@ import {
   useSaveAddress,
   useSetShippingMethod,
 } from '@/features/checkout/api'
+import type { HumanCheckRequest } from '@/features/checkout/human-check'
 import { stripeAppearance } from '@/features/checkout/stripe-appearance'
 import { walletCountries } from '@/features/checkout/wallet-countries'
 import { User } from '@/lib/auth'
@@ -95,8 +96,9 @@ export function useFinishPayment(config: CheckoutConfig) {
     await reopen.mutateAsync().catch(() => undefined)
     throw new Error(message)
   }
-  return async ({ order, intent, paidOrderCode }: PlacedOrder, billing: Billing | null) => {
+  return async ({ order, intent, paidOrderCode, humanCheck }: PlacedOrder, billing: Billing | null) => {
     if (paidOrderCode) return placedPage(paidOrderCode)
+    if (humanCheck) throw new Error('Confirm you’re a person, then pay again.')
     if (payment.canTakeCards) {
       if (!stripe || !elements) throw new Error('The payment form is still loading. Please try again.')
       if (!intent) throw new Error('Card payments aren’t available for this store right now. Please try again shortly.')
@@ -146,9 +148,13 @@ type ExpressProps = {
   divider?: boolean
   /** Hidden while the card form is paying, so the order isn't paid for twice at once. */
   paused?: boolean
+  /** The human check's token, when the store asked for one (shared with the card form). */
+  humanCheckToken?: () => string | null
+  /** The store asked for a human check before another payment. */
+  onHumanCheck?: (request: HumanCheckRequest) => void
 }
 
-export function ExpressCheckout({ order, config, user, extras, onProblem, divider, paused }: ExpressProps) {
+export function ExpressCheckout({ order, config, user, extras, onProblem, divider, paused, humanCheckToken, onHumanCheck }: ExpressProps) {
   const elements = useElements()
   const options = useCheckoutOptions()
   const saveAddress = useSaveAddress()
@@ -194,7 +200,13 @@ export function ExpressCheckout({ order, config, user, extras, onProblem, divide
         card: true,
         // The total the wallet sheet showed (it follows the order as the address and rate change).
         expectedTotal: orderRef.current.totalWithTax,
+        humanCheckToken: humanCheckToken?.() ?? null,
       })
+      if (placed.humanCheck) {
+        event.paymentFailed({ reason: 'fail' })
+        onHumanCheck?.(placed.humanCheck)
+        return
+      }
       await finish(placed, null)
     } catch (error) {
       event.paymentFailed({ reason: 'fail' })
