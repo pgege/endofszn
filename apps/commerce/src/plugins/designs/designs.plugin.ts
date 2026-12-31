@@ -2,6 +2,7 @@ import { LanguageCode, PluginCommonModule, ScheduledTask, VendurePlugin } from '
 import { Kind } from 'graphql';
 import { AssistantPlugin } from '../assistant/assistant.plugin';
 import { BrandPlugin } from '../brand/brand.plugin';
+import { DesignChecksResolver, designChecksSchema } from './api/design-checks';
 import { DesignPreviewResolver, designPreviewSchema } from './api/design-preview';
 import { DesignsForwarder, DesignsMountResolver, designsSchema } from './api/designs-mount';
 import { InternalDesignPreviewsController } from './api/internal-design-previews.controller';
@@ -27,7 +28,7 @@ const removePreviewCarts = new ScheduledTask({
     imports: [PluginCommonModule, BrandPlugin, AssistantPlugin],
     providers: [DesignsForwarder, DesignRenderTriggers, PreviewCartService],
     controllers: [InternalDesignActivityController, InternalDesignPreviewsController],
-    adminApiExtensions: { schema: { kind: Kind.DOCUMENT, definitions: [...designsSchema.definitions, ...designPreviewSchema.definitions] }, resolvers: [DesignsMountResolver, DesignPreviewResolver] },
+    adminApiExtensions: { schema: { kind: Kind.DOCUMENT, definitions: [...designsSchema.definitions, ...designPreviewSchema.definitions, ...designChecksSchema.definitions] }, resolvers: [DesignsMountResolver, DesignPreviewResolver, DesignChecksResolver] },
     dashboard: './dashboard/index.tsx',
     configuration: config => {
         config.schedulerOptions.tasks.push(removePreviewCarts);

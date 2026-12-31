@@ -1,5 +1,5 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { Artifacts, type ArtifactHooks, type CheckItem, SqlArtifactStore } from '@pgege/kaboo-workspace/artifacts';
+import { Artifacts, type ArtifactHooks, type CheckItem } from '@pgege/kaboo-workspace/artifacts';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
@@ -10,6 +10,7 @@ import { Timings } from '../timings';
 import { logLine } from '../logging';
 import { type Brand, seedBrand } from './brand';
 import { commerceSiteSettings, contentKey, storefrontOptionsFromEnv, storefrontSandboxes, Storefronts } from './storefront';
+import { DesignStore } from './live-checks';
 import { buildProblem, readDesign } from './storefront/build';
 import type { ScreenshotFrame } from './storefront/page-checks';
 
@@ -45,7 +46,7 @@ const SKIPPED = new Set(['node_modules', 'build', 'dist', '.react-router', '.cac
  */
 @Injectable()
 export class DesignsService implements OnModuleInit {
-  readonly store: SqlArtifactStore;
+  readonly store: DesignStore;
   private readonly hooks: ArtifactHooks;
   private instance?: Artifacts;
 
@@ -64,7 +65,7 @@ export class DesignsService implements OnModuleInit {
     private timings: Timings,
     private commerce: CommerceClient,
   ) {
-    this.store = new SqlArtifactStore(this.database.query);
+    this.store = new DesignStore(this.database.query);
     const options = storefrontOptionsFromEnv();
     this.storefronts = new Storefronts(options, {
       provider: storefrontSandboxes(options),
@@ -203,7 +204,19 @@ export class DesignsService implements OnModuleInit {
     return this.storefronts.previewRef(owner, contentKey(files));
   }
 
+  /** A version's live checks run again (after something outside its code changed: a picture added, a service back). */
+  async checkAgain(owner: string, artifactId: string, version: number): Promise<CheckItem[]> {
+    const commit = await this.commitOf(owner, artifactId, `v${version}`);
+    await this.store.forgetLiveChecks(artifactId, commit);
+    return this.artifacts.liveChecks(artifactId, version);
+  }
+
   async onModuleInit(): Promise<void> {
+    this.store.keyLiveChecksBy(async (artifactId, commit) => {
+      const artifact = await this.store.getArtifact(artifactId);
+      if (!artifact) throw new Error(`No design ${artifactId}`);
+      return { store: artifact.owner, ref: await this.storefronts.previewRef(artifact.owner, await this.filesKeyOf(artifactId, commit)) };
+    });
     await this.store.migrate();
     await this.database.query(
       'create table if not exists ws_deployment (store text primary key, artifact text not null, version integer not null, commit text not null, deployment text not null, published_at timestamptz not null default now())',

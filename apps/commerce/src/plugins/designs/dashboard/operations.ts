@@ -214,6 +214,18 @@ export const checkVersionDocument = graphql(`
     }
 `);
 
+export const checkVersionAgainDocument = graphql(`
+    mutation EndofsznCheckDesignVersionAgain($design: String!, $version: Int!) {
+        checkDesignVersionAgain(design: $design, version: $version) {
+            name
+            status
+            message
+            blocks
+            overridable
+        }
+    }
+`);
+
 export const setLiveDocument = graphql(`
     mutation EndofsznSetLiveDesignVersion($artifactId: String!, $version: Int!, $override: Boolean) {
         setLiveVersion(artifactId: $artifactId, version: $version, override: $override) {

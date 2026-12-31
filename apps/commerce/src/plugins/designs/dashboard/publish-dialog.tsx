@@ -3,7 +3,7 @@ import { api, Button, Dialog, DialogContent, DialogDescription, DialogFooter, Di
 import { useEffect } from 'react';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
 import { CheckBadge, CheckList } from './checks';
-import { type Check, checkVersionDocument, type Design, designsKey, type LiveVersion, setLiveDocument } from './operations';
+import { type Check, checkVersionAgainDocument, checkVersionDocument, type Design, designsKey, type LiveVersion, setLiveDocument } from './operations';
 
 interface PublishProps {
     design: Design;
@@ -23,8 +23,12 @@ function wording(design: Design, version: number, live: LiveVersion | null) {
 /** Run the live checks on a version, then put it live; owners may publish past failed page checks, never the security scan. */
 export function PublishDialog({ design, version, live, onClose }: PublishProps) {
     const queryClient = useQueryClient();
+    // `again` forgets what the checks found and runs them again (a picture added since, a service that was down).
     const check = useMutation({
-        mutationFn: (number: number) => api.mutate(checkVersionDocument, { artifactId: design.id, version: number }),
+        mutationFn: async ({ number, again }: { number: number; again: boolean }): Promise<Check[]> =>
+            again
+                ? (await api.mutate(checkVersionAgainDocument, { design: design.id, version: number })).checkDesignVersionAgain
+                : (await api.mutate(checkVersionDocument, { artifactId: design.id, version: number })).checkArtifactVersion,
         onError: error => toast.error(errorMessage(error, "The checks couldn't run. Try again.")),
     });
     const publish = useMutation({
@@ -41,14 +45,14 @@ export function PublishDialog({ design, version, live, onClose }: PublishProps) 
         if (version !== null) {
             check.reset();
             publish.reset();
-            check.mutate(version);
+            check.mutate({ number: version, again: false });
         }
     }, [version]);
 
     if (version === null) return null;
     const alreadyLive = live?.artifact.id === design.id && live.version === version;
     const copy = wording(design, version, live);
-    const checks: Check[] = check.data?.checkArtifactVersion ?? [];
+    const checks: Check[] = check.data ?? [];
     const stopping = checks.filter(item => item.blocks && item.status !== 'passed');
     const unforgivable = stopping.filter(item => !item.overridable);
     const canPublish = !!check.data && stopping.length === 0;
@@ -64,12 +68,19 @@ export function PublishDialog({ design, version, live, onClose }: PublishProps) 
                 <div className="max-h-[50vh] space-y-3 overflow-auto">
                     <div className="flex items-center justify-between gap-2">
                         <h3 className="text-sm font-semibold">Checks before going live</h3>
-                        {check.data && <CheckBadge checks={checks} />}
+                        <div className="flex items-center gap-2">
+                            {check.data && !check.isPending && stopping.length > 0 && (
+                                <Button variant="ghost" size="sm" onClick={() => check.mutate({ number: version, again: true })}>
+                                    Check again
+                                </Button>
+                            )}
+                            {check.data && !check.isPending && <CheckBadge checks={checks} />}
+                        </div>
                     </div>
                     {check.isPending ? (
                         <p className="text-sm text-muted-foreground">Checking every page, the security scan and the build… This can take a minute.</p>
                     ) : check.isError ? (
-                        <Button variant="outline" size="sm" onClick={() => check.mutate(version)}>
+                        <Button variant="outline" size="sm" onClick={() => check.mutate({ number: version, again: false })}>
                             Run the checks again
                         </Button>
                     ) : (

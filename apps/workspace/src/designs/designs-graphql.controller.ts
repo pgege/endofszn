@@ -83,6 +83,18 @@ export class DesignsGraphqlController {
     });
   }
 
+  /** Commerce: a version's live checks again, forgetting what they found (something outside the code changed). */
+  @Post('checks-again')
+  @HttpCode(200)
+  async checksAgain(@Headers('x-internal-key') key: string | undefined, @Body() body: { store?: string; design?: string; version?: number }) {
+    this.authorize(key);
+    if (!body.store || !body.design || !Number.isInteger(body.version)) throw new BadRequestException('store, design and version are required');
+    const items = await this.designs.checkAgain(body.store, body.design, body.version as number).catch(error => {
+      throw new NotFoundException(String((error as Error).message ?? error));
+    });
+    return items.map(item => ({ ...item, overridable: Boolean(item.overridable) }));
+  }
+
   /** Commerce: the store's address changed, so the edge points the new address at its live deployment. */
   @Post('routing')
   @HttpCode(200)
