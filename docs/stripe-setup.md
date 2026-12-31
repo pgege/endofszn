@@ -11,7 +11,7 @@ This guide connects a Stripe account to EndofSzn so stores can take card payment
 
 | Variable | What it is | Where it comes from |
 |---|---|---|
-| `STRIPE_SECRET_KEY` | Server key (`sk_test_…` or `sk_live_…`) | Stripe: Developers > API keys |
+| `STRIPE_SECRET_KEY` | Server key: a restricted key (`rk_…`) on AWS, the secret key (`sk_test_…`) locally | Stripe: Developers > API keys |
 | `STRIPE_PUBLISHABLE_KEY` | Browser key (`pk_test_…` or `pk_live_…`), used by the checkout and the dashboard | Stripe: Developers > API keys |
 | `STRIPE_CONNECT_WEBHOOK_SECRET` | Signing secret for events from stores' accounts | The Stripe CLI locally; the "stores" event destination on AWS |
 | `STRIPE_EVENTS_WEBHOOK_SECRET` | Signing secret for account status events | The Stripe CLI locally; the "store accounts" event destination on AWS |
@@ -21,6 +21,52 @@ This guide connects a Stripe account to EndofSzn so stores can take card payment
   - `/api/commerce/payments/stripe/events` gets "thin" events about the stores' accounts (Stripe's v2 account events), which keep each store's status (In review, Action needed, Live) up to date.
 
 Without the keys, everything still works locally with the test card, and Settings > Payments says card payments aren't available yet.
+
+## Every environment at a glance
+
+One Stripe account with live mode for production and a sandbox per other environment, so their stores, payments and settings never mix. Each environment's four values live in AWS Secrets Manager, never only on a laptop.
+
+| | Local | Dev | Prod |
+|---|---|---|---|
+| Stripe account | Sandbox **EOS Local** | Sandbox **EOS Dev** | **EOS Prod** (the main account, live mode) |
+| Values in | `endofszn-local` (with every local setting; `yarn setup:local` writes `.env`) | `endofszn-dev-stripe` | `endofszn-prod-stripe` |
+| Server key | Secret key `sk_test_…` (the forwarder needs it) | Restricted key `rk_test_…` | Restricted key `rk_live_…` |
+| Events reach commerce through | `yarn dev`'s forwarder (`stripe listen`); signing secret: the CLI's | Two registered destinations (`yarn aws:stripe dev`) | Two registered destinations (`yarn aws:stripe prod`) |
+| Connect branding | EndofSzn (set once in the account) | EndofSzn | EndofSzn |
+| Site links | None (no public address) | `https://admin.dev.endofszn.com/dashboard/payments` | `https://admin.endofszn.com/dashboard/payments` |
+| Applies after | `yarn setup:local`, restart `yarn dev` | Deploying `commerce-service` | Deploying `commerce-service` |
+
+### Checklist per environment
+
+Do these once per environment; only keys and signing secrets are ever redone (see Rotating).
+
+1. **The account.** Prod: the main account, with Connect set up (step 1) and activated for live payments (step 7). Others: a sandbox that copies the main account (step 2), named EOS Local, EOS Dev, and so on.
+2. **Connect branding** (Settings > Connect > Branding, not Settings > Business > Branding): business name **EndofSzn**, icon, logo, brand color `#EA580C`, accent `#C2410C`. Without the name Stripe shows the account's own ("EOS Dev uses Stripe…").
+3. **Site links** (Settings > Connect > Site links; AWS environments only): the environment's address from the table in every row, Save each, then Validate. Answer "Does this page have the … embedded component?" with **Yes** for Notification banner, Account management, Payouts, Payments and Documents, and **No** for Balances (our page uses the Payouts component, which shows the balance).
+4. **Keys** (Developers > API keys): locally the secret key; on AWS a restricted key (below) plus the publishable key.
+5. **Store them and connect events.** Local: merge into `endofszn-local` ("The keys" in step 4) and run `yarn setup:local`. AWS: `./scripts/infra/stripe-setup.sh <env>`, which registers the two destinations and writes `endofszn-<env>-stripe`.
+6. **Apply:** restart `yarn dev` locally; on AWS deploy `commerce-service` (with the platform owner's approval; a merge to `dev` deploys dev's stacks anyway).
+7. **Check:** Settings > Payments shows **Set up payments**; on AWS the destinations' pages (Developers > Webhooks) show deliveries answered with 200; locally `commerce:stripe-listen` runs without an error.
+
+### The restricted key (AWS)
+
+Developers > API keys > **Create restricted key**, named `commerce <env>`. Set **Write** on these and leave everything else at None; they're every Stripe call commerce makes:
+
+| Permission | Why |
+|---|---|
+| PaymentIntents | Card payments: create, update, confirm-time capture, cancel |
+| Refunds | Refunds from the order, and looking one up before sending it again |
+| Accounts (v2, with persons) | Creating and updating each store's connected account |
+| Account Sessions | Stripe's embedded components in Settings > Payments |
+| Payment Method Domains | Registering storefront and checkout domains for Apple Pay and Google Pay |
+
+Registering the event destinations needs the Event destinations permission, which commerce doesn't: the setup script asks once for the account's secret key for that, uses it only to register, and never stores it. If Stripe adds a call commerce needs, the dashboard shows a permission error and the restricted key gets one more permission.
+
+### Rotating
+
+- **A key:** create a new one, run the environment's step 5 again (for AWS, `stripe-setup.sh <env>` also registers fresh destinations), apply, then delete the old key in Stripe.
+- **A signing secret:** run `stripe-setup.sh <env>` again; Stripe only reveals a destination's secret when it's created, so the script replaces the destinations.
+- **Locally:** the CLI's signing secret for a sandbox doesn't change; after a new sandbox or key, follow "The keys" in step 4.
 
 ## Finding things in Stripe's Dashboard
 
@@ -195,7 +241,7 @@ Do this when the environment's stacks exist; deploying any stack needs the platf
 
 1. **Activate the Stripe account** in live mode with EndofSzn's real business, bank and identity details.
 2. **Finish the platform in live mode.** Connect is already set up there (step 1), but sandboxes never copy settings back, so fill in the live [site links](https://dashboard.stripe.com/settings/connect/site-links) (required before live account sessions) and anything else you changed only in a sandbox.
-3. **Create live keys, the two live event destinations and `endofszn-prod-stripe`** (step 6), then deploy.
+3. **Branding and site links in EOS Prod**, then a live restricted key, and `./scripts/infra/stripe-setup.sh prod` (registers the live destinations and writes `endofszn-prod-stripe`), then deploy.
 4. **Test once with a real card** and refund it.
 
 Code storefronts send shoppers to checkout on its own host, `checkout.<platform domain>` (`CHECKOUT_ORIGIN`), with a one-time link that carries the cart and sign-in across. That host has a strict Content-Security-Policy that allows only our app, Stripe and the platform's images, and it is registered as a wallet domain on every connected account along with the store's own addresses.
@@ -204,11 +250,12 @@ Code storefronts send shoppers to checkout on its own host, `checkout.<platform 
 
 | What you see | Likely cause |
 |---|---|
-| Settings > Payments says card payments aren't available | Commerce has no keys: check `.env.local` (or the AWS secret), then restart or redeploy |
+| Settings > Payments says card payments aren't available | Commerce has no keys: locally run `yarn setup:local` and restart; on AWS check `endofszn-<env>-stripe` exists, then deploy `commerce-service` |
 | A menu item or setting in this guide seems missing | The left menu is collapsed (open **☰** next to the account name), the wrong account is selected, or the sandbox isn't a Connect platform: its Connect page shows **Get started** (step 2) |
 | "Set up payments" fails with a message about Connect, the platform or losses | The sandbox isn't a Connect platform or the platform profile isn't finished: redo step 1, then create a new sandbox that copies the account (step 2) |
 | The status stays In review or Action needed after onboarding | Account events aren't arriving: is `yarn dev`'s `commerce:stripe-listen` task running without an error? Reloading Settings > Payments also asks Stripe |
-| Commerce logs "The signature does not match" | The webhook secret doesn't match: locally run `stripe listen --print-secret` and update `.env.local`; on AWS copy the destination's signing secret again |
+| Commerce logs "The signature does not match" | The webhook secret doesn't match: locally the forwarder stops with the fix (store the CLI's secret in `endofszn-local`); on AWS run `stripe-setup.sh <env>` again and deploy |
+| Settings > Payments shows a Stripe permission error on AWS | The restricted key lacks a permission: add it in Developers > API keys (no redeploy needed) |
 | A payment succeeded in Stripe but the order isn't paid | The shopper didn't return to the order page and the payment event didn't arrive. Check the stores destination's deliveries on AWS, or `commerce:stripe-listen`'s output locally. Stripe retries for three days, so it places the order as soon as an event gets through |
 | An order page shows **Card payment problems** | A payment was charged but couldn't be added to the order (it was cancelled or already paid), or a refund wasn't confirmed by Stripe. Nothing was refunded automatically: refund the payment or send the refund again from that block, or fulfil the order |
 | Stripe's forms in Settings > Payments stay blank | Something blocks Stripe's scripts (`js.stripe.com`, `connect-js.stripe.com`), such as an ad blocker |
