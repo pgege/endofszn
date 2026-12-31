@@ -1,0 +1,39 @@
+{
+  "name": "messaging-contract",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/messaging-contract/src",
+  "targets": {
+    "build": {
+      "command": "yarn build",
+      "options": {
+        "cwd": "libs/messaging-contract"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ],
+      "cache": true
+    },
+    "codegen": {
+      "command": "yarn codegen",
+      "options": {
+        "cwd": "libs/messaging-contract"
+      }
+    },
+    "typecheck": {
+      "command": "yarn codegen-check && yarn typecheck",
+      "options": {
+        "cwd": "libs/messaging-contract"
+      }
+    },
+    "test": {
+      "command": "yarn test",
+      "options": {
+        "cwd": "libs/messaging-contract"
+      },
+      "dependsOn": [
+        "build"
+      ]
+    }
+  }
+}

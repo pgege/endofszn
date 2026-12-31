@@ -73,6 +73,50 @@ Resources:
         - Key: Project
           Value: endofszn
 
+  MessagingRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: endofszn-messaging
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: !Sub '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep the newest ${KeepImages}","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":${KeepImages}},"action":{"type":"expire"}}]}'
+      Tags:
+        - Key: Project
+          Value: endofszn
+
+  # Cognito's custom email sender, a Lambda container image: Lambda pulls it itself, so the repository lets it.
+  AuthEmailRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: endofszn-auth-email
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      RepositoryPolicyText:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: LambdaPull
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action:
+              - ecr:BatchGetImage
+              - ecr:GetDownloadUrlForLayer
+            Condition:
+              StringLike:
+                aws:sourceArn: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:endofszn-auth-email-*
+      LifecyclePolicy:
+        LifecyclePolicyText: !Sub '{"rules":[{"rulePriority":1,"description":"expire untagged after 3 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":3},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep the newest ${KeepImages}","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":${KeepImages}},"action":{"type":"expire"}}]}'
+      Tags:
+        - Key: Project
+          Value: endofszn
+
   AgentRepository:
     Type: AWS::ECR::Repository
     DeletionPolicy: Retain
@@ -119,3 +163,15 @@ Outputs:
   AgentRepositoryArn:
     Value: !GetAtt AgentRepository.Arn
     Export: { Name: endofszn-registry-agent-arn }
+  MessagingRepositoryUri:
+    Value: !GetAtt MessagingRepository.RepositoryUri
+    Export: { Name: endofszn-registry-messaging-uri }
+  MessagingRepositoryArn:
+    Value: !GetAtt MessagingRepository.Arn
+    Export: { Name: endofszn-registry-messaging-arn }
+  AuthEmailRepositoryUri:
+    Value: !GetAtt AuthEmailRepository.RepositoryUri
+    Export: { Name: endofszn-registry-auth-email-uri }
+  AuthEmailRepositoryArn:
+    Value: !GetAtt AuthEmailRepository.Arn
+    Export: { Name: endofszn-registry-auth-email-arn }

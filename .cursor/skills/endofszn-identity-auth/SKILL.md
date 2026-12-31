@@ -41,7 +41,7 @@ description: EndofSzn identity and sign-in decisions - Cognito over OIDC only, t
 |---|---|
 | No token exchange (RFC 8693) and no actor claim | Assistants use Vendure assistant sessions (skill `endofszn-assistants`) |
 | Exact callback URLs only, at most 100 per app client | One accounts host plus one-time hand-off codes |
-| SES sandbox in dev: codes reach verified addresses only | Production needs SES production access and a verified domain |
+| Email OTP needs the pool's SES `EmailConfiguration` (AWS documents it as required even with a custom sender) | The pools keep the verified SES identity configured, but every code goes through the custom email sender (`apps/auth-email`) to the messaging service and Mailgun (2026-12-30, skill `endofszn-messaging`); nothing is sent through SES, so SES production access isn't needed. Check on AWS whether the configuration can then go |
 | `/logout` needs `client_id` and `logout_uri` | The hub sends both styles of sign-out parameter |
 | At most 20 managed-login branding styles per pool | Per-store branding goes on our accounts page, not Cognito's |
 

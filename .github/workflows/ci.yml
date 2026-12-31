@@ -74,7 +74,7 @@ jobs:
           images='[]'
           if [ "${{ github.event_name }}" = pull_request ]; then
             affected=" $(npx nx show projects --affected --exclude='tag:python,storefront-template' | tr '\n' ' ') "
-            for service in api commerce skills workspace; do
+            for service in api commerce messaging auth-email skills workspace; do
               case "$affected" in *" $service "*) images="$(jq -c --arg s "$service" '. + [$s]' <<<"$images")" ;; esac
             done
             git diff --quiet "$NX_BASE" "$NX_HEAD" -- tools/workspace-computer || images="$(jq -c '. + ["computer"]' <<<"$images")"
@@ -86,9 +86,31 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The messaging service's tests run its pipeline against real Postgres, Redis and Mailpit, as docker compose does locally.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: endofszn
+        ports: ['5434:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6380:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.34.1
+        ports: ['1025:1025', '8025:8025']
     env:
       NX_BASE: ${{ needs.plan.outputs.base }}
       NX_HEAD: ${{ needs.plan.outputs.head }}
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5434/endofszn
+      REDIS_PORT: '6380'
+      COMMERCE_INTERNAL_KEY: ci-internal-key
 
     steps:
       - name: Checkout

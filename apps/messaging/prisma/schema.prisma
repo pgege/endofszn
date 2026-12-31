@@ -1,0 +1,230 @@
+// The messaging service's tables, in schema "messaging" of the endofszn database (prisma.config.ts sets it).
+// Every store-owned row has `store` (the store's channel code); platform rows have store = null.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Everything that happened and could lead to a message, as producers sent it. Append-only.
+model Event {
+  id         String   @id
+  store      String?
+  type       String
+  actor      Json
+  subject    Json?
+  payload    Json
+  occurredAt DateTime @map("occurred_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  deliveries Delivery[]
+
+  @@index([store, createdAt])
+  @@index([createdAt])
+  @@map("msg_event")
+}
+
+/// When an event happens, who is told and how. Built-in rules have a builtInKey and can't be deleted.
+/// Platform rules have store = '' (an empty string, so the unique key holds).
+model Rule {
+  id         String   @id @default(uuid())
+  store      String
+  builtInKey String?  @map("built_in_key")
+  name       String
+  eventType  String   @map("event_type")
+  /// { kind: 'team', roles, people, addresses } | { kind: 'contact' } | { kind: 'subjectPerson' }
+  recipients Json
+  channels   String[]
+  frequency  String
+  template   String
+  sender     String
+  enabled    Boolean
+  canDisable Boolean  @map("can_disable")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  deliveries Delivery[]
+
+  @@unique([store, builtInKey])
+  @@index([store, eventType])
+  @@map("msg_rule")
+}
+
+/// How one person wants to hear about one kind of event in one store.
+model Preference {
+  store     String
+  userId    String   @map("user_id")
+  eventType String   @map("event_type")
+  inApp     Boolean  @map("in_app")
+  email     Boolean
+  frequency String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([store, userId, eventType])
+  @@map("msg_preference")
+}
+
+/// Hours when a person gets no notification emails in a store; they wait until the hours end.
+model QuietHours {
+  store     String
+  userId    String @map("user_id")
+  start     String
+  end       String
+  timeZone  String @map("time_zone")
+
+  @@id([store, userId])
+  @@map("msg_quiet_hours")
+}
+
+/// A person's dashboard inbox.
+model InboxItem {
+  id         String    @id @default(uuid())
+  store      String
+  userId     String    @map("user_id")
+  eventId    String    @map("event_id")
+  eventType  String    @map("event_type")
+  title      String
+  body       String
+  link       String?
+  createdAt  DateTime  @default(now()) @map("created_at")
+  readAt     DateTime? @map("read_at")
+  archivedAt DateTime? @map("archived_at")
+
+  @@unique([eventId, userId])
+  @@index([store, userId, archivedAt, createdAt])
+  @@map("msg_inbox_item")
+}
+
+/// One email to one recipient, and what happened to it. The unique key stops a retried job sending twice.
+model Delivery {
+  id                String    @id @default(uuid())
+  store             String?
+  eventId           String?   @map("event_id")
+  ruleId            String?   @map("rule_id")
+  /// Groups the deliveries of one digest email.
+  digestKey         String?   @map("digest_key")
+  recipient         String
+  recipientUserId   String?   @map("recipient_user_id")
+  template          String
+  subject           String    @default("")
+  sender            String
+  status            String
+  providerMessageId String?   @map("provider_message_id")
+  /// Sent in the provider's test mode (outside production, to addresses not on the delivery allowlist): never delivered.
+  testMode          Boolean   @default(false) @map("test_mode")
+  error             String?
+  sendAfter         DateTime  @default(now()) @map("send_after")
+  attempts          Int       @default(0)
+  sentAt            DateTime? @map("sent_at")
+  deliveredAt       DateTime? @map("delivered_at")
+  openedAt          DateTime? @map("opened_at")
+  clickedAt         DateTime? @map("clicked_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  event Event? @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  rule  Rule?  @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+
+  @@unique([eventId, ruleId, recipient])
+  @@unique([digestKey, recipient])
+  @@index([store, createdAt])
+  @@index([providerMessageId])
+  @@index([status, sendAfter])
+  @@map("msg_delivery")
+}
+
+/// Alerts waiting for a person's hourly or daily digest email.
+model DigestItem {
+  id        String   @id @default(uuid())
+  store     String
+  userId    String   @map("user_id")
+  email     String
+  frequency String
+  eventId   String   @map("event_id")
+  title     String
+  body      String
+  link      String?
+  createdAt DateTime @default(now()) @map("created_at")
+  digestKey String?  @map("digest_key")
+
+  @@unique([eventId, userId])
+  @@index([frequency, digestKey])
+  @@map("msg_digest_item")
+}
+
+/// Addresses a store (or the platform, store = '') must not email: hard bounces, complaints, unsubscribes.
+model Suppression {
+  store     String
+  address   String
+  reason    String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([store, address])
+  @@map("msg_suppression")
+}
+
+/// A domain email is sent from: EndofSzn's platform domain, a store's platform domain, or a store's own.
+model Domain {
+  id            String    @id @default(uuid())
+  store         String?
+  name          String    @unique
+  kind          String
+  status        String
+  /// The DNS records the provider needs, with whether each was found.
+  records       Json      @default("[]")
+  verifiedAt    DateTime? @map("verified_at")
+  lastCheckedAt DateTime? @map("last_checked_at")
+  /// A store's old platform domain after its address changed: it keeps working until then, then it's removed.
+  retireAt      DateTime? @map("retire_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([store])
+  @@map("msg_domain")
+}
+
+/// A store's sender: the name and reply-to its emails go out with, and the domain they're sent from.
+model Sender {
+  store     String   @id
+  fromName  String   @map("from_name")
+  localPart String   @default("hello") @map("local_part")
+  replyTo   String?  @map("reply_to")
+  domainId  String?  @map("domain_id")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("msg_sender")
+}
+
+/// How much a store may send in campaigns; store emails are never paused.
+model Limits {
+  store            String   @id
+  dailyCampaignCap Int      @default(500) @map("daily_campaign_cap")
+  warmupStage      Int      @default(1) @map("warmup_stage")
+  campaignsPaused  Boolean  @default(false) @map("campaigns_paused")
+  pausedReason     String?  @map("paused_reason")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("msg_limits")
+}
+
+/// The store's Mailgun subaccount on Enterprise; empty on Scale.
+model Tenant {
+  store      String  @id
+  subaccount String?
+
+  @@map("msg_tenant")
+}
+
+/// Settings for every store, kept by platform admins. One row, id 1.
+model PlatformSettings {
+  id              Int      @id @default(1)
+  businessAddress String?  @map("business_address")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("msg_platform_settings")
+}

@@ -30,6 +30,8 @@ export class AdminSessionController {
         }
         return {
             administrator_id: String(administrator.id),
+            user_id: String(session.user.id),
+            email: administrator.emailAddress,
             name: `${administrator.firstName} ${administrator.lastName}`.trim() || administrator.emailAddress,
             store: ctx.channel.code,
         };

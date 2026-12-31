@@ -1,14 +1,11 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { findEmail } from '../../../scripts/mailpit.mjs';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 
 const base = process.env.COMMERCE_URL ?? 'http://localhost:3101';
 const stamp = Date.now();
-const emailDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../static/email/test-emails');
 let failures = 0;
 
 function check(name, ok, detail = '') {
@@ -158,17 +155,13 @@ const cartLink = `${Math.floor(Date.now() / 1000) + 600}`;
 const cartToken = `${cartLink}.${createHmac('sha256', key).update(`${storeA.id}:${unplaced}:${cartLink}`).digest('base64url')}`;
 check("a link can't open a cart that wasn't placed", (await anonymous(storeA, ORDER_STATUS, { code: unplaced, token: cartToken })).body.data?.orderStatus === null);
 
-let confirmation;
-for (let attempt = 0; attempt < 40 && !confirmation; attempt++) {
-    const file = readdirSync(emailDir).find(name => name.includes(orderCode.toLowerCase()) || name.includes(orderCode));
-    confirmation = file ? JSON.parse(readFileSync(path.join(emailDir, file), 'utf8')) : undefined;
-    if (!confirmation) await wait(250);
-}
-check('the guest gets a confirmation email', confirmation?.recipient === normalized && confirmation.subject === `Your ${`Guest Goods ${stamp % 10000}`} order ${orderCode}`, confirmation?.subject);
-const statusUrl = confirmation?.body?.match(/href="([^"]*\/orders\/[^"]+)"/)?.[1]?.replace(/&amp;/g, '&');
+// Sent by the messaging service (through commerce's outbox) and delivered locally to Mailpit.
+const confirmation = await findEmail({ to: normalized, subject: orderCode });
+check('the guest gets a confirmation email', confirmation?.to?.includes(normalized) && confirmation.subject === `Your ${`Guest Goods ${stamp % 10000}`} order ${orderCode} is confirmed`, confirmation?.subject);
+const statusUrl = confirmation?.html?.match(/href="([^"]*\/orders\/[^"]+)"/)?.[1]?.replace(/&amp;/g, '&');
 check('with a link to the order on the checkout host', !!statusUrl && statusUrl.startsWith(`http://checkout.localhost:4210/${storeA.code}/orders/${orderCode}?token=`), statusUrl);
-check("and no Vendure branding", !!confirmation && !/vendure/i.test(confirmation.body));
-check("its button is in the store's brand colour", !!confirmation && /#1D4ED8/i.test(confirmation.body));
+check("and no Vendure branding", !!confirmation && !/vendure/i.test(confirmation.html));
+check("its button is in the store's brand colour", !!confirmation && /#1D4ED8/i.test(confirmation.html));
 const emailToken = statusUrl ? new URL(statusUrl).searchParams.get('token') : null;
 check("the email's link opens the order", (await anonymous(storeA, ORDER_STATUS, { code: orderCode, token: emailToken })).body.data?.orderStatus?.code === orderCode);
 

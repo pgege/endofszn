@@ -27,6 +27,7 @@ import { type AgentTarget, agentFetchFor, agentInvocationsUrl } from './agent-en
 import { AssistantUsageService } from './assistant-usage.service';
 import { GatewayTokenService } from './gateway-token.service';
 import { ModelBudgetService, type TokenUsage } from './model-budget.service';
+import { LONG_RUN_MS, MessagingClient, type RunPerson } from './messaging.client';
 import { WorkspaceClient } from './workspace.client';
 
 export const COPILOTKIT_BASE_PATH = '/api/copilotkit';
@@ -37,6 +38,8 @@ interface Caller {
   owner: string;
   token: string;
   store: string;
+  /** The signed-in merchant, for notifications about their chat (the shopper assistant has none). */
+  person?: RunPerson;
 }
 
 interface Audience {
@@ -69,7 +72,13 @@ function logAgentFailure(agentId: string | undefined, input: RunAgentInput, reas
   });
 }
 
-type RunEndHook = (input: RunAgentInput, outcome: 'finished' | 'stopped' | 'failed', text: string, usage: TokenUsage | null) => void;
+/** How a run ended beyond its outcome: when it started, and what it paused to ask the person, if it did. */
+interface RunEnd {
+  startedAt: number;
+  interrupt: { reason: string; message: string | null } | null;
+}
+
+type RunEndHook = (input: RunAgentInput, outcome: 'finished' | 'stopped' | 'failed', text: string, usage: TokenUsage | null, end: RunEnd) => void;
 
 /** RUN_FINISHED.usage lists one entry per agent the run used (kaboo-workflows 0.29+). */
 function runUsage(entries: unknown): TokenUsage | null {
@@ -97,6 +106,8 @@ class MonitoredAgent extends HttpAgent {
 
   override run(input: RunAgentInput) {
     let outcome: 'finished' | 'failed' | null = null;
+    const startedAt = Date.now();
+    let interrupt: RunEnd['interrupt'] = null;
     const texts = new Map<string, string>();
     let last = '';
     let usage: TokenUsage | null = null;
@@ -110,6 +121,10 @@ class MonitoredAgent extends HttpAgent {
           } else if (event.type === EventType.RUN_FINISHED) {
             outcome = 'finished';
             usage = runUsage((event as { usage?: unknown }).usage) ?? usage;
+            // A run that paused for the person (a question or an approval) finishes with an interrupt outcome.
+            const finished = event as { outcome?: { type?: string; interrupts?: Array<{ reason?: string; message?: string }> } };
+            const first = finished.outcome?.type === 'interrupt' ? finished.outcome.interrupts?.[0] : undefined;
+            if (first) interrupt = { reason: first.reason ?? 'input', message: first.message ?? null };
           } else if (event.type === EventType.TEXT_MESSAGE_CONTENT && !(event as { subagentRunId?: string }).subagentRunId) {
             // Only the entry agent's text is the reply; a sub-agent's is tagged with its run.
             const content = event as TextMessageContentEvent;
@@ -124,7 +139,7 @@ class MonitoredAgent extends HttpAgent {
         },
       }),
       endWithNotice(),
-      finalize(() => this.onEnd?.(input, outcome ?? 'stopped', texts.get(last) ?? '', usage)),
+      finalize(() => this.onEnd?.(input, outcome ?? 'stopped', texts.get(last) ?? '', usage, { startedAt, interrupt })),
     );
   }
 }
@@ -149,13 +164,17 @@ export class ChatRuntimeService implements OnModuleDestroy {
     private usage: AssistantUsageService,
     private budget: ModelBudgetService,
     private workspace: WorkspaceClient,
+    private messaging: MessagingClient,
   ) {}
+
+  /** The merchant behind each run in progress, kept from its start (where the session was checked) to its end. */
+  private readonly runPeople = new Map<string, { store: string; person: RunPerson }>();
 
   private audiences(): Audience[] {
     const adminSession = async (token: string, request: Request): Promise<Caller | null> => {
       const storeToken = request.headers.get('vendure-token');
       const session = storeToken ? await this.commerce.adminSession(token, storeToken) : null;
-      return session ? { owner: `admin:${session.administratorId}`, token, store: session.store } : null;
+      return session ? { owner: `admin:${session.administratorId}`, token, store: session.store, person: { userId: session.userId, email: session.email, name: session.name } } : null;
     };
     return [
       {
@@ -212,11 +231,29 @@ export class ChatRuntimeService implements OnModuleDestroy {
   private agent(audience: Audience): HttpAgent {
     const agent = new MonitoredAgent({ url: agentInvocationsUrl(audience.target), fetch: agentFetchFor(audience.target) });
     agent.agentId = audience.agentId;
-    agent.onEnd = (input, _outcome, _text, usage) => {
+    agent.onEnd = (input, outcome, text, usage, end) => {
       const store = (input.forwardedProps as Record<string, unknown> | undefined)?.['store'];
       if (usage && typeof store === 'string') void this.budget.record(store, audience.agentId, audience.model, usage);
+      const run = this.runPeople.get(input.runId);
+      this.runPeople.delete(input.runId);
+      if (run && outcome === 'finished') void this.notify(run, input, text, end);
     };
     return agent;
+  }
+
+  /** Tells the person the assistant is waiting for them, or finished a long task (they may have left the chat). */
+  private async notify(run: { store: string; person: RunPerson }, input: RunAgentInput, text: string, end: RunEnd): Promise<void> {
+    const asked = [...input.messages].reverse().find(message => message.role === 'user');
+    const askedText = typeof asked?.content === 'string' ? asked.content : '';
+    const chat = askedText.trim().replace(/\s+/g, ' ').slice(0, 60) || 'Your chat';
+    const link = `/dashboard/?chat=${encodeURIComponent(input.threadId)}`;
+    if (end.interrupt) {
+      const question = end.interrupt.message?.slice(0, 200) || (end.interrupt.reason === 'approval' ? 'It needs your approval to go on.' : 'It asked you something.');
+      await this.messaging.assistantWaiting(run.store, input.runId, { person: run.person, chat, question, link });
+    } else if (Date.now() - end.startedAt >= LONG_RUN_MS) {
+      const summary = text.trim().replace(/\s+/g, ' ').slice(0, 200) || 'It finished.';
+      await this.messaging.assistantFinished(run.store, input.runId, { person: run.person, chat, summary, link });
+    }
   }
 
   private async forwardDecisions(decisions: ApprovalDecision[], context: KabooRunContext): Promise<void> {
@@ -261,6 +298,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
     props['store'] = caller.store;
     if (design) props['design'] = design;
     props['assistantSession'] = assistant.token;
+    if (audience.agentId === 'merchant' && caller.person) this.runPeople.set(input.runId, { store: caller.store, person: caller.person });
     props['runToken'] = this.gatewayTokens.enabled ? await this.gatewayTokens.token() : assistant.token;
     return props;
   }

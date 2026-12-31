@@ -16,14 +16,20 @@ COPY apps/workspace/package.json ./apps/workspace/
 COPY libs/service-kit/package.json ./libs/service-kit/
 COPY libs/storefront-kit/package.json ./libs/storefront-kit/
 COPY libs/store-brand/package.json ./libs/store-brand/
-RUN yarn workspaces focus @endofszn/commerce @endofszn/service-kit @endofszn/store-brand
+COPY apps/auth-email/package.json ./apps/auth-email/
+COPY apps/messaging/package.json ./apps/messaging/
+COPY libs/email/package.json ./libs/email/
+COPY libs/messaging-contract/package.json ./libs/messaging-contract/
+RUN yarn workspaces focus @endofszn/commerce @endofszn/service-kit @endofszn/store-brand @endofszn/messaging-contract
 
 COPY tsconfig.base.json ./
 COPY libs/service-kit ./libs/service-kit
 COPY libs/store-brand ./libs/store-brand
+COPY libs/messaging-contract ./libs/messaging-contract
 COPY apps/commerce ./apps/commerce
 RUN yarn workspace @endofszn/service-kit build \
  && yarn workspace @endofszn/store-brand build \
+ && yarn workspace @endofszn/messaging-contract build \
  && cd apps/commerce && yarn build && NODE_OPTIONS=--max-old-space-size=6144 yarn build:dashboard
 
 FROM node:24-alpine

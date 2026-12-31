@@ -41,7 +41,8 @@ Each domain is its own Vendure plugin in `apps/commerce/src/plugins/<domain>/`:
   - `tenancy`: sign-in strategies, store isolation, the store-to-tax-category mapping (`StoreTaxCategory`).
   - `stores`: provisioning, store profile, `StoreDomain`, store tax (`StoreTaxService`, `StoreTaxZoneStrategy`).
   - `payments`: Stripe Connect accounts (`StorePaymentAccount`), platform fees, the `stripe-card` payment handler and readiness checker, card payments at checkout, Stripe's webhooks.
-  - `checkout`: the platform-owned parts of buying: order status links and "Find my order", the order confirmation email, shop limits, and cleanup of abandoned carts and guest records.
+  - `checkout`: the platform-owned parts of buying: order status links and "Find my order", shop limits, and cleanup of abandoned carts and guest records.
+  - `messaging`: the bridge to the messaging service (skill `endofszn-messaging`): the outbox commerce writes events to in the same transaction as the change, the producers (orders, invitations, store details), the messaging GraphQL mounted into the Admin API (`messaging-mount.ts`, the designs pattern; both mounts share `src/graphql-forwarding.ts`), the store details messaging reads (`/internal/messaging/stores/:code`), and the bell and Settings pages. Commerce sends no email itself.
   - `designs`: EndofSzn's side of storefront designs: kaboo-workspace's artifacts schema mounted into the Admin API (`designs-mount.ts`), the render triggers that ask the workspace service to render live pages again after catalog or store changes (`design-render-triggers.ts`, coalesced per store), preview carts (`preview-carts.ts`), design activity from computers (`/internal/designs/activity`) and `DesignEvent`, and the Designs dashboard pages. The designs themselves live in the workspace service (next section).
   - `brand`: Settings > Brand (`StoreBrand`): logo, colours, fonts and corner radius, used by checkout, emails, the standard storefront and new designs; "Import from a website" (`BrandKitService.fromWebsite`).
   - `analytics`: first-party storefront events (`StorefrontEvent`). The storefront sends them with the Shop API's `recordStorefrontEvents`, through `fetch` with `keepalive` so a batch survives the page closing. No beacon route outside GraphQL. The Admin API reads aggregates (`storefrontFunnel`, `storefrontWebVitals`). `experiment-maths.ts` is kept here for the routing splits planned later.
@@ -73,6 +74,7 @@ Picture making and editing goes to whichever provider the platform chooses, so n
 - **Chat file transfers** have their own small port in `assistant/services/file-transfer.ts`: S3 presigned URLs when `COMMERCE_ASSET_BUCKET` is set, commerce's signed upload route otherwise (at `ASSISTANT_FILES_URL`, as computers reach it).
 - **Web research** (2026-12-15) has two ports in `web/providers/`: `WebSearchProvider` (`tavily`, `local`; `WEB_SEARCH_PROVIDER`) and `BrowserProvider` (`agentcore`, `local`; `WEB_BROWSER_PROVIDER`). Everything above the browser port (outline, actions, reading, screenshots) runs on any Playwright CDP browser, so another vendor is one adapter.
 - **Computers and design builds** (2026-12-29): the workspace service starts both through kaboo-workspace's sandbox providers, chosen by `WORKSPACE_PROVIDER` (`docker` locally, `e2b` on AWS).
+- **Email** (2026-12-30): the messaging service's `EmailProvider` port (`apps/messaging/src/providers`): `mailgun` on AWS, `local` (Mailpit) for development and tests, `none`; `EMAIL_PROVIDER`. One provider in production; the port keeps tests off Mailgun and a move to another provider to one adapter.
 
 ## eos: the graph as a command-line tool (2026-12-29)
 
@@ -122,6 +124,8 @@ The merchant agent works in a computer, so it reaches the graph through `eos`, a
 | `/api/agent/workspace/mcp` (workspace) | The merchant agent's one tool, `sandbox_run`, behind the gateway |
 | `/api/agent/workspace/git` (workspace) | Git's smart HTTP for design repositories; the command token is the password |
 | `/api/agent/workspace/previews/<store>/<commit>/<key>/` (workspace; `preview.<domain>` on AWS) | A commit's preview build, under a signed path |
+| `POST /api/messaging/providers/mailgun/events` (messaging) | Mailgun calls plain HTTP and signs each webhook (HMAC); a thin controller over `WebhooksService`. Unsigned ones get 406 |
+| `POST /internal/events`, `/internal/messaging/graphql` (messaging); `GET /internal/messaging/stores/:code` (commerce) | Events from commerce's outbox, the api and the Cognito Lambda; the messaging graph, reached only by commerce's mount; the store details messaging sends with. Everything people and the assistant do with messaging is GraphQL |
 | `POST /internal/designs/graphql`, `/rerender`, `/routing` (workspace); `POST /internal/designs/activity` (commerce) | The designs' own graph, reached only by commerce's mount (the internal key), render and routing requests, and pushes reported back for the activity log. Everything request-driven on designs is GraphQL |
 | `/internal/workspace/tokens/resolve`, `/internal/workspace/approvals/:id/decision` (workspace) | Commerce asking whose a command token is, and the api forwarding decisions on script runs |
 | `/d/*` (the local edge in the workspace service, CloudFront on AWS) | Live-site files |

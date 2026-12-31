@@ -16,12 +16,18 @@ COPY apps/workspace/package.json ./apps/workspace/
 COPY libs/service-kit/package.json ./libs/service-kit/
 COPY libs/storefront-kit/package.json ./libs/storefront-kit/
 COPY libs/store-brand/package.json ./libs/store-brand/
-RUN yarn workspaces focus @endofszn/api @endofszn/service-kit
+COPY apps/auth-email/package.json ./apps/auth-email/
+COPY apps/messaging/package.json ./apps/messaging/
+COPY libs/email/package.json ./libs/email/
+COPY libs/messaging-contract/package.json ./libs/messaging-contract/
+RUN yarn workspaces focus @endofszn/api @endofszn/service-kit @endofszn/messaging-contract
 
 COPY tsconfig.base.json ./
 COPY libs/service-kit ./libs/service-kit
+COPY libs/messaging-contract ./libs/messaging-contract
 COPY apps/api ./apps/api
 RUN yarn workspace @endofszn/service-kit build \
+ && yarn workspace @endofszn/messaging-contract build \
  && cd apps/api && yarn prisma generate && yarn build
 
 FROM node:24-alpine
