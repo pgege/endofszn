@@ -25,7 +25,6 @@
     "aws:validate": "./scripts/infra/validate.sh",
     "aws:deploy": "./scripts/infra/deploy.sh",
     "aws:destroy": "./scripts/infra/destroy.sh",
-    "aws:stripe": "./scripts/infra/stripe-setup.sh",
     "aws:up": "./scripts/infra/up.sh",
     "aws:down": "./scripts/infra/down.sh",
     "aws:migrate": "./scripts/infra/migrate.sh",
