@@ -1,13 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, Badge, Button, toast } from '@vendure/dashboard';
 import { GitMergeIcon, WandSparklesIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAssistant } from '../../assistant/dashboard/assistant-provider';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
 import { ChangedFiles } from './changed-files';
 import { CheckBadge, CheckList, failuresText } from './checks';
-import { blocking, formatDate } from './common';
-import { type ChangeRequest, closeDocument, type Design, designsKey, mergeDocument, type MergeResult, reopenDocument } from './operations';
+import { blocking, formatDate, useDesignAction } from './common';
+import { type ChangeRequest, closeDocument, type Design, designsKey, type MergeResult, reopenDocument, startMergeDocument } from './operations';
+import { TimedProgress } from './progress';
+
+/** How long a merge usually takes (the type check and production build): the bar fills towards it. */
+const TYPICAL_MERGE_SECONDS = 70;
 
 interface PanelProps {
     design: Design;
@@ -31,18 +35,27 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
     const refresh = () => queryClient.invalidateQueries({ queryKey: designsKey });
     const args = { artifactId: design.id, number: cr.number };
 
-    const merge = useMutation({
-        mutationFn: () => api.mutate(mergeDocument, args),
-        onSuccess: ({ mergeChangeRequest: result }) => {
+    // In the background: the merge checks take longer than a request may wait.
+    const merge = useDesignAction<MergeResult>();
+    const startMerge = () => {
+        setRefused(null);
+        void merge.start(async () => (await api.mutate(startMergeDocument, { design: design.id, changeRequest: cr.number })).startDesignMerge.id);
+    };
+    useEffect(() => {
+        const state = merge.state;
+        if (state.status === 'done') {
+            const result = state.result;
             void refresh();
             if (result.merged && result.version) {
-                setRefused(null);
                 toast.success(`Merged as version ${result.version.number}. Nothing went live.`);
                 onMerged(result.version.number);
             } else setRefused(result);
-        },
-        onError: error => toast.error(errorMessage(error, "It couldn't be merged. Try again.")),
-    });
+            merge.reset();
+        } else if (state.status === 'failed') {
+            toast.error(state.problem || "It couldn't be merged. Try again.");
+            merge.reset();
+        }
+    }, [merge.state.status]);
     const close = useMutation({
         mutationFn: () => api.mutate(closeDocument, args),
         onSuccess: () => {
@@ -63,7 +76,7 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
     const stopping = blocking(cr.checks);
     const failed = cr.checks.some(check => check.status !== 'passed');
     const status = STATUS[cr.status] ?? STATUS.open;
-    const busy = merge.isPending || close.isPending || reopen.isPending;
+    const busy = merge.running || close.isPending || reopen.isPending;
 
     return (
         <aside className="flex w-full flex-col overflow-auto border-l lg:w-96 lg:shrink-0">
@@ -81,9 +94,10 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
 
             {canEdit && cr.status === 'open' && (
                 <section className="space-y-2 border-b p-4">
-                    <Button className="w-full" disabled={busy} onClick={() => merge.mutate()}>
-                        <GitMergeIcon /> {merge.isPending ? 'Merging and checking…' : 'Merge into a new version'}
+                    <Button className="w-full" disabled={busy} onClick={startMerge}>
+                        <GitMergeIcon /> {merge.running ? 'Merging and checking…' : 'Merge into a new version'}
                     </Button>
+                    {merge.running && <TimedProgress typicalSeconds={TYPICAL_MERGE_SECONDS} label="Merging and checking" className="overflow-hidden rounded-full" showTime />}
                     <p className="text-xs text-muted-foreground">
                         {stopping.length ? `${stopping.length} check${stopping.length === 1 ? '' : 's'} would stop the merge. ` : ''}Merging makes the next version. Nothing goes live until you publish it.
                     </p>

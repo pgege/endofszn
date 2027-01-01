@@ -54,3 +54,19 @@ export class DesignPreviewBuiltEvent extends VendureEvent {
         super();
     }
 }
+
+/**
+ * A background design action (merge, publish, checks) finished, ready or failed. Only a live update (design.updated with
+ * the action's id, so the page that started it asks for its result); the merge or publish itself is in the activity log
+ * as a DesignEvent, as when it runs in the request.
+ */
+export class DesignActionFinishedEvent extends VendureEvent {
+    constructor(
+        public ctx: RequestContext,
+        public store: Channel,
+        public design: string,
+        public action: string,
+    ) {
+        super();
+    }
+}

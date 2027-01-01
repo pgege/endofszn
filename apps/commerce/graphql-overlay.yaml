@@ -38,6 +38,11 @@ exclude:
   - recordStorefrontEvents
   # Platform-wide settings are for platform admins in person, never through the assistant.
   - updatePlatformMessagingSettings
+  # The dashboard's background design actions (the assistant uses the design fields, which wait for the result).
+  - startDesignMerge
+  - startDesignPublish
+  - startDesignChecks
+  - designAction
 patterns:
   args:
     - operation: "*"
@@ -223,7 +228,6 @@ operations:
   renameArtifact: { command: designs rename, fields: id name }
   saveArtifactFiles: { command: designs save-files }
   checkArtifactVersion: { command: designs check-version }
-  checkDesignVersionAgain: { command: designs check-version-again }
   artifactSettings: { command: designs settings }
   updateArtifactSettings: { command: designs update-settings }
   previewScreenshot:

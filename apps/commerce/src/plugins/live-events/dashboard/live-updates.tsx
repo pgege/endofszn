@@ -118,6 +118,8 @@ export function LiveUpdates({ children }: { children: ReactNode }) {
                         return;
                     }
                     if (type === 'notification.read') return;
+                    // A background design action finishing tells its own page; the merge or publish it made has its own event.
+                    if (type === 'design.updated' && event.change === 'action') return;
                     const actor = event.actor;
                     if (actor?.kind === 'assistant') {
                         toast(`${describe(type, event)} by the assistant${actor.name ? ` for ${actor.name}` : ''}`);

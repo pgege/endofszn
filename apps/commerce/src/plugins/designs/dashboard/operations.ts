@@ -164,25 +164,6 @@ export const saveFilesDocument = graphql(`
     }
 `);
 
-export const mergeDocument = graphql(`
-    mutation EndofsznMergeChangeRequest($artifactId: String!, $number: Int!) {
-        mergeChangeRequest(artifactId: $artifactId, number: $number) {
-            merged
-            version {
-                number
-            }
-            reason
-            conflicts
-            checks {
-                name
-                status
-                message
-                blocks
-                overridable
-            }
-        }
-    }
-`);
 
 export const closeDocument = graphql(`
     mutation EndofsznCloseChangeRequest($artifactId: String!, $number: Int!) {
@@ -202,39 +183,51 @@ export const reopenDocument = graphql(`
     }
 `);
 
-export const checkVersionDocument = graphql(`
-    mutation EndofsznCheckDesignVersion($artifactId: String!, $version: Int!) {
-        checkArtifactVersion(artifactId: $artifactId, version: $version) {
-            name
+/**
+ * Merges, publishes and the checks before going live run in the background (they can take longer than a request may
+ * wait): starting one answers at once with its id, and the store's live stream says when it finished.
+ */
+export const startMergeDocument = graphql(`
+    mutation EndofsznStartDesignMerge($design: String!, $changeRequest: Int!) {
+        startDesignMerge(design: $design, changeRequest: $changeRequest) {
+            id
             status
-            message
-            blocks
-            overridable
         }
     }
 `);
 
-export const checkVersionAgainDocument = graphql(`
-    mutation EndofsznCheckDesignVersionAgain($design: String!, $version: Int!) {
-        checkDesignVersionAgain(design: $design, version: $version) {
-            name
+export const startPublishDocument = graphql(`
+    mutation EndofsznStartDesignPublish($design: String!, $version: Int!, $override: Boolean) {
+        startDesignPublish(design: $design, version: $version, override: $override) {
+            id
             status
-            message
-            blocks
-            overridable
         }
     }
 `);
 
-export const setLiveDocument = graphql(`
-    mutation EndofsznSetLiveDesignVersion($artifactId: String!, $version: Int!, $override: Boolean) {
-        setLiveVersion(artifactId: $artifactId, version: $version, override: $override) {
-            version
-            overrides
-            setAt
+export const startChecksDocument = graphql(`
+    mutation EndofsznStartDesignChecks($design: String!, $version: Int!, $again: Boolean) {
+        startDesignChecks(design: $design, version: $version, again: $again) {
+            id
+            status
         }
     }
 `);
+
+export const designActionDocument = graphql(`
+    query EndofsznDesignAction($id: String!) {
+        designAction(id: $id) {
+            id
+            kind
+            status
+            result
+            problem
+        }
+    }
+`);
+
+/** Under designsKey, so every design.updated (including an action finishing) asks again. */
+export const designActionKey = (id: string) => [...designsKey, 'action', id] as const;
 
 export type DesignSummary = ResultOf<typeof designsDocument>['artifacts'][number];
 export type Design = NonNullable<ResultOf<typeof designDocument>['artifact']>;
@@ -242,7 +235,19 @@ export type DesignVersion = Design['versions'][number];
 export type ChangeRequest = Design['changeRequests'][number];
 export type LiveVersion = NonNullable<ResultOf<typeof designDocument>['liveVersion']>;
 export type Check = ChangeRequest['checks'][number];
-export type MergeResult = ResultOf<typeof mergeDocument>['mergeChangeRequest'];
+/** A background merge's result (the design field mergeChangeRequest, as design-actions.ts asks for it). */
+export interface MergeResult {
+    merged: boolean;
+    version: { number: number } | null;
+    reason: string | null;
+    conflicts: string[];
+    checks: Check[];
+}
+/** A background publish's result (setLiveVersion). */
+export interface PublishResult {
+    version: number;
+    overrides: string[];
+}
 
 /** A revision's preview (the workspace builds it when nothing has); asked again when a design.updated event arrives. */
 export const designPreviewDocument = graphql(`

@@ -63,14 +63,32 @@ export class DesignsForwarder {
         private eventBus: EventBus,
     ) {}
 
-    async forward(ctx: RequestContext, mounted: Mounted, args: Record<string, unknown>, info: GraphQLResolveInfo) {
+    forward(ctx: RequestContext, mounted: Mounted, args: Record<string, unknown>, info: GraphQLResolveInfo) {
+        return this.send(ctx, mounted, args, forwardedOperation(mounted.operation, mounted.field, args, info));
+    }
+
+    /**
+     * A design field asked with a fixed selection instead of a request's own: for the background actions
+     * (design-actions.ts), which keep the whole result to hand back when it's asked for.
+     */
+    run(ctx: RequestContext, name: string, args: Record<string, unknown>, selection: string) {
+        const mounted = MOUNTED.find(field => field.name === name);
+        if (!mounted) throw new Error(`No design field ${name}`);
+        const parameters = mounted.field.args.map(argument => `$${argument.name}: ${argument.type.toString()}`).join(', ');
+        const passed = mounted.field.args.map(argument => `${argument.name}: $${argument.name}`).join(', ');
+        return this.send(ctx, mounted, args, {
+            query: `${mounted.operation}${parameters ? `(${parameters})` : ''} { ${name}${passed ? `(${passed})` : ''} ${selection} }`,
+            variables: Object.fromEntries(mounted.field.args.map(argument => [argument.name, args[argument.name] ?? null])),
+        });
+    }
+
+    private async send(ctx: RequestContext, mounted: Mounted, args: Record<string, unknown>, { query, variables }: { query: string; variables: Record<string, unknown> }) {
         if (ctx.channel.code === DEFAULT_CHANNEL_CODE) throw new UserInputError('Select a store first');
         const owner = ctx.userHasPermissions([manageStorePermission.Permission as Permission]);
         if (mounted.edit ? !owner : !(owner || ctx.userHasPermissions([Permission.ReadCatalog]))) throw new ForbiddenError();
         const assistant = ctx.session?.authenticationStrategy === ASSISTANT_STRATEGY;
         const name = await this.personName(ctx);
         const person = { name: assistant ? `Assistant for ${name}` : name, canEdit: owner, canPublish: owner, canOverride: owner && !assistant };
-        const { query, variables } = forwardedOperation(mounted.operation, mounted.field, args, info);
         const headers: Record<string, string> = {
             'content-type': 'application/json',
             'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '',

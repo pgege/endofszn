@@ -1,7 +1,48 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, useAuth, useChannel, usePermissions } from '@vendure/dashboard';
 import { useEffect, useState } from 'react';
-import { type Check, type DesignPreview, designPreviewDocument, designPreviewKey, designsKey } from './operations';
+import { type Check, designActionDocument, designActionKey, type DesignPreview, designPreviewDocument, designPreviewKey, designsKey } from './operations';
+
+/** A background design action as a page follows it. */
+export type ActionState<T> = { status: 'idle' } | { status: 'running'; startedAt: number } | { status: 'done'; result: T } | { status: 'failed'; problem: string };
+
+/**
+ * Starts a background design action (merge, publish, checks) and follows it to its result: the start answers at once,
+ * and the store's live stream (design.updated, which refreshes every designs query) says when to ask for the result.
+ * `start` takes the mutation that starts it and returns its id; `reset` forgets it.
+ */
+export function useDesignAction<T>() {
+    const [action, setAction] = useState<{ id: string; startedAt: number } | null>(null);
+    const [startError, setStartError] = useState<string | null>(null);
+    const { data } = useQuery({
+        queryKey: designActionKey(action?.id ?? ''),
+        enabled: !!action,
+        queryFn: () => api.query(designActionDocument, { id: action!.id }),
+    });
+    const record = data?.designAction;
+    let state: ActionState<T> = { status: 'idle' };
+    if (startError) state = { status: 'failed', problem: startError };
+    else if (action) {
+        if (record?.status === 'done') state = { status: 'done', result: JSON.parse(record.result ?? 'null') as T };
+        else if (record?.status === 'failed') state = { status: 'failed', problem: record.problem ?? 'It failed. Try again.' };
+        else if (data && !record) state = { status: 'failed', problem: 'It was lost. Look at the design, then try again if needed.' };
+        else state = { status: 'running', startedAt: action.startedAt };
+    }
+    const start = async (begin: () => Promise<string>) => {
+        setStartError(null);
+        setAction(null);
+        try {
+            setAction({ id: await begin(), startedAt: Date.now() });
+        } catch (error) {
+            setStartError(error instanceof Error ? error.message : String(error));
+        }
+    };
+    const reset = () => {
+        setAction(null);
+        setStartError(null);
+    };
+    return { state, start, reset, running: state.status === 'running' };
+}
 
 const DEFAULT_CHANNEL_CODE = '__default_channel__';
 

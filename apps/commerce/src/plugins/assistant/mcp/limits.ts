@@ -74,6 +74,11 @@ export const DENIED_MUTATIONS = new Set([
     'completeCardPayment',
     'recordStorefrontEvents',
     'updatePlatformMessagingSettings',
+    // The dashboard's background design actions; the assistant merges, publishes and checks with the design fields
+    // themselves (mergeChangeRequest, setLiveVersion, checkArtifactVersion), which wait for the result.
+    'startDesignMerge',
+    'startDesignPublish',
+    'startDesignChecks',
 ]);
 
 export function rootFields(operation: OperationDefinitionNode, fragments: Map<string, FragmentDefinitionNode>): string[] {

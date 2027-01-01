@@ -1,11 +1,11 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, toast } from '@vendure/dashboard';
 import { LoaderCircleIcon } from 'lucide-react';
-import { useEffect } from 'react';
-import { errorMessage } from '../../tenancy/dashboard/error-message';
+import { useEffect, useState } from 'react';
 import { CheckBadge, CheckList } from './checks';
+import { useDesignAction } from './common';
 import { TimedProgress } from './progress';
-import { type Check, checkVersionAgainDocument, checkVersionDocument, type Design, designsKey, type LiveVersion, setLiveDocument } from './operations';
+import { type Check, type Design, designsKey, type LiveVersion, type PublishResult, startChecksDocument, startPublishDocument } from './operations';
 
 /** How long the checks before going live usually take (a browser opens every page twice): the bar fills towards it. */
 const TYPICAL_CHECK_SECONDS = 60;
@@ -28,40 +28,51 @@ function wording(design: Design, version: number, live: LiveVersion | null) {
 /** Run the live checks on a version, then put it live; owners may publish past failed page checks, never the security scan. */
 export function PublishDialog({ design, version, live, onClose }: PublishProps) {
     const queryClient = useQueryClient();
+    // Both run in the background (the checks open every page in a browser); the live stream says when they're done.
+    const check = useDesignAction<Check[]>();
+    const publish = useDesignAction<PublishResult>();
+    const [found, setFound] = useState<Check[] | null>(null);
+    const [checkFailed, setCheckFailed] = useState(false);
     // `again` forgets what the checks found and runs them again (a picture added since, a service that was down).
-    const check = useMutation({
-        mutationFn: async ({ number, again }: { number: number; again: boolean }): Promise<Check[]> =>
-            again
-                ? (await api.mutate(checkVersionAgainDocument, { design: design.id, version: number })).checkDesignVersionAgain
-                : (await api.mutate(checkVersionDocument, { artifactId: design.id, version: number })).checkArtifactVersion,
-        onError: error => toast.error(errorMessage(error, "The checks couldn't run. Try again.")),
-    });
-    const publish = useMutation({
-        mutationFn: (override: boolean) => api.mutate(setLiveDocument, { artifactId: design.id, version: version!, override }),
-        onSuccess: ({ setLiveVersion: result }) => {
-            void queryClient.invalidateQueries({ queryKey: designsKey });
-            toast.success(`Version ${result.version} is live${result.overrides.length ? `, past ${result.overrides.join(', ')}` : ''}`);
-            onClose();
-        },
-        onError: error => toast.error(errorMessage(error, "It wasn't published. Try again.")),
-    });
+    const runChecks = (number: number, again: boolean) => {
+        setCheckFailed(false);
+        void check.start(async () => (await api.mutate(startChecksDocument, { design: design.id, version: number, again })).startDesignChecks.id);
+    };
+    const startPublish = (override: boolean) => void publish.start(async () => (await api.mutate(startPublishDocument, { design: design.id, version: version!, override })).startDesignPublish.id);
 
     useEffect(() => {
-        if (version !== null) {
-            check.reset();
-            publish.reset();
-            check.mutate({ number: version, again: false });
-        }
+        if (version === null) return;
+        setFound(null);
+        publish.reset();
+        runChecks(version, false);
     }, [version]);
+    useEffect(() => {
+        if (check.state.status === 'done') setFound(check.state.result);
+        if (check.state.status === 'failed') {
+            setCheckFailed(true);
+            toast.error(check.state.problem || "The checks couldn't run. Try again.");
+        }
+    }, [check.state.status]);
+    useEffect(() => {
+        const state = publish.state;
+        if (state.status === 'done') {
+            void queryClient.invalidateQueries({ queryKey: designsKey });
+            toast.success(`Version ${state.result.version} is live${state.result.overrides.length ? `, past ${state.result.overrides.join(', ')}` : ''}`);
+            onClose();
+        } else if (state.status === 'failed') {
+            toast.error(state.problem || "It wasn't published. Try again.");
+            publish.reset();
+        }
+    }, [publish.state.status]);
 
     if (version === null) return null;
     const alreadyLive = live?.artifact.id === design.id && live.version === version;
     const copy = wording(design, version, live);
-    const checks: Check[] = check.data ?? [];
+    const checks: Check[] = found ?? [];
     const stopping = checks.filter(item => item.blocks && item.status !== 'passed');
     const unforgivable = stopping.filter(item => !item.overridable);
-    const canPublish = !!check.data && stopping.length === 0;
-    const canOverride = !alreadyLive && !!check.data && stopping.length > 0 && unforgivable.length === 0;
+    const canPublish = !!found && stopping.length === 0;
+    const canOverride = !alreadyLive && !!found && stopping.length > 0 && unforgivable.length === 0;
 
     return (
         <Dialog open onOpenChange={open => !open && onClose()}>
@@ -74,15 +85,15 @@ export function PublishDialog({ design, version, live, onClose }: PublishProps) 
                     <div className="flex items-center justify-between gap-2">
                         <h3 className="text-sm font-semibold">Checks before going live</h3>
                         <div className="flex items-center gap-2">
-                            {check.data && !check.isPending && stopping.length > 0 && (
-                                <Button variant="ghost" size="sm" onClick={() => check.mutate({ number: version, again: true })}>
+                            {found && !check.running && stopping.length > 0 && (
+                                <Button variant="ghost" size="sm" onClick={() => runChecks(version, true)}>
                                     Check again
                                 </Button>
                             )}
-                            {check.data && !check.isPending && <CheckBadge checks={checks} />}
+                            {found && !check.running && <CheckBadge checks={checks} />}
                         </div>
                     </div>
-                    {check.isPending ? (
+                    {check.running ? (
                         <div className="space-y-2 rounded-md border p-3">
                             <p className="flex items-center gap-2 text-sm">
                                 <LoaderCircleIcon className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
@@ -90,8 +101,8 @@ export function PublishDialog({ design, version, live, onClose }: PublishProps) 
                             </p>
                             <TimedProgress typicalSeconds={TYPICAL_CHECK_SECONDS} label="Checking before going live" className="overflow-hidden rounded-full" showTime />
                         </div>
-                    ) : check.isError ? (
-                        <Button variant="outline" size="sm" onClick={() => check.mutate({ number: version, again: false })}>
+                    ) : checkFailed ? (
+                        <Button variant="outline" size="sm" onClick={() => runChecks(version, false)}>
                             Run the checks again
                         </Button>
                     ) : (
@@ -113,13 +124,13 @@ export function PublishDialog({ design, version, live, onClose }: PublishProps) 
                         Cancel
                     </Button>
                     {canOverride && (
-                        <Button variant="destructive" disabled={publish.isPending} onClick={() => publish.mutate(true)}>
-                            {publish.isPending ? 'Publishing…' : `${copy.action} anyway`}
+                        <Button variant="destructive" disabled={publish.running} onClick={() => startPublish(true)}>
+                            {publish.running ? 'Publishing…' : `${copy.action} anyway`}
                         </Button>
                     )}
                     {!alreadyLive && !canOverride && (
-                        <Button disabled={!canPublish || publish.isPending} onClick={() => publish.mutate(false)}>
-                            {publish.isPending ? 'Publishing…' : copy.action}
+                        <Button disabled={!canPublish || publish.running} onClick={() => startPublish(false)}>
+                            {publish.running ? 'Publishing…' : copy.action}
                         </Button>
                     )}
                 </DialogFooter>
