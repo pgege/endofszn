@@ -3,11 +3,9 @@ import '@pgege/kaboo-react/styles.css';
 import { type AttachmentsConfig, CopilotChat, type CopilotChatInput, type ToolsMenuItem, useAgent, useAgentContext, UseAgentUpdate, useCopilotKit } from '@copilotkit/react-core/v2';
 import { type ApprovalScope, DrillDetailView, GlassTabs, KabooProvider, type KabooSlots, type PendingReference, useAskUserTool, useKabooSend, useReferences } from '@pgege/kaboo-react';
 import { KabooChatInput, KabooMessageView } from '@pgege/kaboo-react/copilotkit';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api, Button, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Popover, PopoverContent, PopoverTrigger, toast } from '@vendure/dashboard';
-import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
-import { parse } from 'graphql';
-import { History, Paperclip, Plus, X } from 'lucide-react';
+import { Paperclip, Plus, X } from 'lucide-react';
 import { type ComponentProps, useContext, useEffect, useMemo, useState } from 'react';
 import { uploadChatFile, useChatUploads } from './upload-file';
 import { MERCHANT_RUNTIME_URL } from './threads';
@@ -127,20 +125,55 @@ const TURN_DESIGNS = /* GraphQL */ `
     }
 `;
 
-interface MergeFromChat {
-    mergeChangeRequest: { merged: boolean; reason: string | null; conflicts: string[]; version: { number: number } | null; checks: Array<{ name: string; status: string }> };
+/** What a turn did to a design, as one row: a new or updated draft, a new version, or a version put live. */
+interface WorkRow {
+    key: string;
+    design: string;
+    kind: 'New design' | 'New draft' | 'Updated draft' | 'New version' | 'Published';
+    label: string;
+    summary: string;
+    at: string;
+    mark: string;
 }
 
-const MERGE_FROM_CHAT = parse(/* GraphQL */ `
-    mutation EndofsznMergeFromChat($artifactId: String!, $number: Int!) {
-        mergeChangeRequest(artifactId: $artifactId, number: $number) { merged reason conflicts version { number } checks { name status } }
-    }
-`) as TypedDocumentNode<MergeFromChat, { artifactId: string; number: number }>;
+const WORK_MARKS: Record<WorkRow['kind'], string> = {
+    'New design': 'size-2.5 rounded-full bg-primary',
+    'New draft': 'size-2.5 rounded-full bg-violet-600',
+    'Updated draft': 'size-2.5 rounded-[3px] border-2 border-dashed border-orange-500',
+    'New version': 'size-2.5 rounded-full bg-primary',
+    Published: 'size-2.5 rounded-full bg-emerald-600',
+};
 
-/** After a turn that worked on designs: each design's change request or new version, to open, merge or publish. */
-function TurnDesigns({ runIds, canMerge }: { runIds: string[]; canMerge: boolean }) {
+/** The rows for a turn's design steps (oldest first): one per draft or version it created or changed. */
+function workRows(steps: DesignStep[]): WorkRow[] {
+    const rows = new Map<string, WorkRow>();
+    for (const step of [...steps].reverse()) {
+        if (!step.entityId) continue;
+        const changeRequest = step.changes?.changeRequest?.after;
+        const version = step.changes?.version?.after;
+        let row: Omit<WorkRow, 'key' | 'design' | 'summary' | 'mark'> | null = null;
+        if (step.action === 'created' || step.action === 'duplicated') row = { kind: 'New design', label: 'Version 1', at: 'v1' };
+        else if (step.action === 'merged' && version) row = { kind: 'New version', label: `Version ${version}`, at: `v${version}` };
+        else if (step.action === 'published' && version) row = { kind: 'Published', label: `Version ${version} is live`, at: `v${version}` };
+        else if (changeRequest && ['change-request-opened', 'change-request-reopened'].includes(step.action)) row = { kind: 'New draft', label: `Draft ${changeRequest}`, at: `cr/${changeRequest}` };
+        else if (changeRequest && ['pushed', 'saved'].includes(step.action)) row = { kind: 'Updated draft', label: `Draft ${changeRequest}`, at: `cr/${changeRequest}` };
+        if (!row) continue;
+        const key = `${step.entityId}:${row.kind === 'Published' ? 'live' : ''}${row.at}`;
+        const earlier = rows.get(key);
+        // A draft opened and then pushed in the same turn is one new draft; its summary is the latest step's.
+        const kind = earlier?.kind === 'New draft' ? 'New draft' : row.kind;
+        rows.set(key, { ...row, kind, key, design: step.entityId, summary: step.summary, mark: WORK_MARKS[kind] });
+    }
+    return [...rows.values()];
+}
+
+/**
+ * After a turn that worked on designs: a row for every draft or version it created or changed (a new draft, an updated
+ * draft, a new version, a version put live), taken from the activity log of the turn's runs, so it never depends on the
+ * assistant mentioning them. Open shows it on the design page; merging and publishing happen there.
+ */
+function TurnDesigns({ runIds }: { runIds: string[] }) {
     const navigate = useContext(NavigateContext);
-    const queryClient = useQueryClient();
     const runs = useMemo(() => [...runIds].sort(), [runIds]);
     const { data } = useQuery({
         queryKey: ['endofszn', 'designs', 'turn', runs],
@@ -148,48 +181,24 @@ function TurnDesigns({ runIds, canMerge }: { runIds: string[]; canMerge: boolean
         queryFn: () => api.query<{ storeActivity: { items: DesignStep[] } }, { runIds: string[] }>(TURN_DESIGNS, { runIds: runs }),
         staleTime: 30_000,
     });
-    const merge = useMutation({
-        mutationFn: (target: { artifactId: string; number: number }) => api.mutate(MERGE_FROM_CHAT, target),
-        onSuccess: ({ mergeChangeRequest: result }) => {
-            if (result.merged) toast.success(`Merged as version ${result.version?.number}`);
-            else if (result.reason === 'conflict') toast.error(`It conflicts with the latest version in ${result.conflicts.join(', ')}`);
-            else if (result.reason === 'checks') toast.error(`Not merged: ${result.checks.filter(check => check.status === 'failed').map(check => check.name).join(', ')} failed`);
-            else toast.error('There was nothing to merge');
-            void queryClient.invalidateQueries({ queryKey: ['endofszn', 'designs'] });
-        },
-        onError: error => toast.error(error instanceof Error ? error.message : "That change request couldn't be merged"),
-    });
-    // Newest step per design: what the turn left (an open change request, or the version it was merged into).
-    const latest = new Map<string, DesignStep>();
-    for (const step of data?.storeActivity.items ?? []) if (step.entityId && !latest.has(step.entityId)) latest.set(step.entityId, step);
-    if (!latest.size) return null;
+    const rows = workRows(data?.storeActivity.items ?? []);
+    if (!rows.length) return null;
     return (
-        <div className="my-2 space-y-2">
-            {[...latest.entries()].map(([design, step]) => {
-                const changeRequest = step.changes?.changeRequest?.after;
-                const version = step.changes?.version?.after;
-                const open = !!changeRequest && ['change-request-opened', 'pushed', 'saved', 'change-request-reopened'].includes(step.action);
-                const at = open ? `cr/${changeRequest}` : version ? `v${version}` : undefined;
-                return (
-                    <div key={design} className="space-y-2 rounded-lg border bg-card p-3 text-sm">
-                        <p className="flex items-center gap-2 font-medium">
-                            <History className="size-4 text-primary" aria-hidden="true" />
-                            {open ? `Change request ${changeRequest}` : version ? `Version ${version}` : 'Design'}
-                        </p>
-                        <p className="text-muted-foreground">{step.summary}</p>
-                        <div className="flex gap-2">
-                            <Button size="sm" variant="outline" onClick={() => navigate(`/designs/${design}${at ? `?at=${at}` : ''}`)}>
-                                Open
-                            </Button>
-                            {open && canMerge && (
-                                <Button size="sm" variant="ghost" disabled={merge.isPending} onClick={() => merge.mutate({ artifactId: design, number: changeRequest })}>
-                                    Merge
-                                </Button>
-                            )}
-                        </div>
-                    </div>
-                );
-            })}
+        <div className="my-2 space-y-1.5" aria-label="What changed in this turn">
+            <p className="text-xs font-medium text-muted-foreground">What changed</p>
+            {rows.map(row => (
+                <div key={row.key} className="grid grid-cols-[0.75rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
+                    <span className={row.mark} aria-hidden="true" />
+                    <span className="min-w-0">
+                        <span className="block text-xs text-muted-foreground">{row.kind}</span>
+                        <span className="block truncate font-medium">{row.label}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{row.summary}</span>
+                    </span>
+                    <Button size="sm" variant="outline" onClick={() => navigate(`/designs/${row.design}?at=${row.at}`)}>
+                        Open
+                    </Button>
+                </div>
+            ))}
         </div>
     );
 }
@@ -384,16 +393,11 @@ function OutboxSync({ outbox, onTaken }: { outbox: Outgoing[]; onTaken: (count: 
 
 export default function AssistantChat({ threadId, channelToken, storeName, storeCode, currency, firstName, role, pathname, page, studio, outbox, onOutboxTaken, navigate, onStatus }: AssistantChatProps) {
     const design = studio?.design.id;
-    const canMerge = role === 'owner';
     const slots = useMemo<KabooSlots>(
         () => ({
-            turnFooter: ({ runIds }) => (
-                <>
-                    <TurnDesigns runIds={runIds} canMerge={canMerge} />
-                </>
-            ),
+            turnFooter: ({ runIds }) => <TurnDesigns runIds={runIds} />,
         }),
-        [canMerge],
+        [],
     );
     const copilotKitProps = useMemo(() => ({ headers: { 'vendure-token': channelToken } }), [channelToken]);
     const properties = useMemo(() => (design ? { design } : undefined), [design]);
