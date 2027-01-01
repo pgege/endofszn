@@ -38,6 +38,12 @@ export interface PreviewState {
 }
 
 
+/** A pushed commit's checks, and its preview once they've built it. */
+interface CheckedPush {
+  checks: CheckItem[];
+  preview: PreviewState | null;
+}
+
 const asFiles = (record: Record<string, string | Buffer>) => new Map(Object.entries(record).map(([path, data]) => [path, Buffer.isBuffer(data) ? data : Buffer.from(data)]));
 
 /** Template folders that are build output or installed packages, never part of a design. */
@@ -57,6 +63,8 @@ export class DesignsService implements OnModuleInit {
   readonly storefronts: Storefronts;
   /** Previews being built, by store and preview key: one build per key, and callers wait on the same one. */
   private readonly building = new Map<string, Promise<void>>();
+  /** Drafts' pushed commits being checked, by design and commit: one run per commit, and callers wait on the same one. */
+  private readonly checking = new Map<string, Promise<CheckedPush>>();
   /** Previews that failed to build, by store and preview key, with why: shown instead of building again on every visit. */
   private readonly failures = new Map<string, string>();
   /** The files key of a design's commit (commits never change). */
@@ -121,7 +129,7 @@ export class DesignsService implements OnModuleInit {
     const checked = await this.timings.time('preview', { ref: tree, detail: { store: owner, on: 'push' } }, () => this.storefronts.checkAndPreview(owner, files));
     if ('error' in checked.preview) this.failed(owner, checked.ref, checked.preview.error);
     else this.failures.delete(`${owner}:${checked.ref}`);
-    void this.commerce.designPreviewBuilt(owner).catch(reason => logLine('warn', { context: 'designs', message: `Telling commerce about ${owner}'s preview failed: ${String(reason)}` }));
+    void this.updated(owner, 'preview');
     if (!checked.checks.some(item => item.status === 'couldnt')) {
       await this.database.query('insert into ws_build_check (store, tree, items) values ($1, $2, $3) on conflict do nothing', [owner, tree, JSON.stringify(checked.checks)]);
     }
@@ -159,9 +167,9 @@ export class DesignsService implements OnModuleInit {
 
   /**
    * Each open draft of a design: the version it started from (where its branch leaves the main line) and whether it
-   * has any work yet (commits past that start).
+   * has any work yet (commits past that start), and whether its latest push is being checked right now.
    */
-  async draftBases(owner: string, artifactId: string): Promise<Array<{ changeRequest: number; branch: string; version: number | null; changed: boolean }>> {
+  async draftBases(owner: string, artifactId: string): Promise<Array<{ changeRequest: number; branch: string; version: number | null; changed: boolean; checking: boolean }>> {
     const artifact = await this.store.getArtifact(artifactId);
     if (!artifact || artifact.owner !== owner) throw new Error(`No design ${artifactId}`);
     const versionOf = new Map((await this.store.versions(artifactId)).map(version => [version.commit, version.number]));
@@ -171,7 +179,7 @@ export class DesignsService implements OnModuleInit {
       open.map(async cr => {
         const base = await draftBase(repo, cr.branch).catch(() => '');
         const tip = await this.artifacts.resolve(artifactId, `cr/${cr.number}`).catch(() => base);
-        return { changeRequest: cr.number, branch: cr.branch, version: versionOf.get(base) ?? null, changed: tip !== base };
+        return { changeRequest: cr.number, branch: cr.branch, version: versionOf.get(base) ?? null, changed: tip !== base, checking: this.checking.has(`${artifactId}:${tip}`) };
       }),
     );
   }
@@ -249,10 +257,15 @@ export class DesignsService implements OnModuleInit {
       } catch (error) {
         this.failed(owner, ref, `The preview couldn't run: ${String(error)}`);
       }
-      await this.commerce.designPreviewBuilt(owner).catch(reason => logLine('warn', { context: 'designs', message: `Telling commerce about ${owner}'s preview ${ref.slice(0, 7)} failed: ${String(reason)}` }));
+      await this.updated(owner, 'preview');
     })().finally(() => this.building.delete(key));
     this.building.set(key, work);
     return work;
+  }
+
+  /** Tells the store's open design pages to ask again (a preview finished, or a draft's checks started or finished). */
+  private updated(owner: string, change: 'preview' | 'checks'): Promise<void> {
+    return this.commerce.designsUpdated(owner, change).catch(reason => logLine('warn', { context: 'designs', message: `Telling commerce about ${owner}'s ${change} failed: ${String(reason)}` }));
   }
 
   private failed(owner: string, ref: string, error: string): void {
@@ -393,9 +406,8 @@ export class DesignsService implements OnModuleInit {
    * (each check, the preview's address or why it didn't build). A failed check or preview makes the task failed.
    */
   async checkPush(push: AcceptedPush): Promise<{ status: 'passed' | 'failed' | 'couldnt'; summary: string; result: { lines: string[]; preview: string | null } }> {
-    const checked = await this.artifacts.checkPush(push);
-    const artifact = await this.store.getArtifact(push.artifactId);
-    const preview = artifact ? await this.previewOf(artifact.owner, artifact.id, push.commit, false).catch(() => null) : null;
+    const checked = await this.checkOnce(push);
+    const preview = checked.preview;
     const previewLine =
       preview?.status === 'ready'
         ? `preview  ${preview.url}`
@@ -414,7 +426,49 @@ export class DesignsService implements OnModuleInit {
         : [failed.length ? `${failed.join(' and ')} failed` : '', couldnt.length ? `${couldnt.join(' and ')} couldn't run` : '', previewFailed && !failed.length ? 'the preview failed to build' : '']
             .filter(Boolean)
             .join('; ');
-    return { status, summary, result: { lines: [...describeChecks(checked), previewLine], preview: preview?.status === 'ready' ? preview.url : null } };
+    return { status, summary, result: { lines: [...describeChecks({ ...push, checks: checked.checks }), previewLine], preview: preview?.status === 'ready' ? preview.url : null } };
+  }
+
+  /**
+   * A draft's latest push checked again, from the dashboard: checks that already ran for these files are kept (the
+   * same files give the same result), checks that couldn't run run again, and a failed preview is built again (it may
+   * have failed for a reason outside the code). Joins a run already checking that commit.
+   */
+  async checkDraft(owner: string, artifactId: string, number: number): Promise<CheckItem[]> {
+    const artifact = await this.store.getArtifact(artifactId);
+    if (!artifact || artifact.owner !== owner) throw new Error(`No design ${artifactId}`);
+    const changeRequest = (await this.store.changeRequests(artifactId, 'open')).find(item => item.number === number);
+    if (!changeRequest) throw new Error(`Draft ${number} isn't open`);
+    const commit = await this.artifacts.resolve(artifactId, `cr/${number}`);
+    this.failures.delete(`${owner}:${await this.refOfFiles(owner, await this.filesAt(artifactId, commit))}`);
+    return (await this.checkOnce({ artifactId, changeRequest, commit })).checks;
+  }
+
+  /**
+   * Checks a pushed commit once (a push's task and the dashboard share the run), telling the store's design pages when
+   * it starts and ends so they can say it's being checked.
+   */
+  private checkOnce(push: AcceptedPush): Promise<CheckedPush> {
+    const key = `${push.artifactId}:${push.commit}`;
+    const running = this.checking.get(key);
+    if (running) return running;
+    const work = (async () => {
+      let owner: string | null = null;
+      try {
+        const artifact = await this.store.getArtifact(push.artifactId);
+        if (!artifact) throw new Error(`No design ${push.artifactId}`);
+        owner = artifact.owner;
+        void this.updated(owner, 'checks');
+        const { checks } = await this.artifacts.checkPush(push);
+        const preview = await this.previewOf(owner, artifact.id, push.commit, false).catch(() => null);
+        return { checks, preview };
+      } finally {
+        this.checking.delete(key);
+        if (owner) void this.updated(owner, 'checks');
+      }
+    })();
+    this.checking.set(key, work);
+    return work;
   }
 
   /** A push's accepted form again, from a checks task's subject, to run it again after a restart; null when it's gone. */

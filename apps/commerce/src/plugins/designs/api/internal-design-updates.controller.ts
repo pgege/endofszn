@@ -14,14 +14,16 @@ import {
   TransactionalConnection,
 } from '@vendure/core';
 import { matchesInternalKey } from '../../assistant/internal-key';
-import { DesignPreviewBuiltEvent } from '../designs.events';
+import { DesignsUpdatedEvent } from '../designs.events';
+
+const CHANGES = new Set(['preview', 'checks']);
 
 /**
- * The workspace service reports that a preview build finished for a store (ready or failed): the store's open
- * dashboards hear it as a design update and their design pages ask again for the preview they show.
+ * The workspace service reports a change the design pages show for a store: a preview build finished (ready or
+ * failed), or a draft's checks started or finished. The store's open dashboards hear it as a design update and ask again.
  */
-@Controller('internal/designs/previews')
-export class InternalDesignPreviewsController {
+@Controller('internal/designs/updated')
+export class InternalDesignUpdatesController {
   constructor(
     private connection: TransactionalConnection,
     private requestContexts: RequestContextService,
@@ -30,12 +32,14 @@ export class InternalDesignPreviewsController {
 
   @Post()
   @HttpCode(200)
-  async built(
+  async updated(
     @Headers('x-internal-key') key: string | undefined,
-    @Body() body: { store?: unknown },
+    @Body() body: { store?: unknown; change?: unknown },
   ) {
     if (!matchesInternalKey(key))
       throw new UnauthorizedException('Unknown caller');
+    const change = typeof body.change === 'string' && CHANGES.has(body.change) ? (body.change as 'preview' | 'checks') : null;
+    if (!change) throw new BadRequestException('change must be preview or checks');
     const code = typeof body.store === 'string' ? body.store : '';
     const store = code
       ? await this.connection.rawConnection
@@ -44,12 +48,13 @@ export class InternalDesignPreviewsController {
       : null;
     if (!store) throw new BadRequestException(`There is no store ${code}`);
     await this.eventBus.publish(
-      new DesignPreviewBuiltEvent(
+      new DesignsUpdatedEvent(
         await this.requestContexts.create({
           apiType: 'admin',
           channelOrToken: store,
         }),
         store,
+        change,
       ),
     );
     return { reported: true };

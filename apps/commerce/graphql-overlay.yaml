@@ -42,6 +42,7 @@ exclude:
   - startDesignMerge
   - startDesignPublish
   - startDesignChecks
+  - startDraftChecks
   - designAction
   # Drafts are opened with openDesignDraft (eos designs draft), which can start from any version.
   - openChangeRequest

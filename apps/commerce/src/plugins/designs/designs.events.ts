@@ -43,13 +43,15 @@ export class DesignEvent extends VendureEvent {
 }
 
 /**
- * A preview build finished for a store (ready or failed). Only a live update (design.updated, so open design pages ask
- * again for their preview); never in the activity log, since nobody changed anything.
+ * The workspace changed something the design pages show: a preview build finished (ready or failed), or a draft's
+ * checks started or finished. Only a live update (design.updated, so open design pages ask again); never in the
+ * activity log, since nobody changed anything.
  */
-export class DesignPreviewBuiltEvent extends VendureEvent {
+export class DesignsUpdatedEvent extends VendureEvent {
     constructor(
         public ctx: RequestContext,
         public store: Channel,
+        public change: 'preview' | 'checks',
     ) {
         super();
     }

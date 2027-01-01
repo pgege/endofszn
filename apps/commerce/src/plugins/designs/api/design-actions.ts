@@ -77,6 +77,17 @@ export const designActionsSchema = gql`
       "Run them again instead of using the last result."
       again: Boolean
     ): DesignAction!
+    """
+    Checks a draft's latest push again in the background (the type check, the production build and its preview); the
+    result arrives through designAction. Checks that already ran for those files keep their result, checks that
+    couldn't run run again, and a failed preview is built again. Staff and owners.
+    """
+    startDraftChecks(
+      "The design's id."
+      design: String!
+      "The change request's number."
+      changeRequest: Int!
+    ): DesignAction!
   }
 `;
 
@@ -132,7 +143,13 @@ export class DesignActionsService implements OnApplicationShutdown {
   }
 
   checks(ctx: RequestContext, design: string, version: number, again: boolean) {
-    return this.start(ctx, 'checks', design, () => (again ? this.checkAgain(ctx, design, version) : this.forwarder.run(ctx, 'checkArtifactVersion', { artifactId: design, version }, CHECK)));
+    return this.start(ctx, 'checks', design, () =>
+      again ? this.fromWorkspace('checks-again', { store: ctx.channel.code, design, version }) : this.forwarder.run(ctx, 'checkArtifactVersion', { artifactId: design, version }, CHECK),
+    );
+  }
+
+  draftChecks(ctx: RequestContext, design: string, changeRequest: number) {
+    return this.start(ctx, 'checks', design, () => this.fromWorkspace('draft-checks', { store: ctx.channel.code, design, changeRequest }));
   }
 
   async get(ctx: RequestContext, id: string): Promise<ActionRecord | null> {
@@ -150,15 +167,18 @@ export class DesignActionsService implements OnApplicationShutdown {
     await this.redis.quit().catch(() => undefined);
   }
 
-  /** The workspace forgets the version's last check results and runs them again. */
-  private async checkAgain(ctx: RequestContext, design: string, version: number): Promise<unknown> {
-    const response = await fetch(`${WORKSPACE_URL()}/internal/designs/checks-again`, {
+  /**
+   * Checks the workspace runs itself: a version's live checks again (checks-again, forgetting the last result) or a
+   * draft's latest push (draft-checks).
+   */
+  private async fromWorkspace(path: 'checks-again' | 'draft-checks', body: Record<string, unknown>): Promise<unknown> {
+    const response = await fetch(`${WORKSPACE_URL()}/internal/designs/${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
-      body: JSON.stringify({ store: ctx.channel.code, design, version }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(LIMIT_MS),
     }).catch(() => null);
-    if (response?.status === 404) throw new UserInputError('That design or version could not be found');
+    if (response?.status === 404) throw new UserInputError(path === 'draft-checks' ? "That draft isn't open, or the design could not be found" : 'That design or version could not be found');
     if (!response?.ok) throw new UserInputError("The checks couldn't run right now. Try again in a moment.");
     return response.json();
   }
@@ -208,5 +228,12 @@ export class DesignActionsResolver {
     inStore(ctx);
     if (args.again && !ctx.userHasPermissions([manageStorePermission.Permission as Permission])) throw new UserInputError('Only owners can run the checks again');
     return this.actions.checks(ctx, args.design, args.version, Boolean(args.again));
+  }
+
+  @Mutation()
+  @Allow(Permission.ReadCatalog, manageStorePermission.Permission)
+  startDraftChecks(@Ctx() ctx: RequestContext, @Args() args: { design: string; changeRequest: number }) {
+    inStore(ctx);
+    return this.actions.draftChecks(ctx, args.design, args.changeRequest);
   }
 }

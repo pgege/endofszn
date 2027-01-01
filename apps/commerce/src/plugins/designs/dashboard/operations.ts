@@ -214,6 +214,15 @@ export const startChecksDocument = graphql(`
     }
 `);
 
+export const startDraftChecksDocument = graphql(`
+    mutation EndofsznStartDraftChecks($design: String!, $changeRequest: Int!) {
+        startDraftChecks(design: $design, changeRequest: $changeRequest) {
+            id
+            status
+        }
+    }
+`);
+
 export const designActionDocument = graphql(`
     query EndofsznDesignAction($id: String!) {
         designAction(id: $id) {
@@ -226,13 +235,17 @@ export const designActionDocument = graphql(`
     }
 `);
 
-/** Each open change request's start version and whether it has work yet (asked again on every design.updated). */
+/**
+ * Each open change request's start version, whether it has work yet and whether its latest push is being checked
+ * (asked again on every design.updated, which the start and end of a check send).
+ */
 export const draftInfoDocument = graphql(`
     query EndofsznDesignDraftInfo($artifactId: String!) {
         designChangeRequests(artifactId: $artifactId, status: "open") {
             number
             startedFrom
             changed
+            checking
         }
     }
 `);

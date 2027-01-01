@@ -1,20 +1,29 @@
 import { Button } from '@vendure/dashboard';
-import { ExternalLinkIcon, HourglassIcon, LoaderCircleIcon, MonitorIcon, SmartphoneIcon, TriangleAlertIcon } from 'lucide-react';
+import { ExternalLinkIcon, HourglassIcon, LoaderCircleIcon, type LucideIcon, MonitorIcon, SmartphoneIcon, TabletIcon, TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { DesignPreview } from './operations';
 import { TimedProgress } from './progress';
+import { Tip } from './tip';
 
-export type Device = 'phone' | 'desktop';
+export type Device = 'phone' | 'tablet' | 'desktop';
+
+/** The screens a preview can be looked at on, at the sizes the assistant's pictures use (desktop fills the space). */
+const DEVICES: Array<{ device: Device; label: string; tip: string; icon: LucideIcon; frame: string | null }> = [
+    { device: 'phone', label: 'Phone', tip: 'See it on a phone (390 wide)', icon: SmartphoneIcon, frame: 'h-[844px] w-[390px] rounded-[28px]' },
+    { device: 'tablet', label: 'Tablet', tip: 'See it on a tablet (834 wide)', icon: TabletIcon, frame: 'h-[1194px] w-[834px] rounded-[20px]' },
+    { device: 'desktop', label: 'Desktop', tip: 'See it on a computer (the full width)', icon: MonitorIcon, frame: null },
+];
 
 export function DeviceToggle({ device, onChange }: { device: Device; onChange: (device: Device) => void }) {
     return (
-        <div role="group" aria-label="Device" className="flex items-center gap-0.5">
-            <Button variant={device === 'desktop' ? 'secondary' : 'ghost'} size="icon-sm" aria-label="Desktop" aria-pressed={device === 'desktop'} onClick={() => onChange('desktop')}>
-                <MonitorIcon />
-            </Button>
-            <Button variant={device === 'phone' ? 'secondary' : 'ghost'} size="icon-sm" aria-label="Phone" aria-pressed={device === 'phone'} onClick={() => onChange('phone')}>
-                <SmartphoneIcon />
-            </Button>
+        <div role="group" aria-label="Screen" className="flex items-center gap-0.5">
+            {DEVICES.map(({ device: each, label, tip, icon: Icon }) => (
+                <Tip key={each} label={tip}>
+                    <Button variant={device === each ? 'secondary' : 'ghost'} size="icon-sm" aria-label={label} aria-pressed={device === each} onClick={() => onChange(each)}>
+                        <Icon />
+                    </Button>
+                </Tip>
+            ))}
         </div>
     );
 }
@@ -22,9 +31,11 @@ export function DeviceToggle({ device, onChange }: { device: Device; onChange: (
 export function OpenPreviewButton({ url }: { url: string | null | undefined }) {
     if (!url) return null;
     return (
-        <Button variant="ghost" size="icon-sm" aria-label="Open the preview in a new tab" title="Open in a new tab" onClick={() => window.open(url, '_blank', 'noopener')}>
-            <ExternalLinkIcon />
-        </Button>
+        <Tip label="Open the preview in a new tab">
+            <Button variant="ghost" size="icon-sm" aria-label="Open the preview in a new tab" onClick={() => window.open(url, '_blank', 'noopener')}>
+                <ExternalLinkIcon />
+            </Button>
+        </Tip>
     );
 }
 
@@ -105,14 +116,10 @@ function BuildProgress({ className, showTime }: { className?: string; showTime?:
 function Frame({ url, device, title, label }: { url: string; device: Device; title: string; label: string }) {
     // Keyed by the address: a new revision mounts a new frame, covered until its page has loaded.
     const [loaded, setLoaded] = useState(false);
+    const frame = DEVICES.find(item => item.device === device)?.frame ?? null;
     return (
-        <div className={device === 'phone' ? 'relative flex h-full w-full items-start justify-center overflow-auto bg-muted/40 p-3' : 'relative h-full w-full'}>
-            <iframe
-                src={url}
-                title={title}
-                onLoad={() => setLoaded(true)}
-                className={device === 'phone' ? 'h-[780px] max-h-full w-[390px] shrink-0 rounded-[28px] border bg-white shadow-sm' : 'block h-full w-full bg-white'}
-            />
+        <div className={frame ? 'relative flex h-full w-full items-start justify-center overflow-auto bg-muted/40 p-3' : 'relative h-full w-full'}>
+            <iframe src={url} title={title} onLoad={() => setLoaded(true)} className={frame ? `${frame} max-h-full max-w-full shrink-0 border bg-white shadow-sm` : 'block h-full w-full bg-white'} />
             {!loaded && (
                 <div className="absolute inset-0 flex items-center justify-center gap-2 bg-background/80 text-sm text-muted-foreground">
                     <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />

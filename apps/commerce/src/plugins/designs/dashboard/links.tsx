@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { graphql } from '@/gql';
 import { api, Button, toast } from '@vendure/dashboard';
 import { CopyIcon, ExternalLinkIcon } from 'lucide-react';
+import { Tip } from './tip';
 
 const storefrontAddressDocument = graphql(`
     query DesignsStorefrontAddress {
@@ -28,9 +29,11 @@ async function copy(url: string, what: string) {
 export function CopyLinkButton({ url, what }: { url: string | null | undefined; what: string }) {
     if (!url) return null;
     return (
-        <Button variant="ghost" size="icon-sm" aria-label={`Copy the ${what.toLowerCase()}`} title={`Copy the ${what.toLowerCase()}`} onClick={() => void copy(url, what)}>
-            <CopyIcon />
-        </Button>
+        <Tip label={what === 'Preview link' ? 'Copy the preview link: anyone with it can see this version, without signing in' : `Copy the ${what.toLowerCase()}`}>
+            <Button variant="ghost" size="icon-sm" aria-label={`Copy the ${what.toLowerCase()}`} onClick={() => void copy(url, what)}>
+                <CopyIcon />
+            </Button>
+        </Tip>
     );
 }
 

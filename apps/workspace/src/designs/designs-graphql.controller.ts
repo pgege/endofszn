@@ -105,6 +105,18 @@ export class DesignsGraphqlController {
     return items.map(item => ({ ...item, overridable: Boolean(item.overridable) }));
   }
 
+  /** Commerce: a draft's latest push checked again (the dashboard's Check again). */
+  @Post('draft-checks')
+  @HttpCode(200)
+  async draftChecks(@Headers('x-internal-key') key: string | undefined, @Body() body: { store?: string; design?: string; changeRequest?: number }) {
+    this.authorize(key);
+    if (!body.store || !body.design || !Number.isInteger(body.changeRequest)) throw new BadRequestException('store, design and changeRequest are required');
+    const items = await this.designs.checkDraft(body.store, body.design, body.changeRequest as number).catch(error => {
+      throw new NotFoundException(String((error as Error).message ?? error));
+    });
+    return items.map(item => ({ ...item, overridable: Boolean(item.overridable) }));
+  }
+
   /** Commerce: a new draft starts from an older version instead of the latest. */
   @Post('draft-from')
   @HttpCode(200)

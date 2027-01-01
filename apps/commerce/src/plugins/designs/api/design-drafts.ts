@@ -26,6 +26,8 @@ export const designDraftsSchema = gql`
     startedFrom: Int
     "Whether it has any work yet: commits past where it started (open ones only; false means nothing to merge)."
     changed: Boolean
+    "Whether its latest push is being checked right now (open ones only): its checks and preview arrive when done."
+    checking: Boolean
     "The version it became, once merged."
     mergedVersion: Int
   }
@@ -72,6 +74,7 @@ interface DraftStart {
   branch: string;
   version: number | null;
   changed: boolean;
+  checking: boolean;
 }
 
 interface ForwardedChangeRequest {
@@ -139,6 +142,9 @@ export class DesignDraftsResolver {
     return artifact.changeRequests
       .filter(cr => !status || cr.status === status)
       .sort((a, b) => b.number - a.number)
-      .map(cr => ({ ...cr, startedFrom: starts.get(cr.number)?.version ?? null, changed: starts.get(cr.number)?.changed ?? null }));
+      .map(cr => {
+        const start = starts.get(cr.number);
+        return { ...cr, startedFrom: start?.version ?? null, changed: start?.changed ?? null, checking: start?.checking ?? null };
+      });
   }
 }

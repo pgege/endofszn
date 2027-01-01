@@ -3,13 +3,20 @@ import { api, useAuth, useChannel, usePermissions } from '@vendure/dashboard';
 import { useEffect, useState } from 'react';
 import { type Check, designActionDocument, designActionKey, type DesignPreview, designPreviewDocument, designPreviewKey, designsKey, draftInfoDocument } from './operations';
 
-/** Each open change request of a design, by number: the version it started from and whether it has work yet. */
-export function useDraftInfo(design: string): Map<number, { startedFrom: number | null; changed: boolean }> {
+/** An open draft as git sees it: the version it started from, whether it has work yet, and whether it's being checked. */
+export interface DraftInfo {
+    startedFrom: number | null;
+    changed: boolean;
+    checking: boolean;
+}
+
+/** Each open change request of a design, by number. */
+export function useDraftInfo(design: string): Map<number, DraftInfo> {
     const { data } = useQuery({
         queryKey: [...designsKey, 'draft-info', design],
         queryFn: () => api.query(draftInfoDocument, { artifactId: design }),
     });
-    return new Map((data?.designChangeRequests ?? []).map(cr => [cr.number, { startedFrom: cr.startedFrom ?? null, changed: cr.changed !== false }]));
+    return new Map((data?.designChangeRequests ?? []).map(cr => [cr.number, { startedFrom: cr.startedFrom ?? null, changed: cr.changed !== false, checking: cr.checking === true }]));
 }
 
 /** A background design action as a page follows it. */

@@ -41,14 +41,14 @@ export class CommerceClient {
   }
 
   /**
-   * A preview build finished for a store (ready or failed): commerce tells the store's open dashboards, whose design
-   * pages ask again for the preview they show.
+   * Something the design pages show changed for a store outside commerce's API: a preview build finished (ready or
+   * failed), or a draft's checks started or finished. Commerce tells the store's open dashboards, which ask again.
    */
-  async designPreviewBuilt(store: string): Promise<void> {
-    const response = await fetch(`${config.commerceUrl}/internal/designs/previews`, {
+  async designsUpdated(store: string, change: 'preview' | 'checks'): Promise<void> {
+    const response = await fetch(`${config.commerceUrl}/internal/designs/updated`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-internal-key': config.internalKey },
-      body: JSON.stringify({ store }),
+      body: JSON.stringify({ store, change }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new Error(`commerce answered ${response.status}`);

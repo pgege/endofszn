@@ -6,7 +6,7 @@ import { DesignActionsResolver, DesignActionsService, designActionsSchema } from
 import { DesignDraftsResolver, designDraftsSchema } from './api/design-drafts';
 import { DesignPreviewResolver, designPreviewSchema } from './api/design-preview';
 import { DesignsForwarder, DesignsMountResolver, designsSchema } from './api/designs-mount';
-import { InternalDesignPreviewsController } from './api/internal-design-previews.controller';
+import { InternalDesignUpdatesController } from './api/internal-design-updates.controller';
 import { DesignRenderTriggers } from './services/design-render-triggers';
 import { InternalDesignActivityController } from './api/internal-design-activity.controller';
 import { PreviewCartService, previewCartProcess } from './services/preview-carts';
@@ -28,7 +28,7 @@ const removePreviewCarts = new ScheduledTask({
 @VendurePlugin({
     imports: [PluginCommonModule, BrandPlugin, AssistantPlugin],
     providers: [DesignsForwarder, DesignActionsService, DesignRenderTriggers, PreviewCartService],
-    controllers: [InternalDesignActivityController, InternalDesignPreviewsController],
+    controllers: [InternalDesignActivityController, InternalDesignUpdatesController],
     adminApiExtensions: { schema: { kind: Kind.DOCUMENT, definitions: [...designsSchema.definitions, ...designPreviewSchema.definitions, ...designActionsSchema.definitions, ...designDraftsSchema.definitions] }, resolvers: [DesignsMountResolver, DesignPreviewResolver, DesignActionsResolver, DesignDraftsResolver] },
     dashboard: './dashboard/index.tsx',
     configuration: config => {

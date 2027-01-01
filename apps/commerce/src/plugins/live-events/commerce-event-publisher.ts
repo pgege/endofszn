@@ -21,7 +21,7 @@ import {
     TransactionalConnection,
 } from '@vendure/core';
 import { In } from 'typeorm';
-import { DesignActionFinishedEvent, DesignEvent, DesignPreviewBuiltEvent } from '../designs/designs.events';
+import { DesignActionFinishedEvent, DesignEvent, DesignsUpdatedEvent } from '../designs/designs.events';
 import { StoreEvent } from '../stores/store.events';
 import { StoreInvitationEvent, StoreMemberEvent } from '../team/team.events';
 
@@ -100,8 +100,9 @@ export class CommerceEventPublisher implements OnApplicationBootstrap {
                     byAssistant: event.details.origin ? event.details.origin.source === 'assistant' : event.ctx.session?.authenticationStrategy === ASSISTANT_STRATEGY,
                 }),
             );
-        // A finished preview build: open design pages ask again for their preview (no toast: nobody changed anything).
-        this.eventBus.ofType(DesignPreviewBuiltEvent).subscribe(event => this.toTeam(event.ctx, event.store.code, 'design.updated', { design: null, change: 'preview' }));
+        // A finished preview build, or a draft's checks starting or ending: open design pages ask again (no toast: nobody
+        // changed anything).
+        this.eventBus.ofType(DesignsUpdatedEvent).subscribe(event => this.toTeam(event.ctx, event.store.code, 'design.updated', { design: null, change: event.change }));
         // A background merge, publish or check finished: the page that started it asks for the result (no toast here;
         // the merge or publish itself arrives as its own design.updated).
         this.eventBus.ofType(DesignActionFinishedEvent).subscribe(event => this.toTeam(event.ctx, event.store.code, 'design.updated', { design: event.design, change: 'action', action: event.action }));

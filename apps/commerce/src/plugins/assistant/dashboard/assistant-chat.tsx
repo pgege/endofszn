@@ -29,7 +29,7 @@ export interface DesignShare {
     design: { id: string; name: string };
     path: string;
     /** The screen the person previews on, so the agent looks at what they see (and checks the other too). */
-    device: 'phone' | 'desktop';
+    device: 'phone' | 'tablet' | 'desktop';
     selection: { source: string; text: string; tag: string } | null;
     /** On a design page: what the person is looking at (v3 for a version, cr/2 for a change request). */
     revision?: string;
