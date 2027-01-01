@@ -14,7 +14,7 @@ eos designs screenshot --artifact-id <id> --revision cr/<n> --path <path> --devi
 eos designs screenshot --artifact-id <id> --revision cr/<n> --path <path> --device desktop -q | view
 ```
 
-The phone is 390 by 844 pixels, the desktop 1366 by 900. Each picture is the first screen: what most shoppers see first.
+The phone is 390 by 844 pixels, the desktop 1366 by 900. Each picture is the first screen: what most shoppers see first. When a layout changes at a breakpoint, look in between too: `--device tablet` (834×1194, where `md:` starts), `--device laptop` (1280×800), `--device wide` (1920×1080), or any size with `--width` and `--height` (`--device phone --width 360` for a small phone).
 
 ## On a phone
 - The first screen shows what the store is and a way in: a headline and a button, or products. A hero taller than the screen hides everything.

@@ -1,4 +1,4 @@
-import type { CheckItem } from '@pgege/kaboo-workspace/artifacts';
+import { SCREENS, type CheckItem, type PreviewScreen } from '@pgege/kaboo-workspace/artifacts';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 
 /**
@@ -259,12 +259,21 @@ export interface ScreenshotFrame {
   scrollY?: number;
 }
 
-export async function screenshotPage(url: string, device: Device, options: { browserEndpoint?: string; frame?: ScreenshotFrame } = {}): Promise<Buffer> {
+const TABLET_AGENT = 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+
+/** A screen of any size: phones and tablets as touch devices with a mobile browser at double density, the rest as desktops. */
+const screenOptions = (screen: PreviewScreen) => {
+  const mobile = SCREENS[screen.device].mobile;
+  const userAgent = screen.device === 'tablet' ? TABLET_AGENT : DEVICES[mobile ? 'phone' : 'desktop'].userAgent;
+  return { viewport: { width: screen.width, height: screen.height }, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, userAgent };
+};
+
+export async function screenshotPage(url: string, screen: PreviewScreen, options: { browserEndpoint?: string; frame?: ScreenshotFrame } = {}): Promise<Buffer> {
   const frame = options.frame ?? {};
   const { chromium } = await import('playwright-core');
   const browser = options.browserEndpoint ? await chromium.connectOverCDP(options.browserEndpoint, { timeout: 20_000 }) : await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext(contextOptions(device));
+    const context = await browser.newContext(screenOptions(screen));
     const page = await context.newPage();
     await page.goto(url, { waitUntil: 'networkidle', timeout: 30_000 });
     if (frame.selector) {

@@ -247,7 +247,8 @@ this chat: what you put in ~/work stays between commands and turns.
   check, commit and \`git push\`: it returns at once and the server checks the push in the background (task <n>: the type
   check, a production build that renders pages from the store, and the preview). Its result starts your next turn with
   each check and the preview's address, or why it didn't build. Then look at it with
-  \`eos designs screenshot --artifact-id <id> --revision cr/<n> --device phone -q | view\` (and desktop). The current storefront template is in /opt/kaboo/template (read-only), for template updates. Merging (\`eos change-requests merge\`) makes the next version; publishing (\`eos designs publish\`) is
+  \`eos designs screenshot --artifact-id <id> --revision cr/<n> --device phone -q | view\` (and desktop; also tablet, laptop,
+  wide, or any \`--width\`/\`--height\`; any revision, v<n> or cr/<n>). The current storefront template is in /opt/kaboo/template (read-only), for template updates. Merging (\`eos change-requests merge\`) makes the next version; publishing (\`eos designs publish\`) is
   separate and asks the person. Pictures never go in a design: they're store files, used through the kit's Picture.
 - Long output is trimmed for you; all of it is in ~/work/.last-output.
 `;

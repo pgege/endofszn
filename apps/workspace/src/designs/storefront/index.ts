@@ -1,4 +1,4 @@
-import type { CheckItem } from '@pgege/kaboo-workspace/artifacts';
+import type { CheckItem, PreviewScreen } from '@pgege/kaboo-workspace/artifacts';
 import { DockerProvider, E2BProvider, type SandboxProvider } from '@pgege/kaboo-workspace/server';
 import type { NextFunction, Request, Response } from 'express';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -254,9 +254,9 @@ export class Storefronts {
   }
 
   /** A picture of a page of a preview (which must be built), as a data: URL. */
-  async screenshot(store: string, ref: string, path: string, device: 'phone' | 'desktop', frame: ScreenshotFrame = {}): Promise<string> {
+  async screenshot(store: string, ref: string, path: string, screen: PreviewScreen, frame: ScreenshotFrame = {}): Promise<string> {
     const picture = await this.timed('screenshot', { store, commit: ref }, () =>
-      screenshotPage(new URL(path.replace(/^\//, ''), this.previewUrl(store, ref)).toString(), device, { browserEndpoint: this.options.browserEndpoint, frame }),
+      screenshotPage(new URL(path.replace(/^\//, ''), this.previewUrl(store, ref)).toString(), screen, { browserEndpoint: this.options.browserEndpoint, frame }),
     );
     return `data:image/jpeg;base64,${picture.toString('base64')}`;
   }

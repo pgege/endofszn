@@ -1,5 +1,5 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { Artifacts, describeChecks, type AcceptedPush, type ArtifactHooks, type CheckItem } from '@pgege/kaboo-workspace/artifacts';
+import { Artifacts, describeChecks, type AcceptedPush, type ArtifactHooks, type CheckItem, type PreviewScreen } from '@pgege/kaboo-workspace/artifacts';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
@@ -208,7 +208,7 @@ export class DesignsService implements OnModuleInit {
   }
 
   /** A picture of a page of a commit's preview, building the preview first when it isn't yet. */
-  async screenshot(owner: string, artifactId: string, commit: string, path: string, device: 'phone' | 'desktop', frame: ScreenshotFrame = {}): Promise<string | null> {
+  async screenshot(owner: string, artifactId: string, commit: string, path: string, screen: PreviewScreen, frame: ScreenshotFrame = {}): Promise<string | null> {
     const started = performance.now();
     const files = await this.filesAt(artifactId, commit);
     const ref = await this.refOfFiles(owner, files);
@@ -216,8 +216,8 @@ export class DesignsService implements OnModuleInit {
     if (!ready) await this.build(owner, ref, files, 'screenshot');
     const waited = Math.round(performance.now() - started);
     if (!(await this.storefronts.previewBuilt(owner, ref))) return null;
-    const picture = await this.storefronts.screenshot(owner, ref, path, device, frame);
-    this.timings.record('screenshot', performance.now() - started, { ref: commit, detail: { store: owner, design: artifactId, previewWasReady: ready, waitedForPreview: waited, device, path, ...frame } });
+    const picture = await this.storefronts.screenshot(owner, ref, path, screen, frame);
+    this.timings.record('screenshot', performance.now() - started, { ref: commit, detail: { store: owner, design: artifactId, previewWasReady: ready, waitedForPreview: waited, ...screen, path, ...frame } });
     return picture;
   }
 

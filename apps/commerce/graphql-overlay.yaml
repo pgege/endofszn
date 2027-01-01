@@ -250,6 +250,8 @@ operations:
     download: url
     examples:
       - eos designs screenshot --artifact-id <design id> --revision cr/3 --device phone -q | view
+      - eos designs screenshot --artifact-id <design id> --revision v2 --device tablet --full-page true -q | view
+      - eos designs screenshot --artifact-id <design id> --revision cr/3 --device phone --width 360 -q | view
   setLiveVersion:
     command: designs publish
     examples:

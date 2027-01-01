@@ -54,7 +54,7 @@ export class DesignsGraphqlController {
       gitUrl: id => `${config.gitBaseUrl}/${id}.git`,
       starterFiles: caller => this.designs.starterFiles(caller.brand),
       previewUrl: (artifact, commit) => this.designs.previewUrl(artifact.owner, artifact.id, commit),
-      screenshot: (artifact, commit, path, device, frame) => this.designs.screenshot(artifact.owner, artifact.id, commit, path, device, frame),
+      screenshot: (artifact, commit, path, screen, frame) => this.designs.screenshot(artifact.owner, artifact.id, commit, path, screen, frame),
     });
     const flat: Record<string, unknown> = {};
     for (const [name, resolve] of Object.entries({ ...resolvers.Query, ...resolvers.Mutation })) {

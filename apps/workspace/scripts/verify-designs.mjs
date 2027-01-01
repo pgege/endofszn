@@ -57,9 +57,16 @@ const cloned = await run(`rm -rf ~/work/d && git clone -q ${design.gitUrl} ~/wor
 check('the computer clones the design with its command token', /Warmer\./.test(cloned), cloned);
 const pushed = await run(`cd ~/work/d && echo "Pushed from the computer." >> DESIGN.md && git -c user.name=Assistant -c user.email=assistant@endofszn.invalid commit -qam "From the computer" && git push origin HEAD 2>&1; echo "exit $?"`);
 check('the computer pushes to its change request', /exit 0/.test(pushed), pushed);
-check('the push returns with its checks and preview (nothing to wait for)', /remote: .*checked:[\s\S]*passed\s+type check[\s\S]*passed\s+production build[\s\S]*preview\s+http/.test(pushed), pushed);
+check('the push returns at once, with its checks started as a task', /remote: Checking draft \d+ at [0-9a-f]{7} and building its preview \(task \d+\)/.test(pushed), pushed);
 const whole = await run(`eos designs screenshot --artifact-id ${design.id} --revision cr/${cr.number} --full-page true -q && eos designs screenshot --artifact-id ${design.id} --revision cr/${cr.number} --selector footer -q`);
 check('screenshots of the whole page and of one element', (whole.match(/\.jpg/g) ?? []).length === 2, whole);
+// Any screen: the kinds at their usual sizes (phones and tablets at double density), or any width and height.
+const sized = await run(
+  `for s in "--device tablet" "--device wide" "--device phone --width 360" "--width 1440 --height 900"; do identify -format "%w %h\\n" "$(eos designs screenshot --artifact-id ${design.id} --revision cr/${cr.number} $s -q)"; done`,
+);
+check('screenshots on a tablet, a wide screen, a 360-wide phone and a custom size', sized.trim() === '1668 2388\n1920 1080\n720 1688\n1440 900', sized);
+const unknown = await run(`eos designs screenshot --artifact-id ${design.id} --revision cr/${cr.number} --device watch -q`);
+check('an unknown screen is refused with the ones there are', /no watch screen: use phone, tablet, laptop, desktop, wide/.test(unknown), unknown);
 const toMain = await run(`cd ~/work/d && git push origin HEAD:main 2>&1; echo "exit $?"`);
 check('pushing to main is refused (main moves only by merging)', /refused: main moves only by merging/.test(toMain) && !/exit 0/.test(toMain), toMain);
 const anonymous = await fetch(`${design.gitUrl.replace('host.docker.internal', 'localhost')}/info/refs?service=git-upload-pack`);
