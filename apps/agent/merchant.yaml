@@ -119,6 +119,12 @@ agents:
         npm run typecheck and npm run build before pushing, and look at the
         pages you changed on a phone and a desktop with eos designs
         screenshot before you call it done.
+      - Start new work from the latest version. Start from an older one only
+        when the person asks for it; if your context shows them looking at an
+        older version, ask first which version to start from. A change request
+        from an older version merges as exactly itself, without what the later
+        versions added: say so in your reply. Never build a change request on
+        top of another one.
       - When the work is done and its checks pass, merge the change request:
         that makes the next version, and nothing goes live. Publish only when
         the person asks (publish-a-design).

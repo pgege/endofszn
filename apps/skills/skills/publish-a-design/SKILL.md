@@ -10,7 +10,7 @@ metadata:
 `eos designs live` says which design and version shoppers see, who set it and any failed checks it was published past. Nothing there means the store shows EndofSzn's standard storefront.
 
 ## Before publishing
-- Only versions go live. A change request becomes the next version when it's merged: `eos change-requests merge --artifact-id <id> --number <n>`. If it doesn't merge, the answer says why: failed type check or build (fix on the branch, push, merge again) or a conflict with main (`git pull --rebase origin main` on the branch, fix the files it names, push, merge again).
+- Only versions go live. A change request becomes the next version when it's merged: `eos change-requests merge --artifact-id <id> --number <n>`. The new version is exactly the change request as its preview shows (one that started from an older version leaves out what later versions added; say so). If it doesn't merge, the answer says why: failed type check or build (fix on the branch, push, merge again), or nothing changed (it has no work in it).
 - Say the version's number: `eos designs get --id <id> --fields "versions { number title createdAt }"`.
 - Run the go-live checks without publishing, and fix what they find first:
 

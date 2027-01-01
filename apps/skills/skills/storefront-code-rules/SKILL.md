@@ -11,14 +11,16 @@ Every storefront design is a git repository. Work happens on a change request (i
 
 ```bash
 eos designs list --fields "id name gitUrl"
-eos change-requests open --artifact-id <id> --title "New hero and colours"   # prints its number and branch cr/<n>-<slug>
+eos change-requests open --artifact-id <id> --title "New hero and colours"   # prints its number, its branch cr/<n>-<slug> and the version it starts from
 git clone <gitUrl> ~/work/<name> && cd ~/work/<name>
 git checkout cr/<n>-<slug>
 npm ci                                                                      # once per clone; packages come from the store's registry
 ```
 
-- One change request per piece of work the person would name ("new hero", "size guide page"). Keep working on the same one until it's merged; open a new one for the next piece.
-- Already cloned: `git fetch && git checkout <branch>`, and `git pull --rebase origin main` to bring in what was merged since.
+- Start from the latest version. Only when the person asks to go back to an older one, add `--from-version <n>`; if your context shows them looking at an older version, ask which version to start from first.
+- One change request per piece of work the person would name ("new hero", "size guide page"). Keep working on the same one until it's merged; open a new one for the next piece. Never check out one change request's branch to start another.
+- Merging makes the next version exactly the change request, as its preview shows. If newer versions were merged after it started, they aren't included: bring them in first (`git fetch && git merge origin/main`, then push) when the person wants both, and say in your reply when it leaves them out. `eos change-requests starts --artifact-id <id>` lists the version each open one started from.
+- Already cloned: `git fetch && git checkout <branch>`.
 - The computer has no other internet. `npm ci` and `npm install` reach the store's registry only.
 
 ## The codebase
