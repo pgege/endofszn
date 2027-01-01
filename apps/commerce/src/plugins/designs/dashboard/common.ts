@@ -72,8 +72,9 @@ export function useInStore(): boolean {
 
 /**
  * A revision's preview: asked once, and again whenever the store's live stream reports a design update (a change, or a
- * finished build), since that refreshes every designs query. `lastGood` is the design's latest ready preview, shown
- * under "Updating…" while a newer push or version builds.
+ * finished build), since that refreshes every designs query. `lastGood` is this same revision's previous ready preview
+ * (a change request's earlier push), shown under "Updating…" while its newer push builds. It never crosses revisions:
+ * switching to another version shows that version loading, never the previous one's design under its label.
  */
 export function useDesignPreview(design: string, revision: Revision | null, enabled = true): { preview: DesignPreview | null; lastGood: string | null } {
     const ref = revision ? revisionRef(revision) : '';
@@ -83,11 +84,12 @@ export function useDesignPreview(design: string, revision: Revision | null, enab
         queryFn: () => api.query(designPreviewDocument, { design, revision: ref }),
     });
     const preview = (enabled && data?.designPreview) || null;
-    const [lastGood, setLastGood] = useState<{ design: string; url: string } | null>(null);
+    const shownFor = `${design}\n${ref}`;
+    const [lastGood, setLastGood] = useState<{ shownFor: string; url: string } | null>(null);
     useEffect(() => {
-        if (preview?.status === 'ready' && preview.url) setLastGood({ design, url: preview.url });
-    }, [design, preview?.status, preview?.url]);
-    return { preview, lastGood: lastGood?.design === design ? lastGood.url : null };
+        if (preview?.status === 'ready' && preview.url) setLastGood({ shownFor, url: preview.url });
+    }, [shownFor, preview?.status, preview?.url]);
+    return { preview, lastGood: lastGood?.shownFor === shownFor ? lastGood.url : null };
 }
 
 /** Refreshes every designs query when commerce reports a design change on the live stream (`design.updated`). */

@@ -5,7 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useAssistant } from '../../assistant/dashboard/assistant-provider';
 import { ChangeRequestPanel } from './change-request-panel';
 import { CompareView } from './compare-view';
-import { type DesignLiveEvent, parseRevision, type Revision, revisionRef, useCanEdit, useDesignPreview, useDesignsLive, useInStore, useMyName } from './common';
+import { type DesignLiveEvent, parseRevision, type Revision, revisionLabel, revisionRef, useCanEdit, useDesignPreview, useDesignsLive, useInStore, useMyName } from './common';
 import { CopyLinkButton, StoreAddress } from './links';
 import { type NameAction, NameDialog } from './name-dialog';
 import { buildDesignPreviewAgainDocument, type ChangeRequest, type Design, designDocument, designKey, designsKey, type LiveVersion } from './operations';
@@ -213,7 +213,7 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
                                     />
                                 </Suspense>
                             ) : (
-                                <PreviewPane preview={shown.preview} lastGood={shown.lastGood} device={device} title={`Preview of ${design.name}`} onBuildAgain={canEdit ? buildAgain(selected) : undefined} />
+                                <PreviewPane preview={shown.preview} lastGood={shown.lastGood} device={device} title={`Preview of ${design.name}`} label={selected ? revisionLabel(selected) : 'the design'} onBuildAgain={canEdit ? buildAgain(selected) : undefined} />
                             )}
                         </div>
                         {cr && view === 'preview' && (

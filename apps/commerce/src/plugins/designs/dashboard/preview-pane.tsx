@@ -38,21 +38,24 @@ export function PreviewPane({
     lastGood,
     device,
     title,
+    label,
     onBuildAgain,
 }: {
     preview: DesignPreview | null;
     lastGood: string | null;
     device: Device;
     title: string;
+    /** Which revision this is ("Version 3"), so a loading or building state always says what it's for. */
+    label: string;
     onBuildAgain?: () => void;
 }) {
     const [showLastGood, setShowLastGood] = useState(false);
-    if (preview?.status === 'ready' && preview.url) return <Frame url={preview.url} device={device} title={title} />;
+    if (preview?.status === 'ready' && preview.url) return <Frame key={preview.url} url={preview.url} device={device} title={title} label={label} />;
     if (preview?.status === 'failed' && !showLastGood) {
         return (
             <div className="flex h-full flex-col items-center justify-center gap-3 bg-muted/30 p-6 text-center">
                 <TriangleAlertIcon className="size-6 text-destructive" />
-                <p className="text-sm font-medium">The preview couldn't be built</p>
+                <p className="text-sm font-medium">The preview of {label.toLowerCase()} couldn't be built</p>
                 <p className="max-w-md text-sm text-muted-foreground">Usually a problem in the design's code: ask the assistant to fix it, or look at the code and the checks.</p>
                 {preview.problem && <pre className="max-h-64 w-full max-w-2xl overflow-auto rounded-md border bg-background p-3 text-left text-xs whitespace-pre-wrap">{preview.problem}</pre>}
                 <div className="flex gap-2">
@@ -74,7 +77,7 @@ export function PreviewPane({
         return (
             <div className="relative h-full w-full">
                 {preview?.status !== 'failed' && <BuildProgress className="absolute inset-x-0 top-0 z-10" />}
-                <Frame url={lastGood} device={device} title={title} />
+                <Frame key={lastGood} url={lastGood} device={device} title={title} label={label} />
                 <div className="pointer-events-none absolute top-2 right-2 flex items-center gap-1.5 rounded-full border bg-background/95 px-2.5 py-1 text-xs shadow-sm">
                     {preview?.status === 'failed' ? <TriangleAlertIcon className="size-3.5 text-destructive" /> : <LoaderCircleIcon className="size-3.5 animate-spin" />}
                     {preview?.status === 'failed' ? 'Last good preview (the newest build failed)' : 'Updating…'}
@@ -85,7 +88,7 @@ export function PreviewPane({
     return (
         <div className="flex h-full flex-col items-center justify-center gap-3 bg-muted/30 p-6 text-center">
             <HourglassIcon className="size-6 text-muted-foreground" />
-            <p className="text-sm font-medium">{preview ? 'Building the preview' : 'Loading the preview'}</p>
+            <p className="text-sm font-medium">{preview ? `Building the preview of ${label.toLowerCase()}` : `Loading ${label.toLowerCase()}…`}</p>
             {preview && <BuildProgress className="w-72 overflow-hidden rounded-full" showTime />}
             <p className="max-w-sm text-sm text-muted-foreground">Usually under a minute. It appears here by itself when it's ready; you can look at the code and the checks meanwhile.</p>
         </div>
@@ -99,15 +102,23 @@ function BuildProgress({ className, showTime }: { className?: string; showTime?:
     return <TimedProgress typicalSeconds={TYPICAL_BUILD_SECONDS} label="Building the preview" className={className} showTime={showTime} />;
 }
 
-function Frame({ url, device, title }: { url: string; device: Device; title: string }) {
+function Frame({ url, device, title, label }: { url: string; device: Device; title: string; label: string }) {
+    // Keyed by the address: a new revision mounts a new frame, covered until its page has loaded.
+    const [loaded, setLoaded] = useState(false);
     return (
-        <div className={device === 'phone' ? 'flex h-full w-full items-start justify-center overflow-auto bg-muted/40 p-3' : 'h-full w-full'}>
+        <div className={device === 'phone' ? 'relative flex h-full w-full items-start justify-center overflow-auto bg-muted/40 p-3' : 'relative h-full w-full'}>
             <iframe
-                key={url}
                 src={url}
                 title={title}
+                onLoad={() => setLoaded(true)}
                 className={device === 'phone' ? 'h-[780px] max-h-full w-[390px] shrink-0 rounded-[28px] border bg-white shadow-sm' : 'block h-full w-full bg-white'}
             />
+            {!loaded && (
+                <div className="absolute inset-0 flex items-center justify-center gap-2 bg-background/80 text-sm text-muted-foreground">
+                    <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />
+                    Loading {label.toLowerCase()}…
+                </div>
+            )}
         </div>
     );
 }
