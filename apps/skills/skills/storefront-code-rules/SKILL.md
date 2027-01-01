@@ -21,7 +21,7 @@ npm ci                                                                      # on
 - One change request per piece of work the person would name; keep to it until it's merged. Never start one from another's branch.
 - Merging makes the next version exactly the change request. Versions merged after it started aren't in it: `git fetch && git merge origin/main` and push when the person wants both, and say so when it leaves them out. `eos change-requests list --artifact-id <id> --status open` shows where each started and whether it has work.
 - Already cloned: `git fetch && git checkout <branch>`.
-- The computer has no other internet. `npm ci` and `npm install` reach the store's registry only.
+- `npm ci` and `npm install` use the store's registry.
 
 ## The codebase
 React Router 7 in framework mode, prerendered (`ssr: false`), with Tailwind 4 and shadcn components in `app/components/ui`. Start every piece of work with `cat STOREFRONT.md DESIGN.md`. Leave `app/root.tsx`, `react-router.config.ts`, `vite.config.ts`, `tsconfig.json`, `eslint.config.js`, `STOREFRONT.md` and `.studio/` as they are: they hold the kit, the security policy and the build. Everything else is the design's own code. (STOREFRONT.md still mentions `studio` commands and editing on the preview; those are gone: use this skill instead.)
@@ -67,12 +67,12 @@ Never commit pictures, video, PDFs or archives: pushes with png, jpg, webp, gif,
 
 ## Check, commit, push
 ```bash
-npm run typecheck && npm run lint && npm run build
+npm run typecheck && npm run lint
 git add -A && git commit -m "Hero: split layout with the spring collection" && git push
 ```
 
 - Push only to the change request's branch; main moves only by merging.
 - Fix type errors from the first one down; later ones often follow from it. Lint covers hooks, accessibility (`jsx-a11y`) and banned APIs, and runs only here, so don't skip it.
-- The server checks every push and builds its preview; `git push` prints the results and the preview's address (or why it didn't build). It often answers "Still running: job <n>": run `job <n>`, never push again or poll.
+- `git push` returns at once; the server checks it meanwhile (type check, production build, preview). Say it's checking and end your turn or carry on: the result starts your next turn. Never wait or poll.
 - Look at the result (mobile-first): `eos designs screenshot --artifact-id <id> --revision cr/<n> --path / --device phone -q | view`.
 - Merge when the person is happy: `eos change-requests merge --artifact-id <id> --number <n>`. It becomes the next version; nothing goes live (publish-a-design).

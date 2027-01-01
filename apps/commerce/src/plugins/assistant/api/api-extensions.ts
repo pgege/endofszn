@@ -82,7 +82,29 @@ export const assistantAdminApiExtensions = gql`
         etag: String!
     }
 
+    """
+    Work running in the background of an assistant chat's computer: a command the assistant started with tasks start,
+    or the checks and preview a push of a design started. It ends by itself; its result starts the assistant's next turn.
+    """
+    type AssistantTask {
+        "The task's number in the chat (what the assistant's tasks command shows)."
+        number: Int!
+        "command (started by the assistant) or checks (a push's checks and preview)."
+        kind: String!
+        "What it is, in the person's words."
+        label: String!
+        "When it started."
+        startedAt: DateTime!
+    }
+
     extend type Query {
+        """
+        What's running in the background of one of the signed-in person's assistant chats, oldest first.
+        """
+        assistantTasks(
+            "The chat."
+            conversation: String!
+        ): [AssistantTask!]!
         """
         The files in an assistant chat, oldest first: what the person attached and what the assistant made or added. The
         assistant sees its own chat's files; a person names the chat.

@@ -54,6 +54,17 @@ export class CommerceClient {
     if (!response.ok) throw new Error(`commerce answered ${response.status}`);
   }
 
+  /** A background task in a chat started or ended: commerce tells the chat's person live (their status line). */
+  async assistantTask(conversation: string, task: { number: number; kind: string; label: string; status: string; summary?: string; startedAt: string; finishedAt?: string }): Promise<void> {
+    const response = await fetch(`${config.commerceUrl}/internal/assistant-chats/tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-internal-key': config.internalKey },
+      body: JSON.stringify({ conversation, task }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`commerce answered ${response.status}`);
+  }
+
   /** Records that the assistant read a skill in a run (commerce links the run's changes to it). */
   async skillUsed(use: { session: string; skill: string; title: string; audiences: string[]; runId: string }): Promise<void> {
     const response = await fetch(`${config.commerceUrl}/internal/assistant-skill-uses`, {

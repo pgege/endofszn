@@ -10,10 +10,11 @@ import { InternalWorkspaceController } from './internal/internal-workspace.contr
 import { WorkspaceMcpController } from './mcp/workspace-mcp.controller';
 import { WorkspaceMcpService } from './mcp/workspace-mcp.service';
 import { SkillsClient } from './skills.client';
+import { TasksService } from './tasks/tasks.service';
 
 @Module({
   imports: [HealthModule.register('workspace', 'api/agent/workspace')],
   controllers: [WorkspaceMcpController, InternalWorkspaceController, DesignsGraphqlController],
-  providers: [Database, Timings, CommerceClient, SkillsClient, ComputersService, WorkspaceMcpService, DesignsService],
+  providers: [Database, Timings, CommerceClient, SkillsClient, TasksService, ComputersService, WorkspaceMcpService, DesignsService],
 })
 export class AppModule {}

@@ -31,6 +31,10 @@ const AFFECTS: Record<string, RegExp> = {
     // The signed-in person's own notifications (the bell), published by the messaging service.
     'notification.created': /notifications/i,
     'notification.read': /notifications/i,
+    // The assistant chat's own: a background task started or ended (the status line), and a turn the assistant began
+    // by itself (the open chat attaches to it). Only the chat's person gets them.
+    'assistant.task': /^$/,
+    'assistant.turn': /^$/,
 };
 
 const DESIGN_CHANGES: Record<string, string> = {
@@ -117,7 +121,7 @@ export function LiveUpdates({ children }: { children: ReactNode }) {
                         if (event.title) toast(event.title);
                         return;
                     }
-                    if (type === 'notification.read') return;
+                    if (type === 'notification.read' || type.startsWith('assistant.')) return;
                     // A background design action finishing tells its own page; the merge or publish it made has its own event.
                     if (type === 'design.updated' && event.change === 'action') return;
                     const actor = event.actor;

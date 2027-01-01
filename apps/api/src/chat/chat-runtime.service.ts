@@ -14,6 +14,7 @@ import {
   type KabooAgentRunner,
   type KabooRunContext,
   PostgresThreadFeed,
+  PostgresThreadInbox,
   PostgresThreadStore,
 } from '@pgege/kaboo-runtime';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -33,6 +34,8 @@ import { WorkspaceClient } from './workspace.client';
 export const COPILOTKIT_BASE_PATH = '/api/copilotkit';
 export const MERCHANT_COPILOTKIT_BASE_PATH = '/api/copilotkit-merchant';
 const OWNER_HEADER = 'x-endofszn-verified-owner';
+/** Turns the merchant assistant starts by itself after results, per message or answer from the person. */
+const AUTOMATIC_TURNS_IN_A_ROW = 3;
 
 interface Caller {
   owner: string;
@@ -214,18 +217,56 @@ export class ChatRuntimeService implements OnModuleDestroy {
   }
 
   private runner(audience: Audience): KabooAgentRunner {
-    const runner = createKabooRunner(this.threadStore(), {
+    const merchant = audience.agentId === 'merchant';
+    const store = this.threadStore();
+    const runner = createKabooRunner(store, {
       // Several api tasks share runs: a reconnect that lands on another task follows the run live.
       feed: new PostgresThreadFeed({ dsn: process.env.DATABASE_URL }),
       onStoreError: (error, context) =>
         this.logger.warn(`thread store ${context.op} failed for ${context.threadId}: ${String(error)}`),
       accessPolicy: { ownerOf: threadOwner, allowClearAll: false },
-      enrich: async ({ input }) => ({ forwardedProps: await this.forwardedProps(audience, input) }),
+      enrich: async ({ input, automatic }) => {
+        const forwardedProps = await this.forwardedProps(audience, input, automatic === true);
+        return { forwardedProps, ...(merchant ? { context: await this.backgroundContext(String(forwardedProps['store']), input.threadId) } : {}) };
+      },
       approvals: { onDecision: (decisions, context) => this.forwardDecisions(decisions, context) },
+      // The merchant assistant carries on by itself when a background task in its computer ends: the workspace
+      // delivers the result to the chat's inbox, and a run starts once the chat is free (kaboo-runtime's rules).
+      ...(merchant
+        ? {
+            inbox: new PostgresThreadInbox({ pool: this.pool! }),
+            automatic: { agent: () => this.agent(audience) as never, maxInARow: AUTOMATIC_TURNS_IN_A_ROW },
+            onRunStarted: ({ threadId, runId, automatic }: { threadId: string; runId: string; automatic: boolean }) => {
+              if (automatic) void this.commerce.assistantTurn(threadId, runId).catch(error => this.logger.warn(`telling the chat a turn began failed: ${String(error)}`));
+            },
+          }
+        : {}),
     });
-    void runner.hydrate().catch(error => this.logger.warn(`thread index hydration failed: ${String(error)}`));
+    void runner
+      .hydrate()
+      .then(() => runner.runAllWaiting())
+      .catch(error => this.logger.warn(`thread index hydration failed: ${String(error)}`));
     this.runners.push(runner);
     return runner;
+  }
+
+  /**
+   * What's still running in the background of the chat's computer, as context for every turn: the assistant knows what
+   * it's waiting on, whether the person wrote or a result started the turn. Results themselves arrive as the turn's
+   * opening message or with the person's message (kaboo-runtime's inbox).
+   */
+  private async backgroundContext(store: string, conversation: string): Promise<Array<{ description: string; value: string }>> {
+    const running = await this.workspace.runningTasks(`${store}:${conversation}`).catch(error => {
+      this.logger.warn(`reading the chat's running tasks failed: ${String(error)}`);
+      return null;
+    });
+    if (!running) return [];
+    return [
+      {
+        description: 'Background tasks still running in your computer (each result starts a turn of yours when it ends; never wait for one)',
+        value: running.length ? running.map(task => `task ${task.number}: ${task.label} (since ${task.startedAt})`).join('\n') : 'none',
+      },
+    ];
   }
 
   private agent(audience: Audience): HttpAgent {
@@ -243,7 +284,8 @@ export class ChatRuntimeService implements OnModuleDestroy {
 
   /** Tells the person the assistant is waiting for them, or finished a long task (they may have left the chat). */
   private async notify(run: { store: string; person: RunPerson }, input: RunAgentInput, text: string, end: RunEnd): Promise<void> {
-    const asked = [...input.messages].reverse().find(message => message.role === 'user');
+    // The person's last message names the chat (a run started by results opens with an `event:` message, not theirs).
+    const asked = [...input.messages].reverse().find(message => message.role === 'user' && !message.id.startsWith('event:'));
     const askedText = typeof asked?.content === 'string' ? asked.content : '';
     const chat = askedText.trim().replace(/\s+/g, ' ').slice(0, 60) || 'Your chat';
     const link = `/dashboard/?chat=${encodeURIComponent(input.threadId)}`;
@@ -277,7 +319,8 @@ export class ChatRuntimeService implements OnModuleDestroy {
     }
   }
 
-  private async forwardedProps(audience: Audience, input: RunAgentInput): Promise<Record<string, unknown>> {
+  private async forwardedProps(audience: Audience, input: RunAgentInput, automatic = false): Promise<Record<string, unknown>> {
+    if (automatic) return this.continuedProps(audience, input);
     const caller = this.callers.getStore()?.caller;
     if (!caller) {
       throw new Error('No verified session for this run');
@@ -301,6 +344,26 @@ export class ChatRuntimeService implements OnModuleDestroy {
     if (audience.agentId === 'merchant' && caller.person) this.runPeople.set(input.runId, { store: caller.store, person: caller.person });
     props['runToken'] = this.gatewayTokens.enabled ? await this.gatewayTokens.token() : assistant.token;
     return props;
+  }
+
+  /**
+   * A run the assistant starts by itself (a background result arrived): no browser request is behind it, so the chat's
+   * session is continued as its person, while the sign-in the chat came from lasts. When it has ended this throws, and
+   * kaboo-runtime holds the results for the person's next message.
+   */
+  private async continuedProps(audience: Audience, input: RunAgentInput): Promise<Record<string, unknown>> {
+    const continued = await this.commerce.continueAssistantSession({
+      conversation: input.threadId,
+      actor: audience.actor,
+      runtime: audience.target.runtimeArn ?? agentInvocationsUrl(audience.target),
+    });
+    if (!continued) throw new Error("The person's sign-in has ended; the results wait for their next message");
+    this.runPeople.set(input.runId, { store: continued.store, person: continued.person });
+    return {
+      store: continued.store,
+      assistantSession: continued.token,
+      runToken: this.gatewayTokens.enabled ? await this.gatewayTokens.token() : continued.token,
+    };
   }
 
   expressHandler(): Handler {

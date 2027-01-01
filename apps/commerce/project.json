@@ -257,6 +257,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-background-tasks": {
+      "command": "node ./scripts/verify-background-tasks.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "verify-checkout-handoff": {
       "command": "node ./scripts/verify-checkout-handoff.mjs",
       "options": {

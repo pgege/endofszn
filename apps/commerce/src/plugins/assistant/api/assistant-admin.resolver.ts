@@ -1,10 +1,39 @@
 import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
-import { Allow, Ctx, ForbiddenError, ID, Permission, RequestContext } from '@vendure/core';
+import { Allow, Ctx, ForbiddenError, ID, idsAreEqual, Permission, RequestContext } from '@vendure/core';
 import { AssistantApprovalService } from '../services/assistant-approval.service';
+import { AssistantSessionService } from '../services/assistant-session.service';
+
+const WORKSPACE_URL = () => (process.env.WORKSPACE_URL ?? 'http://localhost:3106').replace(/\/$/, '');
 
 @Resolver()
 export class AssistantAdminResolver {
-    constructor(private approvals: AssistantApprovalService) {}
+    constructor(
+        private approvals: AssistantApprovalService,
+        private assistants: AssistantSessionService,
+    ) {}
+
+    /** What runs in the background of one of the person's chats, from the workspace service that runs it. */
+    @Query()
+    @Allow(Permission.Authenticated)
+    async assistantTasks(@Ctx() ctx: RequestContext, @Args() args: { conversation: string }) {
+        const owner = ctx.activeUserId ? await this.assistants.chatOwner(args.conversation) : null;
+        if (!owner) {
+            return [];
+        }
+        if (!idsAreEqual(owner.userId, ctx.activeUserId) || !idsAreEqual(owner.store.id, ctx.channelId)) {
+            throw new ForbiddenError();
+        }
+        const chat = `${owner.store.code}:${args.conversation}`;
+        const response = await fetch(`${WORKSPACE_URL()}/internal/workspace/tasks?chat=${encodeURIComponent(chat)}&running=1`, {
+            headers: { 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
+            signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) {
+            throw new Error(`The workspace answered ${response.status}`);
+        }
+        const { tasks } = (await response.json()) as { tasks: Array<{ number: number; kind: string; label: string; startedAt: string }> };
+        return tasks.map(task => ({ ...task, startedAt: new Date(task.startedAt) })).sort((a, b) => a.number - b.number);
+    }
 
     @Query()
     @Allow(Permission.Authenticated)

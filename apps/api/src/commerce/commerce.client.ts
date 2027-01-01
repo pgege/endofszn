@@ -95,6 +95,38 @@ export class CommerceClient {
     return { token: body.token, expiresAt: Date.parse(body.expiresAt), store: body.store };
   }
 
+  /**
+   * A session for a run the assistant starts by itself (after a background task), continuing the chat as its person
+   * while the sign-in it came from lasts. Null when that sign-in has ended: the result then waits for the person.
+   */
+  async continueAssistantSession(request: { conversation: string; actor: AssistantActor; runtime?: string }): Promise<(AssistantSession & { person: { userId: string; email: string; name: string } }) | null> {
+    const res = await fetch(`${this.base}/internal/assistant-sessions/continue`, {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
+      body: JSON.stringify(request),
+    });
+    if (res.status === 404) {
+      return null;
+    }
+    if (!res.ok) {
+      throw new BadGatewayException('The commerce service could not continue the assistant session');
+    }
+    const body = (await res.json()) as { token: string; expiresAt: string; store: string; person: { userId: string; email: string; name: string } };
+    return { token: body.token, expiresAt: Date.parse(body.expiresAt), store: body.store, person: body.person };
+  }
+
+  /** The assistant started a run by itself in a chat: commerce tells the chat's person, so their open chat attaches to it. */
+  async assistantTurn(conversation: string, runId: string): Promise<void> {
+    const res = await fetch(`${this.base}/internal/assistant-chats/turns`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
+      body: JSON.stringify({ conversation, runId, automatic: true }),
+    });
+    if (!res.ok) {
+      throw new BadGatewayException(`The commerce service answered ${res.status}`);
+    }
+  }
+
   async decideApproval(request: string, body: ApprovalDecisionBody): Promise<void> {
     const res = await fetch(`${this.base}/internal/approvals/${encodeURIComponent(request)}/decision`, {
       method: 'POST',

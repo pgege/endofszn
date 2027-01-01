@@ -24,7 +24,7 @@ Say what you will build: the direction, the home page's sections in order, and w
 3. Write the copy for this store straight into the blocks, as plain text inside each element. Pictures come from the store's Assets (imagery); where the store has none yet, leave `<Picture src="" />` (an empty box) and list the pictures to add, rather than inventing them.
 4. Compose the home page in `app/routes/home.tsx` from the blocks.
 
-Commit and push after each step (`npm run typecheck && npm run lint && npm run build` first), so every step has a preview.
+Commit and push after each step (`npm run typecheck && npm run lint` first), so every step has a preview; each push's checks run in the background and their result starts a turn of yours, so carry on with the next step.
 
 ## 5. Look at it like a shopper
 After each push, look at the home page, a product and a collection on both screens:

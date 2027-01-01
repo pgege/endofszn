@@ -84,11 +84,57 @@ export class AssistantSessionService {
         if (reused) {
             return reused;
         }
-        const ctx = await this.requestContextService.create({ apiType, channelOrToken: store.token });
+        return this.issue({ userId: parent.user.id, parentSessionId: Number(parent.id), actor: request.actor, conversation, store, runtime: request.runtime });
+    }
+
+    /**
+     * A session for a run no one started from the browser (the assistant carrying on after a background task): it
+     * continues the chat's last assistant session, as the same person in the same store, and only while the sign-in
+     * that chat came from is still valid. The chat's live session is reused; an idle one is replaced. Null when the
+     * person signed out or the sign-in ended: then the result waits for their next message.
+     */
+    async continueConversation(request: { conversation: string; actor: AssistantActor; runtime?: string }): Promise<(IssuedAssistantSession & { userId: ID }) | null> {
+        const last = await this.connection.rawConnection.getRepository(AssistantSession).findOne({
+            where: { conversation: request.conversation, actor: request.actor },
+            relations: { session: true },
+            order: { id: 'DESC' },
+        });
+        if (!last) {
+            return null;
+        }
+        const parent = await this.connection.rawConnection
+            .getRepository(Session)
+            .findOne({ where: { id: last.parentSessionId }, select: { id: true, expires: true, invalidated: true } });
+        if (!parent || parent.invalidated || parent.expires.getTime() <= Date.now()) {
+            return null;
+        }
+        const store = await this.connection.rawConnection.getRepository(Channel).findOne({ where: { id: last.channelId } });
+        if (!store) {
+            return null;
+        }
+        if (live(last) && last.session && !last.session.invalidated) {
+            await this.keepGoing(last, true);
+            this.known.delete(String(last.sessionId));
+            return { token: last.session.token, expiresAt: last.expiresAt, store: store.code, userId: last.userId };
+        }
+        const issued = await this.issue({ userId: last.userId, parentSessionId: last.parentSessionId, actor: request.actor, conversation: request.conversation, store, runtime: request.runtime });
+        return { ...issued, userId: last.userId };
+    }
+
+    /** The store and person a chat belongs to (its latest assistant session), for telling them about it. */
+    async chatOwner(conversation: string): Promise<{ store: Channel; userId: ID } | null> {
+        const last = await this.connection.rawConnection.getRepository(AssistantSession).findOne({ where: { conversation }, order: { id: 'DESC' } });
+        const store = last ? await this.connection.rawConnection.getRepository(Channel).findOne({ where: { id: last.channelId } }) : null;
+        return last && store ? { store, userId: last.userId } : null;
+    }
+
+    private async issue(request: { userId: ID; parentSessionId: number; actor: AssistantActor; conversation: string; store: Channel; runtime?: string }): Promise<IssuedAssistantSession> {
+        const apiType = ACTOR_API[request.actor];
+        const ctx = await this.requestContextService.create({ apiType, channelOrToken: request.store.token });
         return this.connection.withTransaction(ctx, async tx => {
             const user = await this.connection
                 .getRepository(tx, User)
-                .findOne({ where: { id: parent.user!.id }, relations: { roles: { channels: true } } });
+                .findOne({ where: { id: request.userId }, relations: { roles: { channels: true } } });
             if (!user) {
                 throw new UnauthorizedException('The session has expired or was signed out');
             }
@@ -102,14 +148,14 @@ export class AssistantSessionService {
                     sessionId: session.id,
                     actor: request.actor,
                     runtime: request.runtime?.slice(0, 255) || null,
-                    parentSessionId: Number(parent.id),
+                    parentSessionId: request.parentSessionId,
                     userId: user.id,
-                    conversation,
-                    channelId: store.id,
+                    conversation: request.conversation,
+                    channelId: request.store.id,
                     expiresAt,
                 }),
             );
-            return { token: session.token, expiresAt, store: store.code };
+            return { token: session.token, expiresAt, store: request.store.code };
         });
     }
 

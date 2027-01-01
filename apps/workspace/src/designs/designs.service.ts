@@ -1,5 +1,5 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { Artifacts, type ArtifactHooks, type CheckItem } from '@pgege/kaboo-workspace/artifacts';
+import { Artifacts, describeChecks, type AcceptedPush, type ArtifactHooks, type CheckItem } from '@pgege/kaboo-workspace/artifacts';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
@@ -81,11 +81,19 @@ export class DesignsService implements OnModuleInit {
     this.hooks = {
       checks: (tier, { artifact, commit, dir, tree }) =>
         this.timings.time(`checks:${tier}`, { ref: commit, detail: { store: artifact.owner, design: artifact.id } }, () =>
-          tier === 'live' ? this.storefronts.liveChecks(artifact.owner, dir) : this.buildChecks(artifact.owner, dir, tree, tier === 'merge'),
+          tier === 'live'
+            ? this.storefronts.liveChecks(artifact.owner, dir)
+            : tier === 'push'
+              ? this.pushChecks(artifact.owner, dir, tree)
+              : this.buildChecks(artifact.owner, dir, tree, true),
         ),
+      // After a push's checks, which built its preview too (or recorded why the build failed): this only builds when
+      // the checks were reused from identical files built under other settings.
       buildPreview: async ({ artifact, dir }) => {
         const files = await readDesign(dir);
-        await this.build(artifact.owner, await this.refOfFiles(artifact.owner, files), files, 'push');
+        const ref = await this.refOfFiles(artifact.owner, files);
+        if (this.failures.has(`${artifact.owner}:${ref}`)) return;
+        await this.build(artifact.owner, ref, files, 'push');
       },
       deploy: async ({ artifact, version, dir }) => {
         const published = await this.timings.time('publish', { ref: version.commit, detail: { store: artifact.owner, design: artifact.id, version: version.number } }, () =>
@@ -100,6 +108,24 @@ export class DesignsService implements OnModuleInit {
           .then(async files => this.build(artifact.owner, await this.refOfFiles(artifact.owner, files), files, 'version'))
           .catch(reason => logLine('warn', { context: 'designs', message: `Building ${artifact.owner}'s version ${version.commit.slice(0, 7)} failed: ${String(reason)}` })),
     };
+  }
+
+  /**
+   * A push's type check and production build, with its preview from the same build (one install, one build). Kept
+   * per set of files like the merge tier's, so a merge of exactly this push reuses them.
+   */
+  private async pushChecks(owner: string, dir: string, tree: string): Promise<CheckItem[]> {
+    const [kept] = await this.database.query('select items from ws_build_check where store = $1 and tree = $2', [owner, tree]);
+    if (kept) return (kept.items as CheckItem[]).map(item => ({ ...item, blocks: false }));
+    const files = await readDesign(dir);
+    const checked = await this.timings.time('preview', { ref: tree, detail: { store: owner, on: 'push' } }, () => this.storefronts.checkAndPreview(owner, files));
+    if ('error' in checked.preview) this.failed(owner, checked.ref, checked.preview.error);
+    else this.failures.delete(`${owner}:${checked.ref}`);
+    void this.commerce.designPreviewBuilt(owner).catch(reason => logLine('warn', { context: 'designs', message: `Telling commerce about ${owner}'s preview failed: ${String(reason)}` }));
+    if (!checked.checks.some(item => item.status === 'couldnt')) {
+      await this.database.query('insert into ws_build_check (store, tree, items) values ($1, $2, $3) on conflict do nothing', [owner, tree, JSON.stringify(checked.checks)]);
+    }
+    return checked.checks;
   }
 
   /**
@@ -360,6 +386,42 @@ export class DesignsService implements OnModuleInit {
   get artifacts(): Artifacts {
     if (!this.instance) throw new Error('Designs are still starting');
     return this.instance;
+  }
+
+  /**
+   * A push's checks and preview, as a background task's work: one build, then what the person and the assistant see
+   * (each check, the preview's address or why it didn't build). A failed check or preview makes the task failed.
+   */
+  async checkPush(push: AcceptedPush): Promise<{ status: 'passed' | 'failed' | 'couldnt'; summary: string; result: { lines: string[]; preview: string | null } }> {
+    const checked = await this.artifacts.checkPush(push);
+    const artifact = await this.store.getArtifact(push.artifactId);
+    const preview = artifact ? await this.previewOf(artifact.owner, artifact.id, push.commit, false).catch(() => null) : null;
+    const previewLine =
+      preview?.status === 'ready'
+        ? `preview  ${preview.url}`
+        : preview?.status === 'failed'
+          ? `preview  failed to build:\n${(preview.problem ?? '').split('\n').slice(0, 12).map(text => `  ${text}`).join('\n')}`
+          : 'preview  not built';
+    const failed = checked.checks.filter(item => item.status === 'failed').map(item => item.name);
+    const couldnt = checked.checks.filter(item => item.status === 'couldnt').map(item => item.name);
+    const previewFailed = preview?.status === 'failed';
+    const status = failed.length || previewFailed ? 'failed' : couldnt.length ? 'couldnt' : 'passed';
+    const summary =
+      status === 'passed'
+        ? preview?.status === 'ready'
+          ? 'checks passed, preview ready'
+          : 'checks passed'
+        : [failed.length ? `${failed.join(' and ')} failed` : '', couldnt.length ? `${couldnt.join(' and ')} couldn't run` : '', previewFailed && !failed.length ? 'the preview failed to build' : '']
+            .filter(Boolean)
+            .join('; ');
+    return { status, summary, result: { lines: [...describeChecks(checked), previewLine], preview: preview?.status === 'ready' ? preview.url : null } };
+  }
+
+  /** A push's accepted form again, from a checks task's subject, to run it again after a restart; null when it's gone. */
+  async acceptedPush(subject: Record<string, string> | undefined): Promise<AcceptedPush | null> {
+    if (!subject?.design || !subject.changeRequest || !subject.commit) return null;
+    const changeRequest = (await this.store.changeRequests(subject.design, 'open')).find(item => String(item.number) === subject.changeRequest);
+    return changeRequest ? { artifactId: subject.design, changeRequest, commit: subject.commit } : null;
   }
 
   /** A new design's files: the storefront template, seeded with the store's brand. */

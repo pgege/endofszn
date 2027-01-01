@@ -1,12 +1,38 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, Post, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, Post, Query, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { timingSafeEqual } from 'node:crypto';
 import { ComputersService } from '../computers.service';
 import { config } from '../config';
+import { TasksService } from '../tasks/tasks.service';
 
 /** For the other services, behind the shared internal key. */
 @Controller('internal/workspace')
 export class InternalWorkspaceController {
-  constructor(private computers: ComputersService) {}
+  constructor(
+    private computers: ComputersService,
+    private background: TasksService,
+  ) {}
+
+  /**
+   * A chat's background tasks (`chat` is `<store>:<conversation>`), newest first: for commerce's status line and the
+   * api's note to the assistant of what's still running.
+   */
+  @Get('tasks')
+  async tasks(@Headers('x-internal-key') key: string | undefined, @Query('chat') chat: string | undefined, @Query('running') running: string | undefined) {
+    this.check(key);
+    if (!chat || !chat.includes(':')) throw new BadRequestException('chat is required');
+    const tasks = await this.background.tasks.list(chat, { running: running === '1' });
+    return {
+      tasks: tasks.map(task => ({
+        number: task.number,
+        kind: task.kind,
+        label: task.label,
+        status: task.status,
+        ...(task.summary ? { summary: task.summary } : {}),
+        startedAt: task.createdAt.toISOString(),
+        ...(task.finishedAt ? { finishedAt: task.finishedAt.toISOString() } : {}),
+      })),
+    };
+  }
 
   /** The skills service's checks: the commands computers have, to check the ones skills tell the agent to run. */
   @Get('manifest')

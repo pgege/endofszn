@@ -6,6 +6,8 @@ import { CommerceClient } from './commerce.client';
 import { ComputersService } from './computers.service';
 import { DesignsService } from './designs/designs.service';
 import { designsGit } from './designs/git-http';
+import { computerTasks, TASKS_PREFIX } from './tasks/tasks-http';
+import { TasksService } from './tasks/tasks.service';
 
 async function bootstrap() {
   process.on('unhandledRejection', reason => logLine('error', { context: 'process', message: `Unhandled rejection (kept process alive): ${String(reason)}` }));
@@ -17,7 +19,9 @@ async function bootstrap() {
   app.set('trust proxy', Number(process.env.WORKSPACE_TRUST_PROXY_HOPS ?? 1));
   app.use(requestLog);
   // Git's own protocol, before any body parsing.
-  app.use(designsGit(app.get(DesignsService), app.get(ComputersService), app.get(CommerceClient)));
+  app.use(designsGit(app.get(DesignsService), app.get(ComputersService), app.get(CommerceClient), app.get(TasksService)));
+  // `tasks` from computers (it reads its own body).
+  app.use(TASKS_PREFIX, computerTasks(app.get(ComputersService)));
   // Design previews (and locally the live sites), before body parsing: previews' Shop API calls are passed on as they are.
   app.use(app.get(DesignsService).storefronts.handler());
   app.useBodyParser('json', { limit: '1mb' });

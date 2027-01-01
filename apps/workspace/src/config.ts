@@ -22,6 +22,8 @@ export const config = {
   gitRoot: resolve(process.env.WORKSPACE_GIT_ROOT ?? '.data/git'),
   /** The git address computers clone designs from (the token is the password); public on AWS, as E2B can't reach the VPC. */
   gitBaseUrl: (process.env.WORKSPACE_GIT_URL ?? 'http://host.docker.internal:3106/api/agent/workspace/git').replace(/\/$/, ''),
+  /** Where computers reach this service for `tasks` (`<it>/tasks`): the same public address git uses, one level up. */
+  computerServiceUrl: (process.env.WORKSPACE_GIT_URL ?? 'http://host.docker.internal:3106/api/agent/workspace/git').replace(/\/$/, '').replace(/\/git$/, ''),
   /** The storefront template new designs start from. */
   templateDir: resolve(process.env.WORKSPACE_TEMPLATE_DIR ?? '../../templates/storefront'),
   gatewayKey: process.env.GATEWAY_API_KEY || undefined,

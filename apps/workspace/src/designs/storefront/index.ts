@@ -312,14 +312,78 @@ export class Storefronts {
       return this.timed('build', { store, commit: ref }, () => build.build(base, 'sample'), result => result.ok);
     });
     if (!built.ok) return { error: built.output };
-    withConfigInShell(built.files, this.options.brandId);
-    await this.timed('upload', { store, commit: ref }, () => uploadFiles(this.deployStorage, prefix, built.files, contentType, cacheControlOf));
-    const pages = [...built.files.keys()].filter(name => name === 'index.html' || name.endsWith('/index.html')).sort();
-    // Written last: its presence means the whole preview is uploaded.
+    return this.storePreview(store, ref, built.files);
+  }
+
+  /** Uploads a built preview and writes its marker last (its presence means the whole preview is there). */
+  private async storePreview(store: string, ref: string, files: Map<string, Buffer>): Promise<PreviewResult> {
+    const prefix = previewPrefix(store, ref);
+    withConfigInShell(files, this.options.brandId);
+    await this.timed('upload', { store, commit: ref }, () => uploadFiles(this.deployStorage, prefix, files, contentType, cacheControlOf));
+    const pages = [...files.keys()].filter(name => name === 'index.html' || name.endsWith('/index.html')).sort();
     const at = new Date().toISOString();
     await this.deployStorage.put(`${prefix}/${PREVIEW_MARKER}`, JSON.stringify({ ref, pages, at }), 'application/json');
     void this.takeThumbnail(store, ref, pages, at);
-    return { url, pages };
+    return { url: this.previewUrl(store, ref), pages };
+  }
+
+  /**
+   * A push's checks and its preview from one sandbox: packages installed once, the type check, and one production
+   * build at the preview's address, which is uploaded as the preview. (Checking and previewing separately installed
+   * and built twice.) A preview already built for these files and settings is reused, and only the type check runs.
+   */
+  async checkAndPreview(store: string, files: Map<string, Buffer>): Promise<{ ref: string; checks: CheckItem[]; preview: { url: string } | { error: string } }> {
+    const site = await this.deps.siteSettings(store);
+    const ref = this.previewRefFor(site, contentKey(files));
+    const prefix = previewPrefix(store, ref);
+    const url = this.previewUrl(store, ref);
+    const base = new URL(url).pathname;
+    const marker = await this.deployStorage.get(`${prefix}/${PREVIEW_MARKER}`);
+    const previewed = marker ? (JSON.parse(marker.toString('utf8')) as { pages: string[] }).pages : null;
+    let pending!: (result: PreviewResult | { error: string }) => void;
+    // A preview asked for meanwhile (an open design page) waits for this build instead of starting another.
+    if (!previewed && !this.previews.has(prefix)) {
+      this.previews.set(prefix, new Promise(resolve => (pending = resolve)).finally(() => this.previews.delete(prefix)) as Promise<PreviewResult | { error: string }>);
+    }
+    const settle = (result: PreviewResult | { error: string }) => pending?.(result);
+    const built = await this.inSandbox(`storefront-${store}-push`, async build => {
+      const prepared = await this.timed('install', { store }, async () => build.prepare(withBase(files), { ...this.buildEnv(site, null, null), STUDIO_BASE: base }, await this.registry(), this.cache, this.options.buildMemoryMb), result => result.ok);
+      if (!prepared.ok) return { prepared, typed: null, built: null };
+      const typed = await this.timed('type check', { store }, () => build.typecheck(), result => result.ok);
+      if (previewed) return { prepared, typed, built: null };
+      return { prepared, typed, built: await this.timed('build', { store, commit: ref }, () => build.build(base, 'sample'), result => result.ok) };
+    }).catch(error => {
+      settle({ error: String(error) });
+      throw error;
+    });
+    if (!built.prepared.ok || !built.typed) {
+      settle({ error: built.prepared.output });
+      return {
+        ref,
+        checks: [
+          { name: 'packages', status: 'failed', message: built.prepared.output, blocks: false },
+          { name: 'type check', status: 'couldnt', message: "The packages didn't install", blocks: false },
+          { name: 'production build', status: 'couldnt', message: "The packages didn't install", blocks: false },
+        ],
+        preview: { error: built.prepared.output },
+      };
+    }
+    const typeCheck: CheckItem = { name: 'type check', status: built.typed.ok ? 'passed' : 'failed', message: built.typed.ok ? 'No type errors' : built.typed.output, blocks: false };
+    if (previewed) {
+      return { ref, checks: [typeCheck, { name: 'production build', status: 'passed', message: `Built ${plural(previewed.length, 'page')} from a sample of the catalog`, blocks: false }], preview: { url } };
+    }
+    if (!built.built?.ok) {
+      const output = built.built?.output ?? 'The build did not run';
+      settle({ error: output });
+      return { ref, checks: [typeCheck, { name: 'production build', status: 'failed', message: output, blocks: false }], preview: { error: output } };
+    }
+    const stored = await this.storePreview(store, ref, built.built.files).catch(error => ({ error: `The preview couldn't be uploaded: ${String(error)}` }));
+    settle(stored);
+    return {
+      ref,
+      checks: [typeCheck, { name: 'production build', status: 'passed', message: `Built ${plural('pages' in stored ? stored.pages.length : 0, 'page')} from a sample of the catalog`, blocks: false }],
+      preview: 'error' in stored ? stored : { url },
+    };
   }
 
   /**

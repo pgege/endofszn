@@ -53,6 +53,39 @@ export class InternalAssistantSessionsController {
         };
     }
 
+    /**
+     * The api, for a run the assistant starts by itself (after a background task): a session continuing the chat as
+     * its person, while the sign-in it came from lasts. 404 when it has ended: the result waits for the person.
+     */
+    @Post('continue')
+    @HttpCode(200)
+    async continue(@Headers('x-internal-key') key: string | undefined, @Body() body: { conversation?: unknown; actor?: unknown; runtime?: unknown }) {
+        if (!matchesInternalKey(key)) {
+            throw new UnauthorizedException('Unknown caller');
+        }
+        const conversation = text(body.conversation);
+        if (!conversation || !isAssistantActor(body.actor)) {
+            throw new BadRequestException('conversation and actor are required');
+        }
+        const issued = await this.assistants.continueConversation({ conversation, actor: body.actor, runtime: text(body.runtime) });
+        if (!issued) {
+            throw new NotFoundException('The sign-in this chat came from has ended');
+        }
+        const administrator = await this.connection.rawConnection
+            .getRepository(Administrator)
+            .findOne({ where: { user: { id: issued.userId } }, select: { id: true, firstName: true, lastName: true, emailAddress: true } });
+        return {
+            token: issued.token,
+            expiresAt: issued.expiresAt.toISOString(),
+            store: issued.store,
+            person: {
+                userId: String(issued.userId),
+                email: administrator?.emailAddress ?? '',
+                name: administrator ? `${administrator.firstName} ${administrator.lastName}`.trim() : '',
+            },
+        };
+    }
+
     @Post()
     @HttpCode(200)
     async create(@Headers('x-internal-key') key: string | undefined, @Body() body: AssistantSessionBody) {

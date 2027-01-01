@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 import { chromium } from 'playwright-core';
 import { signInWithTestIssuer } from '../../../scripts/test-issuer.mjs';
 import { assert, rubric, screenshots } from './grade.mjs';
@@ -22,8 +23,50 @@ const merchant = process.env.MERCHANT_URL ?? 'http://localhost:8102/invocations'
 const model = process.env.BENCH_MODEL ?? config.model;
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const MAX_LEGS = 8;
+/** Turns the assistant takes by itself after background results, per message from the person (the api's limit). */
+const AUTOMATIC_TURNS = 3;
+const database = new pg.Pool({ connectionString: process.env.WORKSPACE_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5434/endofszn', max: 2 });
 
 if (!key) throw new Error('COMMERCE_INTERNAL_KEY is required');
+
+/**
+ * The benchmark talks to the agent directly, so it does what the panel's runtime (kaboo-runtime) does with background
+ * results: once the chat's tasks have ended, it takes the results waiting in the chat's inbox and starts the next turn
+ * with them, worded like kaboo-runtime's `eventsMessage`. The wait is the harness's, standing in for the person.
+ */
+async function waitingResults(chat) {
+  const deadline = Date.now() + config.timeoutMinutes * 60_000;
+  for (;;) {
+    const running = await backgroundTasks(chat);
+    if (!running.length || Date.now() > deadline) break;
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  const { rows } = await database.query(
+    `UPDATE kaboo_thread_inbox SET status = 'delivered', settled_at = now() WHERE thread_id = $1 AND status IN ('pending', 'held') RETURNING event, seq`,
+    [chat.conversation],
+  );
+  return rows.sort((a, b) => Number(a.seq) - Number(b.seq)).map(row => row.event);
+}
+
+async function backgroundTasks(chat) {
+  const response = await fetch(`${workspace}/internal/workspace/tasks?chat=${encodeURIComponent(`${chat.store}:${chat.conversation}`)}&running=1`, { headers: { 'x-internal-key': key } });
+  return response.ok ? (await response.json()).tasks : [];
+}
+
+const resultsMessage = events =>
+  `Background results (from the system, not from the person):\n${events.map(event => `- ${event.title}${event.body ? `\n  ${event.body.replace(/\n/g, '\n  ')}` : ''}`).join('\n')}`;
+
+/** What the api adds to every turn: the tasks still running in the chat's computer. */
+async function withRunningTasks(chat, context) {
+  const running = await backgroundTasks(chat);
+  return [
+    ...context,
+    {
+      description: 'Background tasks still running in your computer (each result starts a turn of yours when it ends; never wait for one)',
+      value: running.length ? running.map(task => `task ${task.number}: ${task.label} (since ${task.startedAt})`).join('\n') : 'none',
+    },
+  ];
+}
 
 
 async function commerceInternal(route, body) {
@@ -165,8 +208,10 @@ function addUsage(total, usage) {
 async function converse(chat, brief) {
   const total = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], runs: [], approvals: 0, questions: 0, toolMs: 0, wallMs: 0, stepTimes: [] };
   const deadline = Date.now() + config.timeoutMinutes * 60_000;
-  let input = { threadId: chat.conversation, runId: randomUUID(), state: {}, messages: [{ id: randomUUID(), role: 'user', content: brief }], tools: [], context: chat.context, forwardedProps: chat.forwardedProps };
-  for (let leg = 0; leg < MAX_LEGS; leg++) {
+  let input = { threadId: chat.conversation, runId: randomUUID(), state: {}, messages: [{ id: randomUUID(), role: 'user', content: brief }], tools: [], context: await withRunningTasks(chat, chat.context), forwardedProps: chat.forwardedProps };
+  let automaticTurns = 0;
+  total.automaticTurns = 0;
+  for (let leg = 0; leg < MAX_LEGS + AUTOMATIC_TURNS; leg++) {
     const run = await runAssistant(input, Math.max(deadline - Date.now(), 1000)).catch(error => ({ finished: false, error: String(error), steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], state: null, messages: null }));
     total.runs.push(input.runId);
     total.steps += run.steps;
@@ -180,7 +225,18 @@ async function converse(chat, brief) {
     if (run.text) total.text = run.text;
     total.error = run.error;
     total.finished = run.finished && !run.interrupts.length;
-    if (run.error || !run.interrupts.length) break;
+    if (run.error) break;
+    if (!run.interrupts.length) {
+      // The turn ended: background results start the next one by themselves, as in the panel.
+      if (automaticTurns >= AUTOMATIC_TURNS) break;
+      const results = await waitingResults(chat);
+      if (!results.length) break;
+      automaticTurns++;
+      total.automaticTurns = automaticTurns;
+      const messages = [...(run.messages ?? input.messages), { id: `event:${randomUUID()}`, role: 'user', content: resultsMessage(results) }];
+      input = { ...input, runId: randomUUID(), state: run.state ?? input.state, messages, context: await withRunningTasks(chat, chat.context), resume: undefined };
+      continue;
+    }
     const resume = [];
     for (const interrupt of run.interrupts) {
       const metadata = interrupt.metadata ?? {};
@@ -249,7 +305,7 @@ async function openChat(task) {
   const storefront = await fetch(`${commerce}/api/commerce/storefront?store=${task.store}`).then(response => (response.ok ? response.json() : null));
   if (!storefront) return null;
   const owner = await signInWithTestIssuer({ api: 'admin-api', email: `admin@${task.store}.test` });
-  const chat = { storefront, ownerToken: owner.token, storeToken: storefront.token, questions: 0 };
+  const chat = { storefront, store: task.store, ownerToken: owner.token, storeToken: storefront.token, questions: 0 };
   const me = await adminApi(chat, '{ activeAdministrator { id } }');
   chat.ownerKey = `admin:${me.activeAdministrator.id}`;
   chat.conversation = `${chat.ownerKey}:bench-${task.id}-${Date.now()}`;
@@ -268,6 +324,8 @@ const runSummary = run => ({
   tools: run.tools,
   approvals: run.approvals,
   questions: run.questions,
+  // Turns started by background results (a push's checks, a started command), as the panel would start them.
+  automaticTurns: run.automaticTurns ?? 0,
   // Where the agent's time went: running tools (tool call end to result) and everything else (the model).
   timing: { wallMs: run.wallMs, toolMs: run.toolMs, modelMs: run.wallMs - run.toolMs, slowestSteps: [...run.stepTimes].sort((a, b) => b.ms - a.ms).slice(0, 8) },
   summary: run.text.slice(0, 400),
@@ -457,4 +515,5 @@ if (options['save-baseline']) {
   await writeFile(baselinePath, JSON.stringify({ savedAt: report.ranAt, model, summary, heldOut: heldOutSummary, tasks: results.map(result => ({ id: result.id, heldOut: result.heldOut, success: result.success, rubric: result.rubric?.mean ?? null })) }, null, 2));
 }
 process.stdout.write(`${JSON.stringify({ model, summary, heldOut: heldOutSummary, regression, results: path.relative(process.cwd(), path.join(here, 'results', stamp)) }, null, 2)}\n`);
+await database.end();
 if (regression) process.exitCode = 1;

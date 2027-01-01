@@ -45,6 +45,8 @@ exclude:
   - designAction
   # Drafts are opened with openDesignDraft (eos designs draft), which can start from any version.
   - openChangeRequest
+  # The dashboard's status line; in its computer the assistant reads its tasks with `tasks`.
+  - assistantTasks
 patterns:
   args:
     - operation: "*"

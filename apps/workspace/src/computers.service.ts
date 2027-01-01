@@ -13,6 +13,7 @@ import { DesignsService } from './designs/designs.service';
 import { packTar } from './designs/storefront/tar';
 import { logLine } from './logging';
 import { SkillsClient } from './skills.client';
+import { TasksService } from './tasks/tasks.service';
 
 /** Where the generated manifest goes in each computer (the toolkit reads KABOO_WORKSPACE_MANIFEST). */
 const MANIFEST_PATH = '/home/agent/.kaboo-workspace/manifest.json';
@@ -43,6 +44,7 @@ export class ComputersService implements OnModuleInit {
     private skills: SkillsClient,
     private database: Database,
     private designs: DesignsService,
+    private background: TasksService,
   ) {}
 
   /** Starts without waiting for commerce: the manifest is built in the background, retrying until commerce answers. */
@@ -73,6 +75,10 @@ export class ComputersService implements OnModuleInit {
       store,
       manifest: this.manifest,
       api: config.computerApi,
+      // `tasks start` and `tasks` in the computer reach this service here.
+      tasks: this.background.tasks,
+      service: config.computerServiceUrl,
+      onWarning: message => logLine('warn', { context: 'computers', message }),
       manifestPath: MANIFEST_PATH,
       prepare: (sandbox, context) => this.prepare(sandbox, context),
       refresh: (sandbox, context) => this.refresh(sandbox, context),
@@ -100,6 +106,15 @@ export class ComputersService implements OnModuleInit {
       },
     });
     logLine('info', { context: 'computers', message: `Computers on ${config.provider}, eos with ${this.manifest.commands.length} commands` });
+    // Ends that weren't delivered before a restart are delivered now, and interrupted push checks run again.
+    await this.background.recover(task => {
+      const subject = task.subject;
+      return async () => {
+        const push = await this.designs.acceptedPush(subject);
+        if (!push) return { status: 'couldnt', summary: 'The draft was closed or merged before its checks could run again.' };
+        return this.designs.checkPush(push);
+      };
+    });
   }
 
   /** The commands computers have (the generated eos manifest), once it's built. */
@@ -199,8 +214,12 @@ this chat: what you put in ~/work stays between commands and turns.
 - Your earlier turns' command outputs are hidden from you later. Keep ~/work/NOTES.md: what the person asked, the design
   and change request you're on, files you read and what they said, decisions. Read it first in each new turn
   (\`cat ~/work/NOTES.md\`), and reuse what's in ~/work (a design already cloned: \`git fetch\` instead of cloning again).
-- A command still running after 45 seconds answers "Still running: job <n>" and carries on. Don't run it again: run
-  \`job <n>\` to get its result (it waits up to 45 seconds again). No sleeping or polling loops.
+- Long work runs in the background: \`tasks start --label "<what>" -- <command>\` prints \`task <n> started\` at once
+  (\`tasks start --label "Installing packages" -- npm ci\`). A \`git push\` to a draft starts its checks and preview the same
+  way. You never wait for a task: when it ends, its result starts your next turn by itself ("Background results …"), so
+  tell the person what's running and end your turn, or carry on with other work. No sleeping, polling or waiting loops.
+  \`tasks\` lists this chat's tasks, \`tasks output <n>\` prints what one printed (pipe it: \`tasks output 4 | grep -i error\`),
+  \`tasks stop <n>\` stops one. Each turn is told which tasks are still running.
 
 - \`eos\`: the store's command-line tool, one command for every operation. \`eos\` lists the groups, \`eos search <words>\`
   finds a command, \`eos <group> <verb> --help\` shows its flags and examples. Tables by default; \`--jsonl\` prints one item
@@ -224,11 +243,11 @@ this chat: what you put in ~/work stays between commands and turns.
 - Storefront designs are git repositories. \`eos designs list\` shows them with their \`gitUrl\`; \`git clone <gitUrl> ~/work/<name>\`
   (git signs in for you). \`eos change-requests list --artifact-id <id> --status open\` shows the open change requests
   with the version each started from and whether it has work yet. Work on a change request: \`eos change-requests open
-  --artifact-id <id> --title "<what>"\`, then \`git checkout <its branch>\`, edit, \`npm ci\` once, \`npm run typecheck\` and
-  \`npm run build\` to check (the build renders pages from the store), commit and \`git push\`: it returns when the server
-  has checked the push (often as a job: collect it with \`job <n>\`), printing each check and the preview's address or why
-  it didn't build. Look at the result with \`eos designs screenshot --artifact-id <id> --revision cr/<n> --device phone -q | view\`
-  (and desktop). The current storefront template is in /opt/kaboo/template (read-only), for template updates. Merging (\`eos change-requests merge\`) makes the next version; publishing (\`eos designs publish\`) is
+  --artifact-id <id> --title "<what>"\`, then \`git checkout <its branch>\`, edit, \`npm ci\` once, \`npm run typecheck\` to
+  check, commit and \`git push\`: it returns at once and the server checks the push in the background (task <n>: the type
+  check, a production build that renders pages from the store, and the preview). Its result starts your next turn with
+  each check and the preview's address, or why it didn't build. Then look at it with
+  \`eos designs screenshot --artifact-id <id> --revision cr/<n> --device phone -q | view\` (and desktop). The current storefront template is in /opt/kaboo/template (read-only), for template updates. Merging (\`eos change-requests merge\`) makes the next version; publishing (\`eos designs publish\`) is
   separate and asks the person. Pictures never go in a design: they're store files, used through the kit's Picture.
 - Long output is trimmed for you; all of it is in ~/work/.last-output.
 `;

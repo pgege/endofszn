@@ -110,14 +110,32 @@ check("the computer has the store's build settings and git's author", /store=nor
 const flagged = await run('eos products list --all -q --limit 1 | wc -l');
 check('a flag before -q is true, and -q still counts', /^\s*1\s*$/m.test(flagged.text), flagged.text);
 
-// A command that outlasts a tool call answers with a job, keeps running, and hands its result over with `job <n>`.
-const slow = await run('sleep 50; echo finished-after-50s');
-const job = /job (\d+)/.exec(slow.text)?.[1];
-check('a command past 45 seconds answers with a job instead of timing out', Boolean(job) && /Still running/.test(slow.text), slow.text);
-const collected = await run(`job ${job}`);
-check('job <n> collects the finished command', collected.text.includes('finished-after-50s'), collected.text);
-const collectedAgain = await run(`job ${job}`);
-check("a job's result is handed over once", collectedAgain.result.isError && /no job/.test(collectedAgain.text), collectedAgain.text);
+// Background work: `tasks start` returns at once; the command reports its own end, and its result is delivered to the
+// chat's inbox (kaboo-runtime's, where the api starts the assistant's next turn from it) exactly once.
+const inboxRows = () =>
+  execFileSync('psql', [process.env.WORKSPACE_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5434/endofszn', '-qAtc', `SELECT id || ' ' || status || ' ' || (event->>'title') FROM kaboo_thread_inbox WHERE thread_id = '${conversation}' ORDER BY seq`], { encoding: 'utf8' }).trim();
+const startedAt = performance.now();
+const started = await run(`mkdir -p ~/work/bg && cd ~/work/bg && tasks start --label "Counting" -- sh -c 'sleep 3; pwd; echo done-in-background'`);
+const number = /^task (\d+) started · Counting$/m.exec(started.text)?.[1];
+check('tasks start returns at once with the task', Boolean(number) && performance.now() - startedAt < 10_000, started.text);
+const runningNow = await run('tasks --running -q');
+check('tasks lists it while it runs', runningNow.text.split('\n').includes(number), runningNow.text);
+let delivered = '';
+for (let waited = 0; waited < 30_000 && !delivered.includes(`Task ${number} finished`); waited += 500) {
+  await new Promise(resolve => setTimeout(resolve, 500));
+  delivered = inboxRows();
+}
+check("its end is delivered to the chat's inbox, once", delivered.split('\n').filter(line => line.includes(`Task ${number} finished: Counting`)).length === 1, delivered);
+const output = await run(`tasks output ${number} | tail -2`);
+check('tasks output pipes what it printed, from the folder it was started in', /\/home\/agent\/work\/bg\ndone-in-background$/.test(output.text), output.text);
+const long = await run(`tasks start --label "Sleeping" -- sleep 120`);
+const longNumber = /^task (\d+) started/m.exec(long.text)?.[1];
+const stopped = await run(`tasks stop ${longNumber}`);
+check('tasks stop ends a started command', stopped.text.trim() === `task ${longNumber} stopped`, stopped.text);
+const hidden = await run(`tasks start -- eos products update --input '{"id":"${productId}","enabled":true}'`);
+check('a change started in the background asks first, like any command', hidden.result.structuredContent?.kaboo_approval?.kind === 'script-run', hidden.text);
+const gone = await run('job 1');
+check('the old job command is gone', /job: command not found|not found/.test(gone.text), gone.text);
 
 await client.close();
 console.log(failures ? `${failures} checks failed` : 'All workspace checks passed');

@@ -8,6 +8,7 @@ import { api, Button, Command, CommandEmpty, CommandGroup, CommandInput, Command
 import { Paperclip, Plus, X } from 'lucide-react';
 import { type ComponentProps, useContext, useEffect, useMemo, useState } from 'react';
 import { uploadChatFile, useChatUploads } from './upload-file';
+import { EventResults, ReattachOnTurn, TasksLine } from './background-tasks';
 import { MERCHANT_RUNTIME_URL } from './threads';
 import { MerchantToolCards, merchantToolRenderers, NavigateContext } from './tool-cards';
 
@@ -396,8 +397,11 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
     const slots = useMemo<KabooSlots>(
         () => ({
             turnFooter: ({ runIds }) => <TurnDesigns runIds={runIds} />,
+            // Background results in the conversation, and the line above the input saying what's running.
+            eventRow: context => <EventResults {...context} />,
+            composerTop: () => <TasksLine conversation={threadId} />,
         }),
-        [],
+        [threadId],
     );
     const copilotKitProps = useMemo(() => ({ headers: { 'vendure-token': channelToken } }), [channelToken]);
     const properties = useMemo(() => (design ? { design } : undefined), [design]);
@@ -431,6 +435,7 @@ export default function AssistantChat({ threadId, channelToken, storeName, store
                 />
                 <OutboxSync outbox={outbox} onTaken={onOutboxTaken} />
                 <ReconnectOnDrop />
+                <ReattachOnTurn conversation={threadId} />
                 <div className="flex h-full flex-col">
                     <GlassTabs />
                     <ReferenceTray />

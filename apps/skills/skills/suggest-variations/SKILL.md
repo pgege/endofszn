@@ -23,12 +23,12 @@ eos change-requests open --artifact-id <id> --title "Variation: calm-editorial"
 cd ~/work/<name> && git fetch && git checkout <its branch>
 ```
 
-Build the direction from its brief (build-a-storefront, steps 4 and 5), `npm run typecheck && npm run lint && npm run build`, commit and push (collect the push with `job <n>` if it's still running). Keep the copy and the sections the same unless the brief says otherwise, so the person compares the look, not the words. Spend about the same effort on each.
+Build the direction from its brief (build-a-storefront, steps 4 and 5), `npm run typecheck && npm run lint`, commit and push: the push returns at once and its checks run in the background, so go straight on to the next direction. Keep the copy and the sections the same unless the brief says otherwise, so the person compares the look, not the words. Spend about the same effort on each.
 
 If the list shows a new version since you started (the person merged one of the variations), stop: say which one became the new version and ask with ask_user whether to carry on with the others. Don't open more.
 
 ## 4. Check each one
-For each, confirm its push printed passing checks and look at it on both screens:
+Each push's result starts a turn of yours by itself ("Background results …"); when all of them are in (the turn is told which tasks still run), confirm the checks passed and look at each on both screens:
 
 ```bash
 eos designs screenshot --artifact-id <id> --revision cr/<n> --path / --device phone -q | view
