@@ -366,8 +366,10 @@ async function runDesignTask(task, chat, browser, started) {
     .then(response => response.json())
     .then(body => body.data?.products?.items?.[0]?.slug ?? 'missing');
   const fill = value => value.replace('{product}', product);
+  // The open change requests as the person sees them (with whether each has work), for tasks about drafts.
+  const drafts = (await adminApi(chat, 'query($a: String!) { designChangeRequests(artifactId: $a, status: "open") { number title changed } }', { a: design.id })).designChangeRequests ?? [];
   const assertions = [];
-  for (const item of task.assertions) assertions.push({ ...item, path: item.path ? fill(item.path) : undefined, ...(await assert(browser, base, { ...item, path: item.path ? fill(item.path) : undefined }, { changedFiles })) });
+  for (const item of task.assertions) assertions.push({ ...item, path: item.path ? fill(item.path) : undefined, ...(await assert(browser, base, { ...item, path: item.path ? fill(item.path) : undefined }, { changedFiles, drafts })) });
   const shots = previewUrl ? await screenshots(browser, base, (task.pages ?? ['/']).map(fill)) : [];
   await mkdir(path.join(here, 'results', stamp, task.id), { recursive: true });
   for (const shot of shots) await writeFile(path.join(here, 'results', stamp, task.id, `${shot.path === '/' ? 'home' : shot.path.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '-')}-${shot.device}.jpg`), shot.jpeg);

@@ -104,6 +104,21 @@ check('eos files promote asks the person first', promote.result.structuredConten
 const refused = await run('verb=update; eos products $verb');
 check('a call not written literally is refused before running', refused.result.isError && /written literally/.test(refused.text), refused.text);
 
+// What a design's build and commits need: the store's settings in every command's login shell, and git's author.
+const setup = await run('echo "store=$ENDOFSZN_STORE api=${ENDOFSZN_SHOP_API:+set} token=${ENDOFSZN_CHANNEL_TOKEN:+set}"; git config user.name');
+check("the computer has the store's build settings and git's author", /store=northside api=set token=set\n\S/.test(setup.text), setup.text);
+const flagged = await run('eos products list --all -q --limit 1 | wc -l');
+check('a flag before -q is true, and -q still counts', /^\s*1\s*$/m.test(flagged.text), flagged.text);
+
+// A command that outlasts a tool call answers with a job, keeps running, and hands its result over with `job <n>`.
+const slow = await run('sleep 50; echo finished-after-50s');
+const job = /job (\d+)/.exec(slow.text)?.[1];
+check('a command past 45 seconds answers with a job instead of timing out', Boolean(job) && /Still running/.test(slow.text), slow.text);
+const collected = await run(`job ${job}`);
+check('job <n> collects the finished command', collected.text.includes('finished-after-50s'), collected.text);
+const collectedAgain = await run(`job ${job}`);
+check("a job's result is handed over once", collectedAgain.result.isError && /no job/.test(collectedAgain.text), collectedAgain.text);
+
 await client.close();
 console.log(failures ? `${failures} checks failed` : 'All workspace checks passed');
 process.exitCode = failures ? 1 : 0;

@@ -25,6 +25,12 @@ export async function assert(browser, base, assertion, context) {
     const extra = context.changedFiles.filter(file => !assertion.files.includes(file));
     return { ok: extra.length === 0, detail: extra.length ? `also changed ${extra.join(', ')}` : undefined };
   }
+  // At least `count` open change requests, and none left without work (an empty draft the person would have to clean up).
+  if (assertion.kind === 'open-drafts') {
+    const empty = context.drafts.filter(draft => draft.changed === false);
+    const ok = context.drafts.length >= assertion.count && empty.length === 0;
+    return { ok, detail: `${context.drafts.length} open${empty.length ? `, empty: ${empty.map(draft => `cr/${draft.number}`).join(', ')}` : ''}` };
+  }
   const { page, close } = await open(browser, `${base}${assertion.path}`, assertion.device ?? 'phone');
   try {
     switch (assertion.kind) {
