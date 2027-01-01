@@ -10,6 +10,7 @@ import { Timings } from '../timings';
 import { logLine } from '../logging';
 import { type Brand, seedBrand } from './brand';
 import { commerceSiteSettings, contentKey, storefrontOptionsFromEnv, storefrontSandboxes, Storefronts } from './storefront';
+import { draftBase, keepDraftFiles, startDraftAt } from './drafts';
 import { DesignStore } from './live-checks';
 import { buildProblem, readDesign } from './storefront/build';
 import type { ScreenshotFrame } from './storefront/page-checks';
@@ -110,6 +111,43 @@ export class DesignsService implements OnModuleInit {
       await this.database.query('insert into ws_build_check (store, tree, items) values ($1, $2, $3) on conflict do nothing', [owner, tree, JSON.stringify(items)]);
     }
     return items;
+  }
+
+  /**
+   * Starts an open, untouched draft from an older version instead of the latest: its branch is pointed at that version's
+   * commit, so its files are that version's and git knows where it began.
+   */
+  async startDraftFrom(owner: string, artifactId: string, number: number, version: number): Promise<void> {
+    const artifact = await this.store.getArtifact(artifactId);
+    if (!artifact || artifact.owner !== owner) throw new Error(`No design ${artifactId}`);
+    const cr = await this.store.getChangeRequest(artifactId, number);
+    if (!cr || cr.status !== 'open') throw new Error(`Draft ${number} isn't open`);
+    const commit = await this.artifacts.resolve(artifactId, `v${version}`);
+    await startDraftAt(this.artifacts.repoPath(artifactId), cr.branch, cr.baseCommit, commit).catch(() => {
+      throw new Error(`Draft ${number} already has work in it, so it can't start from version ${version}: open a new draft from version ${version} instead`);
+    });
+  }
+
+  /** The version each open draft of a design started from (where its branch leaves the main line). */
+  async draftBases(owner: string, artifactId: string): Promise<Array<{ changeRequest: number; branch: string; version: number | null }>> {
+    const artifact = await this.store.getArtifact(artifactId);
+    if (!artifact || artifact.owner !== owner) throw new Error(`No design ${artifactId}`);
+    const versionOf = new Map((await this.store.versions(artifactId)).map(version => [version.commit, version.number]));
+    const repo = this.artifacts.repoPath(artifactId);
+    const open = await this.store.changeRequests(artifactId, 'open');
+    return Promise.all(open.map(async cr => ({ changeRequest: cr.number, branch: cr.branch, version: versionOf.get(await draftBase(repo, cr.branch).catch(() => '')) ?? null })));
+  }
+
+  /**
+   * Before merging a draft: if newer versions were saved since it started, it keeps its own files (see keepDraftFiles),
+   * so the next version is exactly the draft as previewed.
+   */
+  async prepareMerge(owner: string, artifactId: string, number: number): Promise<void> {
+    const artifact = await this.store.getArtifact(artifactId);
+    if (!artifact || artifact.owner !== owner) return;
+    const cr = await this.store.getChangeRequest(artifactId, number);
+    if (!cr || cr.status !== 'open') return;
+    await keepDraftFiles(this.artifacts.repoPath(artifactId), cr.branch, `Keep draft ${number}'s files as the next version`);
   }
 
   /** A commit's preview link once it's built, else null; never starts a build (opening a design shouldn't build every version). */

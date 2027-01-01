@@ -60,6 +60,13 @@ export class DesignsGraphqlController {
     for (const [name, resolve] of Object.entries({ ...resolvers.Query, ...resolvers.Mutation })) {
       flat[name] = (args: unknown, context: Caller) => (resolve as (parent: unknown, args: unknown, context: Caller) => unknown)(null, args, context);
     }
+    // A merge makes the next version exactly the draft as previewed, even when newer versions were saved since it
+    // started (they stay in the history; the dashboard warns before the merge).
+    const merge = flat.mergeChangeRequest as (args: { artifactId: string; number: number }, context: Caller) => unknown;
+    flat.mergeChangeRequest = async (args: { artifactId: string; number: number }, context: Caller) => {
+      if (context.person.canEdit) await this.designs.prepareMerge(context.store, args.artifactId, args.number);
+      return merge(args, context);
+    };
     return (this.rootValue = flat);
   }
 
@@ -93,6 +100,29 @@ export class DesignsGraphqlController {
       throw new NotFoundException(String((error as Error).message ?? error));
     });
     return items.map(item => ({ ...item, overridable: Boolean(item.overridable) }));
+  }
+
+  /** Commerce: a new draft starts from an older version instead of the latest. */
+  @Post('draft-from')
+  @HttpCode(200)
+  async draftFrom(@Headers('x-internal-key') key: string | undefined, @Body() body: { store?: string; design?: string; changeRequest?: number; version?: number }) {
+    this.authorize(key);
+    if (!body.store || !body.design || !Number.isInteger(body.changeRequest) || !Number.isInteger(body.version)) throw new BadRequestException('store, design, changeRequest and version are required');
+    await this.designs.startDraftFrom(body.store, body.design, body.changeRequest as number, body.version as number).catch(error => {
+      throw new BadRequestException(String((error as Error).message ?? error));
+    });
+    return { started: true };
+  }
+
+  /** Commerce: the version each open draft of a design started from. */
+  @Post('draft-bases')
+  @HttpCode(200)
+  draftBases(@Headers('x-internal-key') key: string | undefined, @Body() body: { store?: string; design?: string }) {
+    this.authorize(key);
+    if (!body.store || !body.design) throw new BadRequestException('store and design are required');
+    return this.designs.draftBases(body.store, body.design).catch(error => {
+      throw new NotFoundException(String((error as Error).message ?? error));
+    });
   }
 
   /** Commerce: the store's address changed, so the edge points the new address at its live deployment. */

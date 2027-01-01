@@ -43,6 +43,8 @@ exclude:
   - startDesignPublish
   - startDesignChecks
   - designAction
+  # Drafts are opened with openDesignDraft (eos designs draft), which can start from any version.
+  - openChangeRequest
 patterns:
   args:
     - operation: "*"
@@ -228,6 +230,12 @@ operations:
   renameArtifact: { command: designs rename, fields: id name }
   saveArtifactFiles: { command: designs save-files }
   checkArtifactVersion: { command: designs check-version }
+  openDesignDraft:
+    command: change-requests open
+    examples:
+      - eos change-requests open --artifact-id <design id> --title "Bigger menu photos"
+      - eos change-requests open --artifact-id <design id> --title "Original look with new hours" --from-version 1
+  designDraftStarts: { command: change-requests starts }
   artifactSettings: { command: designs settings }
   updateArtifactSettings: { command: designs update-settings }
   previewScreenshot:

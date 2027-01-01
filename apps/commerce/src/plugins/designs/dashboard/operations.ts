@@ -226,6 +226,25 @@ export const designActionDocument = graphql(`
     }
 `);
 
+/** The version each open change request started from (asked again on every design.updated). */
+export const draftStartsDocument = graphql(`
+    query EndofsznDesignDraftStarts($artifactId: String!) {
+        designDraftStarts(artifactId: $artifactId) {
+            changeRequest
+            version
+        }
+    }
+`);
+
+export const openDraftDocument = graphql(`
+    mutation EndofsznOpenDesignDraft($artifactId: String!, $title: String!, $fromVersion: Int) {
+        openDesignDraft(artifactId: $artifactId, title: $title, fromVersion: $fromVersion) {
+            changeRequest
+            version
+        }
+    }
+`);
+
 /** Under designsKey, so every design.updated (including an action finishing) asks again. */
 export const designActionKey = (id: string) => [...designsKey, 'action', id] as const;
 

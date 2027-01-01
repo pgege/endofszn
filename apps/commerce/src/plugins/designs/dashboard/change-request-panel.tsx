@@ -6,7 +6,7 @@ import { useAssistant } from '../../assistant/dashboard/assistant-provider';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
 import { ChangedFiles } from './changed-files';
 import { CheckBadge, CheckList, failuresText } from './checks';
-import { blocking, formatDate, useDesignAction } from './common';
+import { blocking, formatDate, useDesignAction, useDraftStarts } from './common';
 import { type ChangeRequest, closeDocument, type Design, designsKey, type MergeResult, reopenDocument, startMergeDocument } from './operations';
 import { TimedProgress } from './progress';
 
@@ -73,6 +73,10 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
         onError: error => toast.error(errorMessage(error, 'Something went wrong. Try again.')),
     });
 
+    // A draft that started from an older version merges as exactly itself: say what it leaves out before merging.
+    const startedFrom = useDraftStarts(design.id).get(cr.number) ?? null;
+    const latest = Math.max(0, ...design.versions.map(version => version.number));
+    const leftOut = startedFrom === null ? [] : design.versions.filter(version => version.number > startedFrom).sort((a, b) => a.number - b.number);
     const stopping = blocking(cr.checks);
     const failed = cr.checks.some(check => check.status !== 'passed');
     const status = STATUS[cr.status] ?? STATUS.open;
@@ -94,6 +98,13 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
 
             {canEdit && cr.status === 'open' && (
                 <section className="space-y-2 border-b p-4">
+                    {leftOut.length > 0 && (
+                        <p className="rounded-md border border-amber-400/50 bg-amber-50 p-3 text-sm dark:bg-amber-950">
+                            <span className="font-medium">Version {latest + 1} will be exactly this change request.</span> It started from version {startedFrom}, so it won't include what{' '}
+                            {leftOut.length === 1 ? `version ${leftOut[0].number}` : `versions ${leftOut[0].number} to ${leftOut[leftOut.length - 1].number}`} added ({leftOut.map(version => version.title).join(', ')}).{' '}
+                            {leftOut.length === 1 ? 'It stays' : 'They stay'} in the history.
+                        </p>
+                    )}
                     <Button className="w-full" disabled={busy} onClick={startMerge}>
                         <GitMergeIcon /> {merge.running ? 'Merging and checking…' : 'Merge into a new version'}
                     </Button>
@@ -126,7 +137,7 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
 
             <section className="space-y-2 p-4">
                 <h3 className="text-sm font-semibold">Files changed</h3>
-                <ChangedFiles designId={design.id} from="main" to={`cr/${cr.number}`} onOpen={canEdit ? onOpenFile : undefined} />
+                <ChangedFiles designId={design.id} from={startedFrom ? `v${startedFrom}` : 'main'} to={`cr/${cr.number}`} onOpen={canEdit ? onOpenFile : undefined} />
             </section>
 
             {canEdit && cr.status !== 'merged' && (

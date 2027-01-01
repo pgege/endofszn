@@ -3,6 +3,7 @@ import { Kind } from 'graphql';
 import { AssistantPlugin } from '../assistant/assistant.plugin';
 import { BrandPlugin } from '../brand/brand.plugin';
 import { DesignActionsResolver, DesignActionsService, designActionsSchema } from './api/design-actions';
+import { DesignDraftsResolver, designDraftsSchema } from './api/design-drafts';
 import { DesignPreviewResolver, designPreviewSchema } from './api/design-preview';
 import { DesignsForwarder, DesignsMountResolver, designsSchema } from './api/designs-mount';
 import { InternalDesignPreviewsController } from './api/internal-design-previews.controller';
@@ -28,7 +29,7 @@ const removePreviewCarts = new ScheduledTask({
     imports: [PluginCommonModule, BrandPlugin, AssistantPlugin],
     providers: [DesignsForwarder, DesignActionsService, DesignRenderTriggers, PreviewCartService],
     controllers: [InternalDesignActivityController, InternalDesignPreviewsController],
-    adminApiExtensions: { schema: { kind: Kind.DOCUMENT, definitions: [...designsSchema.definitions, ...designPreviewSchema.definitions, ...designActionsSchema.definitions] }, resolvers: [DesignsMountResolver, DesignPreviewResolver, DesignActionsResolver] },
+    adminApiExtensions: { schema: { kind: Kind.DOCUMENT, definitions: [...designsSchema.definitions, ...designPreviewSchema.definitions, ...designActionsSchema.definitions, ...designDraftsSchema.definitions] }, resolvers: [DesignsMountResolver, DesignPreviewResolver, DesignActionsResolver, DesignDraftsResolver] },
     dashboard: './dashboard/index.tsx',
     configuration: config => {
         config.schedulerOptions.tasks.push(removePreviewCarts);
