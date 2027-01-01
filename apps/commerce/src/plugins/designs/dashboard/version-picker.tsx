@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Badge, Button, Input, Popover, PopoverContent, PopoverTrigger, toast } from '@vendure/dashboard';
-import { ChevronDownIcon, GitCompareIcon, GitPullRequestIcon, HistoryIcon, ImageOffIcon, LoaderCircleIcon } from 'lucide-react';
+import { ChevronDownIcon, GitCompareIcon, GitPullRequestIcon, HistoryIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
 import { formatDate, type Revision, revisionLabel, revisionRef, sameRevision, useDraftStarts } from './common';
@@ -76,6 +76,16 @@ export function VersionPicker({ design, live, selected, canEdit, onSelect, onCom
 
     useEffect(() => {
         if (open) setPointed(selected);
+    }, [open]);
+    // A click in the preview beside it lands in the preview's own frame, which the popover never hears about; the page
+    // does see its window lose focus to that frame, so the picker closes then as for any click outside it.
+    useEffect(() => {
+        if (!open) return;
+        const onBlur = () => {
+            if (document.activeElement instanceof HTMLIFrameElement) setOpen(false);
+        };
+        window.addEventListener('blur', onBlur);
+        return () => window.removeEventListener('blur', onBlur);
     }, [open]);
     useEffect(() => () => clearTimeout(pointTimer.current), []);
 
@@ -201,6 +211,7 @@ export function VersionPicker({ design, live, selected, canEdit, onSelect, onCom
                         setOpen(false);
                     }}
                     onDrafted={number => choose({ kind: 'cr', number })}
+                    onClose={() => setOpen(false)}
                 />
             </PopoverContent>
         </Popover>
@@ -261,6 +272,7 @@ function Peek(props: {
     onOpen: () => void;
     onPublish: (version: number) => void;
     onDrafted: (number: number) => void;
+    onClose: () => void;
 }) {
     const { design, revision, latest, liveHere, startedFrom, canEdit } = props;
     const queryClient = useQueryClient();
@@ -294,12 +306,17 @@ function Peek(props: {
     return (
         <div className="flex min-h-0 flex-col gap-3 overflow-auto p-4">
             <div className="space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-semibold">
-                        {revisionLabel(revision)} · {version?.title ?? cr?.title ?? ''}
-                    </h3>
-                    {revision.kind === 'version' && revision.number === liveHere && <Badge variant="success">Live</Badge>}
-                    {revision.kind === 'version' && revision.number === latest && <Badge variant="primary">Latest</Badge>}
+                <div className="flex items-start gap-2">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                        <h3 className="font-semibold">
+                            {revisionLabel(revision)} · {version?.title ?? cr?.title ?? ''}
+                        </h3>
+                        {revision.kind === 'version' && revision.number === liveHere && <Badge variant="success">Live</Badge>}
+                        {revision.kind === 'version' && revision.number === latest && <Badge variant="primary">Latest</Badge>}
+                    </div>
+                    <Button size="icon-sm" variant="ghost" aria-label="Close" title="Close" className="-mt-1 -mr-1 shrink-0" onClick={props.onClose}>
+                        <XIcon />
+                    </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
                     {version ? `Saved ${formatDate(version.createdAt)} by ${version.author}` : cr ? `By ${cr.openedBy}, started from version ${startedFrom ?? latest}${startedFrom === latest ? ', the latest' : ''}` : ''}
