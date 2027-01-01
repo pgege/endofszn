@@ -110,7 +110,7 @@ export function PublishDialog({ design, version, live, onClose }: PublishProps) 
                     )}
                     {unforgivable.length > 0 && (
                         <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
-                            {unforgivable.map(item => item.name).join(', ')} must pass before this version can go live. Fix it in a change request, merge, then publish the new version.
+                            {unforgivable.map(item => item.name).join(', ')} must pass before this version can go live. Fix it in a draft, merge, then publish the new version.
                         </p>
                     )}
                     {canOverride && (

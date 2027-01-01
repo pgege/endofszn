@@ -273,6 +273,23 @@ export async function screenshotPage(url: string, device: Device, options: { bro
   }
 }
 
+/**
+ * A small picture of a page for lists (the design page's version picker): the top of the page at a desktop width,
+ * drawn at half scale (640 by 400) as a light JPEG of a few tens of kilobytes.
+ */
+export async function thumbnailOfPage(url: string, options: { browserEndpoint?: string } = {}): Promise<Buffer> {
+  const { chromium } = await import('playwright-core');
+  const browser = options.browserEndpoint ? await chromium.connectOverCDP(options.browserEndpoint, { timeout: 20_000 }) : await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 0.5 });
+    const page = await context.newPage();
+    await page.goto(url, { waitUntil: 'networkidle', timeout: 30_000 });
+    return await page.screenshot({ type: 'jpeg', quality: 70 });
+  } finally {
+    await browser.close();
+  }
+}
+
 export const PAGE_CHECKS = ['pages', 'shopper journey', 'pictures', 'links', 'accessibility'] as const;
 
 /** Every page check as one that couldn't run, with the reason. */

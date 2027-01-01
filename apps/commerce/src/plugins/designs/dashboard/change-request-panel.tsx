@@ -60,7 +60,7 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
         mutationFn: () => api.mutate(closeDocument, args),
         onSuccess: () => {
             void refresh();
-            toast.success(`Change request ${cr.number} closed. Its work is kept, and it can be reopened.`);
+            toast.success(`Draft ${cr.number} closed. Its work is kept, and it can be reopened.`);
         },
         onError: error => toast.error(errorMessage(error, 'Something went wrong. Try again.')),
     });
@@ -68,7 +68,7 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
         mutationFn: () => api.mutate(reopenDocument, args),
         onSuccess: () => {
             void refresh();
-            toast.success(`Change request ${cr.number} reopened`);
+            toast.success(`Draft ${cr.number} reopened`);
         },
         onError: error => toast.error(errorMessage(error, 'Something went wrong. Try again.')),
     });
@@ -87,7 +87,7 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
             <div className="space-y-1 border-b p-4">
                 <div className="flex items-center gap-2">
                     <Badge variant={status.variant}>{status.label}</Badge>
-                    <span className="text-sm text-muted-foreground">Change request {cr.number}</span>
+                    <span className="text-sm text-muted-foreground">Draft {cr.number}</span>
                 </div>
                 <h2 className="font-semibold">{cr.title}</h2>
                 <p className="text-xs text-muted-foreground">
@@ -100,7 +100,7 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
                 <section className="space-y-2 border-b p-4">
                     {leftOut.length > 0 && (
                         <p className="rounded-md border border-amber-400/50 bg-amber-50 p-3 text-sm dark:bg-amber-950">
-                            <span className="font-medium">Version {latest + 1} will be exactly this change request.</span> It started from version {startedFrom}, so it won't include what{' '}
+                            <span className="font-medium">Version {latest + 1} will be exactly this draft.</span> It started from version {startedFrom}, so it won't include what{' '}
                             {leftOut.length === 1 ? `version ${leftOut[0].number}` : `versions ${leftOut[0].number} to ${leftOut[leftOut.length - 1].number}`} added ({leftOut.map(version => version.title).join(', ')}).{' '}
                             {leftOut.length === 1 ? 'It stays' : 'They stay'} in the history.
                         </p>
@@ -168,7 +168,7 @@ function MergeRefusal({ result }: { result: MergeResult }) {
                             <li key={path}>{path}</li>
                         ))}
                     </ul>
-                    <p className="text-xs text-muted-foreground">Edit these files in the change request to match, or ask the assistant to bring it up to date.</p>
+                    <p className="text-xs text-muted-foreground">Edit these files in the draft to match, or ask the assistant to bring it up to date.</p>
                 </>
             ) : result.reason === 'checks' ? (
                 <>

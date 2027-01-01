@@ -20,7 +20,7 @@ type Devices = 'phone' | 'desktop' | 'both';
 function RevisionSelect({ design, value, onChange, label }: { design: Design; value: Revision; onChange: (revision: Revision) => void; label: string }) {
     const options: Array<{ value: string; label: string }> = [
         ...design.versions.map(version => ({ value: `v${version.number}`, label: `Version ${version.number} · ${version.title}` })),
-        ...design.changeRequests.filter(cr => cr.status === 'open').map(cr => ({ value: `cr/${cr.number}`, label: `Change request ${cr.number} · ${cr.title}` })),
+        ...design.changeRequests.filter(cr => cr.status === 'open').map(cr => ({ value: `cr/${cr.number}`, label: `Draft ${cr.number} · ${cr.title}` })),
     ];
     const current = options.find(option => option.value === revisionRef(value));
     return (

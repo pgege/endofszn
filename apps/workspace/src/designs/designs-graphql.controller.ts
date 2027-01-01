@@ -79,13 +79,16 @@ export class DesignsGraphqlController {
     return { queued: Boolean(body.store) };
   }
 
-  /** Commerce: the preview of a design's revision as the design page shows it (building, ready or failed); starts it if needed. */
+  /**
+   * Commerce: the preview of a design's revision as the design page shows it (building, ready or failed); starts it
+   * if needed, unless `build` is false (the version picker's picture never starts a build).
+   */
   @Post('preview')
   @HttpCode(200)
-  preview(@Headers('x-internal-key') key: string | undefined, @Body() body: { store?: string; design?: string; revision?: string; again?: boolean }) {
+  preview(@Headers('x-internal-key') key: string | undefined, @Body() body: { store?: string; design?: string; revision?: string; again?: boolean; build?: boolean }) {
     this.authorize(key);
     if (!body.store || !body.design || !body.revision) throw new BadRequestException('store, design and revision are required');
-    return (body.again ? this.designs.previewAgain(body.store, body.design, body.revision) : this.designs.previewOf(body.store, body.design, body.revision)).catch(error => {
+    return (body.again ? this.designs.previewAgain(body.store, body.design, body.revision) : this.designs.previewOf(body.store, body.design, body.revision, body.build !== false)).catch(error => {
       throw new NotFoundException(String((error as Error).message ?? error));
     });
   }

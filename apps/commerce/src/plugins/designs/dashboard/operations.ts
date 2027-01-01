@@ -274,10 +274,22 @@ export const designPreviewDocument = graphql(`
         designPreview(design: $design, revision: $revision) {
             status
             url
+            thumbnail
             problem
         }
     }
 `);
+
+/** A revision's small picture for the version picker: never starts a build (pointing at a row shouldn't build it). */
+export const designPictureDocument = graphql(`
+    query EndofsznDesignPicture($design: String!, $revision: String!) {
+        designPreview(design: $design, revision: $revision, build: false) {
+            status
+            thumbnail
+        }
+    }
+`);
+export const designPictureKey = (id: string, revision: string) => [...designsKey, 'picture', id, revision] as const;
 
 export const buildDesignPreviewAgainDocument = graphql(`
     mutation EndofsznBuildDesignPreviewAgain($design: String!, $revision: String!) {

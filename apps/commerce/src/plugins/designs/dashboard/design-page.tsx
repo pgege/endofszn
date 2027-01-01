@@ -11,7 +11,7 @@ import { type NameAction, NameDialog } from './name-dialog';
 import { buildDesignPreviewAgainDocument, type ChangeRequest, type Design, designDocument, designKey, designsKey, type LiveVersion } from './operations';
 import { type Device, DeviceToggle, OpenPreviewButton, PreviewPane } from './preview-pane';
 import { PublishDialog } from './publish-dialog';
-import { RevisionSwitcher } from './revision-switcher';
+import { VersionPicker } from './version-picker';
 
 const CodeView = lazy(() => import('./code-view'));
 
@@ -129,11 +129,13 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
                     <ArrowLeftIcon /> Designs
                 </Button>
                 <h1 className="max-w-[16rem] truncate font-semibold">{design.name}</h1>
-                <RevisionSwitcher
+                <VersionPicker
                     design={design}
                     live={live}
                     selected={selected}
+                    canEdit={canEdit}
                     onSelect={revision => select(revision)}
+                    onPublish={setPublishing}
                     onCompare={() => go({ at: search.at, view: 'compare', from: revisionRef(compareFrom), to: revisionRef(compareTo) })}
                 />
                 <div role="group" aria-label="View" className="flex items-center rounded-md border p-0.5">
@@ -181,7 +183,7 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
             {view !== 'compare' && selected.kind === 'version' && mine && canEdit && (
                 <div className="flex flex-wrap items-center gap-2 border-b bg-muted/50 px-3 py-1.5 text-sm">
                     <span>
-                        You have an open change request: <span className="font-medium">#{mine.number} {mine.title}</span>
+                        You have an open draft: <span className="font-medium">#{mine.number} {mine.title}</span>
                     </span>
                     <Button size="sm" variant="outline" className="ml-auto" onClick={() => select({ kind: 'cr', number: mine.number })}>
                         Continue where you left off
@@ -205,7 +207,7 @@ function DesignWorkspace({ design, live }: { design: Design; live: LiveVersion |
                                         editable={editable}
                                         readOnlyReason={
                                             selected.kind === 'cr'
-                                                ? `This change request is ${cr?.status ?? 'not open'}, so it can't be edited. Reopen it to keep working on it.`
+                                                ? `This draft is ${cr?.status ?? 'not open'}, so it can't be edited. Reopen it to keep working on it.`
                                                 : `This is an older version. Open the latest version (${latest?.number}) to make changes.`
                                         }
                                         reveal={reveal}
@@ -245,7 +247,7 @@ function Banner({ design, selected, cr, liveHere, myName }: { design: Design; se
         const state = cr?.status === 'merged' ? ` · merged as version ${cr.mergedVersion}` : cr?.status === 'closed' ? ' · closed' : '';
         return (
             <div className="border-b bg-blue-50 px-3 py-1.5 text-sm dark:bg-blue-950">
-                <span className="font-medium">{yours ? `Your edits (cr/${selected.number})` : `Change request ${selected.number} preview`}</span>
+                <span className="font-medium">{yours ? `Your edits (draft ${selected.number})` : `Draft ${selected.number} preview`}</span>
                 {cr ? `: ${cr.title}` : ''}
                 {state}
                 <span className="text-muted-foreground"> · Shoppers don't see this until it's merged and published.</span>

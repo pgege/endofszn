@@ -8,7 +8,7 @@ import { addressOf, cacheControlOf, contentType, deploymentPrefix, liveKey, live
 import type { Server } from 'node:http';
 import { localEdgeServer, PREVIEW_PATH, previewPrefix, storefrontHandler } from './handler';
 import type { StorefrontOptions } from './options';
-import { checkedRoutes, pageChecks, pageChecksCouldnt, type ScreenshotFrame, screenshotPage } from './page-checks';
+import { checkedRoutes, pageChecks, pageChecksCouldnt, type ScreenshotFrame, screenshotPage, thumbnailOfPage } from './page-checks';
 import { securityScan } from './security-scan';
 import { kitAddsCanonical, robotsTxt, seoReview, sitemapXml, withConfigInShell, type Finding } from './seo';
 import { LocalFileStore, uploadFiles, type FileStore } from './storage';
@@ -68,6 +68,8 @@ export interface PreviewResult {
 }
 
 const PREVIEW_MARKER = '.preview.json';
+/** A built preview's small picture, served beside its pages. */
+const THUMBNAIL = '__thumbnail.jpg';
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const findings = (list: Finding[]) => list.map(finding => `${finding.path} ${finding.problem}`);
@@ -306,8 +308,31 @@ export class Storefronts {
     await this.timed('upload', { store, commit: ref }, () => uploadFiles(this.deployStorage, prefix, built.files, contentType, cacheControlOf));
     const pages = [...built.files.keys()].filter(name => name === 'index.html' || name.endsWith('/index.html')).sort();
     // Written last: its presence means the whole preview is uploaded.
-    await this.deployStorage.put(`${prefix}/${PREVIEW_MARKER}`, JSON.stringify({ ref, pages, at: new Date().toISOString() }), 'application/json');
+    const at = new Date().toISOString();
+    await this.deployStorage.put(`${prefix}/${PREVIEW_MARKER}`, JSON.stringify({ ref, pages, at }), 'application/json');
+    void this.takeThumbnail(store, ref, pages, at);
     return { url, pages };
+  }
+
+  /**
+   * The preview's small picture for lists, taken once after it's built; the marker then says it exists, so asking for
+   * a preview never costs another storage read. A failure only means no picture.
+   */
+  private async takeThumbnail(store: string, ref: string, pages: string[], at: string): Promise<void> {
+    const prefix = previewPrefix(store, ref);
+    try {
+      const picture = await this.timed('thumbnail', { store, commit: ref }, () => thumbnailOfPage(this.previewUrl(store, ref), { browserEndpoint: this.options.browserEndpoint }));
+      await this.deployStorage.put(`${prefix}/${THUMBNAIL}`, picture, 'image/jpeg', 'public, max-age=31536000, immutable');
+      await this.deployStorage.put(`${prefix}/${PREVIEW_MARKER}`, JSON.stringify({ ref, pages, at, thumbnail: true }), 'application/json');
+    } catch {
+      // No picture: the picker shows the design's name instead.
+    }
+  }
+
+  /** The preview's small picture, once taken. */
+  async thumbnailUrl(store: string, ref: string): Promise<string | null> {
+    const marker = await this.deployStorage.get(`${previewPrefix(store, ref)}/${PREVIEW_MARKER}`).catch(() => null);
+    return marker && (JSON.parse(marker.toString('utf8')) as { thumbnail?: boolean }).thumbnail ? `${this.previewUrl(store, ref)}${THUMBNAIL}` : null;
   }
 
   /**

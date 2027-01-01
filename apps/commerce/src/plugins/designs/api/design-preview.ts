@@ -16,10 +16,12 @@ const WORKSPACE_URL = () =>
 export const designPreviewSchema = gql`
   "A revision's preview, as the design page shows it."
   type DesignPreview {
-    "building, ready or failed."
+    "building, ready or failed; none when asked with build false and nothing has built it."
     status: String!
     "Where it can be seen, once ready."
     url: String
+    "A small picture of its home page (640 by 400), taken once it's built."
+    thumbnail: String
     "Why the build failed (the end of its output), when it did."
     problem: String
   }
@@ -27,14 +29,16 @@ export const designPreviewSchema = gql`
   extend type Query {
     """
     The preview of a design's revision: ready (with its address), building, or failed (with why). Asking starts the
-    build when nothing has, and the store's live updates say when a build finishes (design.updated), so the page asks
-    again then. Staff and owners.
+    build when nothing has (unless build is false), and the store's live updates say when a build finishes
+    (design.updated), so the page asks again then. Staff and owners.
     """
     designPreview(
       "The design's id."
       design: String!
       "v<number>, cr/<number> or a commit."
       revision: String!
+      "Start the build when nothing has; true when left out."
+      build: Boolean
     ): DesignPreview!
   }
 
@@ -53,8 +57,9 @@ export const designPreviewSchema = gql`
 `;
 
 interface DesignPreview {
-  status: 'building' | 'ready' | 'failed';
+  status: 'building' | 'ready' | 'failed' | 'none';
   url: string | null;
+  thumbnail: string | null;
   problem: string | null;
 }
 
@@ -65,9 +70,9 @@ export class DesignPreviewResolver {
   @Allow(Permission.ReadCatalog, manageStorePermission.Permission)
   designPreview(
     @Ctx() ctx: RequestContext,
-    @Args() args: { design: string; revision: string },
+    @Args() args: { design: string; revision: string; build?: boolean | null },
   ): Promise<DesignPreview> {
-    return this.ask(ctx, args, false);
+    return this.ask(ctx, args, false, args.build !== false);
   }
 
   @Mutation()
@@ -83,6 +88,7 @@ export class DesignPreviewResolver {
     ctx: RequestContext,
     args: { design: string; revision: string },
     again: boolean,
+    build = true,
   ): Promise<DesignPreview> {
     if (ctx.channel.code === DEFAULT_CHANNEL_CODE)
       throw new UserInputError('Select a store first');
@@ -99,6 +105,7 @@ export class DesignPreviewResolver {
           design: args.design,
           revision: args.revision,
           again,
+          build,
         }),
         signal: AbortSignal.timeout(20_000),
       },

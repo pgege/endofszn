@@ -29,8 +29,11 @@ async function protectedPaths(): Promise<string[]> {
 
 /** A revision's preview: being built, ready at its address, or failed with the end of the build's output. */
 export interface PreviewState {
-  status: 'building' | 'ready' | 'failed';
+  /** `none` only when asked not to build: nothing has built these files yet. */
+  status: 'building' | 'ready' | 'failed' | 'none';
   url: string | null;
+  /** The preview's small picture for lists, once taken. */
+  thumbnail: string | null;
   problem: string | null;
 }
 
@@ -157,9 +160,9 @@ export class DesignsService implements OnModuleInit {
   }
 
   /** A revision's preview as the design page shows it; starts building it when nothing has. */
-  async previewOf(owner: string, artifactId: string, revision: string): Promise<PreviewState> {
+  async previewOf(owner: string, artifactId: string, revision: string, build = true): Promise<PreviewState> {
     const files = await this.filesAt(artifactId, await this.commitOf(owner, artifactId, revision));
-    return this.stateOf(owner, files);
+    return this.stateOf(owner, files, build);
   }
 
   /** Forgets a failed preview and builds it again (it failed for a reason outside the code, such as a service briefly down). */
@@ -183,13 +186,15 @@ export class DesignsService implements OnModuleInit {
     return picture;
   }
 
-  private async stateOf(owner: string, files: Map<string, Buffer>): Promise<PreviewState> {
+  private async stateOf(owner: string, files: Map<string, Buffer>, build = true): Promise<PreviewState> {
     const ref = await this.refOfFiles(owner, files);
-    if (await this.storefronts.previewBuilt(owner, ref)) return { status: 'ready', url: this.storefronts.previewUrl(owner, ref), problem: null };
+    if (await this.storefronts.previewBuilt(owner, ref)) return { status: 'ready', url: this.storefronts.previewUrl(owner, ref), thumbnail: await this.storefronts.thumbnailUrl(owner, ref), problem: null };
     const problem = this.failures.get(`${owner}:${ref}`);
-    if (problem) return { status: 'failed', url: null, problem };
+    if (problem) return { status: 'failed', url: null, thumbnail: null, problem };
+    if (this.building.has(`${owner}:${ref}`)) return { status: 'building', url: null, thumbnail: null, problem: null };
+    if (!build) return { status: 'none', url: null, thumbnail: null, problem: null };
     void this.build(owner, ref, files, 'asked');
-    return { status: 'building', url: null, problem: null };
+    return { status: 'building', url: null, thumbnail: null, problem: null };
   }
 
   /**

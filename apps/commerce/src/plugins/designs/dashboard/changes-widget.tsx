@@ -81,7 +81,7 @@ export function ChangesWaitingWidget() {
                 </Centered>
             ) : items.length === 0 ? (
                 <Centered>
-                    <EmptyState className="border-0" illustration={null} icon={<GitPullRequestIcon />} title="Nothing waiting" description="Change requests ready to merge and versions ready to publish show here." />
+                    <EmptyState className="border-0" illustration={null} icon={<GitPullRequestIcon />} title="Nothing waiting" description="Drafts ready to merge and versions ready to publish show here." />
                 </Centered>
             ) : (
                 <ul className="space-y-1">

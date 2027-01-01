@@ -198,7 +198,7 @@ function LiveCard({ live, design, canEdit, onName }: { live: Live | null; design
                     </span>
                 )}
                 <span className="flex items-center gap-1.5 text-muted-foreground">
-                    <GitPullRequestIcon className="size-4" /> {openRequests ? `${plural(openRequests, 'open change request')}` : 'No open change requests'}
+                    <GitPullRequestIcon className="size-4" /> {openRequests ? `${plural(openRequests, 'open draft')}` : 'No open drafts'}
                 </span>
                 {newer.length > 0 && (
                     <span className="flex items-center gap-1.5">
@@ -228,7 +228,7 @@ function DesignCard({ design, designs, canEdit, onName }: { design: DesignSummar
             </CardHeader>
             <CardContent className="space-y-1 text-sm text-muted-foreground">
                 {latest && <p>Updated {timeAgo(latest.createdAt)} by {latest.author}</p>}
-                <p>{design.changeRequests.length ? plural(design.changeRequests.length, 'open change request') : 'No open change requests'}</p>
+                <p>{design.changeRequests.length ? plural(design.changeRequests.length, 'open draft') : 'No open drafts'}</p>
                 {parent && <p>Copied from {parent.name}</p>}
             </CardContent>
         </Card>

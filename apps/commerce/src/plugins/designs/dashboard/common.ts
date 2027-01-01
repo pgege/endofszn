@@ -70,7 +70,8 @@ export function parseRevision(value: unknown): Revision | null {
     return cr ? { kind: 'cr', number: Number(cr[1]) } : null;
 }
 
-export const revisionLabel = (revision: Revision) => (revision.kind === 'version' ? `Version ${revision.number}` : `Change request ${revision.number}`);
+/** How the dashboard names a revision: merchants see drafts and versions (change requests are the API's and git's word). */
+export const revisionLabel = (revision: Revision) => (revision.kind === 'version' ? `Version ${revision.number}` : `Draft ${revision.number}`);
 
 export const sameRevision = (a: Revision | null, b: Revision | null) => !!a && !!b && a.kind === b.kind && a.number === b.number;
 

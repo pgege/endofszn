@@ -127,7 +127,7 @@ export default function CodeView({ designId, revision, editable, readOnlyReason,
             setOpen(list => list.map(file => (dirty.some(item => item.path === file.path) ? { ...file, original: file.text } : file)));
             setMessage('');
             void queryClient.invalidateQueries({ queryKey: designsKey });
-            toast.success(changeRequest ? `Saved to change request ${result.number}` : `Saved. Your edits are in change request ${result.number}, so nothing changed on the live site.`);
+            toast.success(changeRequest ? `Saved to draft ${result.number}` : `Saved. Your edits are in draft ${result.number}, so nothing changed on the live site.`);
             onSaved(result.number, !changeRequest);
         } catch (error) {
             toast.error(`Not saved: ${errorMessage(error, 'Something went wrong. Try again.')}`);
@@ -264,7 +264,7 @@ export default function CodeView({ designId, revision, editable, readOnlyReason,
                 ) : (
                     <p className="p-6 text-sm text-muted-foreground">
                         Open a file from the list.{' '}
-                        {editable ? (revision.kind === 'cr' ? 'Saving adds your edits to this change request.' : 'Saving puts your edits in a change request of your own, so nothing changes on the live site until it is merged and published.') : ''}
+                        {editable ? (revision.kind === 'cr' ? 'Saving adds your edits to this draft.' : 'Saving puts your edits in a draft of your own, so nothing changes on the live site until it is merged and published.') : ''}
                     </p>
                 )}
             </section>
