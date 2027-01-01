@@ -10,6 +10,7 @@ import { ComputersService, CONTEXT } from '../computers.service';
 import { config } from '../config';
 import { logLine } from '../logging';
 import { Timings } from '../timings';
+import { refusalLevel } from './refusals';
 
 const ASSISTANT_SESSION_META = 'endofszn/assistantSession';
 const RUN_META = 'endofszn/runId';
@@ -50,15 +51,17 @@ export class WorkspaceMcpService {
     const server = this.server(req);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     // A request the transport refuses (a 400 or 406) says why only here: log it with what the client sent.
-    transport.onerror = error =>
-      logLine('warn', {
+    transport.onerror = error => {
+      const method = typeof req.body === 'object' && req.body && 'method' in req.body ? String((req.body as { method: unknown }).method) : Array.isArray(req.body) ? 'batch' : typeof req.body;
+      logLine(refusalLevel(error.message, method), {
         context: 'workspace-mcp',
         message: `Refused an MCP request: ${error.message}`,
-        method: typeof req.body === 'object' && req.body && 'method' in req.body ? String((req.body as { method: unknown }).method) : Array.isArray(req.body) ? 'batch' : typeof req.body,
+        method,
         protocolVersion: req.header('mcp-protocol-version') ?? null,
         accept: req.header('accept') ?? null,
         session: req.header('mcp-session-id') ? 'present' : 'absent',
       });
+    };
     res.on('close', () => {
       void transport.close();
       void server.close();
