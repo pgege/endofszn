@@ -235,7 +235,12 @@ operations:
     examples:
       - eos change-requests open --artifact-id <design id> --title "Bigger menu photos"
       - eos change-requests open --artifact-id <design id> --title "Original look with new hours" --from-version 1
-  designDraftStarts: { command: change-requests starts }
+  designChangeRequests:
+    command: change-requests list
+    fields: number title status startedFrom changed updatedAt branch
+    examples:
+      - eos change-requests list --artifact-id <design id> --status open
+  designChangeRequest: { command: change-requests get }
   artifactSettings: { command: designs settings }
   updateArtifactSettings: { command: designs update-settings }
   previewScreenshot:

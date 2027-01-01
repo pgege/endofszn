@@ -65,4 +65,8 @@ export class AssistantFile extends VendureEntity {
 
     @Column('simple-json', { nullable: true })
     madeWith: PictureMade | null;
+
+    /** The store picture (Asset) this file became, so adding it again reuses that picture instead of copying it. */
+    @EntityId({ nullable: true })
+    assetId: ID | null;
 }

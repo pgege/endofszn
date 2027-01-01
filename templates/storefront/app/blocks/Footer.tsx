@@ -1,4 +1,5 @@
 import { getKitConfig, usePrivacyChoices, useOrders, useShopper } from '@endofszn/storefront-kit';
+import { useSyncExternalStore } from 'react';
 import { Link } from 'react-router';
 
 const LINKS: Array<{ label: string; to: string }> = [];
@@ -40,8 +41,23 @@ export function Footer() {
         </nav>
       </div>
       <p className="site text-muted-foreground pb-8 text-xs">
-        © {new Date().getFullYear()} {storeName}
+        © <Year />
+        {storeName}
       </p>
     </footer>
   );
+}
+
+/**
+ * This year, drawn once the page runs in the browser. Pages are built ahead of time, so a year written into them would
+ * be the build's: around New Year it differs from the visitor's, and React stops with a hydration error.
+ */
+function Year() {
+  // None while building and hydrating (the server snapshot), the browser's year right after.
+  const year = useSyncExternalStore(
+    () => () => undefined,
+    () => new Date().getFullYear(),
+    () => null,
+  );
+  return year ? <>{year} </> : null;
 }

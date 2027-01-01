@@ -6,7 +6,7 @@ import { useAssistant } from '../../assistant/dashboard/assistant-provider';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
 import { ChangedFiles } from './changed-files';
 import { CheckBadge, CheckList, failuresText } from './checks';
-import { blocking, formatDate, useDesignAction, useDraftStarts } from './common';
+import { blocking, formatDate, useDesignAction, useDraftInfo } from './common';
 import { type ChangeRequest, closeDocument, type Design, designsKey, type MergeResult, reopenDocument, startMergeDocument } from './operations';
 import { TimedProgress } from './progress';
 
@@ -74,7 +74,10 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
     });
 
     // A draft that started from an older version merges as exactly itself: say what it leaves out before merging.
-    const startedFrom = useDraftStarts(design.id).get(cr.number) ?? null;
+    const draft = useDraftInfo(design.id).get(cr.number);
+    const startedFrom = draft?.startedFrom ?? null;
+    // A draft with no work yet (opened, nothing pushed) has nothing to merge: no Merge button until it has.
+    const empty = draft?.changed === false;
     const latest = Math.max(0, ...design.versions.map(version => version.number));
     const leftOut = startedFrom === null ? [] : design.versions.filter(version => version.number > startedFrom).sort((a, b) => a.number - b.number);
     const stopping = blocking(cr.checks);
@@ -96,7 +99,14 @@ export function ChangeRequestPanel({ design, cr, canEdit, onMerged, onOpenFile }
                 </p>
             </div>
 
-            {canEdit && cr.status === 'open' && (
+            {canEdit && cr.status === 'open' && empty && (
+                <section className="space-y-1 border-b p-4">
+                    <p className="text-sm font-medium">Nothing changed yet</p>
+                    <p className="text-xs text-muted-foreground">This draft has no work in it, so there's nothing to merge. It gets a Merge button once someone saves to it.</p>
+                </section>
+            )}
+
+            {canEdit && cr.status === 'open' && !empty && (
                 <section className="space-y-2 border-b p-4">
                     {leftOut.length > 0 && (
                         <p className="rounded-md border border-amber-400/50 bg-amber-50 p-3 text-sm dark:bg-amber-950">

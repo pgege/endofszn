@@ -30,5 +30,7 @@ If the person also attached the photos (a zip, or the pictures themselves), matc
 - Say the plan in numbers first ("Create 12 products and update 30 prices") and keep a running count.
 - Prices in a spreadsheet are usually in major units: 68 or 68.00 becomes 6800.
 - Write each change into a file first (`~/work/updates.jsonl` for existing variants, one line per variant), check it (`head`, `wc -l`), then apply it in one command fed from the file (`eos product-variants update-many --from ~/work/updates.jsonl`), so the person is asked once. New products follow create-a-product with the matching eos commands; keep the count of rows done in `~/work/` so a long import can carry on after a break.
+- A whole import (products, then their variants, then their pictures, then collections) is one approval when it's one command: prepare every file first (products.jsonl, variants.jsonl, pictures.jsonl), then chain the steps with `&&` in a single command, reading the ids each step creates from its `--json` output with `jq`. Don't split it into one approved command per step: each one stops and asks the person again.
+- Promote each chat picture once and reuse its asset id for every product that shows it.
 - "Allow for this chat" on the first approval covers the rest of this store's catalogue changes.
 - If a batch fails, stop, report which rows were done and which weren't, and ask how to go on.

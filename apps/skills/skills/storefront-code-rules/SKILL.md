@@ -19,7 +19,7 @@ npm ci                                                                      # on
 
 - Start from the latest version. Only when the person asks to go back to an older one, add `--from-version <n>`; if your context shows them looking at an older version, ask which version to start from first.
 - One change request per piece of work the person would name ("new hero", "size guide page"). Keep working on the same one until it's merged; open a new one for the next piece. Never check out one change request's branch to start another.
-- Merging makes the next version exactly the change request, as its preview shows. If newer versions were merged after it started, they aren't included: bring them in first (`git fetch && git merge origin/main`, then push) when the person wants both, and say in your reply when it leaves them out. `eos change-requests starts --artifact-id <id>` lists the version each open one started from.
+- Merging makes the next version exactly the change request, as its preview shows. If newer versions were merged after it started, they aren't included: bring them in first (`git fetch && git merge origin/main`, then push) when the person wants both, and say in your reply when it leaves them out. `eos change-requests list --artifact-id <id> --status open` lists the open ones with the version each started from and whether it has work yet (`eos change-requests get --artifact-id <id> --number <n>` for one).
 - Already cloned: `git fetch && git checkout <branch>`.
 - The computer has no other internet. `npm ci` and `npm install` reach the store's registry only.
 
@@ -73,6 +73,6 @@ git add -A && git commit -m "Hero: split layout with the spring collection" && g
 
 - Push only to the change request's branch; main moves only by merging.
 - Fix type errors from the first one down; later ones often follow from it. Lint covers hooks, accessibility (`jsx-a11y`) and banned APIs, and runs only here, so don't skip it.
-- Every push is type checked and built again on the server and gets a preview; `git push` returns when that's done and prints the results and the preview's address. Never sleep or poll for them.
+- Every push is type checked and built again on the server and gets a preview; `git push` returns when that's done and prints the results and the preview's address (or why the preview didn't build). That usually takes over 45 seconds, so the command answers "Still running: job <n>": run `job <n>` to get the push's result. Never push again, sleep or poll instead.
 - Look at the result (mobile-first): `eos designs screenshot --artifact-id <id> --revision cr/<n> --path / --device phone -q | view`.
 - Merge when the person is happy: `eos change-requests merge --artifact-id <id> --number <n>`. It becomes the next version; nothing goes live (publish-a-design).

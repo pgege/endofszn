@@ -34,6 +34,14 @@ const PAGES_AT_ONCE = 4;
 /** The Shop API's own failures are the store's data, not the design's errors (as the studio's checks treated them). */
 const SHOP_API = '/shop-api';
 
+/**
+ * The storefront kit's placeholder product page (PLACEHOLDER_PRODUCT_PATH), built only while a store has no products so
+ * the product route still has a page; it shows "not found", so product rules (Add to cart, product JSON-LD) skip it.
+ */
+export function isPlaceholderProduct(path: string): boolean {
+  return /\/products\/example\/?$/.test(path);
+}
+
 /** The routes to check from the built pages (`products/tee/index.html` → `/products/tee/`): the shallowest eight. */
 export function checkedRoutes(pages: string[]): string[] {
   const routes = pages
@@ -111,7 +119,9 @@ async function journey(page: Page, url: string): Promise<Outcome[]> {
   } else {
     checks.push({ check: 'the consent choice offers Allow and Decline with equal weight', ok: false, detail: 'no consent banner with Allow and Decline appeared for a new visitor' });
   }
-  if (!/\/products\/[^/]+\/?$/.test(new URL(url).pathname)) return checks;
+  // The cart is checked on a real product page; the kit's placeholder (a store with no products yet) has none to add.
+  const path = new URL(url).pathname;
+  if (!/\/products\/[^/]+\/?$/.test(path) || isPlaceholderProduct(path)) return checks;
   const cartButton = page.getByRole('button', { name: /^cart/i }).first();
   const before = (await cartButton.getAttribute('aria-label').catch(() => null)) ?? (await cartButton.textContent().catch(() => null));
   const add = page.getByRole('button', { name: /add to (cart|bag)/i }).first();

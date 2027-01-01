@@ -10,6 +10,7 @@ import { ComputersService, CONTEXT } from '../computers.service';
 import { config } from '../config';
 import { logLine } from '../logging';
 import { Timings } from '../timings';
+import { RunningCommands } from './running-commands';
 
 const ASSISTANT_SESSION_META = 'endofszn/assistantSession';
 const RUN_META = 'endofszn/runId';
@@ -29,9 +30,17 @@ function bearerToken(req: Request): string | undefined {
   return header?.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() || undefined : undefined;
 }
 
+/**
+ * How long a tool call waits for its command: under AgentCore Gateway's invocation limit (about 55 seconds) and
+ * CloudFront's 60, so a longer command is answered with a job number instead of the gateway's timeout.
+ */
+const RUNNING_DEADLINE_MS = 45_000;
+
 /** The `sandbox_run` tool over MCP: one stateless server per request, like the other agent targets. */
 @Injectable()
 export class WorkspaceMcpService {
+  private readonly running = new RunningCommands<Awaited<ReturnType<ComputersService['run']>>>(RUNNING_DEADLINE_MS);
+
   constructor(
     private computers: ComputersService,
     private commerce: CommerceClient,
@@ -45,6 +54,16 @@ export class WorkspaceMcpService {
   async handle(req: Request, res: Response): Promise<void> {
     const server = this.server(req);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    // A request the transport refuses (a 400 or 406) says why only here: log it with what the client sent.
+    transport.onerror = error =>
+      logLine('warn', {
+        context: 'workspace-mcp',
+        message: `Refused an MCP request: ${error.message}`,
+        method: typeof req.body === 'object' && req.body && 'method' in req.body ? String((req.body as { method: unknown }).method) : Array.isArray(req.body) ? 'batch' : typeof req.body,
+        protocolVersion: req.header('mcp-protocol-version') ?? null,
+        accept: req.header('accept') ?? null,
+        session: req.header('mcp-session-id') ? 'present' : 'absent',
+      });
     res.on('close', () => {
       void transport.close();
       void server.close();
@@ -82,11 +101,23 @@ export class WorkspaceMcpService {
     if (!owner) return text("The person's sign-in has ended. Tell them to sign in again, then ask you to carry on.", true);
     const toolCall = typeof meta?.toolCallId === 'string' && meta.toolCallId ? meta.toolCallId : `request-${String(requestId)}-${Date.now()}`;
     const run = typeof meta?.[RUN_META] === 'string' ? (meta[RUN_META] as string) : req.header('x-endofszn-run-id') ?? 'unknown';
-    const result = await this.computers.run({ chat: `${owner.store}:${owner.conversation}`, run, toolCall, actingFor: session }, command);
+    const chat = `${owner.store}:${owner.conversation}`;
+    // `job <n>` collects a command that outlasted its tool call; anything else runs in the computer.
+    const collecting = /^\s*job\s+(\d+)\s*$/.exec(command);
+    const outcome = collecting ? await this.running.collect(chat, Number(collecting[1])) : await this.running.run(chat, this.computers.run({ chat, run, toolCall, actingFor: session }, command));
+    if ('unknown' in outcome) return text(`There's no job ${collecting?.[1]} in this chat (a job's result can be collected once). Run the command again if you still need it.`, true);
+    if (!outcome.done) {
+      const job = 'job' in outcome ? outcome.job : Number(collecting?.[1]);
+      logLine('info', { context: 'workspace', event: 'sandbox.run', message: 'Still running', kind: 'running', run, toolCall });
+      return text(
+        `Still running after ${RUNNING_DEADLINE_MS / 1000} seconds: job ${job}. It carries on in the computer; don't run it again. Run \`job ${job}\` to get its result (it waits up to ${RUNNING_DEADLINE_MS / 1000} seconds, and says again if it's still going).`,
+      );
+    }
+    const result = outcome.value;
     logLine('info', { context: 'workspace', event: 'sandbox.run', message: result.label, kind: result.kind, run, toolCall });
     const reply = this.computers.ready.toToolResult(result) as CallToolResult;
     this.timings.record('sandbox_run', performance.now() - started, {
-      chat: `${owner.store}:${owner.conversation}`,
+      chat,
       ref: toolCall,
       detail: { inspect, ...result.timings, kind: result.kind, label: result.label, command: command.slice(0, 300), pictures: result.kind === 'done' ? result.pictures.length : 0 },
     });

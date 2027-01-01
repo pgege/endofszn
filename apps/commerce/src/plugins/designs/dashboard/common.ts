@@ -1,15 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, useAuth, useChannel, usePermissions } from '@vendure/dashboard';
 import { useEffect, useState } from 'react';
-import { type Check, designActionDocument, designActionKey, type DesignPreview, designPreviewDocument, designPreviewKey, designsKey, draftStartsDocument } from './operations';
+import { type Check, designActionDocument, designActionKey, type DesignPreview, designPreviewDocument, designPreviewKey, designsKey, draftInfoDocument } from './operations';
 
-/** The version each open change request of a design started from, by number. */
-export function useDraftStarts(design: string): Map<number, number | null> {
+/** Each open change request of a design, by number: the version it started from and whether it has work yet. */
+export function useDraftInfo(design: string): Map<number, { startedFrom: number | null; changed: boolean }> {
     const { data } = useQuery({
-        queryKey: [...designsKey, 'draft-starts', design],
-        queryFn: () => api.query(draftStartsDocument, { artifactId: design }),
+        queryKey: [...designsKey, 'draft-info', design],
+        queryFn: () => api.query(draftInfoDocument, { artifactId: design }),
     });
-    return new Map((data?.designDraftStarts ?? []).map(start => [start.changeRequest, start.version ?? null]));
+    return new Map((data?.designChangeRequests ?? []).map(cr => [cr.number, { startedFrom: cr.startedFrom ?? null, changed: cr.changed !== false }]));
 }
 
 /** A background design action as a page follows it. */

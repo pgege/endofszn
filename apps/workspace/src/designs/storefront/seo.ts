@@ -1,4 +1,5 @@
 /** The SEO review of a built storefront and the files publishing adds (sitemap, robots), as the studio did them. */
+import { isPlaceholderProduct } from './page-checks';
 
 export interface Finding {
   path: string;
@@ -54,7 +55,7 @@ export function seoReview(files: Map<string, Buffer>, options: { canonical: bool
     if (!noindex && route !== '/cart' && !attribute(html, /<link rel="canonical" href="([^"]*)"/)) {
       (options.canonical ? review.problems : review.warnings).push({ path: route, problem: options.canonical ? 'has no canonical URL' : 'has no canonical URL (the kit adds one from version 1.1.0)' });
     }
-    if (route.startsWith('/products/') && !/<script type="application\/ld\+json">[^<]*"@type":"Product"/.test(html)) review.problems.push({ path: route, problem: 'has no product JSON-LD' });
+    if (route.startsWith('/products/') && !isPlaceholderProduct(route) && !/<script type="application\/ld\+json">[^<]*"@type":"Product"/.test(html)) review.problems.push({ path: route, problem: 'has no product JSON-LD' });
   }
   if (!files.has('__spa-fallback.html')) review.problems.push({ path: '/', problem: "has no app shell for pages that aren't rendered yet" });
   review.pages.sort();

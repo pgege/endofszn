@@ -17,6 +17,8 @@ import { SkillsClient } from './skills.client';
 /** Where the generated manifest goes in each computer (the toolkit reads KABOO_WORKSPACE_MANIFEST). */
 const MANIFEST_PATH = '/home/agent/.kaboo-workspace/manifest.json';
 const MANIFEST_HASH_PATH = '/home/agent/.kaboo-workspace/manifest.sha256';
+/** Read by every command's login shell: the store's settings for building designs. */
+const BASH_PROFILE = '/home/agent/.bash_profile';
 /** The storefront template's files, as new designs start from them. */
 const TEMPLATE_FOLDER = '/opt/kaboo/template';
 /** Where skills are synced; the image links /skills to it (the sync needs to own the folder's parent). */
@@ -72,8 +74,8 @@ export class ComputersService implements OnModuleInit {
       manifest: this.manifest,
       api: config.computerApi,
       manifestPath: MANIFEST_PATH,
-      prepare: sandbox => this.prepare(sandbox),
-      refresh: sandbox => this.refresh(sandbox),
+      prepare: (sandbox, context) => this.prepare(sandbox, context),
+      refresh: (sandbox, context) => this.refresh(sandbox, context),
       onSkillsRead: (skills, context) => this.skillsRead(skills, context),
       // Each step in the chat, in the merchant's words: the skill's own title, and what git and npm do to a design.
       labels: {
@@ -132,14 +134,26 @@ export class ComputersService implements OnModuleInit {
     return new DockerProvider({ image: config.dockerImage, user: 'agent', runArgs: ['--add-host', 'host.docker.internal:host-gateway', '--memory', '2g', '--cpus', '2'] });
   }
 
-  /** A new computer: the manifest, the skills and the context file. */
-  private async prepare(sandbox: Sandbox): Promise<void> {
-    await this.refresh(sandbox);
+  /** A new computer: the manifest, the skills, the store's build settings and the context file. */
+  private async prepare(sandbox: Sandbox, context: RunContext): Promise<void> {
+    await this.refresh(sandbox, context);
     await sandbox.writeFile('/home/agent/CONTEXT.md', CONTEXT);
     // The current storefront template (unbranded), read-only, for bringing template updates into a design with git.
     // One archive, one write: the files one by one cost a round trip each.
     await sandbox.writeFile('/tmp/template.tgz', packTar(Object.entries(await this.designs.starterFiles(null))));
     await sandbox.exec(`mkdir -p ${TEMPLATE_FOLDER} && tar -xzf /tmp/template.tgz -C ${TEMPLATE_FOLDER} && rm /tmp/template.tgz && chmod -R a-w ${TEMPLATE_FOLDER}`);
+  }
+
+  /**
+   * Every command runs in a login shell, which reads ~/.bash_profile: it carries the store's settings for
+   * `npm run build`, so a design builds in the computer with the store's catalog as its preview does (without them the
+   * build can't reach the store and fails). Written when missing or changed (the store's name or address can change).
+   */
+  private async storeSettings(sandbox: Sandbox, context: RunContext): Promise<void> {
+    const env = await this.designs.storefronts.computerEnv(context.chat.split(':')[0]);
+    const exports = Object.entries(env).map(([name, value]) => `export ${name}=${shellQuote(value)}`);
+    const profile = `[ -f ~/.profile ] && . ~/.profile\n# The store's settings for building designs here (written by EndofSzn).\n${exports.join('\n')}\n`;
+    if ((await sandbox.readFile(BASH_PROFILE))?.toString() !== profile) await sandbox.writeFile(BASH_PROFILE, profile);
   }
 
   /**
@@ -154,8 +168,9 @@ export class ComputersService implements OnModuleInit {
     }
   }
 
-  /** Before every command: the current skills (rewritten only when they changed). */
-  private async refresh(sandbox: Sandbox): Promise<void> {
+  /** Before every command: the current eos, skills and store settings (each rewritten only when it changed). */
+  private async refresh(sandbox: Sandbox, context: RunContext): Promise<void> {
+    await this.storeSettings(sandbox, context);
     // A computer made before the API changed has an older eos: replace it when the manifest's hash differs.
     if ((await sandbox.readFile(MANIFEST_HASH_PATH))?.toString() !== this.manifestHash) {
       await sandbox.writeFile(MANIFEST_PATH, JSON.stringify(this.manifest));
@@ -173,10 +188,19 @@ export class ComputersService implements OnModuleInit {
   }
 }
 
+/** A value as one single-quoted shell word. */
+const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
+
 export const CONTEXT = `# Your computer
 
 You're working for a merchant in their EndofSzn store, as them, with their permissions. This computer is yours for
-this chat: what you put in ~/work stays between commands.
+this chat: what you put in ~/work stays between commands and turns.
+
+- Your earlier turns' command outputs are hidden from you later. Keep ~/work/NOTES.md: what the person asked, the design
+  and change request you're on, files you read and what they said, decisions. Read it first in each new turn
+  (\`cat ~/work/NOTES.md\`), and reuse what's in ~/work (a design already cloned: \`git fetch\` instead of cloning again).
+- A command still running after 45 seconds answers "Still running: job <n>" and carries on. Don't run it again: run
+  \`job <n>\` to get its result (it waits up to 45 seconds again). No sleeping or polling loops.
 
 - \`eos\`: the store's command-line tool, one command for every operation. \`eos\` lists the groups, \`eos search <words>\`
   finds a command, \`eos <group> <verb> --help\` shows its flags and examples. Tables by default; \`--json\` / \`--jsonl\` for
@@ -188,15 +212,20 @@ this chat: what you put in ~/work stays between commands.
 - \`~/files/\`: read-only copies of the chat's files: \`eos files list\`, then \`eos files get --id <id>\`.
 - \`~/work/\`: everything you make. \`eos files add --file <path>\` puts a file in the chat for the person;
   \`eos files promote --id <id>\` adds a chat picture to the store (it asks the person).
-- \`view <picture>\`: the only way to see a picture (\`eos … -q | view\` for pictures a command saves). PDFs: render pages
-  with \`pdftoppm -png -r 80\`, then view them. ImageMagick is \`convert\`; Python has pandas, openpyxl, pdfplumber.
+- \`view <picture>\`: the only way to see a picture (\`eos … -q | view\` for pictures a command saves). Make a picture and
+  view it in the same command (\`convert … sheet.jpg && view sheet.jpg\`). PDFs: render pages with \`pdftoppm -png -r 80\`,
+  then view them. ImageMagick is \`convert\`/\`montage\` (shrink photos first, \`-resize 400x\`); Python has pandas,
+  openpyxl, pdfplumber and Pillow.
 - A command that changes the store asks the person once, for the whole command, before it runs. Look things up and
   compute first, then apply the changes in one command. A change written so it can't be read beforehand (a variable
   as the command name, a call built inside a script) is refused.
 - Storefront designs are git repositories. \`eos designs list\` shows them with their \`gitUrl\`; \`git clone <gitUrl> ~/work/<name>\`
-  (git signs in for you). Work on a change request: \`eos change-requests open --artifact-id <id> --title "<what>"\`, then
-  \`git checkout <its branch>\`, edit, \`npm ci\` once, \`npm run typecheck\` and \`npm run build\` to check, commit and
-  \`git push\`: it returns when the server has checked the push, printing each check and the preview's address. Look at the result with \`eos designs screenshot --artifact-id <id> --revision cr/<n> --device phone -q | view\`
+  (git signs in for you). \`eos change-requests list --artifact-id <id> --status open\` shows the open change requests
+  with the version each started from and whether it has work yet. Work on a change request: \`eos change-requests open
+  --artifact-id <id> --title "<what>"\`, then \`git checkout <its branch>\`, edit, \`npm ci\` once, \`npm run typecheck\` and
+  \`npm run build\` to check (the build renders pages from the store), commit and \`git push\`: it returns when the server
+  has checked the push (often as a job: collect it with \`job <n>\`), printing each check and the preview's address or why
+  it didn't build. Look at the result with \`eos designs screenshot --artifact-id <id> --revision cr/<n> --device phone -q | view\`
   (and desktop). The current storefront template is in /opt/kaboo/template (read-only), for template updates. Merging (\`eos change-requests merge\`) makes the next version; publishing (\`eos designs publish\`) is
   separate and asks the person. Pictures never go in a design: they're store files, used through the kit's Picture.
 - Long output is trimmed for you; all of it is in ~/work/.last-output.

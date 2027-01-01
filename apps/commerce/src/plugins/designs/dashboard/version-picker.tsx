@@ -3,7 +3,7 @@ import { api, Badge, Button, Input, Popover, PopoverContent, PopoverTrigger, toa
 import { ChevronDownIcon, GitCompareIcon, GitPullRequestIcon, HistoryIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../../tenancy/dashboard/error-message';
-import { formatDate, type Revision, revisionLabel, revisionRef, sameRevision, useDraftStarts } from './common';
+import { formatDate, type Revision, revisionLabel, revisionRef, sameRevision, useDraftInfo } from './common';
 import { type Design, designPictureDocument, designPictureKey, designsKey, type LiveVersion, openDraftDocument } from './operations';
 
 interface PickerProps {
@@ -63,14 +63,15 @@ export function VersionPicker({ design, live, selected, canEdit, onSelect, onCom
     const [unfolded, setUnfolded] = useState<Set<number>>(new Set());
     const [pointed, setPointed] = useState<Revision>(selected);
     const pointTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const starts = useDraftStarts(design.id);
+    const info = useDraftInfo(design.id);
     const { seen, markSeen } = useSeen(design.id);
     const liveHere = live?.artifact.id === design.id ? live.version : null;
     const versions = useMemo(() => [...design.versions].sort((a, b) => b.number - a.number), [design.versions]);
     const latest = versions[0]?.number ?? 0;
     const drafts = design.changeRequests.filter(cr => cr.status === 'open');
     const isNew = (cr: (typeof drafts)[number]) => cr.openedBy.startsWith('Assistant') && seen[cr.number] !== cr.updatedAt;
-    const startOf = (number: number) => starts.get(number) ?? latest;
+    const startOf = (number: number) => info.get(number)?.startedFrom ?? latest;
+    const hasWork = (number: number) => info.get(number)?.changed !== false;
     const query = search.trim().toLowerCase();
     const matches = (title: string, label: string) => !query || title.toLowerCase().includes(query) || label.toLowerCase().includes(query);
 
@@ -143,7 +144,9 @@ export function VersionPicker({ design, live, selected, canEdit, onSelect, onCom
                         mark={isNew(cr) ? 'new' : 'draft'}
                         label={`Draft ${cr.number}`}
                         title={cr.title}
-                        side={isNew(cr) ? <Badge className="bg-violet-600 text-white">New</Badge> : version.number === latest ? '' : `from v${version.number}`}
+                        side={
+                            !hasWork(cr.number) ? 'Nothing changed yet' : isNew(cr) ? <Badge className="bg-violet-600 text-white">New</Badge> : version.number === latest ? '' : `from v${version.number}`
+                        }
                         selected={sameRevision(selected, draft)}
                         pointed={sameRevision(pointed, draft)}
                         onPoint={() => point(draft)}
@@ -295,7 +298,7 @@ function Peek(props: {
             const title = version.number === latest ? 'New changes' : `From version ${version.number}`;
             const opened = await api.mutate(openDraftDocument, { artifactId: design.id, title, fromVersion: version.number === latest ? null : version.number });
             await queryClient.invalidateQueries({ queryKey: designsKey });
-            props.onDrafted(opened.openDesignDraft.changeRequest);
+            props.onDrafted(opened.openDesignDraft.number);
         } catch (error) {
             toast.error(errorMessage(error, "The draft couldn't be opened. Try again."));
         } finally {

@@ -183,6 +183,14 @@ export class Storefronts {
     return this.previewRefFor(await this.deps.siteSettings(store), filesKey);
   }
 
+  /**
+   * The settings a design's build reads (the store, its Shop API as sandboxes reach it, its name, currency, address
+   * and checkout), for an agent's computer, so `npm run build` there renders pages from the store as previews do.
+   */
+  async computerEnv(store: string): Promise<Record<string, string>> {
+    return this.buildEnv(await this.deps.siteSettings(store), null, null);
+  }
+
   private previewRefFor(site: SiteSettings, filesKey: string): string {
     const env = this.buildEnv(site, null, null);
     const settings = Object.keys(env)

@@ -476,6 +476,13 @@ export class AssistantFileService {
         if (!file) {
             throw new UserInputError(`No file ${String(id)} in this chat`);
         }
+        // A file already added to the store is the same picture: reuse it (placing it again where asked), so adding
+        // one photo to several products doesn't fill the media library with copies.
+        const existing = file.assetId != null ? await this.assetService.findOne(ctx, file.assetId) : undefined;
+        if (existing) {
+            await this.place(ctx, existing, place);
+            return existing;
+        }
         const storage = this.configService.assetOptions.assetStorageStrategy;
         const stream = await rawStream(storage, file.storageKey);
         const asset = await this.assetService.create(ctx, {
@@ -484,6 +491,7 @@ export class AssistantFileService {
         if (isGraphQlErrorResult(asset)) {
             throw new UserInputError(`${file.name} can't be added to the store: ${asset.message}`);
         }
+        await this.connection.getRepository(ctx, AssistantFile).update({ id: file.id }, { assetId: asset.id });
         const target = await this.place(ctx, asset, place);
         if (file.madeWith) {
             await this.eventBus.publish(new AssistantPictureEvent(ctx, 'added', [file], file.madeWith, { assetId: asset.id, assetName: asset.name, target }));

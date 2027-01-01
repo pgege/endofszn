@@ -226,12 +226,13 @@ export const designActionDocument = graphql(`
     }
 `);
 
-/** The version each open change request started from (asked again on every design.updated). */
-export const draftStartsDocument = graphql(`
-    query EndofsznDesignDraftStarts($artifactId: String!) {
-        designDraftStarts(artifactId: $artifactId) {
-            changeRequest
-            version
+/** Each open change request's start version and whether it has work yet (asked again on every design.updated). */
+export const draftInfoDocument = graphql(`
+    query EndofsznDesignDraftInfo($artifactId: String!) {
+        designChangeRequests(artifactId: $artifactId, status: "open") {
+            number
+            startedFrom
+            changed
         }
     }
 `);
@@ -239,8 +240,8 @@ export const draftStartsDocument = graphql(`
 export const openDraftDocument = graphql(`
     mutation EndofsznOpenDesignDraft($artifactId: String!, $title: String!, $fromVersion: Int) {
         openDesignDraft(artifactId: $artifactId, title: $title, fromVersion: $fromVersion) {
-            changeRequest
-            version
+            number
+            startedFrom
         }
     }
 `);

@@ -9,7 +9,12 @@ ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
       bash ca-certificates curl git jq ripgrep less file unzip zip procps \
       python3 python3-pip python3-venv poppler-utils imagemagick \
+      fontconfig fonts-dejavu-core \
   && rm -rf /var/lib/apt/lists/*
+# ImageMagick's default policy caps memory at 256 MB and pictures at 16k pixels a side, which a contact sheet of a few
+# dozen camera photos exceeds ("cache resources exhausted"); raise them within the computer's 2 GB.
+RUN policy="$(ls /etc/ImageMagick-*/policy.xml)" \
+  && sed -i -E 's#(name="memory" value=)"[^"]*"#\1"1GiB"#; s#(name="map" value=)"[^"]*"#\1"2GiB"#; s#(name="area" value=)"[^"]*"#\1"256MP"#; s#(name="disk" value=)"[^"]*"#\1"4GiB"#; s#(name="width" value=)"[^"]*"#\1"64KP"#; s#(name="height" value=)"[^"]*"#\1"64KP"#' "$policy"
 RUN pip3 install --no-cache-dir --break-system-packages pandas openpyxl xlrd pypdf pdfplumber python-docx csvkit
 
 # kaboo-workspace's toolkit, one executable under three names: eos (the store's tool), view, and git's credential helper.

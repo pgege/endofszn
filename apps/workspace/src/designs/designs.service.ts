@@ -131,14 +131,23 @@ export class DesignsService implements OnModuleInit {
     });
   }
 
-  /** The version each open draft of a design started from (where its branch leaves the main line). */
-  async draftBases(owner: string, artifactId: string): Promise<Array<{ changeRequest: number; branch: string; version: number | null }>> {
+  /**
+   * Each open draft of a design: the version it started from (where its branch leaves the main line) and whether it
+   * has any work yet (commits past that start).
+   */
+  async draftBases(owner: string, artifactId: string): Promise<Array<{ changeRequest: number; branch: string; version: number | null; changed: boolean }>> {
     const artifact = await this.store.getArtifact(artifactId);
     if (!artifact || artifact.owner !== owner) throw new Error(`No design ${artifactId}`);
     const versionOf = new Map((await this.store.versions(artifactId)).map(version => [version.commit, version.number]));
     const repo = this.artifacts.repoPath(artifactId);
     const open = await this.store.changeRequests(artifactId, 'open');
-    return Promise.all(open.map(async cr => ({ changeRequest: cr.number, branch: cr.branch, version: versionOf.get(await draftBase(repo, cr.branch).catch(() => '')) ?? null })));
+    return Promise.all(
+      open.map(async cr => {
+        const base = await draftBase(repo, cr.branch).catch(() => '');
+        const tip = await this.artifacts.resolve(artifactId, `cr/${cr.number}`).catch(() => base);
+        return { changeRequest: cr.number, branch: cr.branch, version: versionOf.get(base) ?? null, changed: tip !== base };
+      }),
+    );
   }
 
   /**
