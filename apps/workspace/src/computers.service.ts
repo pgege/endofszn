@@ -203,8 +203,10 @@ this chat: what you put in ~/work stays between commands and turns.
   \`job <n>\` to get its result (it waits up to 45 seconds again). No sleeping or polling loops.
 
 - \`eos\`: the store's command-line tool, one command for every operation. \`eos\` lists the groups, \`eos search <words>\`
-  finds a command, \`eos <group> <verb> --help\` shows its flags and examples. Tables by default; \`--json\` / \`--jsonl\` for
-  pipes; \`--fields "a b"\` to choose; \`--all\` for every page; \`-q\` for ids or paths only; \`--from <file>\` fills a list
+  finds a command, \`eos <group> <verb> --help\` shows its flags and examples. Tables by default; \`--jsonl\` prints one item
+  per line (best for \`jq\`), \`--json\` the whole answer (a list's \`{ "items": […], "totalItems": n }\`); \`--fields "a b"\` to
+  choose; \`--all\` for every page; \`-q\` for ids or paths only; true/false flags take a value (\`--full-page true\`) when
+  another flag follows; \`--from <file>\` fills a list
   argument from JSON Lines, a JSON array or CSV, for many changes in one call. Object flags take JSON
   (\`--input '{"id":"12","price":4500}'\`). There is no raw GraphQL: to combine things, choose nested fields with
   \`--fields "name variants { sku price }"\`, or run several commands and join their \`--json\` output with \`jq\`.
