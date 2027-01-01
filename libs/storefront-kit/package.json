@@ -1,6 +1,6 @@
 {
   "name": "@endofszn/storefront-kit",
-  "version": "2.2.2",
+  "version": "2.2.3",
   "description": "Plumbing for EndofSzn storefront designs: the Shop API, cart, checkout hand-off, consent and analytics, SEO, images and content fields",
   "type": "module",
   "main": "./dist/index.js",
@@ -37,7 +37,7 @@
   },
   "dependencies": {
     "@copilotkit/react-core": "1.79.1",
-    "@pgege/kaboo-react": "0.15.1",
+    "@pgege/kaboo-react": "0.16.0",
     "web-vitals": "6.2.3",
     "zod": "4.6.7"
   },
