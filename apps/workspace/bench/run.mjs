@@ -56,16 +56,48 @@ async function backgroundTasks(chat) {
 const resultsMessage = events =>
   `Background results (from the system, not from the person):\n${events.map(event => `- ${event.title}${event.body ? `\n  ${event.body.replace(/\n/g, '\n  ')}` : ''}`).join('\n')}`;
 
-/** What the api adds to every turn: the tasks still running in the chat's computer. */
+/**
+ * What the api adds to every turn: the tasks still running in the chat's computer, and the chat's files (from
+ * commerce, formatted by the api's own module, so the benchmark sees what production sends).
+ */
 async function withRunningTasks(chat, context) {
   const running = await backgroundTasks(chat);
+  const files = await commerceInternal('/internal/assistant-chats/files', { conversation: chat.conversation });
+  const { filesContext } = await import('../../api/dist/chat/chat-files.js');
   return [
     ...context,
     {
       description: 'Background tasks still running in your computer (each result starts a turn of yours when it ends; never wait for one)',
       value: running.length ? running.map(task => `task ${task.number}: ${task.label} (since ${task.startedAt})`).join('\n') : 'none',
     },
+    ...(files.status === 200 ? [filesContext(files.body.files)] : []),
   ];
+}
+
+/**
+ * Files a task says the person attached earlier in the chat (`files`: name, content, the message they came with),
+ * uploaded the way the panel uploads them and tied to that earlier message, as if sent several turns ago.
+ */
+async function seedFiles(chat, task) {
+  for (const [index, seed] of (task.files ?? []).entries()) {
+    const bytes = Buffer.from(seed.content);
+    const started = await adminApi(
+      chat,
+      'mutation($conversation: String!, $name: String!, $size: Int!) { startAssistantFileUpload(conversation: $conversation, name: $name, size: $size) { file { id } partSize parts { number url } } }',
+      { conversation: chat.conversation, name: seed.name, size: bytes.length },
+    );
+    const { file, partSize, parts } = started.startAssistantFileUpload;
+    const uploaded = [];
+    for (const part of parts) {
+      const body = bytes.subarray((part.number - 1) * partSize, part.number * partSize);
+      // Locally the upload address is commerce's own signed route, relative to it; on AWS a presigned S3 address.
+      const response = await fetch(new URL(part.url, commerce), { method: 'PUT', body });
+      if (!response.ok) throw new Error(`Uploading ${seed.name} failed: ${response.status}`);
+      uploaded.push({ number: part.number, etag: response.headers.get('etag') ?? '' });
+    }
+    await adminApi(chat, 'mutation($id: ID!, $parts: [AssistantFileUploadedPart!]!) { completeAssistantFileUpload(id: $id, parts: $parts) { id } }', { id: file.id, parts: uploaded });
+    await commerceInternal('/internal/assistant-chats/files', { conversation: chat.conversation, message: { id: `earlier-${index}`, text: seed.message, files: [String(file.id)] } });
+  }
 }
 
 
@@ -454,6 +486,7 @@ async function runTask(task, browser) {
   const started = Date.now();
   const chat = await openChat(task);
   if (!chat) return { id: task.id, skipped: `the ${task.store} store isn't seeded here` };
+  await seedFiles(chat, task);
   const result =
     task.kind === 'store' ? await runStoreTask(task, chat, started) : await runDesignTask(task, chat, browser, started);
   return { ...result, heldOut: Boolean(task.heldOut) };

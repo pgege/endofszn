@@ -5,6 +5,7 @@ import { syncSkills } from '@pgege/kaboo-workspace/skills';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { FILES_INDEX, FILES_INDEX_JSON, filesIndex } from './chat-files';
 import { CommerceClient } from './commerce.client';
 import { config } from './config';
 import { createHash } from 'node:crypto';
@@ -183,9 +184,26 @@ export class ComputersService implements OnModuleInit {
     }
   }
 
-  /** Before every command: the current eos, skills and store settings (each rewritten only when it changed). */
+  /**
+   * The chat's file list in ~/files (index.md and index.json), from commerce: every file the chat has, when it came and
+   * with which message, whether it's in the store. A new computer for an old chat gets it too. A failure is logged; the
+   * command still runs (eos files list answers the same).
+   */
+  private async chatFiles(sandbox: Sandbox, context: RunContext): Promise<void> {
+    const conversation = context.chat.slice(context.chat.indexOf(':') + 1);
+    try {
+      const { markdown, json } = filesIndex(await this.commerce.chatFiles(conversation));
+      if ((await sandbox.readFile(FILES_INDEX_JSON))?.toString() === json) return;
+      await sandbox.writeFile(FILES_INDEX, markdown);
+      await sandbox.writeFile(FILES_INDEX_JSON, json);
+    } catch (error) {
+      logLine('warn', { context: 'computers', message: `Writing the chat's file list failed: ${String(error)}` });
+    }
+  }
+
+  /** Before every command: the current eos, skills, store settings and the chat's file list (each rewritten only when it changed). */
   private async refresh(sandbox: Sandbox, context: RunContext): Promise<void> {
-    await this.storeSettings(sandbox, context);
+    await Promise.all([this.storeSettings(sandbox, context), this.chatFiles(sandbox, context)]);
     // A computer made before the API changed has an older eos: replace it when the manifest's hash differs.
     if ((await sandbox.readFile(MANIFEST_HASH_PATH))?.toString() !== this.manifestHash) {
       await sandbox.writeFile(MANIFEST_PATH, JSON.stringify(this.manifest));
@@ -219,7 +237,9 @@ this chat: what you put in ~/work stays between commands and turns.
   way. You never wait for a task: when it ends, its result starts your next turn by itself ("Background results …"), so
   tell the person what's running and end your turn, or carry on with other work. No sleeping, polling or waiting loops.
   \`tasks\` lists this chat's tasks, \`tasks output <n>\` prints what one printed (pipe it: \`tasks output 4 | grep -i error\`),
-  \`tasks stop <n>\` stops one. Each turn is told which tasks are still running.
+  \`tasks stop <n>\` stops one. Each turn is told which tasks are still running. If a command's call times out or
+  drops, the command keeps running as a task: run \`tasks\` before running it again (a second \`git push\` or \`npm ci\`
+  only repeats the work).
 
 - \`eos\`: the store's command-line tool, one command for every operation. \`eos\` lists the groups, \`eos search <words>\`
   finds a command, \`eos <group> <verb> --help\` shows its flags and examples. Tables by default; \`--jsonl\` prints one item
@@ -230,7 +250,10 @@ this chat: what you put in ~/work stays between commands and turns.
   (\`--input '{"id":"12","price":4500}'\`). There is no raw GraphQL: to combine things, choose nested fields with
   \`--fields "name variants { sku price }"\`, or run several commands and join their \`--json\` output with \`jq\`.
 - \`/skills/<name>/SKILL.md\`: how to do each kind of task. Read the one that covers your task before starting.
-- \`~/files/\`: read-only copies of the chat's files: \`eos files list\`, then \`eos files get --id <id>\`.
+- \`~/files/\`: the chat's files. Each turn lists every file the chat has ("Files in this chat": when it came, with which
+  message, whether it's in the store), and \`~/files/index.md\` lists them too, however long ago they came. Download one
+  with \`eos files get --id <id>\` (into ~/files), then read it here (\`view\`, pandas, pdfplumber). Files stay in the chat
+  for as long as it exists; a file added to the store is also a store asset, reachable from any chat (\`eos assets list\`).
 - \`~/work/\`: everything you make. \`eos files add --file <path>\` puts a file in the chat for the person;
   \`eos files promote --id <id>\` adds a chat picture to the store (it asks the person).
 - \`view <picture>\`: the only way to see a picture (\`eos … -q | view\` for pictures a command saves). Make a picture and

@@ -58,6 +58,22 @@ export const assistantAdminApiExtensions = gql`
         The type of what assistantUrl returns: the file's type, or text/plain for the note.
         """
         assistantMimeType: String!
+        """
+        When it was put in the chat.
+        """
+        attachedAt: DateTime!
+        """
+        Who put it there: person (attached it) or assistant (made it, or added it from its computer).
+        """
+        attachedBy: String!
+        """
+        The first words of the chat message the person attached it with; null for files the assistant made.
+        """
+        message: String
+        """
+        The store picture (Asset) it was added to the store as, if it was; the file itself stays in the chat.
+        """
+        assetId: ID
     }
 
     "A part of a file to upload, with the URL to PUT its bytes to."

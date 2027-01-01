@@ -2,7 +2,7 @@
 # from this image). Our services prepare it per chat: the eos manifest, the skills in /skills, CONTEXT.md.
 FROM node:24-bookworm-slim
 
-ARG TOOLKIT_VERSION=0.5.0
+ARG TOOLKIT_VERSION=0.5.1
 ARG TARGETARCH
 
 # The usual tools, plus document and picture tools the skills use (PDF text and pages, ImageMagick, spreadsheets).

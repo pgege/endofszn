@@ -51,8 +51,10 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
   - `nx run commerce:check-picture-providers` (the provider contract, run on the adapters directly with no server): free on `local` by default; `CHECK_PICTURE_PROVIDERS=bedrock-stability` tests Bedrock's seven jobs for about $0.58.
   - `nx run commerce:verify-checkout-handoff` (the one-time link to `checkout.localhost`, the same cart there, single use, preview carts stopped before payment).
   - `nx run commerce:verify-assistant-panel` (the dashboard panel in Chromium at `admin.localhost:4210`: a question and the run continuing, live steps, an approval and the run continuing, a product picture's background removed and made its main picture through one approval card showing it, a reload mid-run replayed to the end, Stop with its message).
-  - `nx run api:test` (the run notices) and `nx run api:verify-runs` (a run survives the chat's connection dropping, reconnecting replays it, a stopped run says so).
-  - `nx run agent:test` (`uv run pytest`: the merchant config's shape, chat references, auth).
+  - `nx run commerce:verify-chat-files` (the real assistant: a picture attached in the panel read on its turn, a later turn naming the file with when and with which message it came, `~/files/index.md` in the computer, a resumed chat after a reload) and `nx run commerce:verify-design-page` (the design page's details, checks from the page, hover labels, Edit with assistant).
+  - `nx run api:test` (the run notices, the "Files in this chat" context) and `nx run api:verify-runs` (a run survives the chat's connection dropping, reconnecting replays it, a stopped run says so).
+  - `nx run agent:test` (`uv run pytest`: the merchant config's shape, attachments with no fetch tool and only the newest message's files inline, auth).
+  - After changing `apps/agent/*.yaml` or `serve.py`, restart the agents: `yarn dev` runs them without a watcher.
 - **Workspace checks:**
   - `nx run workspace:test` (unit tests on `dist`, no stack needed).
   - `nx run messaging:verify` (the messaging backbone end to end: a new store's sending domain and sender, who may use messaging through the Admin API, alerts and preferences, the bell live, the activity log, the assistant's approvals, and a shopper sign-in code through the Cognito Lambda's handler) and `nx test messaging` (unit tests and the pipeline against real Postgres, Redis and Mailpit). The workspace service builds `eos` when it starts, so restart it (or `yarn dev`) after changing the Admin API or the overlay.

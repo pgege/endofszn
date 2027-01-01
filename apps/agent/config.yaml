@@ -41,6 +41,11 @@ models:
       max_tokens: 16000
     thinking: { effort: medium }
 
+# Shoppers can't attach files, so the shopper assistant gets no references and no fetch tool.
+attachments:
+  default: none
+  tool: false
+
 mcp_clients:
   shopper:
     url: ${GATEWAY_URL:-http://localhost:8091/mcp}

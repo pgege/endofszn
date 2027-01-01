@@ -14,6 +14,21 @@ export interface SessionOwner {
   canEditDesigns: boolean;
 }
 
+/** A file in an assistant chat, as commerce lists it. */
+export interface ChatFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  /** upload (the person attached it), or made, output, screenshot (the assistant put it there). */
+  origin: string;
+  attachedAt: string;
+  messageId: string | null;
+  messageText: string | null;
+  /** The store picture it became, if it was added to the store. */
+  assetId: string | null;
+}
+
 @Injectable()
 export class CommerceClient {
   /** The chat, store and person behind an assistant session; null when it isn't a live one. */
@@ -52,6 +67,18 @@ export class CommerceClient {
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new Error(`commerce answered ${response.status}`);
+  }
+
+  /** Every file in a chat, oldest first, as commerce keeps them (for as long as the chat). */
+  async chatFiles(conversation: string): Promise<ChatFile[]> {
+    const response = await fetch(`${config.commerceUrl}/internal/assistant-chats/files`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-internal-key': config.internalKey },
+      body: JSON.stringify({ conversation }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error(`commerce answered ${response.status}`);
+    return ((await response.json()) as { files: ChatFile[] }).files;
   }
 
   /** A background task in a chat started or ended: commerce tells the chat's person live (their status line). */

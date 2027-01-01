@@ -7,7 +7,8 @@ metadata:
 ---
 
 ## Where things are
-- `eos files list` lists the chat's files with their ids, names, types and sizes.
+- Every turn tells you the chat's files ("Files in this chat"): each one's id, name, type and size, when it came and with which message, and whether it's also in the store. `~/files/index.md` lists the same. Files stay in the chat for as long as it exists, so a file from long ago is still there.
+- `eos files list` lists them too, with when each was attached, by whom, the message it came with, and its store asset id if it was added to the store.
 - `eos files get --id <id>` saves a read-only copy in `~/files/` and prints its path (`~/files/<id>-<name>`). Get it once; it stays for the chat.
 - `~/work/` is yours: unpack, convert and save results there. Never change files in `~/files/`.
 - `eos files add --file ~/work/<name>` gives a file back to the person as a chat file (a cleaned table, a contact sheet, a report).

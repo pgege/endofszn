@@ -261,7 +261,7 @@ operations:
   # store's media library (which asks the person).
   assistantFiles:
     command: files list
-    fields: id name mimeType size
+    fields: id name mimeType size attachedAt attachedBy message assetId
     examples:
       - eos files list
   assistantFile:

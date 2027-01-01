@@ -19,6 +19,7 @@ export interface PictureMade {
 @Entity()
 @Index(['userId', 'createdAt'])
 @Index(['channelId', 'origin', 'createdAt'])
+@Index('IDX_assistant_file_conversation', ['conversation'])
 export class AssistantFile extends VendureEntity {
     constructor(input?: DeepPartial<AssistantFile>) {
         super(input);
@@ -69,4 +70,14 @@ export class AssistantFile extends VendureEntity {
     /** The store picture (Asset) this file became, so adding it again reuses that picture instead of copying it. */
     @EntityId({ nullable: true })
     assetId: ID | null;
+
+    /**
+     * The chat message the person attached it with (its id and first words), recorded when that message's turn starts;
+     * null for files the assistant made, and until the message is sent.
+     */
+    @Column({ type: 'varchar', length: 128, nullable: true })
+    messageId: string | null;
+
+    @Column({ type: 'varchar', length: 200, nullable: true })
+    messageText: string | null;
 }

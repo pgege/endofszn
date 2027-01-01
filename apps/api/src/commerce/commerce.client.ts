@@ -34,6 +34,21 @@ export interface AssistantSession {
   store: string;
 }
 
+/** A file in an assistant chat, as commerce keeps it (for as long as the chat). */
+export interface ChatFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  /** upload (the person attached it), or made, output, screenshot (the assistant put it there). */
+  origin: string;
+  attachedAt: string;
+  messageId: string | null;
+  messageText: string | null;
+  /** The store picture it became, if it was added to the store. */
+  assetId: string | null;
+}
+
 export interface ApprovalDecisionBody {
   owner: string;
   conversation: string;
@@ -125,6 +140,23 @@ export class CommerceClient {
     if (!res.ok) {
       throw new BadGatewayException(`The commerce service answered ${res.status}`);
     }
+  }
+
+  /**
+   * A chat's files for the assistant's turn, oldest first; with `message`, commerce first records that the files in it
+   * were attached with that message.
+   */
+  async chatFiles(conversation: string, message?: { id: string; text: string; files: string[] }): Promise<ChatFile[]> {
+    const res = await fetch(`${this.base}/internal/assistant-chats/files`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
+      body: JSON.stringify({ conversation, message }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) {
+      throw new BadGatewayException(`The commerce service answered ${res.status}`);
+    }
+    return ((await res.json()) as { files: ChatFile[] }).files;
   }
 
   async decideApproval(request: string, body: ApprovalDecisionBody): Promise<void> {

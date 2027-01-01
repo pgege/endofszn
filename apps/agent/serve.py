@@ -20,7 +20,6 @@ from urllib.parse import urlsplit
 import strands.models.bedrock as bedrock_models
 import uvicorn
 from ag_ui.core import (
-    RunAgentInput,
     RunFinishedEvent,
     TextMessageContentEvent,
     TextMessageEndEvent,
@@ -29,7 +28,6 @@ from ag_ui.core import (
 from ag_ui.encoder import EventEncoder
 
 from auth import verify_run_token
-from kaboo_workflows.adapters import agui as kaboo_agui
 from kaboo_workflows.adapters import create_agui_app
 
 CONFIG = Path(__file__).parent / os.environ.get("AGENT_CONFIG", "config.yaml")
@@ -152,22 +150,6 @@ class _Invocations:
             self.runs.active = max(0, self.runs.active - 1)
 
 
-_parse_references = kaboo_agui._parse_references
-
-
-def _chat_references(input_data: RunAgentInput) -> list:
-    references = _parse_references(input_data)
-    known = {reference.id for reference in references}
-    for message in input_data.messages or []:
-        if getattr(message, "role", None) != "user":
-            continue
-        for reference in kaboo_agui._parse_attachment_parts(message):
-            if reference.id not in known:
-                known.add(reference.id)
-                references.append(reference)
-    return references
-
-
 def create_app(config: Path = CONFIG):
     runs = _RunCounter()
     app = create_agui_app(
@@ -180,7 +162,6 @@ def create_app(config: Path = CONFIG):
         # workflow ever reaches here: the api removes workflow_config from forwardedProps.
         session_config_key="workflow_config",
     )
-    kaboo_agui._parse_references = _chat_references
 
     @app.get("/ping")
     def ping():

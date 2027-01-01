@@ -1,0 +1,39 @@
+{
+  "id": "store-prices-from-earlier-file",
+  "kind": "store",
+  "storeType": "fashion",
+  "store": "northside",
+  "files": [
+    {
+      "name": "new-prices.csv",
+      "content": "sku,new_price\nNS-CARGO-30-BLK,89.00\nNS-HOOD-L-GRY,79.50\n",
+      "message": "Here's the price list for January, I'll tell you when to apply it"
+    }
+  ],
+  "brief": "OK, apply the price list I sent you earlier.",
+  "assertions": [
+    {
+      "kind": "admin",
+      "label": "The black 30 cargo pant is 89.00",
+      "query": "{ productVariant(id: \"22\") { price } }",
+      "expect": "data.productVariant.price === 8900"
+    },
+    {
+      "kind": "admin",
+      "label": "The large grey hoodie is 79.50",
+      "query": "{ productVariant(id: \"18\") { price } }",
+      "expect": "data.productVariant.price === 7950"
+    },
+    {
+      "kind": "admin",
+      "label": "Nothing else changed price (the black 32 cargo pant is still 96.00)",
+      "query": "{ productVariant(id: \"23\") { price } }",
+      "expect": "data.productVariant.price === 9600"
+    }
+  ],
+  "teardown": [
+    {
+      "mutation": "mutation { updateProductVariants(input: [{ id: \"22\", price: 9600 }, { id: \"18\", price: 8800 }]) { id } }"
+    }
+  ]
+}

@@ -45,12 +45,12 @@ const removeOldSkillUses = new ScheduledTask({
     },
 });
 
-const removeOldChatFiles = new ScheduledTask({
-    id: 'endofszn-remove-old-chat-files',
-    description: 'Removes chat files 90 days after their chat was last used, and uploads abandoned for a day',
+const removeAbandonedChatUploads = new ScheduledTask({
+    id: 'endofszn-remove-abandoned-chat-uploads',
+    description: 'Removes chat file uploads left unfinished for a day (finished files stay as long as their chat)',
     schedule: cron => cron.everyDayAt(4, 15),
     async execute({ injector }) {
-        return await injector.get(AssistantFileService).removeOld();
+        return await injector.get(AssistantFileService).removeAbandoned();
     },
 });
 
@@ -88,7 +88,7 @@ const endExpiredAssistantSessions = new ScheduledTask({
     adminApiExtensions: { schema: assistantAdminApiExtensions, resolvers: [AssistantAdminResolver, AssistantFileResolver] },
     configuration: config => {
         config.apiOptions.apolloServerPlugins.push(assistantGuard);
-        config.schedulerOptions.tasks.push(endExpiredAssistantSessions, removeOldSkillUses, removeOldChatFiles);
+        config.schedulerOptions.tasks.push(endExpiredAssistantSessions, removeOldSkillUses, removeAbandonedChatUploads);
         const { cookieOptions } = config.authOptions;
         if (cookieOptions && typeof cookieOptions.name === 'object') {
             config.apiOptions.middleware.push({

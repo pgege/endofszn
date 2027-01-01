@@ -109,6 +109,10 @@ export function assistantFileView(file: AssistantFile) {
         status: file.status,
         assistantUrl: `${assistantFileUrl(file.id)}?for=assistant`,
         assistantMimeType: whole ? (typeOf(file)?.reads === 'image' ? 'image/jpeg' : file.mimeType) : 'text/plain',
+        attachedAt: file.createdAt,
+        attachedBy: file.origin === 'upload' ? 'person' : 'assistant',
+        message: file.messageText,
+        assetId: file.assetId,
     };
 }
 
@@ -338,26 +342,35 @@ export class AssistantFileService {
     }
 
     /**
-     * Removes chat files once their chat hasn't been used for 90 days (a chat is used each time its assistant gets a
-     * session), and uploads left unfinished for a day. Stores stay within their quota without anyone tidying up.
+     * Removes uploads left unfinished for a day. Finished chat files are kept as long as their chat: a chat can be
+     * resumed at any time and still work with everything put in it (the store's quota is enforced when adding).
      */
-    async removeOld(): Promise<{ removed: number; abandoned: number }> {
+    async removeAbandoned(): Promise<{ abandoned: number }> {
         const files = this.connection.rawConnection.getRepository(AssistantFile);
-        const keep = Number(process.env.ASSISTANT_FILES_KEEP_DAYS || 90);
-        const old = await files
-            .createQueryBuilder('file')
-            .where('file.createdAt < :cutoff', { cutoff: new Date(Date.now() - keep * 24 * 3600 * 1000) })
-            .andWhere(
-                `NOT EXISTS (SELECT 1 FROM assistant_session s WHERE s.conversation = file.conversation AND s."createdAt" >= :cutoff)`,
-            )
-            .take(500)
-            .getMany();
         const abandoned = await files.find({ where: { status: 'uploading', createdAt: LessThan(new Date(Date.now() - 24 * 3600 * 1000)) }, take: 500 });
         const storage = this.configService.assetOptions.assetStorageStrategy;
         for (const file of abandoned) await this.transfer().abortUpload(file.storageKey, file.uploadId).catch(() => undefined);
-        for (const file of [...old, ...abandoned]) await storage.deleteFile(file.storageKey).catch(() => undefined);
-        await files.remove([...old, ...abandoned]);
-        return { removed: old.length, abandoned: abandoned.length };
+        for (const file of abandoned) await storage.deleteFile(file.storageKey).catch(() => undefined);
+        await files.remove(abandoned);
+        return { abandoned: abandoned.length };
+    }
+
+    /**
+     * A chat's files as the assistant is told about them each turn, oldest first. With `message`, first records that
+     * those files arrived with that message (only files not yet tied to one, in that chat).
+     */
+    async forTurn(conversation: string, message?: { id: string; text: string; files: string[] }): Promise<AssistantFile[]> {
+        const files = this.connection.rawConnection.getRepository(AssistantFile);
+        const ids = (message?.files ?? []).filter(id => /^\d+$/.test(id));
+        if (message && ids.length) {
+            await files
+                .createQueryBuilder()
+                .update()
+                .set({ messageId: message.id.slice(0, 128), messageText: message.text.replace(/\s+/g, ' ').trim().slice(0, 200) || null })
+                .where('conversation = :conversation AND "messageId" IS NULL AND id IN (:...ids)', { conversation, ids })
+                .execute();
+        }
+        return files.find({ where: { conversation, status: 'ready' }, order: { id: 'ASC' } });
     }
 
     /** The chat's ready files: the assistant's own chat, or the chat a person names. */
