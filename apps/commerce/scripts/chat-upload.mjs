@@ -19,7 +19,7 @@ export async function uploadChatFile({ base, storeToken, bearer, conversation, n
         etags.push({ number: part.number, etag: res.headers.get('etag') ?? '' });
     }
     const done = await gql(
-        'mutation($id: ID!, $u: String, $p: [AssistantFileUploadedPart!]!) { completeAssistantFileUpload(id: $id, uploadId: $u, parts: $p) { id name mimeType size url status assistantUrl assistantMimeType } }',
+        'mutation($id: ID!, $u: String, $p: [AssistantFileUploadedPart!]!) { completeAssistantFileUpload(id: $id, uploadId: $u, parts: $p) { id name mimeType size url status } }',
         { id: file.id, u: uploadId, p: etags },
     );
     return done.errors?.length ? { error: done.errors[0].message } : { file: done.data.completeAssistantFileUpload };

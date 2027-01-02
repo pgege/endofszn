@@ -40,38 +40,29 @@ const maxUploadBytes = () => Number(process.env.ASSISTANT_FILE_MAX_MB || 500) * 
 const storeQuotaBytes = () => Number(process.env.ASSISTANT_FILES_GB_PER_STORE || 10) * 1024 * MB;
 
 /**
- * How the model reads a kind of file when it's attached: pictures as a resized copy, documents (Bedrock's limit is
- * 4.5 MB a document) and text whole up to `wholeBytes`. Anything bigger is worked with in the agent's computer
- * (`eos files get`), and the model is given a note saying so.
+ * The kinds of file a chat takes: each one's type, and the bytes a real file of that kind starts with, checked when an
+ * upload completes. The model never gets a file; the assistant opens them in its computer (`eos files get`).
  */
 interface FileType {
     mimeType: string;
-    reads: 'image' | 'document' | 'text' | 'archive';
-    wholeBytes: number;
     signature?: RegExp;
 }
 
-const image = (mimeType: string, signature: RegExp): FileType => ({ mimeType, reads: 'image', wholeBytes: 50 * MB, signature });
-const document = (mimeType: string, signature?: RegExp): FileType => ({ mimeType, reads: 'document', wholeBytes: 4_500_000, signature });
-const text = (mimeType: string): FileType => ({ mimeType, reads: 'text', wholeBytes: 200_000 });
-// The model can't read an archive: it's always unpacked in the agent's computer.
-const archive = (mimeType: string, signature: RegExp): FileType => ({ mimeType, reads: 'archive', wholeBytes: 0, signature });
-
 const FILE_TYPES: Record<string, FileType> = {
-    png: image('image/png', /^\x89PNG\r\n\x1a\n/),
-    jpg: image('image/jpeg', /^\xff\xd8\xff/),
-    jpeg: image('image/jpeg', /^\xff\xd8\xff/),
-    gif: image('image/gif', /^GIF8[79]a/),
-    webp: image('image/webp', /^RIFF[\s\S]{4}WEBP/),
-    pdf: document('application/pdf', /^%PDF-/),
-    csv: text('text/csv'),
-    txt: text('text/plain'),
-    md: text('text/markdown'),
-    doc: document('application/msword', /^\xd0\xcf\x11\xe0/),
-    docx: document('application/vnd.openxmlformats-officedocument.wordprocessingml.document', /^PK\x03\x04/),
-    xls: document('application/vnd.ms-excel', /^\xd0\xcf\x11\xe0/),
-    xlsx: document('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', /^PK\x03\x04/),
-    zip: archive('application/zip', /^PK\x03\x04/),
+    png: { mimeType: 'image/png', signature: /^\x89PNG\r\n\x1a\n/ },
+    jpg: { mimeType: 'image/jpeg', signature: /^\xff\xd8\xff/ },
+    jpeg: { mimeType: 'image/jpeg', signature: /^\xff\xd8\xff/ },
+    gif: { mimeType: 'image/gif', signature: /^GIF8[79]a/ },
+    webp: { mimeType: 'image/webp', signature: /^RIFF[\s\S]{4}WEBP/ },
+    pdf: { mimeType: 'application/pdf', signature: /^%PDF-/ },
+    csv: { mimeType: 'text/csv' },
+    txt: { mimeType: 'text/plain' },
+    md: { mimeType: 'text/markdown' },
+    doc: { mimeType: 'application/msword', signature: /^\xd0\xcf\x11\xe0/ },
+    docx: { mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', signature: /^PK\x03\x04/ },
+    xls: { mimeType: 'application/vnd.ms-excel', signature: /^\xd0\xcf\x11\xe0/ },
+    xlsx: { mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', signature: /^PK\x03\x04/ },
+    zip: { mimeType: 'application/zip', signature: /^PK\x03\x04/ },
 };
 
 export const ASSISTANT_FILE_EXTENSIONS = Object.keys(FILE_TYPES);
@@ -92,14 +83,7 @@ export function mimeTypeFor(name: string): string {
     return { json: 'application/json', zip: 'application/zip', svg: 'image/svg+xml', html: 'text/html', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }[extension] ?? 'application/octet-stream';
 }
 
-/** Whether the model reads the file whole when it's attached; otherwise it's worked with in the agent's computer. */
-export function readsWhole(file: Pick<AssistantFile, 'name' | 'size' | 'mimeType'>): boolean {
-    const type = typeOf(file);
-    return !!type && file.size <= type.wholeBytes;
-}
-
 export function assistantFileView(file: AssistantFile) {
-    const whole = readsWhole(file);
     return {
         id: file.id,
         name: file.name,
@@ -107,22 +91,11 @@ export function assistantFileView(file: AssistantFile) {
         size: file.size,
         url: assistantFileUrl(file.id),
         status: file.status,
-        assistantUrl: `${assistantFileUrl(file.id)}?for=assistant`,
-        assistantMimeType: whole ? (typeOf(file)?.reads === 'image' ? 'image/jpeg' : file.mimeType) : 'text/plain',
         attachedAt: file.createdAt,
         attachedBy: file.origin === 'upload' ? 'person' : 'assistant',
         message: file.messageText,
         assetId: file.assetId,
     };
-}
-
-/** What the model is given for a file too big to read whole: where it is in the computer. */
-export function sandboxNote(file: Pick<AssistantFile, 'id' | 'name' | 'size' | 'mimeType'>): string {
-    const size = file.size >= MB ? `${(file.size / MB).toFixed(1)} MB` : `${Math.ceil(file.size / 1024)} KB`;
-    return (
-        `${file.name} (${file.mimeType}, ${size}) ${typeOf(file)?.reads === 'archive' ? "is a zip archive, which can't be shown to you" : 'is too large to show you whole'}. ` +
-        `It's chat file ${String(file.id)}: get a copy in your computer with \`eos files get --id ${String(file.id)}\` and work with it there.`
-    );
 }
 
 export interface ChatOwner {
@@ -439,29 +412,20 @@ export class AssistantFileService {
     }
 
     /**
-     * A file for the browser or the assistant. Pictures can come resized (`max`); everything else is streamed, never held
-     * in memory. `forAssistant` is what the model is given when the file is attached: the file (a picture at 1568 px at
-     * most) when it can read it whole, otherwise the note pointing to the computer.
+     * A file's content, for the browser or the assistant's computer. Pictures can come resized (`max`); everything else
+     * is streamed, never held in memory.
      */
     async serve(
         ctx: RequestContext,
         id: ID,
-        options: { max?: number; forAssistant?: boolean } = {},
+        options: { max?: number } = {},
     ): Promise<{ file: AssistantFile; body: Buffer | Readable; length: number; mimeType: string } | undefined> {
         const file = await this.accessible(ctx, id);
         if (!file) return undefined;
-        if (options.forAssistant && !readsWhole(file)) {
-            const note = Buffer.from(sandboxNote(file));
-            return { file, body: note, length: note.length, mimeType: 'text/plain; charset=utf-8' };
-        }
-        const max = options.max ?? (options.forAssistant ? 1568 : undefined);
-        if (max && /^image\/(png|jpeg|webp|gif)$/.test(file.mimeType)) {
-            const found = await this.content(ctx, id, max);
+        if (options.max && /^image\/(png|jpeg|webp|gif)$/.test(file.mimeType)) {
+            const found = await this.content(ctx, id, options.max);
             if (!found) return undefined;
-            // The attachment told the model "image/jpeg", so its copy is always a JPEG (transparency on white).
-            const data = options.forAssistant && found.mimeType !== 'image/jpeg' ? await sharp(found.data).flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer() : found.data;
-            const mimeType = options.forAssistant ? 'image/jpeg' : found.mimeType;
-            return { file, body: data, length: data.length, mimeType };
+            return { file, body: found.data, length: found.data.length, mimeType: found.mimeType };
         }
         const body = await rawStream(this.configService.assetOptions.assetStorageStrategy, file.storageKey);
         return { file, body, length: file.size, mimeType: file.mimeType };

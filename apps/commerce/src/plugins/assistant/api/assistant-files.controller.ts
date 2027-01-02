@@ -12,8 +12,8 @@ export class AssistantFilesController {
     @Allow(Permission.Authenticated)
     @Header('Cache-Control', 'private, max-age=3600')
     @Header('X-Content-Type-Options', 'nosniff')
-    async content(@Ctx() ctx: RequestContext, @Param('id') id: string, @Query('max') max?: string, @Query('for') purpose?: string): Promise<StreamableFile> {
-        const found = await this.files.serve(ctx, id, { max: Number(max) || undefined, forAssistant: purpose === 'assistant' });
+    async content(@Ctx() ctx: RequestContext, @Param('id') id: string, @Query('max') max?: string): Promise<StreamableFile> {
+        const found = await this.files.serve(ctx, id, { max: Number(max) || undefined });
         if (!found) {
             throw new NotFoundException();
         }

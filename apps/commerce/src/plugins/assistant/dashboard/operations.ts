@@ -38,8 +38,7 @@ export const completeAssistantFileUploadDocument = graphql(`
             id
             name
             mimeType
-            assistantUrl
-            assistantMimeType
+            url
         }
     }
 `);

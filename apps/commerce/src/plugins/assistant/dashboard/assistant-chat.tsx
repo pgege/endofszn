@@ -69,11 +69,12 @@ function useFileUploads(conversation: string): AttachmentsConfig {
             maxConcurrentUploads: 3,
             onUpload: async (file: File) => {
                 const uploaded = await uploadChatFile(conversation, file);
-                // What the model is given: the file when it can read it whole, otherwise a note pointing to eos files get.
+                // The message names the file; the assistant's model never gets it, and opens it in its computer
+                // (eos files get --id). The address is where the chat shows it.
                 return {
                     type: 'url',
-                    value: uploaded.assistantUrl,
-                    mimeType: uploaded.assistantMimeType,
+                    value: uploaded.url,
+                    mimeType: uploaded.mimeType,
                     metadata: { kaboo_id: uploaded.id, kaboo_kind: 'file', kaboo_name: uploaded.name },
                 };
             },

@@ -42,22 +42,14 @@ export const assistantAdminApiExtensions = gql`
         """
         size: Int!
         """
-        Where the person's browser reads its content.
+        Where its content is read, by the person's browser or the assistant's computer (eos files get). The assistant's
+        model never gets the file itself.
         """
         url: String!
         """
         uploading until completeAssistantFileUpload, then ready.
         """
         status: String!
-        """
-        What the chat's assistant is given for the file when it's attached: the file itself when the model can read it
-        whole, otherwise a short note saying to get it in the computer with eos files get.
-        """
-        assistantUrl: String!
-        """
-        The type of what assistantUrl returns: the file's type, or text/plain for the note.
-        """
-        assistantMimeType: String!
         """
         When it was put in the chat.
         """

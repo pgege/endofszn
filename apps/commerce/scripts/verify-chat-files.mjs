@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Chat files, end to end with the real assistant. No file goes to the model: it learns of each from "Files in this chat"
-// and opens it in its computer. A picture attached in the panel is opened and read that turn; so is a document with a
-// name Bedrock would refuse inline (dots, spaces, brackets); later turns still know the file, when it came and with
-// which message (rebuilt from commerce each turn); the computer's ~/files/index.md lists it; and after a reload the
-// resumed chat still has it.
+// Chat files, end to end with the real assistant. No file goes to the model: the files a message comes with are listed
+// on its turn, earlier ones are in ~/files/index.md, and the assistant opens them in its computer. A picture attached in
+// the panel is opened and read that turn; so is a document with an awkward name (dots, spaces, brackets); a later turn
+// with nothing attached finds the earlier files, when they came and with which message; the index lists them; and
+// after a reload the resumed chat still has them.
 // Needs the local stack (commerce, api, workspace, the merchant agent) and the dashboard on ADMIN_URL.
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -114,11 +114,12 @@ try {
     const priced = await ask(`What price does the attached price list give ${sku}? Reply with just the number.`, new RegExp(price.replace('.', '\\.')));
     await check('a document whose name Bedrock refuses inline is opened and read on its turn', new RegExp(price.replace('.', '\\.')).test(priced), priced);
 
+    // Nothing is attached to this message: the assistant has to find the earlier files in ~/files/index.md.
     const listed = await ask(
-        "Without running anything: which files does this chat have, and for each, when it arrived and with which of my messages? One line per file.",
+        'Which files have I sent in this chat, and for each, when did it arrive and with which of my messages? One line per file.',
         new RegExp(`${fileName.replace('.', '\\.')}[\\s\\S]*What is written`, 'i'),
     );
-    await check('a later turn knows the file, when it came and with which message', new RegExp(fileName.replace('.', '\\.')).test(listed) && /What is written/i.test(listed), listed);
+    await check('a later turn finds the earlier files, when they came and with which message', new RegExp(fileName.replace('.', '\\.')).test(listed) && /What is written/i.test(listed), listed);
 
     const indexed = await ask(`Run cat ~/files/index.md in your computer and quote the line about ${fileName} exactly.`, /by the person/);
     await check("the computer's ~/files/index.md lists it, put there by the person", new RegExp(`${fileName.replace('.', '\\.')}[\\s\\S]*by the person`).test(indexed), indexed);
