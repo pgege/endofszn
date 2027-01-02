@@ -28,6 +28,17 @@ export class WorkspaceClient {
     return ((await res.json()) as { tasks: RunningTask[] }).tasks;
   }
 
+  /** The person stopped the chat: every task of its computer ends, and no result of them starts a turn. */
+  async stopChat(chat: string): Promise<void> {
+    const res = await fetch(`${this.base}/internal/workspace/chats/${encodeURIComponent(chat)}/stop`, {
+      method: 'POST',
+      headers: { 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
+    });
+    if (!res.ok) {
+      throw new BadGatewayException(`The workspace service couldn't stop the chat's tasks (${res.status})`);
+    }
+  }
+
   async decide(request: string, body: { conversation: string; decision: string; scope?: string; reason?: string }): Promise<void> {
     const res = await fetch(`${this.base}/internal/workspace/approvals/${encodeURIComponent(request)}/decision`, {
       method: 'POST',

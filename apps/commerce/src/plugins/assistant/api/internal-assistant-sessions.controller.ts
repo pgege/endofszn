@@ -54,6 +54,26 @@ export class InternalAssistantSessionsController {
     }
 
     /**
+     * The api, when the person stops the chat: every assistant session of it ends, so nothing the agent still tries
+     * reaches the store. Returns the store the chat belongs to (null when it never had a session), for stopping its
+     * computer's work.
+     */
+    @Post('revoke')
+    @HttpCode(200)
+    async revoke(@Headers('x-internal-key') key: string | undefined, @Body() body: { conversation?: unknown }) {
+        if (!matchesInternalKey(key)) {
+            throw new UnauthorizedException('Unknown caller');
+        }
+        const conversation = text(body.conversation);
+        if (!conversation) {
+            throw new BadRequestException('conversation is required');
+        }
+        const owner = await this.assistants.chatOwner(conversation);
+        await this.assistants.revokeForConversation(conversation);
+        return { store: owner?.store.code ?? null };
+    }
+
+    /**
      * The api, for a run the assistant starts by itself (after a background task): a session continuing the chat as
      * its person, while the sign-in it came from lasts. 404 when it has ended: the result waits for the person.
      */

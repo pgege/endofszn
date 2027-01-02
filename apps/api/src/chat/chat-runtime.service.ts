@@ -173,6 +173,8 @@ export class ChatRuntimeService implements OnModuleDestroy {
 
   /** The merchant behind each run in progress, kept from its start (where the session was checked) to its end. */
   private readonly runPeople = new Map<string, { store: string; person: RunPerson }>();
+  /** Each run in progress's token, which a request to stop it carries (the agent checks every request's token). */
+  private readonly runTokens = new Map<string, string>();
 
   private audiences(): Audience[] {
     const adminSession = async (token: string, request: Request): Promise<Caller | null> => {
@@ -227,12 +229,17 @@ export class ChatRuntimeService implements OnModuleDestroy {
         this.logger.warn(`thread store ${context.op} failed for ${context.threadId}: ${String(error)}`),
       accessPolicy: { ownerOf: threadOwner, allowClearAll: false },
       enrich: async ({ input, automatic }) => {
+        await this.refuseChatsWithoutMemory(input.threadId);
         const forwardedProps = await this.forwardedProps(audience, input, automatic === true);
         if (!merchant) return { forwardedProps };
         const [background] = await Promise.all([this.backgroundContext(String(forwardedProps['store']), input.threadId), this.recordAttachments(input)]);
         return { forwardedProps, context: background };
       },
       approvals: { onDecision: (decisions, context) => this.forwardDecisions(decisions, context) },
+      // Stop: the agent is asked to stop on the run's own session (AgentCore never tells it the caller left), and
+      // before the chat is free the run's sessions end and the computer's work stops, so nothing carries on.
+      cancelRun: ({ threadId, runId }) => this.cancelAgentRun(audience, threadId, runId),
+      onStop: ({ threadId }) => this.stopChat(audience, threadId),
       // The merchant assistant carries on by itself when a background task in its computer ends: the workspace
       // delivers the result to the chat's inbox, and a run starts once the chat is free (kaboo-runtime's rules).
       ...(merchant
@@ -291,6 +298,7 @@ export class ChatRuntimeService implements OnModuleDestroy {
       if (usage && typeof store === 'string') void this.budget.record(store, audience.agentId, audience.model, usage);
       const run = this.runPeople.get(input.runId);
       this.runPeople.delete(input.runId);
+      this.runTokens.delete(input.runId);
       if (run && outcome === 'finished') void this.notify(run, input, text, end);
     };
     return agent;
@@ -357,7 +365,45 @@ export class ChatRuntimeService implements OnModuleDestroy {
     props['assistantSession'] = assistant.token;
     if (audience.agentId === 'merchant' && caller.person) this.runPeople.set(input.runId, { store: caller.store, person: caller.person });
     props['runToken'] = this.gatewayTokens.enabled ? await this.gatewayTokens.token() : assistant.token;
+    this.runTokens.set(input.runId, String(props['runToken']));
     return props;
+  }
+
+  /**
+   * Chats from before the assistants kept their own memory (January 2027): the assistant answered in them, yet nothing
+   * is in its memory. Going on would start it from nothing, so they stay to read and the person starts a new chat. (A
+   * chat whose only run failed before the assistant answered has nothing to remember, and goes on.)
+   */
+  private async refuseChatsWithoutMemory(threadId: string): Promise<void> {
+    const store = this.threadStore();
+    if ((await store.readMemory(threadId)).length > 0) return;
+    const answered = (await store.readEvents(threadId)).some(event => event.type === EventType.TEXT_MESSAGE_START || event.type === EventType.TOOL_CALL_START);
+    if (!answered) return;
+    throw new Error('This chat is from before the assistant remembered conversations itself, so it can only be read. Start a new chat to continue.');
+  }
+
+  /** Asks the agent to stop the thread's run cleanly: a request on the run's own session, carrying its token. */
+  private async cancelAgentRun(audience: Audience, threadId: string, runId: string): Promise<void> {
+    const runToken = this.runTokens.get(runId);
+    if (!runToken) return;
+    const url = agentInvocationsUrl(audience.target);
+    const res = await agentFetchFor(audience.target)(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ threadId, runId: `${runId}:cancel`, messages: [], state: {}, tools: [], context: [], forwardedProps: { kabooCancel: true, runToken } }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`the agent answered the stop with ${res.status}`);
+  }
+
+  /**
+   * The person stopped the chat: its assistant sessions end (anything the agent still tries is refused) and every
+   * task in its computer stops without starting a turn. kaboo-runtime has already closed the run's open calls and
+   * discarded results waiting for the chat.
+   */
+  private async stopChat(audience: Audience, threadId: string): Promise<void> {
+    const { store } = await this.commerce.revokeAssistantSessions(threadId);
+    if (audience.agentId === 'merchant' && store) await this.workspace.stopChat(`${store}:${threadId}`);
   }
 
   /**
@@ -373,11 +419,9 @@ export class ChatRuntimeService implements OnModuleDestroy {
     });
     if (!continued) throw new Error("The person's sign-in has ended; the results wait for their next message");
     this.runPeople.set(input.runId, { store: continued.store, person: continued.person });
-    return {
-      store: continued.store,
-      assistantSession: continued.token,
-      runToken: this.gatewayTokens.enabled ? await this.gatewayTokens.token() : continued.token,
-    };
+    const runToken = this.gatewayTokens.enabled ? await this.gatewayTokens.token() : continued.token;
+    this.runTokens.set(input.runId, runToken);
+    return { store: continued.store, assistantSession: continued.token, runToken };
   }
 
   expressHandler(): Handler {

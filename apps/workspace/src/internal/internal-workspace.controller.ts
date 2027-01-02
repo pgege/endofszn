@@ -66,12 +66,29 @@ export class InternalWorkspaceController {
       throw new ForbiddenException('This approval belongs to another conversation');
     }
     const approved = body.decision === 'approved';
-    if (!approved && body.decision !== 'cancelled' && body.decision !== 'declined') throw new BadRequestException('decision is approved, declined or cancelled');
+    // kaboo-runtime's decisions: denied, skipped (a Skip, or a new message sent instead) and expired all decline.
+    if (!approved && !['declined', 'cancelled', 'denied', 'skipped', 'expired'].includes(String(body.decision))) {
+      throw new BadRequestException('decision is approved, declined, denied, skipped, expired or cancelled');
+    }
     const decided = await this.computers.ready.approvals.decide(id, approved ? 'approved' : 'declined', {
       reach: body.scope === 'thread' ? 'thread' : 'once',
       message: typeof body.reason === 'string' ? body.reason.slice(0, 1000) : undefined,
     });
     return { id: decided.id, decision: decided.decision, reach: decided.reach };
+  }
+
+  /**
+   * The api, when the person stops the chat (`chat` is `<store>:<conversation>`): every task of it ends, checks and
+   * previews included, its commands are stopped with their tokens revoked, and none of those ends starts a turn.
+   */
+  @Post('chats/:chat/stop')
+  @HttpCode(200)
+  async stopChat(@Headers('x-internal-key') key: string | undefined, @Param('chat') chat: string) {
+    this.check(key);
+    if (!chat.includes(':')) throw new BadRequestException('chat is <store>:<conversation>');
+    const workspace = this.computers.ready;
+    const stopped = await this.background.stopChat(chat, target => workspace.stopChat(target));
+    return { stopped: stopped.map(task => task.number) };
   }
 
   private check(key: string | undefined): void {

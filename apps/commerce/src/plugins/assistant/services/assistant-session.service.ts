@@ -200,6 +200,23 @@ export class AssistantSessionService {
         return true;
     }
 
+    /**
+     * The person stopped the chat: every assistant session of it ends now, so a command or tool call the agent
+     * still makes is refused. The next run (the person's next message) gets a new session.
+     */
+    async revokeForConversation(conversation: string): Promise<void> {
+        const repository = this.connection.rawConnection.getRepository(AssistantSession);
+        const records = await repository.find({ where: { conversation }, select: { id: true, sessionId: true } });
+        if (!records.length) {
+            return;
+        }
+        await repository.update({ id: In(records.map(record => record.id)) }, { expiresAt: new Date() });
+        for (const record of records) {
+            this.known.delete(String(record.sessionId));
+        }
+        await this.endSessions(records.map(record => record.sessionId));
+    }
+
     async revokeForParent(parentSessionId: ID): Promise<void> {
         const records = await this.connection.rawConnection
             .getRepository(AssistantSession)

@@ -147,6 +147,15 @@ export const assistantAdminApiExtensions = gql`
             id: ID!
         ): Boolean!
         """
+        Stops everything running in the background of one of the signed-in person's assistant chats (commands, checks
+        and previews), and drops results still waiting for the assistant: none of them starts a turn. Returns the
+        numbers of the tasks it stopped.
+        """
+        stopAssistantTasks(
+            "The chat."
+            conversation: String!
+        ): [Int!]!
+        """
         Starts attaching a file to an assistant chat in the selected store: pictures (PNG, JPEG, GIF, WebP), PDF, CSV,
         text, Markdown, Word and Excel files, and zip archives, up to 500 MB each; at most 30 an hour per person, within the store's storage
         for chat files. The browser uploads the bytes straight to storage with the returned URLs, then calls

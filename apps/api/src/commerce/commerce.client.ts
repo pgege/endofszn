@@ -130,6 +130,22 @@ export class CommerceClient {
     return { token: body.token, expiresAt: Date.parse(body.expiresAt), store: body.store, person: body.person };
   }
 
+  /**
+   * The person stopped the chat: commerce ends every assistant session of it, so nothing the agent still tries reaches
+   * the store. Returns the store the chat belongs to (null when it never had a session).
+   */
+  async revokeAssistantSessions(conversation: string): Promise<{ store: string | null }> {
+    const res = await fetch(`${this.base}/internal/assistant-sessions/revoke`, {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json', 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
+      body: JSON.stringify({ conversation }),
+    });
+    if (!res.ok) {
+      throw new BadGatewayException(`The commerce service could not end the chat's assistant sessions (${res.status})`);
+    }
+    return (await res.json()) as { store: string | null };
+  }
+
   /** The assistant started a run by itself in a chat: commerce tells the chat's person, so their open chat attaches to it. */
   async assistantTurn(conversation: string, runId: string): Promise<void> {
     const res = await fetch(`${this.base}/internal/assistant-chats/turns`, {

@@ -35,6 +35,29 @@ export class AssistantAdminResolver {
         return tasks.map(task => ({ ...task, startedAt: new Date(task.startedAt) })).sort((a, b) => a.number - b.number);
     }
 
+    /** Stop all, in a chat's task list: the workspace ends every task of the chat, and no result of them starts a turn. */
+    @Mutation()
+    @Allow(Permission.Authenticated)
+    async stopAssistantTasks(@Ctx() ctx: RequestContext, @Args() args: { conversation: string }): Promise<number[]> {
+        const owner = ctx.activeUserId ? await this.assistants.chatOwner(args.conversation) : null;
+        if (!owner) {
+            return [];
+        }
+        if (!idsAreEqual(owner.userId, ctx.activeUserId) || !idsAreEqual(owner.store.id, ctx.channelId)) {
+            throw new ForbiddenError();
+        }
+        const chat = `${owner.store.code}:${args.conversation}`;
+        const response = await fetch(`${WORKSPACE_URL()}/internal/workspace/chats/${encodeURIComponent(chat)}/stop`, {
+            method: 'POST',
+            headers: { 'x-internal-key': process.env.COMMERCE_INTERNAL_KEY ?? '' },
+            signal: AbortSignal.timeout(15000),
+        });
+        if (!response.ok) {
+            throw new Error(`The workspace answered ${response.status}`);
+        }
+        return ((await response.json()) as { stopped: number[] }).stopped;
+    }
+
     @Query()
     @Allow(Permission.Authenticated)
     async assistantApprovals(@Ctx() ctx: RequestContext, @Args() args: { conversation: string }) {

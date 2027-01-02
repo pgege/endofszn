@@ -42,6 +42,18 @@ export class TasksService implements OnModuleDestroy {
     await this.tasks.recover(task => (task.kind === 'checks' ? checks(task) : null));
   }
 
+  /**
+   * The person stopped the chat (Stop, or Stop all in its task list): `stop` ends every task of it without delivering
+   * any end, results already waiting for the assistant are discarded, and the person's task list hears each stop.
+   */
+  async stopChat(chat: string, stop: (chat: string) => Promise<TaskRecord[]>): Promise<TaskRecord[]> {
+    const stopped = await stop(chat);
+    await this.inbox.discard(conversationOf(chat));
+    for (const task of stopped) await this.tell(task);
+    logLine('info', { context: 'tasks', event: 'chat.stopped', message: `${chat}: stopped ${stopped.length} task(s)` });
+    return stopped;
+  }
+
   private async finished(task: TaskRecord): Promise<void> {
     const conversation = conversationOf(task.chat);
     const event: KabooEvent = {
