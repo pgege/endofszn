@@ -275,6 +275,12 @@
         "cwd": "apps/commerce"
       }
     },
+    "verify-conversation": {
+      "command": "node ./scripts/verify-conversation.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "verify-design-page": {
       "command": "node ./scripts/verify-design-page.mjs",
       "options": {

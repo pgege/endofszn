@@ -182,14 +182,13 @@ try {
     ).data?.createProduct?.id;
     const featuredId = async () => (await asOwner(`{ product(id: "${pictureProduct}") { featuredAsset { id } } }`)).data?.product?.featuredAsset?.id;
     await send(`Remove the background of the main picture of the product "Panel picture ${stamp}" (id ${pictureProduct}), then make the cut-out its main picture.`);
-    const edited = panel.locator('img[alt="The edited picture"]').first();
-    const showed = await edited.waitFor({ timeout: WAIT }).then(() => true, () => false);
-    await check('the picture step shows the edited picture', showed && (await edited.evaluate(image => image.complete && image.naturalWidth > 0).catch(() => false)));
-    const pictureCard = panel.locator('img[alt="The picture to add"]').first();
-    const pictureAsked = await pictureCard.waitFor({ timeout: WAIT }).then(() => true, () => false);
-    await check('making it the main picture waits on an approval card that shows the picture', pictureAsked && (await featuredId()) === photoAsset);
+    // The assistant edits the picture with a command in its computer; adding the cut-out to the product is a change,
+    // so the command that does it waits on its approval card.
+    const pictureRun = panel.getByRole('button', { name: /^Run it$/ }).first();
+    const pictureAsked = await pictureRun.waitFor({ timeout: WAIT }).then(() => true, () => false);
+    await check('making the cut-out the main picture waits on an approval card', pictureAsked && (await featuredId()) === photoAsset);
     if (pictureAsked) {
-        await panel.getByRole('button', { name: /^Run it$/ }).first().click();
+        await pictureRun.click();
         let featured = await featuredId();
         for (const started = Date.now(); featured === photoAsset && Date.now() - started < WAIT; featured = await featuredId()) await page.waitForTimeout(2000);
         await check("after that one approval, the cut-out is the product's main picture", !!featured && featured !== photoAsset, String(featured));
