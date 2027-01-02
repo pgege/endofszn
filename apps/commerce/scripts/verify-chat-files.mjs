@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Chat files, end to end with the real assistant: a picture attached in the panel reaches the model that turn; later
-// turns still know the file, when it came and with which message ("Files in this chat", rebuilt from commerce each
-// turn); the computer's ~/files/index.md lists it; and after a reload the resumed chat still has it.
+// Chat files, end to end with the real assistant. No file goes to the model: it learns of each from "Files in this chat"
+// and opens it in its computer. A picture attached in the panel is opened and read that turn; so is a document with a
+// name Bedrock would refuse inline (dots, spaces, brackets); later turns still know the file, when it came and with
+// which message (rebuilt from commerce each turn); the computer's ~/files/index.md lists it; and after a reload the
+// resumed chat still has it.
 // Needs the local stack (commerce, api, workspace, the merchant agent) and the dashboard on ADMIN_URL.
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,6 +17,9 @@ const store = 'northside';
 const email = `admin@${store}.test`;
 const word = `ZEBRA ${1000 + Math.floor(Math.random() * 9000)}`;
 const fileName = 'zebra-card.png';
+const sku = `KIWI-${1000 + Math.floor(Math.random() * 9000)}`;
+const price = `${10 + Math.floor(Math.random() * 80)}.50`;
+const documentName = 'price list (2027).csv';
 let failures = 0;
 let panelText = async () => '';
 
@@ -34,6 +39,8 @@ await writeFile(
         .png()
         .toBuffer(),
 );
+const priceList = path.join(folder, documentName);
+await writeFile(priceList, `sku,name,price\nNS-CARGO-30-BLK,Cargo trousers,89.00\n${sku},Kiwi tote,${price}\n`);
 
 await signInWithTestIssuer({ api: 'admin-api', email });
 const browser = await chromium.launch();
@@ -99,7 +106,13 @@ try {
     await panel.getByText(fileName).first().waitFor({ timeout: 60_000 });
     await page.waitForTimeout(1500);
     const seen = await ask('What is written on the attached picture? Reply with just the text on it.', new RegExp(word));
-    await check('the attached picture reaches the model on its turn', new RegExp(word).test(seen), seen);
+    await check('the attached picture is opened and read on its turn', new RegExp(word).test(seen), seen);
+
+    await panel.locator('input[type=file]').first().setInputFiles(priceList);
+    await panel.getByText(documentName).first().waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1500);
+    const priced = await ask(`What price does the attached price list give ${sku}? Reply with just the number.`, new RegExp(price.replace('.', '\\.')));
+    await check('a document whose name Bedrock refuses inline is opened and read on its turn', new RegExp(price.replace('.', '\\.')).test(priced), priced);
 
     const listed = await ask(
         "Without running anything: which files does this chat have, and for each, when it arrived and with which of my messages? One line per file.",
