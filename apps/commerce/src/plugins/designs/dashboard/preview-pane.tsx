@@ -87,7 +87,7 @@ export function PreviewPane({
     if (lastGood) {
         return (
             <div className="relative h-full w-full">
-                {preview?.status !== 'failed' && <BuildProgress className="absolute inset-x-0 top-0 z-10" />}
+                {preview?.status !== 'failed' && <BuildProgress className="absolute inset-x-0 top-0 z-10" flush />}
                 <Frame key={lastGood} url={lastGood} device={device} title={title} label={label} />
                 <div className="pointer-events-none absolute top-2 right-2 flex items-center gap-1.5 rounded-full border bg-background/95 px-2.5 py-1 text-xs shadow-sm">
                     {preview?.status === 'failed' ? <TriangleAlertIcon className="size-3.5 text-destructive" /> : <LoaderCircleIcon className="size-3.5 animate-spin" />}
@@ -100,7 +100,7 @@ export function PreviewPane({
         <div className="flex h-full flex-col items-center justify-center gap-3 bg-muted/30 p-6 text-center">
             <HourglassIcon className="size-6 text-muted-foreground" />
             <p className="text-sm font-medium">{preview ? `Building the preview of ${label.toLowerCase()}` : `Loading ${label.toLowerCase()}…`}</p>
-            {preview && <BuildProgress className="w-72 overflow-hidden rounded-full" showTime />}
+            {preview && <BuildProgress className="w-72" showTime />}
             <p className="max-w-sm text-sm text-muted-foreground">Usually under a minute. It appears here by itself when it's ready; you can look at the code and the checks meanwhile.</p>
         </div>
     );
@@ -109,8 +109,8 @@ export function PreviewPane({
 /** How long a preview usually takes to build: the bar fills towards this, then waits for the real finish. */
 const TYPICAL_BUILD_SECONDS = 45;
 
-function BuildProgress({ className, showTime }: { className?: string; showTime?: boolean }) {
-    return <TimedProgress typicalSeconds={TYPICAL_BUILD_SECONDS} label="Building the preview" className={className} showTime={showTime} />;
+function BuildProgress({ className, showTime, flush }: { className?: string; showTime?: boolean; flush?: boolean }) {
+    return <TimedProgress typicalSeconds={TYPICAL_BUILD_SECONDS} label="Building the preview" className={className} showTime={showTime} flush={flush} />;
 }
 
 function Frame({ url, device, title, label }: { url: string; device: Device; title: string; label: string }) {

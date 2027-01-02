@@ -99,7 +99,7 @@ export function PublishDialog({ design, version, live, onClose }: PublishProps) 
                                 <LoaderCircleIcon className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
                                 Checking every page on phone and desktop: pictures, links, the shopper journey, accessibility and the security scan.
                             </p>
-                            <TimedProgress typicalSeconds={TYPICAL_CHECK_SECONDS} label="Checking before going live" className="overflow-hidden rounded-full" showTime />
+                            <TimedProgress typicalSeconds={TYPICAL_CHECK_SECONDS} label="Checking before going live" showTime />
                         </div>
                     ) : checkFailed ? (
                         <Button variant="outline" size="sm" onClick={() => runChecks(version, false)}>

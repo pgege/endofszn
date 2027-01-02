@@ -146,7 +146,7 @@ export function ChecksDetails({ design, selected, checks, draft, canEdit }: { de
                         <LoaderCircleIcon className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
                         Checking. You can hide this and keep working.
                     </p>
-                    <TimedProgress typicalSeconds={TYPICAL_SECONDS[checks.kind]} label="Checking" className="overflow-hidden rounded-full" showTime />
+                    <TimedProgress typicalSeconds={TYPICAL_SECONDS[checks.kind]} label="Checking" showTime />
                 </div>
             ) : (
                 <CheckList checks={checks.checks} empty={empty} />

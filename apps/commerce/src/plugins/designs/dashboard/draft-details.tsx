@@ -154,7 +154,7 @@ export function DraftDetails({ design, cr, actions, canEdit, onOpenFile, onEditC
                     <Button className="w-full" disabled={actions.busy} onClick={actions.merge}>
                         <GitMergeIcon /> {actions.merging ? 'Merging and checking…' : 'Merge into a new version'}
                     </Button>
-                    {actions.merging && <TimedProgress typicalSeconds={TYPICAL_MERGE_SECONDS} label="Merging and checking" className="overflow-hidden rounded-full" showTime />}
+                    {actions.merging && <TimedProgress typicalSeconds={TYPICAL_MERGE_SECONDS} label="Merging and checking" showTime />}
                     <p className="text-xs text-muted-foreground">Merging makes the next version. Nothing goes live until you publish it.</p>
                     {actions.refused && <MergeRefusal result={actions.refused} />}
                 </div>
