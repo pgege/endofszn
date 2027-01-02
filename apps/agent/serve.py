@@ -110,74 +110,6 @@ class _BudgetedSend:
         await self._flush("".join(encoder.encode(event) for event in events).encode(), more_body=False)
 
 
-# TEMPORARY (conversation-memory spikes S1-S3, 2027-01-02): answers requests carrying `kabooSpike`
-# to test AgentCore's behaviour; remove with the spike results. Reached only by callers allowed to
-# invoke the runtime (IAM) or, locally, on localhost.
-_SPIKE_DISCONNECTS: list[dict] = []
-
-
-async def _spike(spec: dict, runs: _RunCounter, receive, send) -> None:
-    import asyncio
-    import base64
-    import hashlib
-
-    op = spec.get("op")
-    started = time.monotonic()
-
-    async def start(content_type: str = "text/event-stream") -> None:
-        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", content_type.encode())]})
-
-    if op in ("pid", "disconnects"):
-        body = {"pid": os.getpid(), "host": socket.gethostname(), "active": runs.active}
-        if op == "disconnects":
-            body["disconnects"] = _SPIKE_DISCONNECTS
-        await start("application/json")
-        await send({"type": "http.response.body", "body": json.dumps(body).encode(), "more_body": False})
-        return
-    if op == "stream":
-        seconds = int(spec.get("seconds", 60))
-        tag = str(spec.get("tag", ""))
-        gone = asyncio.Event()
-
-        async def watch() -> None:
-            while True:
-                message = await receive()
-                if message["type"] == "http.disconnect":
-                    gone.set()
-                    return
-
-        watcher = asyncio.create_task(watch())
-        await start()
-        try:
-            for tick in range(seconds):
-                if gone.is_set():
-                    break
-                line = json.dumps({"pid": os.getpid(), "tick": tick, "tag": tag})
-                await send({"type": "http.response.body", "body": f"data: {line}\n\n".encode(), "more_body": True})
-                try:
-                    await asyncio.wait_for(gone.wait(), timeout=1)
-                except TimeoutError:
-                    pass
-        finally:
-            watcher.cancel()
-            noticed = gone.is_set()
-            _SPIKE_DISCONNECTS.append({"tag": tag, "noticed_disconnect": noticed, "after_seconds": round(time.monotonic() - started, 1)})
-            print(f"spike stream {tag}: disconnect noticed={noticed} after {time.monotonic() - started:.1f}s", flush=True)
-        if not gone.is_set():
-            await send({"type": "http.response.body", "body": b"data: {\"done\": true}\n\n", "more_body": False})
-        return
-    if op == "big":
-        payload = base64.b64encode(os.urandom(int(float(spec.get("mb", 1)) * 1024 * 1024 * 3 // 4))).decode()
-        digest = hashlib.sha256(payload.encode()).hexdigest()
-        await start()
-        await send({"type": "http.response.body", "body": f"data: {json.dumps({'sha256': digest, 'length': len(payload)})}\n\n".encode(), "more_body": True})
-        await send({"type": "http.response.body", "body": f"data: {payload}\n\n".encode(), "more_body": True})
-        await send({"type": "http.response.body", "body": b"data: {\"done\": true}\n\n", "more_body": False})
-        return
-    await start("application/json")
-    await send({"type": "http.response.body", "body": b'{"error": "unknown spike"}', "more_body": False})
-
-
 class _Invocations:
     """Counts open invocations for /ping and puts the response budget on each.
 
@@ -204,11 +136,6 @@ class _Invocations:
                 if not message.get("more_body", False):
                     break
             body = b"".join(chunks)
-            if b'"kabooSpike"' in body[:200]:
-                spec = json.loads(body).get("kabooSpike")
-                if isinstance(spec, dict):
-                    await _spike(spec, self.runs, receive, send)
-                    return
             replayed = False
 
             async def replay():
