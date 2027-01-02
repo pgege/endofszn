@@ -157,7 +157,7 @@ try {
     // A target that differs from the current rate, so an earlier run's change can't pass for this one.
     const target = (await newYork()) === 7.5 ? 8.25 : 7.5;
     await send(`Set the sales tax rate for New York State to ${target}%.`);
-    const step = await panel.getByText(/Setting store tax rate|Looking up store tax|Reading a recipe/).first().waitFor({ timeout: WAIT }).then(() => true, () => false);
+    const step = await panel.getByText(/Setting store tax rate|Looking up store tax|Reading the guide|Working on it/).first().waitFor({ timeout: WAIT }).then(() => true, () => false);
     await check('steps show in the panel while the run works', step);
     // The command's approval card (kaboo-react's script card): Run it, Always run scripts like this in this chat, Don't run.
     const approve = panel.getByRole('button', { name: /^Run it$/ }).first();
@@ -183,15 +183,17 @@ try {
     const featuredId = async () => (await asOwner(`{ product(id: "${pictureProduct}") { featuredAsset { id } } }`)).data?.product?.featuredAsset?.id;
     await send(`Remove the background of the main picture of the product "Panel picture ${stamp}" (id ${pictureProduct}), then make the cut-out its main picture.`);
     // The assistant edits the picture with a command in its computer; adding the cut-out to the product is a change,
-    // so the command that does it waits on its approval card.
+    // so each command that changes the store waits on its approval card (it may take more than one).
     const pictureRun = panel.getByRole('button', { name: /^Run it$/ }).first();
     const pictureAsked = await pictureRun.waitFor({ timeout: WAIT }).then(() => true, () => false);
     await check('making the cut-out the main picture waits on an approval card', pictureAsked && (await featuredId()) === photoAsset);
     if (pictureAsked) {
-        await pictureRun.click();
-        let featured = await featuredId();
-        for (const started = Date.now(); featured === photoAsset && Date.now() - started < WAIT; featured = await featuredId()) await page.waitForTimeout(2000);
-        await check("after that one approval, the cut-out is the product's main picture", !!featured && featured !== photoAsset, String(featured));
+        let featured = photoAsset;
+        for (const started = Date.now(); featured === photoAsset && Date.now() - started < WAIT; featured = await featuredId()) {
+            if (await pictureRun.isVisible().catch(() => false)) await pictureRun.click().catch(() => undefined);
+            await page.waitForTimeout(2000);
+        }
+        await check("once its changes are approved, the cut-out is the product's main picture", !!featured && featured !== photoAsset, String(featured));
     }
     await idle();
 
@@ -212,8 +214,16 @@ try {
     for (const started = Date.now(); !carriedOn && Date.now() - started < WAIT; carriedOn = (await panel.getByText(/ALL DESCRIBED/).count()) >= 2) await page.waitForTimeout(2000);
     await check('a run keeps going when the panel is closed and reopened', carriedOn);
 
-    await send('Look up every order in the store and summarise each one in a sentence.');
-    await panel.getByText(/Looking up orders/).first().waitFor({ timeout: WAIT }).catch(() => undefined);
+    // A run that is surely still going when Stop is pressed: a command that takes a while (its step reads "Working
+    // on it" while it runs).
+    const longRun = 'Run exactly this in your computer in the foreground: sleep 40 && echo waited. Then summarise every order in the store in a sentence each.';
+    await send(longRun);
+    for (const since = Date.now(); Date.now() - since < WAIT; ) {
+        const text = await panel.innerText().catch(() => '');
+        if (/Working on it/.test(text.slice(text.lastIndexOf(longRun))) && (await running.count())) break;
+        await page.waitForTimeout(500);
+    }
+    await page.waitForTimeout(3000);
     if (await running.count()) await sendButton.first().click();
     let stopped = await panel.getByText('Stopped. Anything the assistant changed so far is kept.').first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
     if (!stopped) {
