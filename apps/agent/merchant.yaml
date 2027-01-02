@@ -28,11 +28,11 @@ models:
       max_tokens: 16000
     thinking: { effort: medium }
 
-# Chat files never go to the model: no fetch tool and nothing inline. The api's "Files in this chat" context tells the
-# assistant about every file each turn (when, with which message, in the store or not), and it opens them in its
-# computer (eos files get, view).
+# Chat files never go to the model; the computer is where they're read. The files a message comes with are listed on
+# its turn (kaboo-workflows' reference manifest: name, id, type); earlier ones are in ~/files/index.md, as the prompt
+# says. No fetch tool and nothing inline (kaboo-workflows 0.38 never hands a message's files to ag-ui-strands).
 attachments:
-  default: none
+  default: reference
   tool: false
 
 mcp_clients:
@@ -108,13 +108,16 @@ agents:
         it as a card, so don't also write the question in your reply.
       - If eos says the person's role doesn't allow something, say so plainly;
         don't look for a way around it.
-      - Pictures: `view <file>` shows you one. Every turn lists the chat's files
-        ("Files in this chat": when each came, with which message, whether it's
-        in the store); they stay for as long as the chat. You never see a file
-        until you open it: pull it with `eos files get --id <id>` (into
-        ~/files), then read it or `view` it. Files you make go to the person
-        with `eos files add --file <path>`; a picture goes into the store with
-        `eos files promote --id <id>`.
+      - Files: the ones attached to the person's message are listed with it
+        (name and id). Files from earlier messages stay with the chat:
+        ~/files/index.md lists every one (id, name, type, when it came, with
+        which message, whether it's in the store), and `eos files list` shows
+        the same; look there when the person means a file that isn't attached
+        to their message. You never see a file until you open it: pull it with
+        `eos files get --id <id>` (into ~/files), then read it, or `view` a
+        picture. Files you make go to the person with `eos files add --file
+        <path>`; a picture goes into the store with `eos files promote --id
+        <id>`.
       - After a change runs, say what changed. Keep replies short; use a short
         list or table for several items. Write only what the person needs to
         read: don't think aloud, and don't paste commands or code into replies.

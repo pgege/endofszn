@@ -21,7 +21,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ServerResponse } from 'node:http';
 import { Pool } from 'pg';
 import { finalize, tap } from 'rxjs';
-import { attachedWith, filesContext } from './chat-files';
+import { attachedWith } from './chat-files';
 import { endWithNotice, isStop } from './run-notices';
 import { type AssistantActor, CommerceClient } from '../commerce/commerce.client';
 import { logLine, requestFields } from '../logging';
@@ -229,8 +229,8 @@ export class ChatRuntimeService implements OnModuleDestroy {
       enrich: async ({ input, automatic }) => {
         const forwardedProps = await this.forwardedProps(audience, input, automatic === true);
         if (!merchant) return { forwardedProps };
-        const [background, files] = await Promise.all([this.backgroundContext(String(forwardedProps['store']), input.threadId), this.filesContext(input)]);
-        return { forwardedProps, context: [...background, ...files] };
+        const [background] = await Promise.all([this.backgroundContext(String(forwardedProps['store']), input.threadId), this.recordAttachments(input)]);
+        return { forwardedProps, context: background };
       },
       approvals: { onDecision: (decisions, context) => this.forwardDecisions(decisions, context) },
       // The merchant assistant carries on by itself when a background task in its computer ends: the workspace
@@ -273,16 +273,14 @@ export class ChatRuntimeService implements OnModuleDestroy {
   }
 
   /**
-   * Every file in the chat, as context for every turn (and the files the person's new message came with recorded
-   * against it first): the assistant knows what it has, when each arrived and where it is, however long the chat.
+   * Records the files the person's new message came with against that message, so the computer's ~/files/index.md
+   * says when and with which message each arrived. The turn itself lists only those files (kaboo-workflows' reference
+   * manifest); the assistant finds earlier ones in the index.
    */
-  private async filesContext(input: RunAgentInput): Promise<Array<{ description: string; value: string }>> {
+  private async recordAttachments(input: RunAgentInput): Promise<void> {
     const message = attachedWith(input);
-    const files = await this.commerce.chatFiles(input.threadId, message).catch(error => {
-      this.logger.warn(`reading the chat's files failed: ${String(error)}`);
-      return null;
-    });
-    return files ? [filesContext(files, message?.id)] : [];
+    if (!message) return;
+    await this.commerce.chatFiles(input.threadId, message).catch(error => this.logger.warn(`recording the message's files failed: ${String(error)}`));
   }
 
   private agent(audience: Audience): HttpAgent {

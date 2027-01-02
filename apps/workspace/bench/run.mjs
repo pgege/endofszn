@@ -57,20 +57,17 @@ const resultsMessage = events =>
   `Background results (from the system, not from the person):\n${events.map(event => `- ${event.title}${event.body ? `\n  ${event.body.replace(/\n/g, '\n  ')}` : ''}`).join('\n')}`;
 
 /**
- * What the api adds to every turn: the tasks still running in the chat's computer, and the chat's files (from
- * commerce, formatted by the api's own module, so the benchmark sees what production sends).
+ * What the api adds to every turn: the tasks still running in the chat's computer. Earlier files aren't listed; the
+ * assistant finds them in ~/files/index.md, as in production.
  */
 async function withRunningTasks(chat, context) {
   const running = await backgroundTasks(chat);
-  const files = await commerceInternal('/internal/assistant-chats/files', { conversation: chat.conversation });
-  const { filesContext } = await import('../../api/dist/chat/chat-files.js');
   return [
     ...context,
     {
       description: 'Background tasks still running in your computer (each result starts a turn of yours when it ends; never wait for one)',
       value: running.length ? running.map(task => `task ${task.number}: ${task.label} (since ${task.startedAt})`).join('\n') : 'none',
     },
-    ...(files.status === 200 ? [filesContext(files.body.files)] : []),
   ];
 }
 

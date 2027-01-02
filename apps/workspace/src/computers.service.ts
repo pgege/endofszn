@@ -250,9 +250,9 @@ this chat: what you put in ~/work stays between commands and turns.
   (\`--input '{"id":"12","price":4500}'\`). There is no raw GraphQL: to combine things, choose nested fields with
   \`--fields "name variants { sku price }"\`, or run several commands and join their \`--json\` output with \`jq\`.
 - \`/skills/<name>/SKILL.md\`: how to do each kind of task. Read the one that covers your task before starting.
-- \`~/files/\`: the chat's files. Each turn lists every file the chat has ("Files in this chat": when it came, with which
-  message, whether it's in the store), and \`~/files/index.md\` lists them too, however long ago they came. Download one
-  with \`eos files get --id <id>\` (into ~/files), then read it here (\`view\`, pandas, pdfplumber). Files stay in the chat
+- \`~/files/\`: the chat's files. The files a message comes with are listed with it; \`~/files/index.md\` lists every file
+  the chat has, however long ago it came (id, name, type, when, with which message, whether it's in the store). Download
+  one with \`eos files get --id <id>\` (into ~/files), then read it here (\`view\`, pandas, pdfplumber). Files stay in the chat
   for as long as it exists; a file added to the store is also a store asset, reachable from any chat (\`eos assets list\`).
 - \`~/work/\`: everything you make. \`eos files add --file <path>\` puts a file in the chat for the person;
   \`eos files promote --id <id>\` adds a chat picture to the store (it asks the person).

@@ -7,7 +7,7 @@ metadata:
 ---
 
 ## Reading what was attached
-- People attach pictures (PNG, JPEG, GIF, WebP), PDF, CSV, text, Markdown, Word and Excel files, and zip archives of them, up to 500 MB each. Every turn lists the chat's files ("Files in this chat", also `~/files/index.md` and `eos files list`): id, when each came and with which message, and whether it's in the store. They stay for as long as the chat.
+- People attach pictures (PNG, JPEG, GIF, WebP), PDF, CSV, text, Markdown, Word and Excel files, and zip archives of them, up to 500 MB each. The files a message comes with are listed with it; `~/files/index.md` and `eos files list` have every file in the chat: id, when each came and with which message, and whether it's in the store. They stay for as long as the chat.
 - `eos files get --id <id>` saves a read-only copy in `~/files/`; `eos files get --id <id> -q | view` shows you a picture. Read, search and unpack anything else in your computer (work-with-files); to look at a PDF page, render it with `pdftoppm -png` and `view` it.
 
 ## Adding a picture to the store

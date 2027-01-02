@@ -13,12 +13,12 @@ def test_no_assistant_gets_a_fetch_tool_for_files():
     assert SHOPPER.attachments.tool is False
 
 
-def test_chat_files_never_go_to_the_model():
-    # The api's "Files in this chat" context makes the merchant assistant aware of every file; it opens them in its
-    # computer. Nothing is sent inline, and no agent turns attachments back on for itself.
+def test_attached_files_are_listed_never_sent():
+    # Both assistants list the files a message comes with (the reference manifest) and never get their bytes:
+    # nothing inline, and no address or credentials to fetch them with.
     for config in (MERCHANT, SHOPPER):
-        assert config.attachments.default == "none"
+        assert config.attachments.default == "reference"
         assert config.attachments.base_url is None
         assert config.attachments.authorization is None
         for agent in config.agents.values():
-            assert agent.attachments is None or agent.attachments.enabled is False
+            assert agent.attachments is None or not agent.attachments.inline

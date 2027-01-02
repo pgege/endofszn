@@ -41,9 +41,10 @@ models:
       max_tokens: 16000
     thinking: { effort: medium }
 
-# Shoppers can't attach files, so the shopper assistant gets no references and no fetch tool.
+# The same as the merchant assistant: an attached file is only listed (name, id, type), never sent to the model, and
+# there's no fetch tool. Shoppers can't attach files today, so the list stays empty.
 attachments:
-  default: none
+  default: reference
   tool: false
 
 mcp_clients:

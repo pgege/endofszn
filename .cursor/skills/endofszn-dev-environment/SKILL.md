@@ -52,7 +52,7 @@ description: EndofSzn local development facts - hosts, ports, yarn dev, environm
   - `nx run commerce:verify-checkout-handoff` (the one-time link to `checkout.localhost`, the same cart there, single use, preview carts stopped before payment).
   - `nx run commerce:verify-assistant-panel` (the dashboard panel in Chromium at `admin.localhost:4210`: a question and the run continuing, live steps, an approval and the run continuing, a product picture's background removed and made its main picture through one approval card showing it, a reload mid-run replayed to the end, Stop with its message).
   - `nx run commerce:verify-chat-files` (the real assistant: a picture attached in the panel read on its turn, a later turn naming the file with when and with which message it came, `~/files/index.md` in the computer, a resumed chat after a reload) and `nx run commerce:verify-design-page` (the design page's details, checks from the page, hover labels, Edit with assistant).
-  - `nx run api:test` (the run notices, the "Files in this chat" context) and `nx run api:verify-runs` (a run survives the chat's connection dropping, reconnecting replays it, a stopped run says so).
+  - `nx run api:test` (the run notices, the files a message came with) and `nx run api:verify-runs` (a run survives the chat's connection dropping, reconnecting replays it, a stopped run says so).
   - `nx run agent:test` (`uv run pytest`: the merchant config's shape, attachments with no fetch tool and only the newest message's files inline, auth).
   - After changing `apps/agent/*.yaml` or `serve.py`, restart the agents: `yarn dev` runs them without a watcher.
 - **Workspace checks:**
