@@ -2,6 +2,8 @@
 
 Read the matching decision skill in `.cursor/skills/` before changing one of the areas below. When a decision changes, update that skill: record the new decision and why, and move the old one under "Superseded" with the reason.
 
+When bumping a kaboo library (`@pgege/kaboo-*`, `kaboo-workflows`), or when something breaks after a bump, read that library's `docs/upgrading.md` and `CHANGELOG.md` first: breaking changes and what to change are listed there.
+
 - **API and code structure** (`endofszn-one-api`):
   - GraphQL is the only way the UI talks to the API: Vendure's Admin and Shop APIs, extended by our domain plugins.
   - Each plugin is layered as entities, repositories, exported services (all logic and events) and thin resolvers.
@@ -30,6 +32,7 @@ Read the matching decision skill in `.cursor/skills/` before changing one of the
   - A command that changes the store is approved as a whole before it runs (the script card); calls from an approved run go through with the person's permissions, and an unapproved run can't change the store. Commerce's approval policy still decides which operations are free and guards direct GraphQL calls made with an assistant session (the shopper assistant's tools). Every change goes in the activity log.
   - Approvals cover one store. Questions are multiple choice; nothing waiting has a deadline, and a message sent instead skips it.
   - The merchant assistant always gets the store, the person and their page as context, and looks things up before asking.
+  - Every agent keeps its own memory of a chat in kaboo-runtime's store, written as it works and read fresh every run; what the chat shows is display only, and the two are never built from each other. Stop stops everything the chat started (the agent, its sessions, its tasks) before the chat is free.
   - Files people attach stay with the chat in commerce; the assistant works with them in its computer (`eos files list|get|add|promote`) and adds one to the store only when asked, with approval.
   - The assistant looks at, edits and makes store pictures, product pictures included; they stay in the chat until the person adds one, in one approved step that can also put it on a product, variant or collection. No watermark: the activity log is the provenance.
   - Recipes are skills in the Agent Skills format, `apps/skills/skills/<name>/SKILL.md`, served by the skills service (its own ECS service): as files in the merchant's computer, through one `load_skill` tool for the shopper assistant, and as GraphQL in the Admin API. Every change starts from one.
