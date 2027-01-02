@@ -296,6 +296,14 @@ export class ChatRuntimeService implements OnModuleDestroy {
     agent.onEnd = (input, outcome, text, usage, end) => {
       const store = (input.forwardedProps as Record<string, unknown> | undefined)?.['store'];
       if (usage && typeof store === 'string') void this.budget.record(store, audience.agentId, audience.model, usage);
+      if (usage) {
+        // How much of the prompt the cache served: memory is resent on every model call, so this is what keeps a long
+        // chat affordable.
+        const read = usage.cacheReadInputTokens ?? 0;
+        const written = usage.cacheWriteInputTokens ?? 0;
+        const total = read + written + (usage.inputTokens ?? 0);
+        this.logger.log(`run ${input.runId} tokens: ${total} in (cache read ${read}, written ${written}, uncached ${usage.inputTokens ?? 0}; ${total ? Math.round((100 * read) / total) : 0}% from the cache), ${usage.outputTokens ?? 0} out`);
+      }
       const run = this.runPeople.get(input.runId);
       this.runPeople.delete(input.runId);
       this.runTokens.delete(input.runId);

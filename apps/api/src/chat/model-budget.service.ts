@@ -17,10 +17,11 @@ interface Price {
 }
 
 const DEFAULT_MODEL = 'us.anthropic.claude-opus-5-5';
+// The agents cache for an hour (`cache_config.ttl: 1h`), whose writes cost twice the input price; reads a tenth.
 const DEFAULT_PRICES: Record<string, Price> = {
-  'us.anthropic.claude-opus-5-5': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
-  'us.anthropic.claude-sonnet-5': { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
-  'us.anthropic.claude-haiku-5-5': { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 },
+  'us.anthropic.claude-opus-5-5': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 10 },
+  'us.anthropic.claude-sonnet-5': { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 6 },
+  'us.anthropic.claude-haiku-5-5': { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 2 },
 };
 
 function prices(): Record<string, Price> {

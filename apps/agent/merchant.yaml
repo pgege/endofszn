@@ -14,7 +14,9 @@ models:
         retries:
           max_attempts: 3
           mode: standard
-      cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
+      # Tools, system prompt and the conversation prefix are cached for an hour, so a reply after a pause still reads
+      # the (large) memory from the cache instead of paying for it in full.
+      cache_config: &cache { strategy: auto, ttl: 1h, system_prompt_ttl: true, tools_ttl: true, messages_ttl: true }
       max_tokens: 16000
     thinking: false
     context_window: 1000000
@@ -25,7 +27,7 @@ models:
     params:
       region_name: ${BEDROCK_REGION:-us-east-1}
       client_config: *bedrock_client
-      cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
+      cache_config: *cache
       max_tokens: 16000
     thinking: { effort: medium }
     context_window: 1000000
@@ -151,14 +153,15 @@ agents:
     hooks:
       - type: kaboo_workflows.hooks:MCPCallMetaHook
         params: { provider: mcp_meta:assistant_session }
-    # Memory in shares of the model's 1M window, held near 200k tokens per call for cost (every model call resends
-    # it): compact past 20% down to 12%, the last 8 turns never compacted, old results cleared within a long turn
-    # past 30%. The benchmark's compaction comparison sets the final values.
+    # Memory in shares of the model's 1M window: compact between runs past 70% down to 50% (every few turns, so the
+    # cached prefix changes rarely), the last 8 turns never compacted, old results cleared within a long turn past
+    # 85%. Every call resends memory, so it relies on the hour-long prompt cache above. The benchmark's compaction
+    # comparison sets the final values.
     memory:
-      compact_at: 0.2
-      compact_to: 0.12
+      compact_at: 0.7
+      compact_to: 0.5
       keep_recent_turns: 8
-      in_turn_clear_at: 0.3
+      in_turn_clear_at: 0.85
       summarize_model: default
     client_tools: [ask_user]
     interrupt:

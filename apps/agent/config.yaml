@@ -15,9 +15,10 @@ models:
         retries:
           max_attempts: 3
           mode: standard
-      # System prompt, tool list and conversation are cached, so a tool loop
-      # re-reads its earlier turns from the cache instead of paying for them.
-      cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
+      # System prompt, tool list and conversation are cached for an hour, so a
+      # tool loop, and a reply after a pause, re-read earlier turns from the
+      # cache instead of paying for them.
+      cache_config: &cache { strategy: auto, ttl: 1h, system_prompt_ttl: true, tools_ttl: true, messages_ttl: true }
       max_tokens: 8000
     # Shopping answers are short; thinking would only add latency.
     thinking: false
@@ -28,7 +29,7 @@ models:
     params:
       region_name: ${BEDROCK_REGION:-us-east-1}
       client_config: *bedrock_client
-      cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
+      cache_config: *cache
       max_tokens: 4000
     thinking: false
     context_window: 1000000
@@ -39,7 +40,7 @@ models:
     params:
       region_name: ${BEDROCK_REGION:-us-east-1}
       client_config: *bedrock_client
-      cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
+      cache_config: *cache
       max_tokens: 16000
     thinking: { effort: medium }
     context_window: 1000000
@@ -124,12 +125,12 @@ agents:
     client_tools: [ask_user]
     interrupt:
       tool_approvals: true
-    # As the merchant assistant: memory held near 200k tokens of the 1M window, for cost.
+    # As the merchant assistant: compact past 70% of the window down to 50%, relying on the hour-long prompt cache.
     memory:
-      compact_at: 0.2
-      compact_to: 0.12
+      compact_at: 0.7
+      compact_to: 0.5
       keep_recent_turns: 8
-      in_turn_clear_at: 0.3
+      in_turn_clear_at: 0.85
       summarize_model: fast
 
 entry: shopper
