@@ -165,6 +165,38 @@ check("its button is in the store's brand colour", !!confirmation && /#1D4ED8/i.
 const emailToken = statusUrl ? new URL(statusUrl).searchParams.get('token') : null;
 check("the email's link opens the order", (await anonymous(storeA, ORDER_STATUS, { code: orderCode, token: emailToken })).body.data?.orderStatus?.code === orderCode);
 
+// Shipping it: the store picks the carrier and gives the tracking number; the shopper sees both and gets emails.
+const handlers = (await admin(storeA, '{ fulfillmentHandlers { code args { name } } }')).body.data?.fulfillmentHandlers ?? [];
+check('stores ship with one handler that asks for the carrier and tracking number', handlers.length === 1 && handlers[0].code === 'endofszn-shipment' && handlers[0].args.map(arg => arg.name).join(',') === 'carrier,trackingNumber', JSON.stringify(handlers));
+const placedOrder = (await admin(storeA, `{ orders(options: { filter: { code: { eq: "${orderCode}" } } }) { items { id lines { id quantity } } } }`)).body.data?.orders?.items?.[0];
+const FULFIL = `mutation($input: FulfillOrderInput!) { addFulfillmentToOrder(input: $input) { __typename ... on Fulfillment { id state carrier trackingNumber trackingUrl } ... on ErrorResult { errorCode message } } }`;
+const fulfil = tracking =>
+    admin(storeA, FULFIL, {
+        input: {
+            lines: placedOrder?.lines.map(line => ({ orderLineId: line.id, quantity: line.quantity })) ?? [],
+            handler: { code: 'endofszn-shipment', arguments: [{ name: 'carrier', value: 'canada-post' }, { name: 'trackingNumber', value: tracking }] },
+        },
+    });
+const trackingNumber = `${stamp}`.slice(-12).padStart(16, '7');
+const canadaPost = `https://www.canadapost-postescanada.ca/track-reperage/en#/search?searchFor=${trackingNumber}`;
+const fulfillment = (await fulfil(trackingNumber)).body.data?.addFulfillmentToOrder;
+check('the store fulfils the order with Canada Post and a tracking number', fulfillment?.state === 'Pending' && fulfillment.carrier === 'Canada Post' && fulfillment.trackingUrl === canadaPost, JSON.stringify(fulfillment));
+const SHIPMENTS = 'query($code: String!, $token: String!) { orderStatus(code: $code, token: $token) { state fulfillments { state carrier trackingNumber trackingUrl lines { quantity } } } }';
+const moveTo = state => admin(storeA, `mutation { transitionFulfillmentToState(id: "${fulfillment?.id}", state: "${state}") { __typename ... on Fulfillment { state } ... on ErrorResult { message } } }`);
+const shippedState = (await moveTo('Shipped')).body.data?.transitionFulfillmentToState?.state;
+const shopperView = (await anonymous(storeA, SHIPMENTS, { code: orderCode, token: emailToken })).body.data?.orderStatus;
+check(
+    'the shopper’s order page sees the shipment: carrier, number and tracking link',
+    shippedState === 'Shipped' && shopperView?.state === 'Shipped' && shopperView.fulfillments?.[0]?.carrier === 'Canada Post' && shopperView.fulfillments[0].trackingNumber === trackingNumber && shopperView.fulfillments[0].trackingUrl === canadaPost,
+    JSON.stringify(shopperView),
+);
+const shippedEmail = await findEmail({ to: normalized, subject: 'is on its way' });
+check('the shopper gets a shipped email', shippedEmail?.subject === `Your Guest Goods ${stamp % 10000} order ${orderCode} is on its way`, shippedEmail?.subject);
+check('with the carrier, the tracking number and a button to track it', !!shippedEmail && shippedEmail.html.includes(trackingNumber) && shippedEmail.html.includes('Canada Post') && shippedEmail.html.includes(`href="${canadaPost}"`) && /Track your parcel/.test(shippedEmail.text));
+await moveTo('Delivered');
+const deliveredEmail = await findEmail({ to: normalized, subject: 'was delivered' });
+check('and a delivered email when it arrives', deliveredEmail?.subject === `Your Guest Goods ${stamp % 10000} order ${orderCode} was delivered`, deliveredEmail?.subject);
+
 const limited = await cartFor(storeA, variantA);
 let refused;
 for (let attempt = 0; attempt < 12 && !refused; attempt++) {

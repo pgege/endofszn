@@ -50,6 +50,64 @@ export const BUILT_IN_TEMPLATES: Record<string, BuiltInTemplate> = {
       },
     },
   }),
+  'order-shipped': define({
+    key: 'order-shipped',
+    name: 'Order shipped',
+    allowedTags: [...COMMON_TAGS, 'order', 'shipment', 'customer.firstName'],
+    allowedDataBlocks: ['shipment', 'orderLinks'],
+    reason: 'You’re getting this because you placed an order at {{store.name}}.',
+    template: {
+      subject: 'Your {{store.name}} order {{order.code}} is on its way',
+      document: {
+        version: 1,
+        settings: { preheader: 'Your order has shipped. Follow it with the tracking link inside.' },
+        sections: [
+          {
+            columns: [
+              {
+                blocks: [
+                  { type: 'header' },
+                  { type: 'heading', text: 'Your order is on its way, {{customer.firstName | "friend"}}' },
+                  { type: 'text', content: [p('Good news: we’ve shipped your order {{order.code}}. Here’s what’s in this shipment and how to follow it.')] },
+                  { type: 'shipment' },
+                  { type: 'orderLinks' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  }),
+  'order-delivered': define({
+    key: 'order-delivered',
+    name: 'Order delivered',
+    allowedTags: [...COMMON_TAGS, 'order', 'shipment', 'customer.firstName'],
+    allowedDataBlocks: ['shipment', 'orderLinks'],
+    reason: 'You’re getting this because you placed an order at {{store.name}}.',
+    template: {
+      subject: 'Your {{store.name}} order {{order.code}} was delivered',
+      document: {
+        version: 1,
+        settings: { preheader: 'Your order has arrived. We hope you enjoy it.' },
+        sections: [
+          {
+            columns: [
+              {
+                blocks: [
+                  { type: 'header' },
+                  { type: 'heading', text: 'Your order has arrived, {{customer.firstName | "friend"}}' },
+                  { type: 'text', content: [p('Your order {{order.code}} was delivered. We hope you love it. If something isn’t right, get in touch with {{store.name}} and we’ll help.')] },
+                  { type: 'shipment' },
+                  { type: 'orderLinks' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  }),
   'team-invitation': define({
     key: 'team-invitation',
     name: 'Team invitation',

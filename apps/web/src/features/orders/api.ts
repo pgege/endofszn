@@ -27,9 +27,26 @@ const MY_ORDERS = `
   }
 `
 
-const ORDER_BY_CODE = `query OrderByCode($code: String!) { orderByCode(code: $code) { ${ORDER_FIELDS} } }`
+/** One shipment of a placed order, as the store fulfilled it: carrier, tracking and which lines went in it. */
+export type Shipment = {
+  id: string
+  state: string
+  createdAt: string
+  updatedAt: string
+  carrier: string | null
+  trackingNumber: string | null
+  trackingUrl: string | null
+  lines: Array<{ orderLineId: string; quantity: number }>
+}
 
-const ORDER_STATUS = `query OrderStatus($code: String!, $token: String!) { orderStatus(code: $code, token: $token) { ${ORDER_FIELDS} } }`
+/** A placed order on its own page: the cart's fields plus its shipments. */
+export type PlacedOrder = Order & { fulfillments: Shipment[] | null }
+
+const PLACED_ORDER_FIELDS = `${ORDER_FIELDS} fulfillments { id state createdAt updatedAt carrier trackingNumber trackingUrl lines { orderLineId quantity } }`
+
+const ORDER_BY_CODE = `query OrderByCode($code: String!) { orderByCode(code: $code) { ${PLACED_ORDER_FIELDS} } }`
+
+const ORDER_STATUS = `query OrderStatus($code: String!, $token: String!) { orderStatus(code: $code, token: $token) { ${PLACED_ORDER_FIELDS} } }`
 
 const ORDER_STATUS_LINK = `
   query OrderStatusLink($code: String!, $emailAddress: String!) {
@@ -59,8 +76,8 @@ export function useOrder(code: string, options: { enabled?: boolean; token?: str
     queryKey: [...orderKeys.detail(code), token ?? null],
     queryFn: async () =>
       token
-        ? (await shop<{ orderStatus: Order | null }>(ORDER_STATUS, { code, token })).orderStatus
-        : (await shop<{ orderByCode: Order | null }>(ORDER_BY_CODE, { code })).orderByCode,
+        ? (await shop<{ orderStatus: PlacedOrder | null }>(ORDER_STATUS, { code, token })).orderStatus
+        : (await shop<{ orderByCode: PlacedOrder | null }>(ORDER_BY_CODE, { code })).orderByCode,
     enabled: options.enabled ?? true,
     retry: false,
     refetchInterval: query => (query.state.data?.state === 'PaymentAuthorized' ? 5000 : false),
@@ -110,6 +127,20 @@ const STATE_LABELS: Record<string, string> = {
 
 export function orderStateLabel(state: string) {
   return STATE_LABELS[state] ?? state.replace(/([a-z])([A-Z])/g, '$1 $2')
+}
+
+const SHIPMENT_STATES: Record<string, string> = {
+  Pending: 'Being prepared',
+  Shipped: 'On its way',
+  Delivered: 'Delivered',
+}
+
+/** The shipments a shopper sees (cancelled ones are left out), each with a label for its state. */
+export function shipmentsOf(order: PlacedOrder) {
+  return (order.fulfillments ?? [])
+    .filter(shipment => shipment.state in SHIPMENT_STATES)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .map(shipment => ({ ...shipment, label: SHIPMENT_STATES[shipment.state] }))
 }
 
 export function orderStatusLabel(order: Pick<Order, 'state' | 'payments'>) {

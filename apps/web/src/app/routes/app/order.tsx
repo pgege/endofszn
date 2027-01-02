@@ -1,8 +1,9 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Truck } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -12,7 +13,7 @@ import { variantLabel } from '@/features/cart/api'
 import { assetUrl } from '@/features/catalog/api'
 import { ProductImage } from '@/features/catalog/components/product-card'
 import { useCompleteCardPayment, useStorefrontCheckout } from '@/features/checkout/api'
-import { orderStatusLabel, useOrder } from '@/features/orders/api'
+import { orderStatusLabel, type PlacedOrder, shipmentsOf, useOrder } from '@/features/orders/api'
 import { useAuth } from '@/lib/auth'
 import { formatMoney } from '@/lib/shop-api'
 import { formatDate } from '@/utils/format'
@@ -143,6 +144,7 @@ export default function OrderPage() {
                 </li>
               ))}
             </ul>
+            <Shipments order={order} />
           </div>
           <Card className="h-fit">
             <CardHeader>
@@ -175,6 +177,67 @@ export default function OrderPage() {
         </div>
       )}
     </div>
+  )
+}
+
+/** Each shipment the store has made: its state and date, the carrier, the tracking number with a link, and what's in it. */
+function Shipments({ order }: { order: PlacedOrder }) {
+  const shipments = shipmentsOf(order)
+  if (!shipments.length) return null
+  return (
+    <section aria-labelledby="shipments-heading" className="space-y-3">
+      <h2 id="shipments-heading" className="text-lg font-semibold">
+        {shipments.length === 1 ? 'Shipment' : 'Shipments'}
+      </h2>
+      <ul className="space-y-3">
+        {shipments.map((shipment, index) => (
+          <li key={shipment.id} className="space-y-3 rounded-md border p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Truck className="text-muted-foreground size-4" aria-hidden />
+              <p className="text-sm font-medium">{shipments.length > 1 ? `Shipment ${index + 1}` : 'Your shipment'}</p>
+              <Badge variant="secondary">{shipment.label}</Badge>
+              {shipment.state !== 'Pending' && <span className="text-muted-foreground text-xs">{formatDate(shipment.updatedAt)}</span>}
+            </div>
+            {(shipment.carrier || shipment.trackingNumber || shipment.trackingUrl) && (
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                {shipment.carrier && (
+                  <>
+                    <dt className="text-muted-foreground">Carrier</dt>
+                    <dd>{shipment.carrier}</dd>
+                  </>
+                )}
+                {shipment.trackingNumber && (
+                  <>
+                    <dt className="text-muted-foreground">Tracking number</dt>
+                    <dd className="break-all tabular-nums">{shipment.trackingNumber}</dd>
+                  </>
+                )}
+              </dl>
+            )}
+            {shipment.trackingUrl && (
+              <Button asChild size="sm" variant="outline">
+                <a href={shipment.trackingUrl} target="_blank" rel="noopener noreferrer">
+                  Track your parcel <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+              </Button>
+            )}
+            <ul className="text-muted-foreground space-y-0.5 text-sm">
+              {shipment.lines.map(item => {
+                const line = order.lines.find(candidate => candidate.id === item.orderLineId)
+                if (!line) return null
+                const variant = variantLabel(line)
+                return (
+                  <li key={item.orderLineId}>
+                    {line.productVariant.product.name}
+                    {variant && ` · ${variant}`} × {item.quantity}
+                  </li>
+                )
+              })}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

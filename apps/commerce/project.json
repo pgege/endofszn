@@ -245,6 +245,12 @@
         "^build"
       ]
     },
+    "test": {
+      "command": "node --test test/*.test.mjs",
+      "options": {
+        "cwd": "apps/commerce"
+      }
+    },
     "verify-tools": {
       "command": "node ./scripts/verify-tools.mjs",
       "options": {

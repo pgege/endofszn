@@ -25,6 +25,7 @@ import { SkillsPlugin } from './plugins/skills/skills.plugin';
 import { DesignsPlugin } from './plugins/designs/designs.plugin';
 import { MessagingPlugin } from './plugins/messaging/messaging.plugin';
 import { WebPlugin } from './plugins/web/web.plugin';
+import { ShipmentsPlugin } from './plugins/shipments/shipments.plugin';
 import { StoresPlugin } from './plugins/stores/stores.plugin';
 import { TeamPlugin } from './plugins/team/team.plugin';
 import { TenancyPlugin } from './plugins/tenancy/tenancy.plugin';
@@ -120,6 +121,7 @@ export const config: VendureConfig = {
         AnalyticsPlugin,
         BrandPlugin,
         CheckoutPlugin,
+        ShipmentsPlugin,
         TeamPlugin,
         AssistantPlugin,
         PicturesPlugin,

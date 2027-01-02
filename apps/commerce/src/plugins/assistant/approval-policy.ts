@@ -33,6 +33,7 @@ export const APPROVAL_POLICY: ChangeKind[] = [
             'cancelOrder',
             'modifyOrder',
             'addFulfillmentToOrder',
+            'transitionFulfillmentToState',
             'transitionOrderToState',
             'addNoteToOrder',
             'settlePayment',

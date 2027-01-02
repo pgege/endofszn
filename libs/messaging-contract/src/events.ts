@@ -33,6 +33,27 @@ export const orderLine = z.object({
   image: z.url().nullable(),
 });
 
+/** One shipment of an order: what the store sent, with whom, and how the shopper follows it. */
+export const shipment = z.object({
+  id: z.string(),
+  /** The carrier's name, or null when the store chose "Other carrier". */
+  carrier: z.string().nullable(),
+  trackingNumber: z.string().nullable(),
+  /** Only http(s): it becomes the email's "Track your parcel" button. */
+  trackingUrl: z.url({ protocol: /^https?$/ }).nullable(),
+  /** When it was marked shipped, or delivered for `order.delivered`. */
+  at: z.iso.datetime(),
+  lines: z.array(orderLine.omit({ total: true })).min(1),
+  /** Whether everything in the order has now shipped (or been delivered, for `order.delivered`). */
+  complete: z.boolean(),
+});
+
+const shipmentEvent = z.object({
+  order: z.object({ id: z.string(), code: z.string(), statusUrl: z.url(), shippingAddress: z.array(z.string()).nullable() }),
+  shipment,
+  customer: z.object({ email: z.email(), firstName: z.string().nullable() }),
+});
+
 export const EVENT_PAYLOADS = {
   'order.paid': z.object({
     order: z.object({
@@ -50,6 +71,10 @@ export const EVENT_PAYLOADS = {
     }),
     customer: z.object({ email: z.email(), firstName: z.string().nullable() }),
   }),
+  /** The store marked a shipment of the order shipped (from the order page, or the assistant with approval). */
+  'order.shipped': shipmentEvent,
+  /** The store marked a shipment of the order delivered. */
+  'order.delivered': shipmentEvent,
   /**
    * A card payment was charged but couldn't be added to its order (the order was cancelled, already paid, or changed).
    * Nothing is refunded automatically: the store's team fulfils the order or refunds the payment from the order page.

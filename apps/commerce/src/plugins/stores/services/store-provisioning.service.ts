@@ -14,7 +14,6 @@ import {
     ID,
     isGraphQlErrorResult,
     LanguageCode,
-    manualFulfillmentHandler,
     normalizeEmailAddress,
     PaymentMethod,
     PaymentMethodService,
@@ -32,6 +31,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import { In } from 'typeorm';
 import { cardPaymentMethod } from '../../payments/payment-codes';
+import { shipmentHandler } from '../../shipments/shipment-handler';
 import { OIDC_STRATEGY_NAME } from '../../tenancy/oidc-identity';
 import { PlatformContextService } from '../../tenancy/services/platform-context.service';
 import { TenantRolesService } from '../../tenancy/services/tenant-roles.service';
@@ -250,7 +250,7 @@ export class StoreProvisioningService {
         for (const method of SHIPPING_METHODS) {
             const shipping = await this.shippingMethodService.create(ctx, {
                 code: `${code}-${normalizeString(method.name, '-')}`,
-                fulfillmentHandler: manualFulfillmentHandler.code,
+                fulfillmentHandler: shipmentHandler.code,
                 checker: { code: defaultShippingEligibilityChecker.code, arguments: [{ name: 'orderMinimum', value: '0' }] },
                 calculator: {
                     code: defaultShippingCalculator.code,

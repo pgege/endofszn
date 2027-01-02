@@ -60,3 +60,39 @@ test('the inbox summary of an order says what happened without personal data', (
   assert.doesNotMatch(JSON.stringify(summary), /alex@example.com/);
   assert.equal(summary.link, '/dashboard/orders/42');
 });
+
+const shipped = {
+  order: { id: '42', code: 'A1B2', statusUrl: 'https://checkout.example/s', shippingAddress: ['Alex Lee', '12 Main St'] },
+  shipment: {
+    id: '7',
+    carrier: 'Canada Post',
+    trackingNumber: '1234567890123456',
+    trackingUrl: 'https://www.canadapost-postescanada.ca/track-reperage/en#/search?searchFor=1234567890123456',
+    at: '2027-01-02T15:00:00.000Z',
+    lines: [{ name: 'Bun', variant: 'Box of 6', quantity: 2, image: null }],
+    complete: false,
+  },
+  customer: { email: 'alex@example.com', firstName: 'Alex' },
+};
+
+test('shipped and delivered events are checked and email the shopper, switchable', () => {
+  for (const type of ['order.shipped', 'order.delivered']) {
+    const event = { id: `outbox:${type}`, type, store: 'fahmee-bakery', occurredAt: new Date().toISOString(), actor: { kind: 'person', userId: '7', name: 'Pat' }, subject: { kind: 'order', id: '42' }, payload: shipped };
+    assert.equal(checkEvent(event).payload.shipment.carrier, 'Canada Post');
+    assert.throws(() => checkEvent({ ...event, payload: { ...shipped, shipment: { ...shipped.shipment, trackingUrl: 'not a link' } } }), /trackingUrl/);
+    assert.throws(() => checkEvent({ ...event, payload: { ...shipped, shipment: { ...shipped.shipment, trackingUrl: 'javascript:alert(1)' } } }), /trackingUrl/);
+    assert.throws(() => checkEvent({ ...event, payload: { ...shipped, shipment: { ...shipped.shipment, lines: [] } } }), /lines/);
+    const [rule] = CATALOGUE[type].builtIn;
+    assert.deepEqual({ recipients: rule.recipients, sender: rule.sender, canDisable: rule.canDisable }, { recipients: { kind: 'contact' }, sender: 'store', canDisable: true });
+  }
+});
+
+test('the shipment summary names the items, carrier and tracking number, and says when only part has gone', () => {
+  const partial = CATALOGUE['order.shipped'].summary(shipped);
+  assert.equal(partial.title, 'Order A1B2 partly shipped');
+  assert.equal(partial.body, '2 items · Canada Post · 1234567890123456');
+  assert.doesNotMatch(JSON.stringify(partial), /alex@example.com/);
+  const delivered = CATALOGUE['order.delivered'].summary({ ...shipped, shipment: { ...shipped.shipment, carrier: null, trackingNumber: null, complete: true } });
+  assert.equal(delivered.title, 'Order A1B2 delivered');
+  assert.equal(delivered.body, '2 items');
+});

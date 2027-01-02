@@ -38,6 +38,12 @@ interface Order {
   statusUrl: string;
   shippingAddress: string[] | null;
 }
+interface Shipment {
+  carrier: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  lines: Array<Omit<OrderLine, 'total'>>;
+}
 interface Summary {
   title: string;
   body: string;
@@ -138,6 +144,52 @@ function OrderSummary({ ctx }: { ctx: BlockContext }) {
   );
 }
 
+function ShipmentDetails({ ctx }: { ctx: BlockContext }) {
+  const shipment = lookup(ctx.data, 'shipment') as Shipment | undefined;
+  if (!shipment) return null;
+  const { theme } = ctx;
+  const cell: CSSProperties = { fontFamily: theme.bodyFont, fontSize: 14, color: theme.text, padding: '6px 0' };
+  const facts: Array<[string, string]> = [
+    ...(shipment.carrier ? [['Carrier', shipment.carrier] as [string, string]] : []),
+    ...(shipment.trackingNumber ? [['Tracking number', shipment.trackingNumber] as [string, string]] : []),
+  ];
+  return (
+    <Section style={{ margin: '8px 0 16px' }}>
+      {facts.map(([label, value]) => (
+        <Row key={label}>
+          <Column style={{ ...cell, color: theme.muted, width: 140 }}>{label}</Column>
+          <Column style={{ ...cell, fontWeight: 600 }}>{value}</Column>
+        </Row>
+      ))}
+      {shipment.trackingUrl ? (
+        <Section style={{ margin: '12px 0 16px' }}>
+          <Button
+            href={shipment.trackingUrl}
+            style={{ backgroundColor: theme.primary, color: textOn(theme.primary), fontFamily: theme.bodyFont, fontSize: 15, fontWeight: 600, padding: '12px 22px', borderRadius: theme.radius, textDecoration: 'none' }}
+          >
+            Track your parcel
+          </Button>
+        </Section>
+      ) : null}
+      <Text style={{ ...cell, fontWeight: 600, margin: '8px 0 4px' }}>In this shipment</Text>
+      {shipment.lines.map((line, index) => (
+        <Row key={index} style={{ borderTop: `1px solid ${theme.border}` }}>
+          {line.image ? (
+            <Column style={{ width: 64, padding: '8px 12px 8px 0' }}>
+              <Img src={line.image} width={56} height={56} alt={line.name} style={{ borderRadius: theme.radius, objectFit: 'cover' }} />
+            </Column>
+          ) : null}
+          <Column style={cell}>
+            {line.name}
+            {line.variant ? <span style={{ color: theme.muted }}> · {line.variant}</span> : null}
+            <span style={{ color: theme.muted }}> × {line.quantity}</span>
+          </Column>
+        </Row>
+      ))}
+    </Section>
+  );
+}
+
 function Summaries({ items, ctx }: { items: Summary[]; ctx: BlockContext }) {
   return (
     <Section style={{ margin: '0 0 12px' }}>
@@ -214,6 +266,8 @@ export function BlockView({ block, ctx }: { block: Block; ctx: BlockContext }) {
       );
     case 'orderSummary':
       return <OrderSummary ctx={ctx} />;
+    case 'shipment':
+      return <ShipmentDetails ctx={ctx} />;
     case 'orderLinks': {
       const url = lookup(ctx.data, 'order.statusUrl') as string | undefined;
       if (!url) return null;

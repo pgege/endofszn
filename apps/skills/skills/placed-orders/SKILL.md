@@ -27,11 +27,11 @@ query MyOrder {
   orderByCode(code: "ABC123") {
     code state orderPlacedAt totalWithTax currencyCode
     lines { quantity linePriceWithTax productVariant { name } }
-    fulfillments { state method trackingCode }
+    fulfillments { state carrier trackingNumber trackingUrl }
   }
 }
 ```
 
 - Say the state in plain words: PaymentSettled is "paid, getting ready to ship", Shipped and Delivered as they are, Cancelled as cancelled.
-- Give the tracking code when there is one.
+- Give the carrier and tracking number when there are, with the `trackingUrl` link to follow the parcel.
 - You can't change, cancel or refund a placed order: tell the shopper to contact the store.

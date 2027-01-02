@@ -186,6 +186,36 @@ await decide(orderAsk.request, { owner, conversation, decision: 'approved', scop
 check('allowing changes to one order covers that order', !!(await mutate(tools, NOTE, note(orderA.id))).body?.data?.addNoteToOrder);
 check('another order still asks', !!(await ask(note(orderB.id), undefined, NOTE)));
 
+// Marking a shipment shipped is a change to the order it belongs to.
+let shopSession;
+const shop = async (query, variables) => {
+    const res = await fetch(`${base}/shop-api`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'vendure-token': first.token, ...(shopSession ? { authorization: `Bearer ${shopSession}` } : {}) },
+        body: JSON.stringify({ query, variables }),
+    });
+    shopSession = res.headers.get('vendure-auth-token') ?? shopSession;
+    return res.json();
+};
+await shop(`mutation { addItemToOrder(productVariantId: "${v1}", quantity: 1) { __typename } }`);
+await shop('mutation { setCustomerForOrder(input: { emailAddress: "ship-' + stamp + '@example.com", firstName: "Sam", lastName: "Ship" }) { __typename } }');
+await shop('mutation($input: CreateAddressInput!) { setOrderShippingAddress(input: $input) { __typename } }', { input: { fullName: 'Sam Ship', streetLine1: '1 Main St', city: 'Springfield', postalCode: '12345', countryCode: 'US', province: 'NY' } });
+const shippingId = (await shop('{ eligibleShippingMethods { id } }')).data?.eligibleShippingMethods?.[0]?.id;
+await shop(`mutation { setOrderShippingMethod(shippingMethodId: ["${shippingId}"]) { __typename } }`);
+await shop('mutation { transitionOrderToState(state: "ArrangingPayment") { __typename } }');
+const paid = (await shop(`mutation { addPaymentToOrder(input: { method: "${first.code}-card-test", metadata: {} }) { ... on Order { id code lines { id quantity } } } }`)).data?.addPaymentToOrder;
+const shipment = (
+    await own(first)('mutation($input: FulfillOrderInput!) { addFulfillmentToOrder(input: $input) { ... on Fulfillment { id } } }', {
+        input: { lines: paid?.lines.map(line => ({ orderLineId: line.id, quantity: line.quantity })) ?? [], handler: { code: 'endofszn-shipment', arguments: [{ name: 'carrier', value: 'ups' }, { name: 'trackingNumber', value: '1Z999AA10123456784' }] } },
+    })
+).data?.addFulfillmentToOrder;
+const shipAsk = await ask({ id: shipment?.id }, undefined, 'mutation($id: ID!) { transitionFulfillmentToState(id: $id, state: "Shipped") { __typename } }');
+check(
+    'marking a shipment shipped asks as a change to its order, naming it',
+    !!shipment?.id && shipAsk?.subject?.key === `store:${first.code}/orders/${paid?.id}` && shipAsk.subject.label.includes(`#${paid?.code}`),
+    shipAsk?.subject?.label,
+);
+
 const team = await ask({ input: { emailAddress: `teammate-${stamp}@example.com`, role: 'STAFF' } }, undefined, 'mutation($input: InviteStoreMemberInput!) { inviteStoreMember(input: $input) { id } }');
 check('team changes can only be approved once', team?.scopes?.length === 1 && team.scopes[0] === 'once');
 check('a scope the request did not offer is refused', (await decide(team.request, { owner, conversation, decision: 'approved', scope: 'thread' })).status === 400);

@@ -1,6 +1,18 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import type { EventEnvelope, EventPayload } from '@endofszn/messaging-contract';
-import { Administrator, Channel, EntityHydrator, EventBus, ID, Order, OrderStateTransitionEvent, RequestContext, TransactionalConnection } from '@vendure/core';
+import {
+    Administrator,
+    Channel,
+    EntityHydrator,
+    EventBus,
+    Fulfillment,
+    FulfillmentStateTransitionEvent,
+    ID,
+    Order,
+    OrderStateTransitionEvent,
+    RequestContext,
+    TransactionalConnection,
+} from '@vendure/core';
 import { ASSISTANT_STRATEGY } from '../../assistant/services/assistant-session.service';
 import { StorefrontSettingsEvent } from '../../checkout/checkout.events';
 import { CardPaymentAttentionEvent } from '../../payments/payments.events';
@@ -9,6 +21,8 @@ import { StoreCheckoutSettingsService } from '../../checkout/services/store-chec
 import { storefrontUrlFor, StoreDomainService } from '../../stores/services/store-domain.service';
 import { storeNameOf } from '../../stores/services/store-profile.service';
 import { StoreEvent } from '../../stores/store.events';
+import { SHIPMENT_EVENTS, shipmentComplete, type ShipmentEventType } from '../../shipments/progress';
+import { carrierShown, trackingNumberShown, trackingUrlOf } from '../../shipments/tracking';
 import { StoreInvitationEvent } from '../../team/team.events';
 import { MessagingOutboxService } from '../outbox/messaging-outbox.service';
 
@@ -16,6 +30,25 @@ const PLACED = new Set(['PaymentAuthorized', 'PaymentSettled']);
 const ASSET_BASE = () => `${(process.env.COMMERCE_PUBLIC_URL ?? `http://localhost:${process.env.COMMERCE_PORT ?? 3101}`).replace(/\/$/, '')}/media/`;
 
 const money = (amount: number, currency: string) => ({ amount: Math.round(amount), currency });
+
+/** The order's line as emails show it: product, options, quantity and picture. */
+function lineView(line: Order['lines'][number], quantity: number) {
+    return {
+        name: line.productVariant.product?.name ?? line.productVariant.name,
+        variant: line.productVariant.options?.length ? line.productVariant.options.map(option => option.name).join(' / ') : null,
+        quantity,
+        image: line.featuredAsset?.preview ? `${ASSET_BASE()}${line.featuredAsset.preview}?w=112&h=112&mode=crop` : null,
+    };
+}
+
+function addressLines(order: Order): string[] | null {
+    const address = order.shippingAddress;
+    return address?.streetLine1
+        ? [address.fullName, address.streetLine1, address.streetLine2, [address.city, address.province, address.postalCode].filter(Boolean).join(' '), address.country].filter((line): line is string => Boolean(line))
+        : null;
+}
+
+const shopperEmail = (order: Order) => (order.customFields as { checkoutEmail?: string | null }).checkoutEmail || order.customer?.emailAddress;
 
 /**
  * Turns commerce's own events into messaging events, written to the outbox by blocking event handlers, which run in
@@ -42,6 +75,9 @@ export class MessagingProducers implements OnApplicationBootstrap {
 
     onApplicationBootstrap(): void {
         this.outbox.registerBuilder('order.paid', (ctx, input) => this.orderPaid(ctx, input.orderId as ID));
+        for (const { type } of Object.values(SHIPMENT_EVENTS)) {
+            this.outbox.registerBuilder(type, (ctx, input) => this.shipment(ctx, type, input.fulfillmentId as ID));
+        }
         this.outbox.registerBuilder('store.created', async (ctx, input) => {
             const owner = await this.person(ctx, input.ownerUserId as ID);
             return owner ? { store: await this.profile(ctx, ctx.channel), owner } : null;
@@ -57,6 +93,25 @@ export class MessagingProducers implements OnApplicationBootstrap {
                 await this.outbox.writeLater(event.ctx, { type: 'order.paid', store: event.ctx.channel.code, actor: { kind: 'shopper', userId: null, name: null }, subject: { kind: 'order', id: String(order.id) } }, 'order.paid', {
                     orderId: order.id,
                 });
+            },
+        });
+        this.eventBus.registerBlockingEventHandler({
+            event: FulfillmentStateTransitionEvent,
+            id: 'messaging-order-shipment',
+            handler: async event => {
+                const shipment = SHIPMENT_EVENTS[event.toState as keyof typeof SHIPMENT_EVENTS];
+                if (!shipment || event.fromState === event.toState) return;
+                const fulfillment = await this.connection
+                    .getRepository(event.ctx, Fulfillment)
+                    .findOne({ where: { id: event.fulfillment.id }, relations: { orders: true }, select: { id: true, orders: { id: true } } });
+                const orderId = fulfillment?.orders[0]?.id;
+                if (!orderId) return;
+                await this.outbox.writeLater(
+                    event.ctx,
+                    { type: shipment.type, store: event.ctx.channel.code, actor: await this.actorOf(event.ctx, event.ctx.activeUserId), subject: { kind: 'order', id: String(orderId) } },
+                    shipment.type,
+                    { fulfillmentId: event.fulfillment.id },
+                );
             },
         });
         this.eventBus.registerBlockingEventHandler({
@@ -126,31 +181,57 @@ export class MessagingProducers implements OnApplicationBootstrap {
             relations: ['customer', 'lines.featuredAsset', 'lines.productVariant.product', 'lines.productVariant.options', 'shippingLines'],
         });
         const currency = order.currencyCode;
-        const address = order.shippingAddress;
-        const shippingAddress = address?.streetLine1
-            ? [address.fullName, address.streetLine1, address.streetLine2, [address.city, address.province, address.postalCode].filter(Boolean).join(' '), address.country].filter((line): line is string => Boolean(line))
-            : null;
-        const email = (order.customFields as { checkoutEmail?: string | null }).checkoutEmail || order.customer?.emailAddress;
+        const email = shopperEmail(order);
         if (!email) return null;
         return {
             order: {
                 id: String(order.id),
                 code: order.code,
                 placedAt: (order.orderPlacedAt ?? new Date()).toISOString(),
-                lines: order.lines.map(line => ({
-                    name: line.productVariant.product?.name ?? line.productVariant.name,
-                    variant: line.productVariant.options?.length ? line.productVariant.options.map(option => option.name).join(' / ') : null,
-                    quantity: line.quantity,
-                    total: money(line.discountedLinePriceWithTax, currency),
-                    image: line.featuredAsset?.preview ? `${ASSET_BASE()}${line.featuredAsset.preview}?w=112&h=112&mode=crop` : null,
-                })),
+                lines: order.lines.map(line => ({ ...lineView(line, line.quantity), total: money(line.discountedLinePriceWithTax, currency) })),
                 discounts: order.discounts.map(discount => ({ description: discount.description, amount: money(discount.amountWithTax, currency) })),
                 subtotal: money(order.subTotal, currency),
                 shipping: money(order.shippingWithTax, currency),
                 tax: money(order.totalWithTax - order.total, currency),
                 total: money(order.totalWithTax, currency),
                 statusUrl: await this.orderStatus.statusUrl(ctx, order.code),
-                shippingAddress,
+                shippingAddress: addressLines(order),
+            },
+            customer: { email, firstName: order.customer?.firstName || null },
+        };
+    }
+
+    /**
+     * A shipped or delivered event's payload, built after the change committed: the shipment's carrier, tracking and
+     * items, and whether the whole order has now got that far. Null when there's nobody to email.
+     */
+    private async shipment(ctx: RequestContext, type: ShipmentEventType, fulfillmentId: ID): Promise<EventPayload<ShipmentEventType> | null> {
+        const fulfillment = await this.connection.getRepository(ctx, Fulfillment).findOne({ where: { id: fulfillmentId }, relations: { lines: true, orders: true } });
+        const orderId = fulfillment?.orders[0]?.id;
+        if (!fulfillment || !orderId || !fulfillment.lines.length) return null;
+        const order = await this.connection.getRepository(ctx, Order).findOne({ where: { id: orderId } });
+        if (!order) return null;
+        await this.hydrator.hydrate(ctx, order, {
+            relations: ['customer', 'lines.featuredAsset', 'lines.productVariant.product', 'lines.productVariant.options', 'fulfillments.lines'],
+        });
+        const email = shopperEmail(order);
+        if (!email) return null;
+        const reached = type === 'order.shipped' ? SHIPMENT_EVENTS.Shipped.reached : SHIPMENT_EVENTS.Delivered.reached;
+        const lines = fulfillment.lines.flatMap(item => {
+            const line = order.lines.find(candidate => String(candidate.id) === String(item.orderLineId));
+            return line ? [lineView(line, item.quantity)] : [];
+        });
+        if (!lines.length) return null;
+        return {
+            order: { id: String(order.id), code: order.code, statusUrl: await this.orderStatus.statusUrl(ctx, order.code), shippingAddress: addressLines(order) },
+            shipment: {
+                id: String(fulfillment.id),
+                carrier: carrierShown(fulfillment.method),
+                trackingNumber: trackingNumberShown(fulfillment.trackingCode),
+                trackingUrl: trackingUrlOf(fulfillment.method, fulfillment.trackingCode),
+                at: fulfillment.updatedAt.toISOString(),
+                lines,
+                complete: shipmentComplete(order.lines, order.fulfillments ?? [], reached),
             },
             customer: { email, firstName: order.customer?.firstName || null },
         };

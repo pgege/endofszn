@@ -38,6 +38,8 @@ export const blocks = {
   /** Data blocks: they show the event's own data and are locked in place in store emails. */
   orderSummary: z.strictObject({ type: z.literal('orderSummary') }),
   orderLinks: z.strictObject({ type: z.literal('orderLinks') }),
+  /** A shipment: the carrier, the tracking number with a button to follow it, and what's in it. */
+  shipment: z.strictObject({ type: z.literal('shipment') }),
   code: z.strictObject({ type: z.literal('code') }),
   eventDetails: z.strictObject({ type: z.literal('eventDetails') }),
   digestItems: z.strictObject({ type: z.literal('digestItems') }),
@@ -46,7 +48,7 @@ export const blocks = {
 export const block = z.discriminatedUnion('type', Object.values(blocks) as unknown as [typeof blocks.header, ...(typeof blocks)[keyof typeof blocks][]]);
 export type Block = z.infer<typeof block>;
 export type BlockType = Block['type'];
-export const DATA_BLOCKS: BlockType[] = ['orderSummary', 'orderLinks', 'code', 'eventDetails', 'digestItems'];
+export const DATA_BLOCKS: BlockType[] = ['orderSummary', 'orderLinks', 'shipment', 'code', 'eventDetails', 'digestItems'];
 
 export const column = z.strictObject({ width: z.number().min(10).max(100).optional(), blocks: z.array(block) });
 export const section = z.strictObject({

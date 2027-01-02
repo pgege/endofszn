@@ -49,6 +49,11 @@ export interface EventDefinition<T extends EventType> {
 const format = (money: { amount: number; currency: string }) =>
   new Intl.NumberFormat('en', { style: 'currency', currency: money.currency }).format(money.amount / 100);
 
+const shipmentLine = (shipment: EventPayload<'order.shipped'>['shipment']) => {
+  const items = shipment.lines.reduce((sum, line) => sum + line.quantity, 0);
+  return [`${items} ${items === 1 ? 'item' : 'items'}`, shipment.carrier, shipment.trackingNumber].filter(Boolean).join(' · ');
+};
+
 export const CATALOGUE: { [T in EventType]: EventDefinition<T> } = {
   'order.paid': {
     label: 'An order is paid',
@@ -86,6 +91,56 @@ export const CATALOGUE: { [T in EventType]: EventDefinition<T> } = {
       },
     ],
     mergeTags: ['order.code', 'order.total', 'order.statusUrl', 'customer.firstName'],
+  },
+  'order.shipped': {
+    label: 'An order ships',
+    description: 'A shipment of an order was marked shipped, with its carrier and tracking number.',
+    alertable: true,
+    summary: ({ order, shipment }) => ({
+      title: `Order ${order.code} ${shipment.complete ? 'shipped' : 'partly shipped'}`,
+      body: shipmentLine(shipment),
+      link: `/dashboard/orders/${order.id}`,
+    }),
+    builtIn: [
+      {
+        key: 'order-shipped',
+        name: 'Shipped email to the shopper',
+        scope: 'store',
+        recipients: { kind: 'contact' },
+        channels: ['email'],
+        frequency: 'instant',
+        template: 'order-shipped',
+        sender: 'store',
+        canDisable: true,
+        enabled: true,
+      },
+    ],
+    mergeTags: ['order.code', 'order.statusUrl', 'shipment.carrier', 'shipment.trackingNumber', 'shipment.trackingUrl', 'customer.firstName'],
+  },
+  'order.delivered': {
+    label: 'An order is delivered',
+    description: 'A shipment of an order was marked delivered.',
+    alertable: true,
+    summary: ({ order, shipment }) => ({
+      title: `Order ${order.code} ${shipment.complete ? 'delivered' : 'partly delivered'}`,
+      body: shipmentLine(shipment),
+      link: `/dashboard/orders/${order.id}`,
+    }),
+    builtIn: [
+      {
+        key: 'order-delivered',
+        name: 'Delivered email to the shopper',
+        scope: 'store',
+        recipients: { kind: 'contact' },
+        channels: ['email'],
+        frequency: 'instant',
+        template: 'order-delivered',
+        sender: 'store',
+        canDisable: true,
+        enabled: true,
+      },
+    ],
+    mergeTags: ['order.code', 'order.statusUrl', 'shipment.carrier', 'shipment.trackingNumber', 'shipment.trackingUrl', 'customer.firstName'],
   },
   'payment.attention': {
     label: 'A card payment needs you',

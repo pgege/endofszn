@@ -5,6 +5,7 @@ import {
     Channel,
     Customer,
     EventBus,
+    Fulfillment,
     ID,
     idsAreEqual,
     Order,
@@ -390,6 +391,7 @@ export class AssistantApprovalService {
         const orderIds = new Set<string>();
         const paymentIds: string[] = [];
         const lineIds: string[] = [];
+        const fulfillmentIds: string[] = [];
         for (const field of fields) {
             const definition = mutationType?.getFields()[field.name.value];
             const ids: IdArgument[] = [];
@@ -404,22 +406,24 @@ export class AssistantApprovalService {
                 else if (name === 'paymentId') paymentIds.push(value);
                 else if (name === 'orderLineId') lineIds.push(value);
                 else if (name === 'id' && /Payment/.test(field.name.value)) paymentIds.push(value);
+                else if (name === 'id' && /Fulfillment/.test(field.name.value)) fulfillmentIds.push(value);
                 else if (name === 'id' && /Order/.test(field.name.value)) orderIds.add(value);
             }
         }
-        const owners = async (entity: typeof Payment | typeof OrderLine, ids: string[]) =>
+        const owners = async (entity: typeof Payment | typeof OrderLine | typeof Fulfillment, relation: 'order' | 'orders', ids: string[]) =>
             ids.length
                 ? (
                       await this.connection.rawConnection
                           .getRepository(entity)
                           .createQueryBuilder('item')
-                          .innerJoin('item.order', 'order')
+                          .innerJoin(`item.${relation}`, 'order')
                           .select('order.id', 'orderId')
                           .where('item.id IN (:...ids)', { ids })
                           .getRawMany<{ orderId: ID }>()
                   ).map(row => String(row.orderId))
                 : [];
-        for (const id of [...(await owners(Payment, paymentIds)), ...(await owners(OrderLine, lineIds))]) {
+        const owning = [...(await owners(Payment, 'order', paymentIds)), ...(await owners(OrderLine, 'order', lineIds)), ...(await owners(Fulfillment, 'orders', fulfillmentIds))];
+        for (const id of owning) {
             orderIds.add(id);
         }
         if (!orderIds.size) {

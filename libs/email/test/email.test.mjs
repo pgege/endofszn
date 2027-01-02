@@ -35,6 +35,33 @@ test('a missing first name uses the fallback', async () => {
   assert.match(email.html, /Thanks for your order, friend/);
 });
 
+const shipment = {
+  id: '7', carrier: 'Canada Post', trackingNumber: '1234567890123456',
+  trackingUrl: 'https://www.canadapost-postescanada.ca/track-reperage/en#/search?searchFor=1234567890123456',
+  at: '2027-01-02T15:00:00.000Z', lines: [{ name: 'Hot cross buns', variant: 'Box of 6', quantity: 2, image: null }], complete: true,
+};
+const shippedOrder = { id: '42', code: 'A1B2', statusUrl: order.statusUrl, shippingAddress: null };
+
+test('the shipped email shows the carrier, the tracking number, a tracking button and the items', async () => {
+  const email = await render({ ...base, template: builtInTemplate('order-shipped').template, data: { order: shippedOrder, shipment, customer: { firstName: 'Alex' }, store: { name: 'Fahmee Bakery' } } });
+  assert.equal(email.subject, 'Your Fahmee Bakery order A1B2 is on its way');
+  assert.match(email.html, /Your order is on its way, Alex/);
+  assert.match(email.html, /Canada Post/);
+  assert.match(email.html, /1234567890123456/);
+  assert.match(email.html, /href="https:\/\/www\.canadapost-postescanada\.ca\/track-reperage\/en#\/search\?searchFor=1234567890123456"/);
+  assert.match(email.html, /Hot cross buns/);
+  assert.match(email.text, /Track your parcel/);
+  assert.match(email.text, /View your order/);
+});
+
+test('a shipment with no carrier or tracking still lists what was sent, with no tracking button', async () => {
+  const email = await render({ ...base, template: builtInTemplate('order-delivered').template, data: { order: shippedOrder, shipment: { ...shipment, carrier: null, trackingNumber: null, trackingUrl: null }, customer: { firstName: null }, store: { name: 'Fahmee Bakery' } } });
+  assert.equal(email.subject, 'Your Fahmee Bakery order A1B2 was delivered');
+  assert.match(email.html, /Your order has arrived, friend/);
+  assert.match(email.html, /Hot cross buns/);
+  assert.doesNotMatch(email.text, /Track your parcel|Tracking number|Carrier/);
+});
+
 test('text from people or events can never become markup', async () => {
   const email = await render({ ...base, template: builtInTemplate('order-confirmation').template, data: { order, customer: { firstName: '<script>alert(1)</script>' }, store: { name: 'Fahmee Bakery' } } });
   assert.doesNotMatch(email.html, /<script>/);
