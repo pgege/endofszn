@@ -159,7 +159,8 @@ try {
     await send(`Set the sales tax rate for New York State to ${target}%.`);
     const step = await panel.getByText(/Setting store tax rate|Looking up store tax|Reading a recipe/).first().waitFor({ timeout: WAIT }).then(() => true, () => false);
     await check('steps show in the panel while the run works', step);
-    const approve = panel.getByRole('button', { name: /^Approve$/ }).first();
+    // The command's approval card (kaboo-react's script card): Run it, Always run scripts like this in this chat, Don't run.
+    const approve = panel.getByRole('button', { name: /^Run it$/ }).first();
     const waiting = await approve.waitFor({ timeout: WAIT }).then(() => true, () => false);
     await check('the change waits for approval in the panel', waiting && (await newYork()) !== target);
     if (waiting) {
@@ -188,7 +189,7 @@ try {
     const pictureAsked = await pictureCard.waitFor({ timeout: WAIT }).then(() => true, () => false);
     await check('making it the main picture waits on an approval card that shows the picture', pictureAsked && (await featuredId()) === photoAsset);
     if (pictureAsked) {
-        await panel.getByRole('button', { name: /^Approve$/ }).first().click();
+        await panel.getByRole('button', { name: /^Run it$/ }).first().click();
         let featured = await featuredId();
         for (const started = Date.now(); featured === photoAsset && Date.now() - started < WAIT; featured = await featuredId()) await page.waitForTimeout(2000);
         await check("after that one approval, the cut-out is the product's main picture", !!featured && featured !== photoAsset, String(featured));
