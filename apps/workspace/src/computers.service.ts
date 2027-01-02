@@ -4,6 +4,7 @@ import { DockerProvider, E2BProvider, SqlStore, Workspace, type RunContext, type
 import { syncSkills } from '@pgege/kaboo-workspace/skills';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
 import { parse as parseYaml } from 'yaml';
 import { FILES_INDEX, FILES_INDEX_JSON, filesIndex } from './chat-files';
 import { CommerceClient } from './commerce.client';
@@ -27,6 +28,18 @@ const TEMPLATE_FOLDER = '/opt/kaboo/template';
 const SKILLS_FOLDER = '/opt/kaboo/skills';
 /** The merchant assistant's computers get the merchant skills. */
 const AUDIENCE = 'merchant';
+/** The longest side of a picture the assistant views: the size the model works at, and what its memory keeps. */
+const PICTURE_SIDE = 1568;
+
+/**
+ * Every picture `view` shows the assistant, at most PICTURE_SIDE on its longest side, as WebP (transparency kept): about
+ * 100 to 300 KB instead of up to several MB, since the assistant's memory keeps recent pictures for later turns.
+ */
+async function resizePicture(bytes: Buffer, mimeType: string): Promise<{ bytes: Buffer; mimeType: string }> {
+  if (mimeType === 'image/gif') return { bytes, mimeType };
+  const resized = await sharp(bytes).rotate().resize({ width: PICTURE_SIDE, height: PICTURE_SIDE, fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+  return { bytes: resized, mimeType: 'image/webp' };
+}
 
 /**
  * The merchant assistant's computers: one per chat, on Docker locally and E2B on AWS, with the generated `eos`
@@ -84,6 +97,7 @@ export class ComputersService implements OnModuleInit {
       prepare: (sandbox, context) => this.prepare(sandbox, context),
       refresh: (sandbox, context) => this.refresh(sandbox, context),
       onSkillsRead: (skills, context) => this.skillsRead(skills, context),
+      resizePicture,
       // Each step in the chat, in the merchant's words: the skill's own title, and what git and npm do to a design.
       labels: {
         skillTitle: name => this.skillTitles.get(name),
