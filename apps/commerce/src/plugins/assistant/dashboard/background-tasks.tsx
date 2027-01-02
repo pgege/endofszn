@@ -2,6 +2,7 @@ import { type EventRowContext, type KabooEvent, KabooEventNote, KabooEventRow, K
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Button, Popover, PopoverContent, PopoverTrigger } from '@vendure/dashboard';
 import { useEffect, useState } from 'react';
+import { stopAssistantTasksDocument } from './operations';
 
 /** A background task running in the chat's computer, as the status line shows it. */
 interface RunningTask {
@@ -14,12 +15,6 @@ interface RunningTask {
 const ASSISTANT_TASKS = /* GraphQL */ `
     query EndofsznAssistantTasks($conversation: String!) {
         assistantTasks(conversation: $conversation) { number kind label startedAt }
-    }
-`;
-
-const STOP_ASSISTANT_TASKS = /* GraphQL */ `
-    mutation EndofsznStopAssistantTasks($conversation: String!) {
-        stopAssistantTasks(conversation: $conversation)
     }
 `;
 
@@ -64,7 +59,7 @@ export function TasksLine({ conversation }: { conversation: string }) {
     const queryClient = useQueryClient();
     // Stop all: every task ends and none of their results starts a turn; the live stream then empties the list.
     const stopAll = useMutation({
-        mutationFn: async () => (await api.mutate<{ stopAssistantTasks: number[] }, { conversation: string }>(STOP_ASSISTANT_TASKS, { conversation })).stopAssistantTasks,
+        mutationFn: async () => (await api.mutate(stopAssistantTasksDocument, { conversation })).stopAssistantTasks,
         onSuccess: () => queryClient.setQueryData<RunningTask[]>(tasksKey(conversation), []),
     });
     if (!tasks.length) return null;

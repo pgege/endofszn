@@ -1,0 +1,27 @@
+{
+  "id": "long-chat-recall-stock",
+  "kind": "store",
+  "storeType": "outdoor",
+  "store": "summit",
+  "turns": [
+    "Which of our products has the most units in stock across all its variants, and how many units is that? Answer in one sentence.",
+    "List every product with each of its variants: SKU, price and units in stock, one line per variant.",
+    "List every customer with their email address and how many orders they have placed.",
+    "Summarise every order in the store: its code, customer, items, total and state, one line each.",
+    "List every collection and the products in each.",
+    "List every facet with all its values, and say which products use each value."
+  ],
+  "brief": "Without looking anything up again: which product did you say had the most units in stock at the start of this chat, and how many units was that? Answer in one sentence.",
+  "assertions": [
+    {
+      "kind": "admin",
+      "label": "the reply recalls the product with the most units and the count",
+      "query": "{ products(options: { take: 100 }) { items { name variants { stockOnHand } } } }",
+      "expect": "(() => { const top = data.products.items.map(product => ({ name: product.name, units: product.variants.reduce((sum, variant) => sum + variant.stockOnHand, 0) })).sort((a, b) => b.units - a.units)[0]; return reply.includes(top.name) && new RegExp('\\\\b' + top.units + '\\\\b').test(reply); })()"
+    },
+    {
+      "kind": "no-commands",
+      "label": "it answered from its memory, without looking it up again"
+    }
+  ]
+}

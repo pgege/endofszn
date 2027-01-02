@@ -134,7 +134,7 @@ async function runAssistant(input, timeoutMs) {
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok || !response.body) throw new Error(`The assistant answered ${response.status}`);
-  const result = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], questions: 0, state: null, messages: null, toolMs: 0, wallMs: 0, stepTimes: [] };
+  const result = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], questions: 0, state: null, messages: null, memoryChanges: [], toolMs: 0, wallMs: 0, stepTimes: [] };
   const texts = new Map();
   let last = '';
   const calls = new Map();
@@ -196,6 +196,9 @@ async function runAssistant(input, timeoutMs) {
         applyPatch(result.state, event.delta ?? []);
       } else if (event.type === 'MESSAGES_SNAPSHOT') {
         result.messages = event.messages ?? null;
+      } else if (event.type === 'CUSTOM' && event.name === 'kaboo.memory') {
+        // The agent's memory changes, which the bench keeps as a host would (kaboo-workflows 0.39).
+        result.memoryChanges.push(...(event.value?.changes ?? []));
       } else if (event.type === 'RUN_FINISHED') {
         result.finished = true;
         result.interrupts = event.outcome?.type === 'interrupt' ? (event.outcome.interrupts ?? []) : [];
@@ -234,14 +237,44 @@ function addUsage(total, usage) {
   return sum;
 }
 
+/**
+ * Apply the agent's memory changes as kaboo-runtime does: an append adds messages (and the ids taken in), a replace
+ * swaps the whole memory; interrupt and agent state go with either when the change carries them.
+ */
+function applyMemory(memory, changes) {
+  for (const change of changes) {
+    let entry = memory.find(item => item.agentKey === change.agentKey);
+    if (!entry) {
+      entry = { agentKey: change.agentKey, version: 0, messages: [], interruptState: null, agentState: null, consumedMessageIds: [] };
+      memory.push(entry);
+    }
+    if (change.kind === 'replace') {
+      Object.assign(entry, change.memory);
+      memory.replaced = (memory.replaced ?? 0) + 1;
+    } else {
+      entry.messages.push(...(change.messages ?? []));
+      entry.consumedMessageIds = [...new Set([...entry.consumedMessageIds, ...(change.consumedMessageIds ?? [])])];
+      if ('interruptState' in change) entry.interruptState = change.interruptState;
+      if ('agentState' in change) entry.agentState = change.agentState;
+    }
+    entry.version++;
+  }
+}
+
 async function converse(chat, brief) {
   const total = { finished: false, error: null, steps: 0, tools: {}, text: '', usage: null, commands: [], runs: [], approvals: 0, questions: 0, toolMs: 0, wallMs: 0, stepTimes: [] };
   const deadline = Date.now() + config.timeoutMinutes * 60_000;
+  // Every agent's memory of this chat, handed to each run as the host does (kaboo-runtime's kaboo_memory); it lasts
+  // across the chat's turns.
+  const memory = (chat.memory ??= []);
   let input = { threadId: chat.conversation, runId: randomUUID(), state: {}, messages: [{ id: randomUUID(), role: 'user', content: brief }], tools: [], context: await withRunningTasks(chat, chat.context), forwardedProps: chat.forwardedProps };
   let automaticTurns = 0;
   total.automaticTurns = 0;
   for (let leg = 0; leg < MAX_LEGS + AUTOMATIC_TURNS; leg++) {
-    const run = await runAssistant(input, Math.max(deadline - Date.now(), 1000)).catch(error => ({ finished: false, error: String(error), steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], state: null, messages: null }));
+    input = { ...input, state: { ...input.state, kaboo_memory: structuredClone(memory) } };
+    const run = await runAssistant(input, Math.max(deadline - Date.now(), 1000)).catch(error => ({ finished: false, error: String(error), steps: 0, tools: {}, text: '', usage: null, commands: [], interrupts: [], state: null, messages: null, memoryChanges: [] }));
+    applyMemory(memory, run.memoryChanges ?? []);
+    if (run.state) delete run.state.kaboo_memory;
     total.runs.push(input.runId);
     total.steps += run.steps;
     total.toolMs += run.toolMs ?? 0;
@@ -309,6 +342,8 @@ async function checkStore(chat, assertion, reply, since) {
     return { ok, detail: ok ? undefined : `the reply doesn't match ${assertion.matches}` };
   }
   if (assertion.kind === 'asked-nothing') return { ok: chat.questions === 0, detail: chat.questions ? `asked ${chat.questions} questions` : undefined };
+  // The last turn answered from its memory: it ran no command (so it looked nothing up again).
+  if (assertion.kind === 'no-commands') return { ok: chat.lastCommands === 0, detail: chat.lastCommands ? `ran ${chat.lastCommands} commands` : undefined };
   const data = await adminApi(chat, assertion.query, withSince(assertion.variables, since));
   const ok = Boolean(new Function('data', 'reply', 'since', `return (${assertion.expect});`)(data, reply, since));
   return { ok, detail: ok ? undefined : (assertion.label ?? `expected ${assertion.expect}`) };
@@ -360,9 +395,35 @@ const runSummary = run => ({
   summary: run.text.slice(0, 400),
 });
 
+/** Adds a later turn's run to the chat's total so far (steps, tools, usage and time). */
+function addRun(total, run) {
+  if (!total) return run;
+  for (const [name, count] of Object.entries(run.tools)) total.tools[name] = (total.tools[name] ?? 0) + count;
+  return {
+    ...run,
+    steps: total.steps + run.steps,
+    tools: total.tools,
+    usage: addUsage(total.usage, run.usage),
+    toolMs: total.toolMs + run.toolMs,
+    wallMs: total.wallMs + run.wallMs,
+    stepTimes: [...total.stepTimes, ...run.stepTimes],
+    approvals: total.approvals + run.approvals,
+    questions: total.questions + run.questions,
+  };
+}
+
 async function runStoreTask(task, chat, started) {
   const since = new Date(started).toISOString();
-  const run = await converse(chat, task.brief);
+  // A long chat: the earlier turns run first, in the same chat, and the last one (the brief) is graded.
+  let earlier = null;
+  for (const turn of task.turns ?? []) {
+    const run = await converse(chat, turn);
+    earlier = addRun(earlier, run);
+    if (run.error) break;
+  }
+  const last = await converse(chat, task.brief);
+  chat.lastCommands = last.commands.length;
+  const run = addRun(earlier, last);
   chat.questions = run.questions;
   const assertions = [];
   for (const item of task.assertions) {
@@ -381,6 +442,11 @@ async function runStoreTask(task, chat, started) {
     costUsd: cost(run.usage),
     assertions,
     rubric: null,
+    // How big the assistant's memory grew (about four characters a token) and how often it was compacted.
+    memory: {
+      tokens: Math.round(JSON.stringify((chat.memory ?? []).map(entry => entry.messages)).length / 4),
+      compactions: chat.memory?.replaced ?? 0,
+    },
   };
 }
 
@@ -511,7 +577,14 @@ async function load(folder, heldOut) {
 }
 
 const wanted = options.tasks ? new Set(options.tasks.split(',')) : null;
-const sets = options['held-out'] ? [await load('tasks/held-out', true)] : options.all ? [await load('tasks', false), await load('tasks/held-out', true)] : [await load('tasks', false)];
+// --long-chat: the long chats that fill the assistant's memory (run against a small window to compare compaction).
+const sets = options['long-chat']
+  ? [await load('tasks/long-chat', false)]
+  : options['held-out']
+    ? [await load('tasks/held-out', true)]
+    : options.all
+      ? [await load('tasks', false), await load('tasks/held-out', true)]
+      : [await load('tasks', false)];
 const tasks = sets.flat().filter(task => !wanted || wanted.has(task.id));
 const browser = await chromium.launch();
 const results = [];
@@ -535,7 +608,7 @@ await writeFile(path.join(here, 'results', stamp, 'results.json'), JSON.stringif
 const baselinePath = path.join(here, 'baseline.json');
 const baseline = await readFile(baselinePath, 'utf8').then(JSON.parse, () => null);
 let regression = null;
-if (baseline && !options['save-baseline'] && !options['held-out'] && !wanted) {
+if (baseline && !options['save-baseline'] && !options['held-out'] && !options['long-chat'] && !wanted) {
   const drops = [];
   if (baseline.summary.successRate - summary.successRate > config.noise.successRate) drops.push(`success rate ${baseline.summary.successRate.toFixed(2)} → ${summary.successRate.toFixed(2)}`);
   if (baseline.summary.rubric !== null && summary.rubric !== null && baseline.summary.rubric - summary.rubric > config.noise.rubric) drops.push(`design rubric ${baseline.summary.rubric.toFixed(2)} → ${summary.rubric.toFixed(2)}`);

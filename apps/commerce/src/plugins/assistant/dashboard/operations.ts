@@ -16,6 +16,12 @@ export const revokeAssistantApprovalDocument = graphql(`
     }
 `);
 
+export const stopAssistantTasksDocument = graphql(`
+    mutation EndofsznStopAssistantTasks($conversation: String!) {
+        stopAssistantTasks(conversation: $conversation)
+    }
+`);
+
 export const startAssistantFileUploadDocument = graphql(`
     mutation EndofsznStartAssistantFileUpload($conversation: String!, $name: String!, $size: Int!) {
         startAssistantFileUpload(conversation: $conversation, name: $name, size: $size) {
