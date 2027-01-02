@@ -134,11 +134,21 @@ try {
     }
 
     // Stop in the middle of a command.
-    await send(`Run exactly this in your computer in the foreground, not as a background task: sleep 45 && touch ${marker} && echo finished. Then tell me what it printed.`);
-    const started = await panel.getByText(/sleep 45|Running a command|Running in your computer/).first().waitFor({ timeout: WAIT }).then(() => true, () => false);
+    const stopCommand = `Run exactly this in your computer in the foreground, not as a background task: sleep 45 && touch ${marker} && echo finished. Then tell me what it printed.`;
+    await send(stopCommand);
+    // While a command runs, its step reads "Working on it" under the message (the Details link comes with its end).
+    let started = false;
+    for (const since = Date.now(); !started && Date.now() - since < WAIT; ) {
+        started = /Working on it/.test(await replyTo(stopCommand)) && (await running.count()) > 0;
+        if (!started) await page.waitForTimeout(500);
+    }
     await page.waitForTimeout(5000);
     if (started && (await running.count())) await sendButton.first().click();
-    const stopped = await panel.getByText(/Stopped/).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    let stopped = false;
+    for (const since = Date.now(); !stopped && Date.now() - since < 30_000; ) {
+        stopped = /Stopped\./.test(await replyTo(stopCommand));
+        if (!stopped) await page.waitForTimeout(500);
+    }
     await check('Stop ends the run', started && stopped);
     await page.waitForTimeout(50_000);
     const after = await panelText();
