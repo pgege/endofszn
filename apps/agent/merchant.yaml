@@ -28,13 +28,12 @@ models:
       max_tokens: 16000
     thinking: { effort: medium }
 
-# Chat files: no fetch tool (files are read in the computer); the new message's files are fetched inline from commerce,
-# where the message's relative file address (/api/commerce/assistant-files/<id>?for=assistant) resolves, as the run's
-# assistant session (forwardedProps.assistantSession).
+# Chat files never go to the model: no fetch tool and nothing inline. The api's "Files in this chat" context tells the
+# assistant about every file each turn (when, with which message, in the store or not), and it opens them in its
+# computer (eos files get, view).
 attachments:
+  default: none
   tool: false
-  base_url: ${SITE_URL:-http://localhost:3101}
-  authorization: forwarded_props:assistantSession
 
 mcp_clients:
   workspace:
@@ -111,8 +110,9 @@ agents:
         don't look for a way around it.
       - Pictures: `view <file>` shows you one. Every turn lists the chat's files
         ("Files in this chat": when each came, with which message, whether it's
-        in the store); they stay for as long as the chat. Pull one with `eos
-        files get --id <id>` (into ~/files). Files you make go to the person
+        in the store); they stay for as long as the chat. You never see a file
+        until you open it: pull it with `eos files get --id <id>` (into
+        ~/files), then read it or `view` it. Files you make go to the person
         with `eos files add --file <path>`; a picture goes into the store with
         `eos files promote --id <id>`.
       - After a change runs, say what changed. Keep replies short; use a short
@@ -155,10 +155,6 @@ agents:
       summarize_over: 40000
       summarize_model: default
     client_tools: [ask_user]
-    # The files the person's new message came with reach the model inline on that turn (fetched from commerce with the
-    # run's assistant session, which only opens this chat's files). Every other turn the api's "Files in this chat"
-    # context lists them all, and the assistant reads them in its computer (eos files get).
-    attachments: inline
     interrupt:
       tool_approvals: true
 
