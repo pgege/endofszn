@@ -21,6 +21,7 @@ models:
       max_tokens: 8000
     # Shopping answers are short; thinking would only add latency.
     thinking: false
+    context_window: 1000000
   fast:
     provider: bedrock
     model_id: us.anthropic.claude-haiku-5-5
@@ -30,6 +31,7 @@ models:
       cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
       max_tokens: 4000
     thinking: false
+    context_window: 1000000
   deep:
     provider: bedrock
     # Global routing: Bedrock's US route stopped serving Opus 5.5 on 2026-12-16. DEEP_MODEL_ID switches back.
@@ -40,6 +42,7 @@ models:
       cache_config: { strategy: auto, system_prompt_ttl: true, tools_ttl: true }
       max_tokens: 16000
     thinking: { effort: medium }
+    context_window: 1000000
 
 # The same as the merchant assistant: an attached file is only listed (name, id, type), never sent to the model, and
 # there's no fetch tool. Shoppers can't attach files today, so the list stays empty.
@@ -121,6 +124,13 @@ agents:
     client_tools: [ask_user]
     interrupt:
       tool_approvals: true
+    # As the merchant assistant: memory held near 200k tokens of the 1M window, for cost.
+    memory:
+      compact_at: 0.2
+      compact_to: 0.12
+      keep_recent_turns: 8
+      in_turn_clear_at: 0.3
+      summarize_model: fast
 
 entry: shopper
 
